@@ -87,7 +87,7 @@ import { sameSlot, standInFor } from './backup';
 import { freeFlexWorkers } from './life';
 import { brainstormBlocker, brainstormCost, brainstormShows } from './morale';
 import { poachCooldown, poachTargets } from './poaching';
-import { dividendReserve, maxLoan } from './economy';
+import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { repayLoan, takeLoan } from './commands/money';
 import { addMissingEquipment, autoPlaceFurniture } from './fixtures';
 import { EVENT_SIZE } from '../config/venues';
@@ -427,7 +427,7 @@ export const LEAVE_OUT = {
   scheduling: { what: 'the music scheduling office', usedBy: GROWERS },
   tv: { what: 'the TV channel (launch, auctions and licences)', usedBy: ['tv', 'stream'] },
   streaming: { what: 'the streaming service', usedBy: ['stream'] },
-  loans: { what: 'borrowing to launch TV sooner, and repaying early', usedBy: ['tv', 'stream'] },
+  loans: { what: 'borrowing to launch TV sooner or to buy a rival, and repaying early', usedBy: ['tv', 'stream', 'growth'] },
   deals: { what: 'selling a show to a rival, letting a studio, and buying out', usedBy: GROWERS },
   sportsRights: { what: 'buying sports rights and bidding for the World Cup and the Olympics (the sports show stays)', usedBy: ['tv', 'stream'] },
   training: { what: 'courses, the workshop and the talent programme (weak hosts are still replaced from the hiring pool)', usedBy: GROWERS },
@@ -959,7 +959,7 @@ const RESERVE = 50_000;
 const growthBotMoves = (state: GameState): GameState => {
   if (state.day === 0) return staffSupport(setUpFirstStation(state, true));
   const s = breakInOnStories(staffMoves(acceptGoodOffers(keepHosts(state))));
-  return isFirstOfMonth(s.day) ? takeOverRivalWhenItPays(takeOverWhenItPays(growRadio(s))) : s;
+  return isFirstOfMonth(s.day) ? takeOverRivalWhenItPays(takeOverWhenItPays(growRadio(repayEarly(s)))) : s;
 };
 
 /** Cash a bot keeps above the dividend reserve after a takeover (#476). */
@@ -983,6 +983,9 @@ export function takeOverWhenItPays(state: GameState): GameState {
   return chosen ? attempt(state, (x) => takeOverLicense(x, chosen.rival, chosen.region, chosen.mine)) : state;
 }
 
+/** How long the growth bot's loan for a rival runs: the longer term, so the instalment fits the gain (#482). */
+const TAKEOVER_LOAN_MONTHS = 48;
+
 /**
  * Once a month the growth bot buys the weakest rival it can carry (#477): it keeps the radio channel if there is room and closes the rest, and
  * buys when the price, less the rival's money that comes with it, is within `paybackYears` of what the kept channel earns less its fees and the
@@ -998,8 +1001,23 @@ export function takeOverRivalWhenItPays(state: GameState): GameState {
   const terms = wholeTakeoverTerms(state, rival, keep);
   const gain = terms.revenue - terms.fees - terms.salaries;
   const net = terms.price - terms.money;
-  if (gain <= 0 || net > WHOLE_TAKEOVER.paybackYears * gain || state.money - net < dividendReserve(state) + TAKEOVER_BUFFER) return state;
-  const bought = attempt(state, (x) => takeOverRival(x, rival.id, keep));
+  if (gain <= 0 || net > WHOLE_TAKEOVER.paybackYears * gain) return state;
+  const shortfall = net - (state.money - dividendReserve(state) - TAKEOVER_BUFFER);
+  let bought: GameState;
+  if (shortfall <= 0) {
+    bought = attempt(state, (x) => takeOverRival(x, rival.id, keep));
+  } else {
+    // The gap is borrowed (#482): one loan over 48 months, when its interest still pays back and the instalment fits the gain.
+    if (leftOut('loans') || state.loan) return state;
+    const amount = Math.max(LOAN.minAmount, Math.ceil(shortfall / 10_000) * 10_000);
+    const instalment = loanPayment(amount, TAKEOVER_LOAN_MONTHS);
+    const interest = instalment * TAKEOVER_LOAN_MONTHS - amount;
+    if (amount > maxLoan(state) || net + interest > WHOLE_TAKEOVER.paybackYears * gain || instalment > gain / 12) return state;
+    bought = attempt(state, (x) => {
+      const loan = takeLoan(x, amount, TAKEOVER_LOAN_MONTHS);
+      return loan.ok ? takeOverRival(loan.state, rival.id, keep) : loan;
+    });
+  }
   return bought !== state && radio ? staffTakenOver(bought, radio.name) : bought;
 }
 
