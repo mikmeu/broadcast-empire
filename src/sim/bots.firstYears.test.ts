@@ -617,7 +617,13 @@ describe('the test players use social accounts, tone, the ad dial, breaking news
     expect(opened(without('moreStations')(growthBot))).not.toContain('Bot Talk');
   }, 240_000);
 
-  it('opens a second TV channel with licensed titles only once a second TV licence is unlocked, and none when it is left out', () => {
+  /** The state with a weekly report in which each TV channel earned `revenue` in the Capital: what the payback test of the late TV channels reads (#485). */
+  const earning = (s: GameState, revenue: number): GameState => {
+    const channels = s.channels.filter((c) => c.medium === 'tv').map((c) => ({ channelId: c.id, name: c.name, ownerId: 'player', isPlayer: true, medium: 'tv' as const, slots: [], regionListeners: { capital: 1000 }, audienceListeners: {}, revenue }));
+    return { ...s, weeklyReports: [{ fromDay: s.day - 7, days: 7, channels }] };
+  };
+
+  it('opens a second TV channel with licensed titles only when it pays back within 8 years, and none when it is left out (#485)', () => {
     let start = play(tvBot, 1, 120);
     start = { ...start, techs: [...new Set([...start.techs, 'kidsFormat' as const, 'soapOperaFormat' as const])], floorsUnlocked: Math.max(5, start.floorsUnlocked) };
     for (let i = 0; i < 150 && !start.bankrupt && !start.channels.some((c) => c.medium === 'tv'); i++) start = tick(tvBot({ ...start, money: Math.max(start.money, 3_000_000) }));
@@ -628,9 +634,9 @@ describe('the test players use social accounts, tone, the ad dial, breaking news
       unlocked: [...new Set([...start.unlocked, 'secondTvLicense' as const])],
       licensesIssued: { ...start.licensesIssued, tv: { ...start.licensesIssued.tv, capital: (start.licensesIssued.tv.capital ?? 0) + 1 } },
     };
-    const run = (bot: Bot) => {
+    const run = (bot: Bot, revenue = 5_000_000) => {
       let s = unlocked;
-      for (let i = 0; i < 400 && !s.bankrupt; i++) s = tick(bot({ ...s, money: Math.max(s.money, 3_000_000) }));
+      for (let i = 0; i < 400 && !s.bankrupt; i++) s = tick(bot(earning({ ...s, money: Math.max(s.money, 30_000_000) }, revenue)));
       return s;
     };
     const tv = run(tvBot);
@@ -640,7 +646,9 @@ describe('the test players use social accounts, tone, the ad dial, breaking news
     expect(second!.schedule.filter((id) => id).length).toBe(5);
     expect(second!.schedule.every((id) => getGenre(tv.shows.find((x) => x.id === id)!.genre).kind === 'licensed')).toBe(true);
     expect(run(without('secondTvChannel')(tvBot)).channels.some((c) => c.name === 'Bot TV 2')).toBe(false);
-  }, 600_000);
+    // A free licence that would not pay back within 8 years: none, and Bot TV 2 never buys a region that does not pay either.
+    expect(run(tvBot, 1_000).channels.some((c) => c.name === 'Bot TV 2')).toBe(false);
+  }, 900_000);
 
   it('opens a third TV channel on a late licence only when it pays back within 8 years, and none when it is left out (#479)', () => {
     let start = play(tvBot, 1, 120);
@@ -652,7 +660,7 @@ describe('the test players use social accounts, tone, the ad dial, breaking news
       unlocked: [...new Set([...start.unlocked, 'secondTvLicense' as const])],
       licensesIssued: { ...start.licensesIssued, tv: { ...start.licensesIssued.tv, capital: (start.licensesIssued.tv.capital ?? 0) + 1 } },
     };
-    for (let i = 0; i < 400 && !two.bankrupt && !two.channels.some((c) => c.name === 'Bot TV 2'); i++) two = tick(tvBot({ ...two, money: Math.max(two.money, 3_000_000) }));
+    for (let i = 0; i < 400 && !two.bankrupt && !two.channels.some((c) => c.name === 'Bot TV 2'); i++) two = tick(tvBot(earning({ ...two, money: Math.max(two.money, 30_000_000) }, 5_000_000)));
     expect(two.channels.some((c) => c.name === 'Bot TV 2')).toBe(true);
     // The bot moves on the first of the month.
     for (let i = 0; i < 40 && !two.bankrupt && !isFirstOfMonth(two.day); i++) two = tick(tvBot({ ...two, money: Math.max(two.money, 3_000_000) }));
