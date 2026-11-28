@@ -4,6 +4,43 @@ What changed in each version of Broadcast Empire, newest first. What is still wa
 
 Version numbers are `0.minor.patch` until the game is finished: the minor number goes up with a bundle of requests, the patch number with fixes only.
 
+## 0.23.0 (28 November 2026)
+
+Rivals that fight back, and somewhere to spend money late: the event hall with its stage and a talent show, rivals with money of their own that watch you, move against you and poach on purpose, rival licences and whole rivals to buy, transmitters and a mast in your home town, and a first year that no longer decides the whole game.
+
+**New**
+
+- **An event hall and venues (#404).** From level 5, concerts, galas and telethons are held at one of three venues (The Dial Room, Aerial Fields Assembly Hall, Skywave Arena) or in an event hall of your own: a new Studios room with a stage, cameras, lights, audience seating and a control room, whose size is its seat blocks. You pick the host, who gets the fame. The cost is rent (outside only), catering and a month of the host's salary; your own hall saves the rent and needs a technician on the staff. On the evening of an event the seats fill, the host stands on the stage and a technician sits at the desk.
+- **Talent shows (#405).** Research Talent shows (2001) and make one on the stage of your hall, with a jury table and three of your own hosts on the jury. Their fame counts at half and they gain fame as it airs; viewers pay to vote and the audience seats count. No rival makes one.
+- **Rivals have money and a rivalry (#409, #410).** Each rival earns and keeps money, and from 1973 on normal, once you lead a market, it ignores, watches or fights you by your share of the listeners where you meet. The Competition panel shows its stance, whether it is short of money, comfortable or flush, and what it is worth. Penny writes when a rival starts to watch or fight you.
+- **Rivals move against you (#411, #412, #413, #415).** A rival that watches you plans a move a month ahead and announces it: it puts its best show against your biggest, and one that fights you copies your genre with a new show or spends on a show for a season. EPB answers only with culture. A rival that watches you also aims its poaching offers at the host who takes most of its listeners, with a signing fee, and may make a second offer to a host in your hiring pool until the 15th. A host whose offer you matched is left alone for half a year. A rival that fights you buys none of your shows.
+- **Rivals pay with their own money (#414).** Licence auctions, event rights, renewals and radio expansion are paid from the rival's money, and rivalry pushes its bids up. A poor rival lets a licence go, but never a channel's last region.
+- **Takeovers (#476, #477).** From level 11, buy a rival channel's licence in one region; from level 13, buy a whole private rival with its channels, money and hosts. The price rises with its rivalry and its money. EPB is not for sale.
+- **Transmitters (#478).** From level 11, each licence can carry a stronger transmitter, tier 1 to 3, opened by three new techs (1985, 1995, 2003): more reach and a little more appeal in its region. A mast stands in your home town and grows with the tier; the five towns and the map editor have a place for it.
+- **A third TV channel (#479).** A new unlock at level 12 allows a third TV channel, for the late TV licences of 1987 to 1999. A second channel needs level 7, and three is the most.
+- **Tools for balance (#440, #441, #442, #475, #467).** `npm run simulate` takes `--region` and `--at-home`, plays a whole sweep with one file per game, leaves one feature out with `--without`, and reports purchases, late money, payback and a TV breakdown.
+
+**Changed**
+
+- **The first year decides less (#430, #432).** Each radio licence you hold makes the next one dearer and raises your radio fees, and a licence bought after your first reaches its region's people over half a year. Uncle Tabby's gift for a level is €5,000 times the level, down from €20,000.
+- **Starts outside Coaxia (#428).** Wages and rent follow the size of the region, so a first station at home in any region lives through its first years.
+- **Hard (#427, #474).** Rivals on hard are at 0.75 and Uncle Tabby's gift on hard is as large as on normal, so a growing player can live through the first years.
+- **One channel does not last (#431).** On every difficulty, Penny warns that one channel in one region does not last, and the wiki and Settings say so.
+- **Events are for prestige (#434).** The wiki and the Marketing window say events pay in prestige, not profit.
+- **A better traffic helicopter (#435).** A flight costs €500 and lifts rush-hour news by 12%.
+- **A sister station starts known (#436).** A new licence starts at half the reputation your other channels have in that region.
+- **Better titles over the years (#437).** The titles on the market improve from 1970 to 2020.
+- **The test players play more of the game (#426, #452, #453, #454, #455, #456, #457, #458, #482, #485, #487).** They borrow, sell shows, let studios, bid for sports rights, train staff, air game shows, reality TV and teleshopping, poach hosts, use social accounts and the ad dial, and open a third radio station; long guards were measured and some relaxed with their reasons in the tests.
+
+**Fixed**
+
+- **Test players stop selling to sponsors (#426).** When their two deal salespeople left, nobody was hired in their place, and sponsor income stopped for the rest of the game.
+- **A home start in Transponder Valley (#487, #470).** The growth test player no longer goes bankrupt there in 1971, or in 2002 without the helicopter.
+
+**Saves**
+
+- Saves are at version 92. Older games load: an event you held becomes a concert at a small venue, every rival gets money and no rivalry, and you start with no transmitters. Games already running pay the higher radio fees, and the smaller gifts for levels not yet reached, from the update.
+
 ## 0.22.0 (11 November 2026)
 
 Help for the shows and a better look at them: formats for the shows your writers lead, a weather studio and a traffic helicopter for the news, a psychologist for the studio floor, a view of who your audience is, a drawing of the cables, and all five towns redrawn.
