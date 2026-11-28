@@ -8,7 +8,8 @@ import { reach } from './world';
 import { AUDIENCES } from '../config/world';
 import type { GenreId } from '../config/genres';
 import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, sensibleBot, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
-import { ACTIVE_REGIONS, TAKEOVER } from '../config/balance';
+import { ACTIVE_REGIONS, TAKEOVER, WHOLE_TAKEOVER } from '../config/balance';
+import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { takeoverPrice, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { unlockAll } from './unlocks';
 import { standInFor } from './backup';
@@ -776,5 +777,76 @@ describe('the growth bot buys the weakest rival when it pays back (#477)', () =>
     expect(leaveOutProblem('wholeTakeover', 'growth')).toBeNull();
     expect(leaveOutProblem('wholeTakeover', 'network')).toContain('never plays');
     expect(leaveOutProblem('wholeTakeover', 'tv')).toContain('never plays');
+  });
+});
+
+describe('the growth bot borrows the gap to buy a rival (#482)', () => {
+  /** A market where cash falls `gap` short of what the purchase needs above the reserve and buffer. */
+  function short(revenue: number, gap: number, purse = 0) {
+    const s = structuredClone(unlockAll(sensibleBot(createInitialState(1))));
+    s.auctions = [];
+    for (const r of s.rivals) if (r.personality !== 'highbrow') r.money += purse;
+    s.weeklyReports = [
+      {
+        fromDay: s.day - 7,
+        days: 7,
+        channels: s.rivals
+          .filter((r) => r.personality !== 'highbrow')
+          .flatMap((r) => r.channels.filter((c) => c.medium === 'radio').map((c) => ({ channelId: c.id, name: c.name, ownerId: r.id, isPlayer: false, medium: 'radio' as const, slots: [], regionListeners: Object.fromEntries(c.regionIds.map((id) => [id, 5000])), audienceListeners: {}, revenue }))),
+      },
+    ];
+    s.money = 500_000_000;
+    const rival = weakestRival(s)!;
+    const radio = rival.channels.find((c) => c.medium === 'radio')!;
+    const terms = wholeTakeoverTerms(s, rival, [radio.id]);
+    s.money = dividendReserve(s) + 1_500_000 + (terms.price - terms.money) - gap;
+    return { s, rival, gain: terms.revenue - terms.fees - terms.salaries, net: terms.price - terms.money };
+  }
+
+  it('takes a loan for the gap and buys the rival', () => {
+    const { s, rival } = short(200_000, 50_000);
+    expect(maxLoan(s)).toBeGreaterThanOrEqual(50_000);
+    const after = takeOverRivalWhenItPays(s);
+    expect(after.rivals.some((r) => r.id === rival.id)).toBe(false);
+    expect(after.loan?.amount).toBe(50_000);
+  });
+
+  it('does not borrow while a loan is outstanding, or when loans are left out', () => {
+    const { s } = short(200_000, 50_000);
+    const owing = { ...s, loan: { amount: 10_000, balance: 10_000, monthlyPayment: 500, monthsLeft: 24 } };
+    expect(takeOverRivalWhenItPays(owing)).toBe(owing);
+    expect(without('loans')(takeOverRivalWhenItPays)(s)).toBe(s);
+  });
+
+  it('does not borrow more than the bank lends', () => {
+    const { s } = short(200_000, 50_000);
+    const { s: far } = short(200_000, maxLoan(s) + 1_000_000);
+    expect(takeOverRivalWhenItPays(far)).toBe(far);
+  });
+
+  it('does not borrow when the interest pushes the payback past the payback years', () => {
+    const gap = 1_000_000;
+    expect(maxLoan(short(1_000, gap).s)).toBeGreaterThanOrEqual(gap);
+    const interest = loanPayment(gap, 48) * 48 - gap;
+    // Add to the rivals' money until the net price is within the payback years by less than the interest: the loan would tip it over.
+    const room = (purse: number) => {
+      const m = short(1_000, gap, purse);
+      return { ...m, room: WHOLE_TAKEOVER.paybackYears * m.gain - m.net };
+    };
+    let low = 0;
+    let high = 50_000_000;
+    for (let i = 0; i < 24; i++) {
+      const mid = Math.round((low + high) / 2);
+      if (room(mid).room > interest / 2) low = mid;
+      else high = mid;
+    }
+    const { s, room: left } = room(low);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left).toBeLessThan(interest);
+    expect(takeOverRivalWhenItPays(s)).toBe(s);
+  });
+
+  it('is played by the growth bot under the loans leave-out', () => {
+    expect(leaveOutProblem('loans', 'growth')).toBeNull();
   });
 });
