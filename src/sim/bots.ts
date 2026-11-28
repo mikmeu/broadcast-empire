@@ -109,6 +109,7 @@ import { canteenCoverage, targets, upkeepLoad } from './upkeep';
 
 import { TEAMS, TEAM_IDS, isAway } from './teams';
 import { population } from './world';
+import { regionCostFactor } from './difficulty';
 
 export type Bot = (state: GameState) => GameState;
 
@@ -1463,7 +1464,7 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   if (support) s = setTones(openSocialAccounts(s));
 
   const month = Math.round(s.day / 30.44);
-  s = revampStaleShows(s, 40_000);
+  s = revampStaleShows(s, 40_000 * regionCostFactor(s));
   const has = (role: Role, department?: string) =>
     s.employees.some((e) => e.role === role && (!department || e.department === department));
 

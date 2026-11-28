@@ -52,7 +52,7 @@ describe('Phase 1 acceptance', () => {
 
 // A first licence at home, outside Coaxia, went bankrupt in the first year in every game (#428): wages and rent now follow the region.
 // The test players start at home with a first station for the region's audiences, and the later stations go where a licence is free (#429).
-describe('a first licence at home outside Coaxia (#428, #429)', () => {
+describe('a first licence at home outside Coaxia (#428, #429, #487)', () => {
   const HOMES = ['north', 'coast', 'heartland', 'highlands'] as const;
   const playAt = (headquarters: (typeof HOMES)[number], seed: number, bot: Bot = sensibleBot, days = TWO_YEARS, difficulty: 'easy' | 'normal' = 'normal') => {
     let state = createInitialState(seed, difficulty, { playerName: 'Bot', companyName: 'Bot', headquarters });
@@ -73,8 +73,8 @@ describe('a first licence at home outside Coaxia (#428, #429)', () => {
     }
   });
 
-  // The growth bot at home in Transponder Valley is bankrupt in 1971 on normal (seed 42): a finding for a balance issue, not guarded here.
-  it.each(['coast', 'heartland', 'highlands'] as const)('the growth bot lives to the end of 1972 in %s on normal', (home) => {
+  // In Transponder Valley its shows went stale: it kept 40k in hand after a revamp, its cash sat below that, and listeners fell until it was bankrupt in 1971 (#487).
+  it.each(HOMES)('the growth bot lives to the end of 1972 in %s on normal', (home) => {
     expect(playAt(home, 42, growthBot, THREE_YEARS).bankrupt).toBe(false);
   });
 
