@@ -444,7 +444,7 @@ export const LEAVE_OUT = {
   adMinutes: { what: 'the ad minutes dial, kept at what sells (it stays at 5 instead)', usedBy: GROWERS },
   breakingNews: { what: 'breaking in on a story, in the emptiest slot that is not news', usedBy: GROWERS },
   moreStations: { what: 'a third radio station in the Capital', usedBy: GROWERS },
-  secondTvChannel: { what: 'a second TV channel with licensed titles only', usedBy: ['tv', 'stream'] },
+  secondTvChannel: { what: 'a second TV channel with licensed titles only, when it pays back within 8 years', usedBy: ['tv', 'stream'] },
   thirdTvChannel: { what: 'a third TV channel with licensed titles only, on a late TV licence when it pays back within 8 years', usedBy: ['tv', 'stream'] },
   takeovers: { what: 'buying a rival channel’s licence in one region', usedBy: ['growth', 'network'] },
   transmitters: { what: 'a stronger transmitter on a licence when it pays back within 8 years', usedBy: GROWERS },
@@ -1565,8 +1565,8 @@ const TV_STATION: StationPlan = {
 /** Keeps enough titles in the library for the licensed programs, buying the best value first. */
 function stockLibrary(state: GameState): GameState {
   let s = state;
-  // A second TV channel airs titles as much again (#458).
-  const tvChannels = s.channels.filter((c) => c.medium === 'tv').length;
+  // A second TV channel airs titles as much again (#458), once it is on air: one that waits on an auction does not (#485).
+  const tvChannels = tvChannelsOnAir(s);
   const wanted: Partial<Record<string, number>> = { movies: 45 * Math.max(1, tvChannels), series: 90 * Math.max(1, tvChannels) };
   if (tvChannels > 1) {
     wanted.cartoons = 30;
@@ -1605,9 +1605,15 @@ function bidOnAuctions(state: GameState): GameState {
 function expandTv(state: GameState): GameState {
   if (leftOut('tv')) return state;
   // Bot TV first, then Bot TV 2 (#458).
+  const first = state.channels.find((c) => c.medium === 'tv');
   for (const tv of state.channels.filter((c) => c.medium === 'tv')) {
     const region = tvRegionWithout(state, tv.id);
     if (!region || state.money - licensePrice('tv', region, state) < 250_000) continue;
+    // Every other TV channel adds a region only when it pays back within 8 years, like Bot TV 3 (#485).
+    if (tv !== first) {
+      const price = playerLicensePrice(state, 'tv', region);
+      if (price > THIRD_TV.paybackYears * lateTvGain(state, region) || state.money - price < dividendReserve(state) + TAKEOVER_BUFFER) continue;
+    }
     return attempt(state, (s) => buyLicense(s, tv.id, region));
   }
   return state;
@@ -1619,9 +1625,6 @@ function tvRegionWithout(state: GameState, channelId: Id) {
   return ACTIVE_REGIONS.filter((r) => !covered.has(r) && freeLicenses(state, 'tv', r) > 0).sort((a, b) => population(b, state.day) - population(a, state.day))[0];
 }
 
-/** Cash a bot wants in hand besides the licence before it opens a second TV channel (#458). */
-const SECOND_TV_MONEY = 1_000_000;
-
 const SECOND_TV_STATION: StationPlan = {
   name: 'Bot TV 2',
   // Licensed titles only: no studio, no host, no production staff.
@@ -1632,22 +1635,15 @@ const SECOND_TV_STATION: StationPlan = {
 };
 
 /**
- * A second TV channel with licensed titles only (#458): once a second TV licence is unlocked, Bot TV covers every region it can, there is
- * room for a channel and 1M is in hand besides the licence. It goes in the most populous region with a free TV licence.
+ * A second TV channel with licensed titles only (#458): once a second TV licence is unlocked and Bot TV covers every region it can, on a free
+ * TV licence or a new-licence auction, when it pays back within 8 years (#479, #485): the channel is made empty for a bid, and is staffed when it wins.
  */
 function secondTvChannel(state: GameState): GameState {
   const tv = state.channels.find((c) => c.medium === 'tv');
   if (leftOut('secondTvChannel') || !tv || !isUnlocked(state, 'secondTvLicense')) return state;
-  // At a new-licence auction too, when it pays back within 8 years (#479): the channel is made empty, bids, and is staffed when it wins.
   if (state.channels.some((c) => c.name === SECOND_TV_STATION.name)) return lateTvChannel(state, SECOND_TV_STATION, 1, true);
   if (state.channels.length >= MAX_PLAYER_CHANNELS) return state;
-  const region = tvRegionWithout(state, tv.id) ? undefined : ACTIVE_REGIONS.filter((r) => freeLicenses(state, 'tv', r) > 0).sort((a, b) => population(b, state.day) - population(a, state.day))[0];
-  if (!region || state.money < SECOND_TV_MONEY + licensePrice('tv', region, state)) return lateTvChannel(state, SECOND_TV_STATION, 1, true);
-  try {
-    return setUpStation(state, { ...SECOND_TV_STATION, region }, {}, true, 'tv');
-  } catch {
-    return state;
-  }
+  return lateTvChannel(state, SECOND_TV_STATION, 1, tvRegionWithout(state, tv.id) !== undefined);
 }
 
 const THIRD_TV_STATION: StationPlan = {

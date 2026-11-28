@@ -1212,7 +1212,8 @@ export const WHOLE_TAKEOVER = {
 
 /**
  * A third TV channel (0.23.0, #479), for the TV licences the authority issues late. The test players open it on a licence (free or at
- * auction) when its price pays back within `paybackYears` of what a channel of licensed titles earns there.
+ * auction) when its price pays back within `paybackYears` of what a channel of licensed titles earns there. The second channel's licence
+ * and its extra regions pass the same test (#485).
  */
 export const THIRD_TV = {
   /**
