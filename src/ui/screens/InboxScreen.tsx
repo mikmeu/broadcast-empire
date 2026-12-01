@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { MAX_MESSAGES } from '../../config/balance';
-import { readAllMessages, readMessage, setMailGroup } from '../../sim/actions';
+import { readAllMessages, readMessage, setMailGroup, unreadMessage } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { MAIL_GROUPS, addressOf, letterOf, priorityOf, subjectOf, unreadCount, yourAddress, type Priority } from '../../sim/inbox';
 import type { GameState, Message } from '../../sim/state';
@@ -135,10 +135,21 @@ function MailGroups({ game, onBack }: { game: GameState; onBack: () => void }) {
 function Mail({ game, message, onBack, onGo, labelOf }: { game: GameState; message: Message; onBack: () => void } & Pick<ScreenProps, 'onGo' | 'labelOf'>) {
   const { from, about } = message;
   const priority = priorityOf(message);
+  const run = useGameStore((s) => s.run);
   return (
     <article>
       <button type="button" className="inbox-back" onClick={onBack}>
         ‹ Back
+      </button>
+      {/* Closes the e-mail too: an open e-mail is read at once. */}
+      <button
+        type="button"
+        onClick={() => {
+          run((s) => unreadMessage(s, message.id));
+          onBack();
+        }}
+      >
+        Mark as unread
       </button>
       <h2 className="inbox-title">{subjectOf(message.text)}</h2>
       <div className="inbox-head">

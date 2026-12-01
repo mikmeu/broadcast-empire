@@ -45,6 +45,15 @@ export function readMessage(state: GameState, messageId: number): ActionResult {
   });
 }
 
+/** Sets an e-mail back to unread (#501), so you can find it again. */
+export function unreadMessage(state: GameState, messageId: number): ActionResult {
+  return act(state, (draft) => {
+    const message = draft.messages.find((m) => m.id === messageId);
+    if (!message) return fail('That e-mail is no longer in the inbox.');
+    message.read = false;
+  });
+}
+
 /** Marks every e-mail in the inbox as read. */
 export function readAllMessages(state: GameState): ActionResult {
   return act(state, (draft) => {
