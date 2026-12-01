@@ -15,6 +15,7 @@ import { firstParagraph, priorityOf } from '../sim/inbox';
 import { SaveError } from '../sim/save';
 import { newAlerts, topMessage, waitingFor, type GameState, type Message, type MessageAbout, type MessageKind } from '../sim/state';
 import { advance } from '../sim/tick';
+import { useInbox } from './inbox';
 import { freshHeadlines, MAX_ON_PAPER, type Paper } from './paper';
 import { applyCursors, applyTheme } from './theme';
 import { modsBridge } from '../mods/devMods';
@@ -41,6 +42,8 @@ export interface Notice {
   kind: MessageKind;
   /** The e-mail it was, for news from the simulation: clicking the toast opens it in the inbox (0.17.0). */
   messageId?: number;
+  /** The to-do list reminder on loading a game: clicking the toast opens the list (#500). */
+  todo?: boolean;
 }
 
 /** Milestones on screen in a pop-up of their own, with what they opened; the game waits until it is closed. */
@@ -332,7 +335,12 @@ export const useGameStore = create<GameStore>()((setState, getState) => {
         // A game loaded from the autosave or an older save gets a slot of its own the first time it is saved.
         // Whatever was waiting for an answer when the game was saved is still waiting.
         setState({ game: save.state, slot: slotNumber(id) === undefined ? undefined : { id, name }, speed: 0, atHome: false, alerts: [], attention: waitingFor(save.state), paper: undefined, celebration: undefined, ceremony: undefined });
-        notify(`Loaded “${name}”`);
+        // Open things on the to-do list are the reminder for a player who comes back: a toast, and the inbox open on the list (#500).
+        const waiting = save.state.todos.filter((t) => !t.done).length;
+        if (waiting > 0) {
+          setState({ notice: { text: `Loaded “${name}”. You have ${waiting === 1 ? '1 thing' : `${waiting} things`} on your to-do list.`, kind: 'info', todo: true } });
+          useInbox.getState().showTodo();
+        } else notify(`Loaded “${name}”`);
         return true;
       } catch (error) {
         // A save that is refused leaves the game that is running as it was, with its own copies.

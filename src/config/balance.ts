@@ -1493,4 +1493,7 @@ export const RAILWAY = { closed: { before: 6, after: 2 } };
 export const MAX_HEADLINES = 12;
 /** The e-mails the inbox keeps (0.17.0): the newest, which is years of play. */
 export const MAX_MESSAGES = 300;
+/** The lines on the to-do list in the inbox (#500), and the letters in each. */
+export const MAX_TODOS = 50;
+export const TODO_LENGTH = 120;
 export const MAX_WEEKLY_REPORTS = 12;

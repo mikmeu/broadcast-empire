@@ -178,7 +178,13 @@ export function App() {
   // News from the simulation is an e-mail too: its toast opens it in the inbox.
   const mail = notice?.messageId;
   const toast = notice && (
-    <div key={notice.text} className={`notice ${notice.kind}${mail !== undefined ? ' mail' : ''}`} role="status" aria-live="polite" onClick={mail !== undefined ? () => useInbox.getState().show(mail) : undefined}>
+    <div
+      key={notice.text}
+      className={`notice ${notice.kind}${mail !== undefined || notice.todo ? ' mail' : ''}`}
+      role="status"
+      aria-live="polite"
+      onClick={mail !== undefined ? () => useInbox.getState().show(mail) : notice.todo ? () => useInbox.getState().showTodo() : undefined}
+    >
       {notice.text}
       {mail !== undefined && (
         <button type="button" className="notice-open" onClick={(e) => (e.stopPropagation(), useInbox.getState().show(mail))}>

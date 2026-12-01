@@ -137,6 +137,7 @@ import {
   XP,
   STREAMING,
   MAX_MESSAGES,
+  MAX_TODOS,
   JURY_SIZE,
   JURY_FAME_WEIGHT,
   LICENSE_RAMP,
@@ -420,6 +421,7 @@ export const GAME_ARTICLES = {
     facts: [
       ['Kept', `The last ${count(MAX_MESSAGES)}`],
       ['Your address', 'firstname.lastname@your-company.eth'],
+      ['To-do list', `Up to ${MAX_TODOS} lines`],
     ],
     sections: [
       {
@@ -453,6 +455,13 @@ export const GAME_ARTICLES = {
         body: [
           '“Which e-mails” in the Inbox lists twelve groups of e-mail, each with a tick: sales offers, sales reports, HR employee updates (illness, leave, retirement and death), breaking news, milestones, audience reports, minutes, the monthly report, research, upkeep, events in the country and rivals. Untick a group and it is no longer sent: no e-mail, no toast. The choice belongs to your company and is saved with it.',
           'Trouble, a red e-mail, always comes through. E-mails already in the inbox stay, and switching a group on again does not bring back what was not sent. The game itself plays the same either way, but you hear less: without audience reports, nobody warns you when a show loses listeners; without the monthly report, nobody tells you who reached a new level; without milestones you lose Uncle Tabby’s thanks, though the pop-up stays; without sales offers the dot on Sales still shows when offers wait.',
+        ],
+      },
+      {
+        heading: 'To do',
+        body: [
+          '“To do” in the Inbox is your own to-do list, for what you still want to do next time. Write a line and press Add (or Enter), tick it off when it is done, or delete it. “Clear ticked” removes every line that is ticked off. The list holds up to 50 lines of 120 letters each. It is saved with your company, so it goes with an exported save.',
+          'When you load a game that has open lines, a toast tells you how many are waiting and the Inbox opens on the list. The game itself never reads the list.',
         ],
       },
       {

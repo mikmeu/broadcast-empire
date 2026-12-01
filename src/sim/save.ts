@@ -27,7 +27,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 92;
+export const SAVE_VERSION = 93;
 
 export interface SaveFile {
   version: number;
@@ -992,6 +992,13 @@ const MIGRATIONS: Record<number, Migration> = {
   90: (old) => structuredClone(old),
   // Transmitters (0.23.0, #478): `License.transmitter` and `TownMap.mast` are optional; no saved licence has a transmitter, and a saved custom map has no mast. The `transmitters` unlock opens in a loaded game by level.
   91: (old) => structuredClone(old),
+  // A to-do list (0.23.1, #500): a game from before has none.
+  92: (old) => {
+    const s = structuredClone(old) as any;
+    s.todos ??= [];
+    s.nextTodoId ??= 1;
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */
