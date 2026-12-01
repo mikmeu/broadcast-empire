@@ -425,7 +425,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           'Almost everything the game tells you while it runs, in a toast at the bottom or a pop-up at the top, also arrives as an e-mail to you, the CEO. The Inbox, in the menu under the Office, keeps them, so you can read again what went by too fast. Click a toast to open its e-mail.',
-          'The number on the Inbox in the menu is how many you have not read. An e-mail is read once you open it; “Mark all as read” does them all.',
+          'The number on the Inbox in the menu is how many you have not read. An e-mail is read once you open it; “Mark as unread” on an open e-mail puts it back, so you can find it again later. “Mark all as read” does them all.',
         ],
       },
       {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_MESSAGES } from '../config/balance';
-import { readAllMessages, readMessage, type ActionResult } from './actions';
+import { readAllMessages, readMessage, unreadMessage, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { PENNY, TABBY, addressOf, deskOf, firstParagraph, letterOf, priorityOf, senderFor, slug, subjectOf, unreadCount, yourAddress, type Desk } from './inbox';
 import { checkMilestones } from './milestones';
@@ -217,6 +217,18 @@ describe('the inbox (0.17.0, #60)', () => {
       expect(one.messages.map((m) => m.read)).toEqual([true, false]);
       expect(unreadCount(ok(readAllMessages(one)))).toBe(0);
       expect(readMessage(s, 9999).ok).toBe(false);
+    });
+
+    it('sets a read e-mail back to unread (#501)', () => {
+      const s = empty();
+      addMessage(s, 'info', 'One.');
+      addMessage(s, 'info', 'Two.');
+      const all = ok(readAllMessages(s));
+      expect(unreadCount(all)).toBe(0);
+      const back = ok(unreadMessage(all, all.messages[0]!.id));
+      expect(back.messages.map((m) => m.read)).toEqual([false, true]);
+      expect(unreadCount(back)).toBe(1);
+      expect(unreadMessage(s, 9999).ok).toBe(false);
     });
 
     it('keeps what was read through a save and a load', () => {
