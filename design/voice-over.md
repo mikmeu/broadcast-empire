@@ -12,7 +12,7 @@ Everything Uncle Tabby and Penny Cash say in the tutorial, in the order a player
 
 ## To record
 
-7 lines wait for a recording. Until a file is in, the line is shown and not heard: `one-station.mp3` (new), `event-hall.mp3` (new), `talent-show.mp3` (new), `rivalry.mp3` (new), `takeovers.mp3` (new), `transmitters.mp3` (new), `third-tv.mp3` (new). Each is marked below.
+Nothing: every line has its recording.
 
 ## The four voices
 
@@ -317,8 +317,7 @@ Said: After a month in the black, once the money covers the cheapest license the
 ### 8. Standing still
 
 File: `one-station.mp3`  
-Said: Once the first weeks are over and six monthly reports are in, while the company still has one channel in one region.  
-**To record: a new line.**
+Said: Once the first weeks are over and six monthly reports are in, while the company still has one channel in one region.
 
 > A plain word, since nobody else will say it. A station in one region does not last. Your listeners drift to the rivals as they get better, and your wages only go up. Buy a second region or start a second station while the money is still there. Standing still is the slow way to close.
 
@@ -472,16 +471,14 @@ Said: Once the money above the reserve covers a concert.
 ### 30. An event hall
 
 File: `event-hall.mp3`  
-Said: Once a channel has held an event at an outside venue and the company has no event hall.  
-**To record: a new line.**
+Said: Once a channel has held an event at an outside venue and the company has no event hall.
 
 > Every event you hold outside pays rent. Build an event hall with a stage, seats and a control room, keep a technician on the staff, and hold the next one at home for less.
 
 ### 31. Talent shows
 
 File: `talent-show.mp3`  
-Said: Once talent shows are researched and no event hall has a jury table.  
-**To record: a new line.**
+Said: Once talent shows are researched and no event hall has a jury table.
 
 > Talent shows are here. Put a jury table in your event hall, pick three of your hosts to judge and one to present. Their fame draws the viewers, and the viewers pay to vote.
 
@@ -621,32 +618,28 @@ Said: When the company has a second office.
 ### 51. A rival has noticed you
 
 File: `rivalry.mp3`  
-Said: Once a rival watches you (0.23.0, #410).  
-**To record: a new line.**
+Said: Once a rival watches you (0.23.0, #410).
 
 > A rival has noticed you. You are big enough now to be in its way, and it will not forget it. The Competition panel shows how closely each one watches you, and how much it has to spend.
 
 ### 52. Rivals will sell
 
 File: `takeovers.mp3`  
-Said: Once takeovers are open, a rival channel has a region for sale and the company has its price over the dividend reserve (0.23.0, #476).  
-**To record: a new line.**
+Said: Once takeovers are open, a rival channel has a region for sale and the company has its price over the dividend reserve (0.23.0, #476).
 
 > Rivals will sell now. Buy a rival’s licence in one region and part of its listeners come with it. The price is in the Competition panel, and it rises the more the rival minds you and the richer it is. EPB is not for sale.
 
 ### 53. A stronger signal
 
 File: `transmitters.mp3`  
-Said: Once transmitters are open, tier 1 is researched and a step costs less than the cash over the dividend reserve (0.23.0, #478).  
-**To record: a new line.**
+Said: Once transmitters are open, tier 1 is researched and a step costs less than the cash over the dividend reserve (0.23.0, #478).
 
 > Your licences can carry further now. A stronger transmitter reaches more people in its region, and they like what they hear a little more. Each step is in Licences, next to the licence. The one in your home town stands where you can see it.
 
 ### 54. A third TV channel
 
 File: `third-tv.mp3`  
-Said: Once a third TV channel is open, two TV channels are on air and a TV licence is free or at auction (0.23.0, #479).  
-**To record: a new line.**
+Said: Once a third TV channel is open, two TV channels are on air and a TV licence is free or at auction (0.23.0, #479).
 
 > You can run a third TV channel now. The authority still issues a TV licence now and then, and the last ones come late. When one is up for auction in Licences, a new channel can bid for it.
 
