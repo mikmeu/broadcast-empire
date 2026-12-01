@@ -817,7 +817,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           'People are hired from the **hiring pool**, on the Hiring tab of the Staff window. The kinds of staff are grouped under Hosts, Content, Management, Business and Support, in the pool and in the list of your people alike. The pool is new on the 1st of every month; whoever you don’t hire is gone. Each candidate has a **skill** from 1 to 100, and a salary that goes with it. The salaries below are those of normal; the [[saving|difficulty]] makes them lower or higher.',
-          `Once more than ${CONTROLS_FROM} people work for you, the Staff window can sort everyone by skill, morale, shows, salary or the day they were hired, and hosts by fame (since 0.17.0). You can find someone by name, and show only those who need attention or whose morale is under ${STRIKES.below}. The count on each tab is of those who match.`,
+          `Once more than ${CONTROLS_FROM} people work for you, the Staff window can sort everyone by skill, morale, shows, salary or the day they were hired, and hosts by fame (since 0.17.0). You can find someone by name, and show only those who need attention whose morale is under ${STRIKES.below}, or who are ill or on leave. The count on each tab is of those who match. Whoever is away today is also named in a line above the tabs, whatever the size of the company; a name takes you to that person’s tab (since 0.23.1).`,
         ],
       },
       {
