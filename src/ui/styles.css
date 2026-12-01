@@ -1817,6 +1817,37 @@ button.help-link:hover {
   gap: 2px;
 }
 
+/* The to-do list (#500): the same look as the groups, with a field to add a line and a delete button on each. */
+.inbox-todo ul + h3,
+.inbox-todo ul + p,
+.inbox-todo ul + button {
+  margin-top: 14px;
+}
+
+.inbox-todo-add {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.inbox-todo-add input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.inbox-todo li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.inbox-todo li.done strong {
+  text-decoration: line-through;
+  font-weight: normal;
+  opacity: 0.6;
+}
+
 /* Back to the list: only on a narrow screen, where the list and the e-mail take turns. */
 .inbox-back {
   display: none;

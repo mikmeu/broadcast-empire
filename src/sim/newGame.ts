@@ -112,6 +112,8 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     messages: [],
     nextMessageId: 1,
     mailOff: [],
+    todos: [],
+    nextTodoId: 1,
     negativeMonths: 0,
     bailedOut: false,
     bankrupt: false,

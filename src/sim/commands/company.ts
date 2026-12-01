@@ -6,6 +6,7 @@ import { cleanName } from '../newGame';
 import { decadeBlocker, decadeCost, researchBlocker, researchCost } from '../tech';
 import { isUnlocked, lockedReason } from '../unlocks';
 import { getTech, type TechId } from '../../config/tech';
+import { MAX_TODOS, TODO_LENGTH } from '../../config/balance';
 import { MAIL_GROUPS, type MailGroup } from '../inbox';
 import { addMessage, type GameState } from '../state';
 import { type ActionResult, act, fail } from './core';
@@ -33,6 +34,42 @@ export function setMailGroup(state: GameState, group: MailGroup, on: boolean): A
   return act(state, (draft) => {
     if (!MAIL_GROUPS.some((g) => g.id === group)) return fail('There is no such group of e-mail.');
     draft.mailOff = on ? draft.mailOff.filter((g) => g !== group) : draft.mailOff.includes(group) ? draft.mailOff : [...draft.mailOff, group];
+  });
+}
+
+/** Adds a line to the to-do list (#500). Time, money and the random draws are not touched. */
+export function addTodo(state: GameState, text: string): ActionResult {
+  return act(state, (draft) => {
+    const line = text.replace(/\s+/g, ' ').trim();
+    if (!line) return fail('Write what you want to do.');
+    if (line.length > TODO_LENGTH) return fail(`Keep it to ${TODO_LENGTH} letters.`);
+    if (draft.todos.length >= MAX_TODOS) return fail(`The list holds ${MAX_TODOS} lines. Clear some first.`);
+    draft.todos.push({ id: draft.nextTodoId, text: line, done: false, day: draft.day });
+    draft.nextTodoId += 1;
+  });
+}
+
+/** Ticks a line of the to-do list off, or back on. */
+export function setTodoDone(state: GameState, id: number, done: boolean): ActionResult {
+  return act(state, (draft) => {
+    const todo = draft.todos.find((t) => t.id === id);
+    if (!todo) return fail('That line is no longer on the list.');
+    todo.done = done;
+  });
+}
+
+/** Takes a line off the to-do list. */
+export function removeTodo(state: GameState, id: number): ActionResult {
+  return act(state, (draft) => {
+    if (!draft.todos.some((t) => t.id === id)) return fail('That line is no longer on the list.');
+    draft.todos = draft.todos.filter((t) => t.id !== id);
+  });
+}
+
+/** Takes every ticked line off the to-do list. */
+export function clearDoneTodos(state: GameState): ActionResult {
+  return act(state, (draft) => {
+    draft.todos = draft.todos.filter((t) => !t.done);
   });
 }
 

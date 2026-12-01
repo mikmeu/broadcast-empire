@@ -485,12 +485,12 @@ describe('saves from before transmitters (#478)', () => {
   });
 });
 
-// Version 93 (0.23.1, #499).
+// Version 94 (0.23.1, #499).
 describe('saves from before a flex worker had a standing choice (#499)', () => {
   it('load with their flex workers as they were: no focus, and the game goes on', () => {
     const s = structuredClone(advance(station(), 3)) as unknown as GameState;
     s.flexWorkers = [{ id: 'flex-1', name: 'Flo Flex', salary: 2_500, hiredOn: s.day }];
-    const loaded = fromSaveFile({ version: 92, savedAt: 1, state: s as never });
+    const loaded = fromSaveFile({ version: 93, savedAt: 1, state: s as never });
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.flexWorkers).toHaveLength(1);
     expect(loaded.state.flexWorkers[0]!.focus).toBeUndefined();

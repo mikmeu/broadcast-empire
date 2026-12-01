@@ -1,9 +1,9 @@
-import { useEffect } from 'react';
-import { MAX_MESSAGES } from '../../config/balance';
-import { readAllMessages, readMessage, setMailGroup, unreadMessage } from '../../sim/actions';
+import { useEffect, useState } from 'react';
+import { MAX_MESSAGES, MAX_TODOS, TODO_LENGTH } from '../../config/balance';
+import { addTodo, clearDoneTodos, readAllMessages, readMessage, removeTodo, setMailGroup, setTodoDone, unreadMessage } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { MAIL_GROUPS, addressOf, letterOf, priorityOf, subjectOf, unreadCount, yourAddress, type Priority } from '../../sim/inbox';
-import type { GameState, Message } from '../../sim/state';
+import type { GameState, Message, Todo } from '../../sim/state';
 import type { ScreenProps } from '../App';
 import { SenderAvatar } from '../Avatar';
 import { HelpLink } from '../HelpLink';
@@ -35,12 +35,13 @@ function PriorityMark({ message }: { message: Message }) {
  */
 export function InboxScreen({ onGo, labelOf }: ScreenProps) {
   const game = useGame();
-  const { open, filter, settings, read, setFilter, showSettings } = useInbox();
+  const { open, filter, pane, read, setFilter, togglePane, closePane } = useInbox();
   const run = useGameStore((s) => s.run);
   const mail = [...game.messages].reverse();
   const listed = mail.filter(shows(filter));
   const message = game.messages.find((m) => m.id === open);
   const unread = unreadCount(game);
+  const todosOpen = game.todos.filter((t) => !t.done).length;
 
   // An e-mail that is open has been read.
   useEffect(() => {
@@ -48,7 +49,7 @@ export function InboxScreen({ onGo, labelOf }: ScreenProps) {
   }, [message?.id, message?.read]);
 
   return (
-    <div className={message || settings ? 'inbox reading' : 'inbox'}>
+    <div className={message || pane !== 'mail' ? 'inbox reading' : 'inbox'}>
       <section className="inbox-list" aria-label="E-mails">
         <div className="inbox-tools">
           <div className="segmented" role="tablist" aria-label="Show">
@@ -62,8 +63,11 @@ export function InboxScreen({ onGo, labelOf }: ScreenProps) {
           <button type="button" onClick={() => run(readAllMessages)} disabled={unread === 0}>
             Mark all as read
           </button>
-          <button type="button" className={settings ? 'active' : undefined} aria-pressed={settings} onClick={() => showSettings(!settings)}>
+          <button type="button" className={pane === 'groups' ? 'active' : undefined} aria-pressed={pane === 'groups'} onClick={() => togglePane('groups')}>
             Which e-mails{game.mailOff.length > 0 ? ` (${game.mailOff.length} off)` : ''}
+          </button>
+          <button type="button" className={pane === 'todo' ? 'active' : undefined} aria-pressed={pane === 'todo'} onClick={() => togglePane('todo')}>
+            To do{todosOpen > 0 ? ` (${todosOpen})` : ''}
           </button>
           <HelpLink article="inbox" />
         </div>
@@ -93,8 +97,10 @@ export function InboxScreen({ onGo, labelOf }: ScreenProps) {
         <p className="muted small">The last {MAX_MESSAGES} e-mails are kept.</p>
       </section>
       <section className="inbox-mail" aria-label="E-mail">
-        {settings ? (
-          <MailGroups game={game} onBack={() => showSettings(false)} />
+        {pane === 'groups' ? (
+          <MailGroups game={game} onBack={closePane} />
+        ) : pane === 'todo' ? (
+          <TodoList game={game} onBack={closePane} />
         ) : message ? (
           <Mail game={game} message={message} onBack={() => read(null)} onGo={onGo} labelOf={labelOf} />
         ) : (
@@ -128,6 +134,70 @@ function MailGroups({ game, onBack }: { game: GameState; onBack: () => void }) {
           </li>
         ))}
       </ul>
+    </article>
+  );
+}
+
+/** Your own to-do list (#500): kept with the company, so you know what to pick up next time. The game never reads it. */
+function TodoList({ game, onBack }: { game: GameState; onBack: () => void }) {
+  const run = useGameStore((s) => s.run);
+  const [text, setText] = useState('');
+  const add = () => {
+    // A line that is refused shows why in a toast and stays in the field.
+    if (run((s) => addTodo(s, text))) setText('');
+  };
+  const open = game.todos.filter((t) => !t.done);
+  const done = game.todos.filter((t) => t.done);
+  const line = (t: Todo) => (
+    <li key={t.id} className={t.done ? 'done' : undefined}>
+      <label>
+        <input type="checkbox" checked={t.done} onChange={(e) => run((s) => setTodoDone(s, t.id, e.target.checked))} />
+        <span>
+          <strong>{t.text}</strong>
+          <span className="muted small">Written {formatDate(t.day)}</span>
+        </span>
+      </label>
+      <button type="button" aria-label={`Delete “${t.text}”`} title="Delete" onClick={() => run((s) => removeTodo(s, t.id))}>
+        ×
+      </button>
+    </li>
+  );
+  return (
+    <article className="inbox-groups inbox-todo">
+      <button type="button" className="inbox-back" onClick={onBack}>
+        ‹ Back
+      </button>
+      <h2 className="inbox-title">To do</h2>
+      <p className="muted">Your own list, saved with your company. It is here when you come back.</p>
+      <form
+        className="inbox-todo-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input type="text" value={text} maxLength={TODO_LENGTH} placeholder="What do you want to do next?" aria-label="New line for the to-do list" onChange={(e) => setText(e.target.value)} />
+        <button type="submit" className="primary">
+          Add
+        </button>
+      </form>
+      {game.todos.length === 0 ? (
+        <Empty>Nothing on the list.</Empty>
+      ) : (
+        <>
+          <ul>{open.map(line)}</ul>
+          {done.length > 0 && (
+            <>
+              <h3 className="small muted">Ticked off</h3>
+              <ul>{done.map(line)}</ul>
+              <button type="button" onClick={() => run(clearDoneTodos)}>
+                Clear ticked
+              </button>
+            </>
+          )}
+        </>
+      )}
+      <p className="muted small">Up to {MAX_TODOS} lines.</p>
     </article>
   );
 }
