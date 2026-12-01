@@ -551,14 +551,45 @@ function RivalHosts({ game }: { game: GameState }) {
   );
 }
 
+/** The job of one person, for the name line, so it shows whatever tab or state they are in (#498). */
+const ROLE_TITLES: Record<Role, string> = {
+  host: 'Host',
+  production: 'Production',
+  writer: 'Writer',
+  editor: 'Video editor',
+  engineer: 'Audio engineer',
+  scheduler: 'Music scheduler',
+  channelManager: 'Channel manager',
+  manager: 'Department manager',
+  sales: 'Sales',
+  marketing: 'Marketing',
+  researcher: 'R&D',
+  cleaner: 'Cleaner',
+  technician: 'Technician',
+  maintenance: 'Maintenance',
+  cook: 'Cook',
+  clerk: 'Post room clerk',
+  guard: 'Guard',
+  talentManager: 'Talent manager',
+  recruiter: 'Recruiter',
+  lawyer: 'Lawyer',
+  callAgent: 'Call agent',
+  journalist: 'Journalist',
+  meteorologist: 'Meteorologist',
+  psychologist: 'Psychologist',
+};
+
 /** `breakdown` is what their morale is made of, and `thought` the first thing on their mind (0.20.0). */
 export function PersonDetails({ person, breakdown, thought }: { person: Person; breakdown?: string; thought?: Thought }) {
   const day = useGameStore((s) => s.game?.day ?? 0);
+  const technician = useGameStore((s) => (s.game ? technicianTitle(s.game) : 'Technician'));
   const age = ageOf({ day }, person);
+  const job = person.role === 'technician' ? technician : ROLE_TITLES[person.role];
   return (
     <div className="person-main">
       <div className="person-name">
         {person.name}
+        {!person.department && <span className="muted job-title"> · {job}</span>}
         {age !== null && <span className="muted" title={isEmployee(person) && person.bornOn !== undefined ? `Retires on ${formatDate(retiresOn(person.bornOn))}` : undefined}> · {age}</span>}
         {person.department && <span className="muted"> · {DEPARTMENT_NAMES[person.department]} manager</span>}
         {isEmployee(person) && <LevelBadge employee={person} />}
