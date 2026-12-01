@@ -27,7 +27,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 93;
+export const SAVE_VERSION = 94;
 
 export interface SaveFile {
   version: number;
@@ -999,6 +999,8 @@ const MIGRATIONS: Record<number, Migration> = {
     s.nextTodoId ??= 1;
     return s;
   },
+  // A flex worker's standing choice (0.23.1, #499): `FlexWorker.focus` is optional, and a flex worker without one stands in for anyone but a host, as before.
+  93: (old) => structuredClone(old),
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */

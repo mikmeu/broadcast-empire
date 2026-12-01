@@ -1,9 +1,9 @@
 import { Fragment, useState } from 'react';
 import { AWARDS, CALLS, EDITORS, ENGINEERS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
-import { ageOf, retiresOn, tempPrice } from '../../sim/life';
+import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
 import { poachCooldown, poachTargets } from '../../sim/poaching';
 import { engineeredShows, hostSkill, scheduledChannels, showLoad } from '../../sim/broadcast';
 import { sameSlot, standInFor } from '../../sim/backup';
@@ -19,7 +19,7 @@ import { FURNITURE } from '../../config/office';
 import { packingBlocker } from '../../sim/merchandise';
 import { DEPARTMENT_NAMES, hasCourses, inHouseCourse, onAirtime, onDeals, onOrders, onTill, promotionBlocker, promotionDepartment, talentBlocker, talentCost, trainingBlocker, trainingCost, workshops, xpForNextLevel } from '../../sim/staff';
 import { salaryFor } from '../../sim/economy';
-import type { Department, Employee, GameState, Meeting, Person, Role, TeamId } from '../../sim/state';
+import type { Department, Employee, FlexFocus, FlexWorker, GameState, Meeting, Person, Role, TeamId } from '../../sim/state';
 import { Avatar } from '../Avatar';
 import { FEATURES } from '../../config/unlocks';
 import { canHire, isUnlocked } from '../../sim/unlocks';
@@ -223,6 +223,8 @@ function FlexWorkers({ game }: { game: GameState }) {
               <strong>{f.name}</strong> <span className="muted">· flex worker · {formatMoney(f.salary)}/mo</span>
             </span>
             <Tag tone={covering ? 'warning' : 'good'}>{covering ? `Stands in for ${covering.name} until ${formatDate(covering.away!.until - 1)}` : 'Free'}</Tag>
+            <FlexPlace game={game} flex={f} covering={covering} />
+            <FlexFocusSelect flex={f} />
             <button title={`Let ${f.name} go. Severance is ${SEVERANCE_MONTHS} months of pay.${covering ? ` ${covering.name} has nobody then.` : ''}`} onClick={() => run((s) => letFlexWorkerGo(s, f.id))}>
               Let go
             </button>
@@ -239,14 +241,76 @@ function FlexWorkers({ game }: { game: GameState }) {
   );
 }
 
+/** Who a flex worker may be put on today: everyone away but the hosts (#499). */
+const flexTargets = (game: GameState) => game.employees.filter((e) => flexBlocker(game, e) === null);
+
+/** Picks whom a flex worker stands in for today (0.23.1, #499). When that person is back, the game places them again by itself. */
+function FlexPlace({ game, flex, covering }: { game: GameState; flex: FlexWorker; covering: Employee | undefined }) {
+  const run = useGameStore((s) => s.run);
+  const targets = flexTargets(game).filter((e) => e.id !== covering?.id);
+  return (
+    <label className="backup-select">
+      <span className="small">Stands in for</span>
+      <select
+        value=""
+        disabled={targets.length === 0}
+        title={targets.length === 0 ? 'Nobody else is away.' : 'Pick who they stand in for. Whoever they stood in for loses them, and an agency temp on the person you pick goes. When that person is back, the game places them again by itself.'}
+        onChange={(e) => e.target.value && run((s) => placeFlexWorker(s, flex.id, e.target.value))}
+      >
+        <option value="">{covering ? `${covering.name} (now)` : 'Nobody (free)'}</option>
+        {targets.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.name} · {roleName(game, e.role).toLowerCase()}
+            {e.away!.temp ? (e.away!.temp.flexId ? ` · flex: ${e.away!.temp.name}` : ' · agency temp') : ''}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const FOCUS_NAMES: Record<FlexFocus, string> = { channelManager: 'Channel managers only', production: 'Production only' };
+
+/** Picks whom a flex worker stands in for by themselves from now on (0.23.1, #499). */
+function FlexFocusSelect({ flex }: { flex: FlexWorker }) {
+  const run = useGameStore((s) => s.run);
+  return (
+    <label className="backup-select">
+      <span className="small">Covers by themselves</span>
+      <select
+        value={flex.focus ?? ''}
+        title="Who they stand in for without you asking, now and in the future. Anyone but a host, or only channel managers, or only the production team. Where you put them yourself stays as it is."
+        onChange={(e) => run((s) => setFlexFocus(s, flex.id, (e.target.value || null) as FlexFocus | null))}
+      >
+        <option value="">Anyone but a host</option>
+        {(Object.keys(FOCUS_NAMES) as FlexFocus[]).map((k) => (
+          <option key={k} value={k}>
+            {FOCUS_NAMES[k]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** How many names the strip of those who are away lists before it says “+N more” (#497). */
 const AWAY_STRIP_MAX = 6;
 
 /** Everyone who is ill or on leave today, with a button for each that opens their tab (#497). */
 function AwayStrip({ game, onPick }: { game: GameState; onPick: (tab: string) => void }) {
+  const run = useGameStore((s) => s.run);
   const away = awayStaff(game);
   if (away.length === 0) return null;
   const shown = away.slice(0, AWAY_STRIP_MAX);
+  // A free flex worker who may be put on someone nobody covers (#499). One each, in the order of the strip.
+  const free = freeFlexWorkers(game);
+  const placed = new Set<string>();
+  const helper = (e: Employee) => {
+    if (e.away!.temp || flexBlocker(game, e) !== null) return undefined;
+    const flex = free.find((f) => !placed.has(f.id));
+    if (flex) placed.add(flex.id);
+    return flex;
+  };
   return (
     <p className="small away-strip">
       <strong>Away now ({away.length}):</strong>{' '}
@@ -262,6 +326,19 @@ function AwayStrip({ game, onPick }: { game: GameState; onPick: (tab: string) =>
               ({roleName(game, employee.role).toLowerCase()}, {reason === 'leave' ? 'on leave' : 'ill'} until {formatDate(until - 1)}
               {standInFor(game, employee) || employee.away!.temp ? ', someone stands in' : ''})
             </span>
+            {(() => {
+              const flex = helper(employee);
+              return (
+                flex && (
+                  <>
+                    {' '}
+                    <button className="link" title={`${flex.name} is a free flex worker. Put them on ${employee.name}.`} onClick={() => run((s) => placeFlexWorker(s, flex.id, employee.id))}>
+                      Put {flex.name} on it
+                    </button>
+                  </>
+                )
+              );
+            })()}
           </span>
         );
       })}

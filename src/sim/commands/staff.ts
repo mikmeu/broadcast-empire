@@ -3,7 +3,7 @@
 import { LIFE, MORALE, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
 import { coachBlocker, isUnsafe, startCoaching } from '../conduct';
 import { personName } from '../generate';
-import { lifeRng, tempBlocker, tempPrice } from '../life';
+import { assignFlex, flexBlocker, lifeRng, tempBlocker, tempPrice } from '../life';
 import { furnitureSpec, ROOM_TYPE_NAMES, inText, type FurnitureType } from '../../config/office';
 import { salaryFor, spend } from '../economy';
 import { refuseRaise } from '../awards';
@@ -13,7 +13,7 @@ import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
 import { DEPARTMENT_NAMES, brandLimit, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
-import { addHeadline, addMessage, newId, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
+import { addHeadline, addMessage, newId, type FlexFocus, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
 import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, payStrikeBonus } from '../morale';
 import { TEAMS } from '../teams';
 import { type ActionResult, act, fail, formatEuro } from './core';
@@ -113,6 +113,38 @@ export function hireFlexWorker(state: GameState): ActionResult {
     const id = newId(draft, 'flex');
     draft.flexWorkers.push({ id, name: personName(lifeRng(draft, id, 'flex')), salary: LIFE.flex.salary, hiredOn: draft.day });
     return id;
+  });
+}
+
+/**
+ * Puts a flex worker on someone who is away today (0.23.1, #499). Whoever they stood in for loses their cover (but may get another
+ * free flex worker the same day); an agency temp on the person goes, and a flex worker on them is freed. The choice beats the
+ * flex worker's standing choice and a temp sent away earlier.
+ */
+export function placeFlexWorker(state: GameState, flexId: Id, employeeId: Id): ActionResult {
+  return act(state, (draft) => {
+    const flex = draft.flexWorkers.find((f) => f.id === flexId);
+    if (!flex) return fail('That flex worker is gone already.');
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee) return fail('That person doesn’t work here.');
+    const blocked = flexBlocker(draft, employee);
+    if (blocked) return fail(blocked);
+    if (employee.away!.temp?.flexId === flexId) return fail(`${flex.name} stands in for ${employee.name} already.`);
+    for (const e of draft.employees) if (e.away?.temp?.flexId === flexId) e.away.temp = null;
+    delete employee.away!.noFlex;
+    employee.away!.temp = { name: flex.name, salary: 0, flexId };
+    assignFlex(draft);
+  });
+}
+
+/** Sets whom a flex worker stands in for by themselves from now on, or anyone but a host (0.23.1, #499). Where they stand in today stays as it is. */
+export function setFlexFocus(state: GameState, flexId: Id, focus: FlexFocus | null): ActionResult {
+  return act(state, (draft) => {
+    const flex = draft.flexWorkers.find((f) => f.id === flexId);
+    if (!flex) return fail('That flex worker is gone already.');
+    if (focus) flex.focus = focus;
+    else delete flex.focus;
+    assignFlex(draft);
   });
 }
 

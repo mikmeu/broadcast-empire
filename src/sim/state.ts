@@ -234,7 +234,12 @@ export interface FlexWorker {
   /** The monthly pay. */
   salary: number;
   hiredOn: number;
+  /** A standing choice (0.23.1, #499): the only people this flex worker stands in for by themselves. Missing: anyone but a host. */
+  focus?: FlexFocus;
 }
+
+/** Whom a flex worker covers by themselves: only channel managers, or only the production team. */
+export type FlexFocus = 'channelManager' | 'production';
 
 // --- Broadcasting ---
 
