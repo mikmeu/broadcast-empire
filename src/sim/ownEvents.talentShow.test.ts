@@ -177,7 +177,7 @@ describe('the talent show (#405)', () => {
   it('is introduced by Penny once it is researched and no hall has a jury table', () => {
     const hint = HINTS.find((h) => h.id === 'talent-show')!;
     expect(hint.speaker).toBe('penny');
-    expect(TO_RECORD['talent-show']).toBe('new');
+    expect(TO_RECORD['talent-show']).toBeUndefined();
     const { s: withTable } = hallWithHosts();
     expect(DUE['talent-show']!(createInitialState(1))).toBe(false);
     expect(DUE['talent-show']!(withTable)).toBe(false);

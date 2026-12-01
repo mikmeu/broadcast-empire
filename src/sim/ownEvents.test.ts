@@ -193,7 +193,7 @@ describe('venues and the event hall (#404)', () => {
   it('Penny points at an event hall once an event was held outside and there is none', () => {
     const hint = HINTS.find((h) => h.id === 'event-hall')!;
     expect(hint.speaker).toBe('penny');
-    expect(TO_RECORD['event-hall']).toBe('new');
+    expect(TO_RECORD['event-hall']).toBeUndefined();
     const s = station();
     expect(DUE['event-hall']!(s)).toBe(false);
     const held = ok(stageEvent(s, s.channels[0]!.id, 'concert', 'small', null));

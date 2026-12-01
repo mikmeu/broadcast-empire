@@ -153,7 +153,7 @@ describe('Penny says a rival has noticed you (0.23.0, #410)', () => {
     expect(DUE.rivalry!(s)).toBe(false);
     s.rivals[0]!.rivalry = RIVALRY.watch;
     expect(DUE.rivalry!(s)).toBe(true);
-    expect(TO_RECORD.rivalry).toBe('new');
+    expect(TO_RECORD.rivalry).toBeUndefined();
   });
 });
 
@@ -168,6 +168,6 @@ describe('Penny says a third TV channel is open (0.23.0, #479)', () => {
     );
     s.licensesIssued.tv.coast = (s.licensesIssued.tv.coast ?? 0) + 1;
     expect(DUE['third-tv']!(s)).toBe(true);
-    expect(TO_RECORD['third-tv']).toBe('new');
+    expect(TO_RECORD['third-tv']).toBeUndefined();
   });
 });
