@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RIVALRY } from '../config/balance';
 import { buyLicense, createChannel, hire, placeBid, setChannelManager, setRoomType, type ActionResult } from './actions';
 import { addMissingEquipment, autoPlaceFurniture, rentRoom, setUpMasterControl, setUpPostRoom } from './fixtures';
 import { issueLicenses } from './auctions';
@@ -82,6 +83,7 @@ describe('license auctions', () => {
   it('a rival outbids a low bid and launches its TV channel', () => {
     const s = tvStation();
     s.day = jan1(1975) + 3;
+    for (const r of s.rivals) r.money = 2_000_000;
     s.auctions.push({ id: 'a1', medium: 'tv', regionId: 'north', reserve: 100_000, endsOn: s.day + 1, interested: 1, bid: null, holder: null });
     const bid = ok(placeBid(s, 'a1', s.tvId, 100_000));
     const after = tick(bid);
@@ -89,6 +91,100 @@ describe('license auctions', () => {
     expect(after.money).toBeGreaterThan(bid.money - 100_000);
     const rivalTv = after.rivals.flatMap((r) => r.channels).filter((c) => c.medium === 'tv' && c.regionIds.includes('north'));
     expect(rivalTv.length).toBeGreaterThan(1);
+  });
+
+  describe('what rivals can pay (#414)', () => {
+    /** A TV auction in the north on the day it closes, with every rival's money set. */
+    function closing(money: (r: GameState['rivals'][number]) => number): GameState & { tvId: string } {
+      const s = tvStation();
+      s.day = jan1(1975) + 3;
+      for (const r of s.rivals) r.money = money(r);
+      s.auctions.push({ id: 'a1', medium: 'tv', regionId: 'north', reserve: 100_000, endsOn: s.day + 1, interested: 3, bid: null, holder: null });
+      return s;
+    }
+    const totalMoney = (s: GameState) => s.rivals.reduce((sum, r) => sum + r.money, 0);
+
+    it('a rival that cannot reach the reserve does not bid, and your reserve bid wins', () => {
+      const s = closing(() => 0);
+      const after = tick(ok(placeBid(s, 'a1', s.tvId, 100_000)));
+      expect(after.licenses.some((l) => l.channelId === s.tvId && l.regionId === 'north')).toBe(true);
+    });
+
+    it('a bid is capped by what the rival has to spare, and the winner pays it', () => {
+      const s = closing((r) => RIVALRY.startMoney[r.personality] * RIVALRY.shortBelow + 150_000);
+      const before = totalMoney(s);
+      const after = tick(ok(placeBid(s, 'a1', s.tvId, 100_000)));
+      const paid = before - totalMoney(after);
+      // A day's ad income comes back in the same tick.
+      expect(paid).toBeGreaterThanOrEqual(90_000);
+      expect(paid).toBeLessThanOrEqual(150_000);
+      expect(after.licenses.some((l) => l.channelId === s.tvId && l.regionId === 'north')).toBe(false);
+    });
+
+    it('rivalry pushes a bid up', () => {
+      const s = closing(() => 5_000_000);
+      const pushedState = structuredClone(s);
+      for (const r of pushedState.rivals) r.rivalry = 1;
+      const paid = (state: GameState) => totalMoney(s) - totalMoney(tick(state));
+      expect(paid(pushedState)).toBeGreaterThan(paid(s));
+    });
+
+    it('every wanting rival still draws its bid, whatever its money', () => {
+      // A radio auction where the winner only extends a channel, so nothing else is drawn after the bids.
+      const radio = (money: number) => {
+        const s = tvStation();
+        s.day = jan1(1975) + 3;
+        for (const r of s.rivals) r.money = money;
+        const region = (['north', 'coast', 'heartland', 'highlands'] as const).find((reg) => s.rivals.some((r) => r.channels.some((c) => c.medium === 'radio' && !c.regionIds.includes(reg))))!;
+        s.auctions.push({ id: 'a1', medium: 'radio', regionId: region, reserve: 10_000, endsOn: s.day + 1, interested: 3, bid: null, holder: null });
+        return s;
+      };
+      expect(tick(radio(0)).rngState).toBe(tick(radio(5_000_000)).rngState);
+    });
+  });
+
+  describe('the TV channel limit (#479)', () => {
+    /** Two empty TV channels, each with a bid in an auction that closes tomorrow, while one TV channel is on air and the third is not open. */
+    function twoBidders(): GameState & { second: string; third: string } {
+      let s: GameState & { lastId?: string } = tvStation();
+      s.unlocked = s.unlocked.filter((f) => f !== 'thirdTvChannel');
+      s.day = jan1(1975) + 3;
+      s.money = 20_000_000;
+      for (const r of s.rivals) r.money = 0;
+      s = ok(createChannel(s, { name: 'Test TV 2', logo, medium: 'tv' }));
+      const second = s.lastId!;
+      s = ok(createChannel(s, { name: 'Test TV 3', logo, medium: 'tv' }));
+      const third = s.lastId!;
+      s.auctions.push({ id: 'a1', medium: 'tv', regionId: 'north', reserve: 100_000, endsOn: s.day + 1, interested: 0, bid: null, holder: null });
+      s.auctions.push({ id: 'a2', medium: 'tv', regionId: 'coast', reserve: 100_000, endsOn: s.day + 1, interested: 0, bid: null, holder: null });
+      s = ok(placeBid(s, 'a1', second, 200_000));
+      s = ok(placeBid(s, 'a2', third, 200_000));
+      return Object.assign(s, { second, third });
+    }
+
+    it('withdraws a bid that would make a channel too many when the auction closes', () => {
+      const s = twoBidders();
+      const after = tick(s);
+      expect(after.licenses.some((l) => l.channelId === s.second && l.regionId === 'north')).toBe(true);
+      expect(after.licenses.some((l) => l.channelId === s.third)).toBe(false);
+      expect(after.messages.some((m) => /Your bid for the TV license in .* was withdrawn: You run two TV channels already/.test(m.text))).toBe(true);
+      // Only the first bid was paid.
+      expect(after.ledger.purchases - s.ledger.purchases).toBe(200_000);
+    });
+
+    it('lets both win once the third channel is open', () => {
+      const s = twoBidders();
+      s.unlocked = [...s.unlocked, 'thirdTvChannel'];
+      const after = tick(s);
+      expect(after.licenses.some((l) => l.channelId === s.third && l.regionId === 'coast')).toBe(true);
+    });
+
+    it('refuses a bid from an empty channel when two TV channels are on air and the third is not open', () => {
+      const s = twoBidders();
+      const after = structuredClone(tick(s));
+      after.auctions.push({ id: 'a3', medium: 'tv', regionId: 'highlands', reserve: 100_000, endsOn: after.day + 5, interested: 0, bid: null, holder: null });
+      expect(error(placeBid(after, 'a3', s.third, 200_000))).toMatch(/You run two TV channels already/);
+    });
   });
 
   it('a license nobody bids on can be bought at the list price', () => {

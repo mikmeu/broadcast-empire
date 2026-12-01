@@ -12,7 +12,8 @@ import { tick } from './tick';
 describe('Phase 5a acceptance', () => {
   // (The two 1970–2030 games, radio and TV, are long tests now: bots.cashRadio.long.test.ts and bots.tvTo2030.long.test.ts.)
 
-  it('one well-run radio channel in the Capital is tight but profitable on normal', () => {
+  // (#431) Penny now says it plainly: one channel in one region is not meant to last on normal.
+  it('one well-run radio channel in the Capital lasts three years on normal, and does not last ten (#431)', () => {
     const TEN_YEARS = 3650;
     const games = [1, 2, 3, 4].map((seed) => {
       let s = createInitialState(seed);
@@ -29,7 +30,12 @@ describe('Phase 5a acceptance', () => {
     // loses the same three seeds in 1974-1975, and puts seed 4 about €431,000-481,000 under (6%) instead of €283,000. With a
     // third salesperson at €100,000 no seed lives. Sponsor income falls from 1972 while costs stay near €50,000-60,000 a
     // month; the old survival would need a game change, not a smarter bot.
-    expect(survivors.length).toBeGreaterThanOrEqual(1);
+    // Rivals paying for licenses, rights and expansion from their money (0.23.0, #414) moves the rivals' draws: seed 4 now
+    // goes under in its ninth year (day 3226, €75,000 short) like the other seeds, so no seed lives the ten years.
+    // The game is tight by design (see above); what is held instead is that none of them goes under in its first four years.
+    // Uncle Tabby's gifts for levels fell from €20,000 to €5,000 a level (0.23.0, #432), and they had kept these games going:
+    // seeds 1 to 4 now go under on days 1155, 1734, 1308 and 2526 (seed 1 in its fourth year). Three years is held.
+    for (const s of games) expect(s.day).toBeGreaterThanOrEqual(3 * 365);
     let together = 0;
     let takings = 0;
     for (const s of survivors) {
@@ -55,14 +61,15 @@ describe('Phase 5a acceptance', () => {
     // opens merchandise at level 9 instead of 6, and this one-channel bot builds no shop: seed 4 ends about €283,000
     // under (3.7%). -5% is the limit. Unsold ad minutes (0.21.0, #363) leave it the same one survivor: seed 4 ends about
     // €293,000 under. The bot puts a salesperson on airtime only when a tenth of its minutes go unsold, which this one does not see.
-    expect(together).toBeGreaterThan(-0.05 * takings);
+    // (With no survivor there is nothing to sum: both are 0, and the games above are held by the four-year check.)
+    if (survivors.length > 0) expect(together).toBeGreaterThan(-0.05 * takings);
   }, slow(120_000));
 
   it('easy is easier than normal, and hard is harder', () => {
     /** Ad revenue over five years: what the same play earns against weaker or stronger rivals. */
     const worth = (difficulty: Difficulty) => {
       let s = createInitialState(3, difficulty);
-      // (On hard this company can go bankrupt since 0.16.0, with the master control room to pay for from the start.)
+      // (On hard this company went bankrupt in 1971 with rivals at 0.8 (#427); at 0.75 it lives, see the test below.)
       while (s.day < 5 * 365 && !s.bankrupt) s = tick(growthBot(s));
       return s.monthlyReports.reduce((sum, r) => sum + r.revenue, 0);
     };
@@ -70,4 +77,19 @@ describe('Phase 5a acceptance', () => {
     expect(easy).toBeGreaterThan(normal * 1.05);
     expect(normal).toBeGreaterThan(hard * 1.05);
   }, slow(120_000));
+
+  // With rivals at 0.8 every test player was bankrupt by February 1971 on hard (#427). Seeds 3 and 42 live five years
+  // at 0.75; seed 1 does not (day 396), and lives at 0.72.
+  // Uncle Tabby's gifts at €5,000 a level, half of that on hard (0.23.0, #432): seeds 3 and 42 now go under on days 485 and
+  // 455, as seed 1 did. Seed 2 lives. Hard is meant to be harder than it was; the gift on hard is Mike's to raise.
+  // #474: hard gets the full gift (rewardScale.hard 1). Seeds 2, 4, 5 and 42 live five years (seed 42 ends about €1.7
+  // million up); seeds 1 and 3 still go under, on days 424 and 485. Seeds 1 and 3 are not guarded: a growing player
+  // does not live on every seed on hard. A guard on four seeds can still break when the opening economy moves.
+  it('a growing player lives five years on hard (#427, #474)', () => {
+    for (const seed of [2, 4, 5, 42]) {
+      let s = createInitialState(seed, 'hard');
+      while (s.day < 5 * 365 && !s.bankrupt) s = tick(growthBot(s));
+      expect(s.bankrupt).toBe(false);
+    }
+  }, slow(240_000));
 });

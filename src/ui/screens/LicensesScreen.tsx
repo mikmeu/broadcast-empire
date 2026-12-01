@@ -1,15 +1,18 @@
 import { REGION_ARTICLES } from '../../wiki/articles';
 import { useState } from 'react';
 import { AUDIENCES, getRegion, type Medium, type RegionId } from '../../config/world';
-import { buyLicense, dropLicense } from '../../sim/actions';
-import { ADS, REGULATOR, RENEWAL } from '../../config/balance';
+import { buyLicense, dropLicense, upgradeTransmitter } from '../../sim/actions';
+import { ADS, LICENSE_RAMP, LICENSE_RISE, REGULATOR, RENEWAL } from '../../config/balance';
 import { AD_LAW_DAY, adLimit } from '../../sim/adMinutes';
 import { formatDate } from '../../sim/calendar';
 import { holderAdvantage, recordOf } from '../../sim/regulator';
-import { barredUntil, freeLicenses, licenseMonthly, licensePrice, MEDIUM_NAMES, nextTvLicenseYear } from '../../sim/licenses';
-import { lockedReason, regionOpen } from '../../sim/unlocks';
+import { barredUntil, freeLicenses, MEDIUM_NAMES, nextTvLicenseYear, playerLicenseMonthly, playerLicensePrice } from '../../sim/licenses';
+import { rivalNameOf } from '../../sim/takeovers';
+import { ownsTech } from '../../sim/tech';
+import { transmitterBlocker, transmitterPrice, transmitterTech, transmitterTier } from '../../sim/transmitters';
+import { isUnlocked, lockedReason, regionOpen, tvLicenseBlocker } from '../../sim/unlocks';
 import { Icon } from '../Icon';
-import type { GameState } from '../../sim/state';
+import type { GameState, License } from '../../sim/state';
 import { population, regionShare } from '../../sim/world';
 import { Empty, LogoBadge, Meter, Panel, Tag } from '../components';
 import { EtheriaMap } from '../EtheriaMap';
@@ -144,12 +147,34 @@ function RegulatorPanel({ game }: { game: GameState }) {
   );
 }
 
+/** A licence's transmitter (0.23.0, #478): its tier, and the button for the next step, or what is missing for it. */
+function TransmitterRow({ game, license }: { game: GameState; license: License }) {
+  const run = useGameStore((s) => s.run);
+  const tier = transmitterTier(license);
+  if (tier >= 3) return <span className="transmitter-row muted small">Transmitter tier 3: the strongest there is.</span>;
+  const next = (tier + 1) as 1 | 2 | 3;
+  const tech = transmitterTech(next);
+  const blocker = transmitterBlocker(game, license.id);
+  return (
+    <span className="transmitter-row small">
+      <span className="muted">Transmitter tier {tier}</span>{' '}
+      {ownsTech(game, tech.id) ? (
+        <button className="link" disabled={blocker !== null} title={blocker ?? undefined} onClick={() => run((s) => upgradeTransmitter(s, license.id))}>
+          Tier {next} · {formatMoney(transmitterPrice(game, license))}
+        </button>
+      ) : (
+        <span className="muted" title={`Research ${tech.name} to open tier ${next}.`}>{tech.name} opens tier {next}</span>
+      )}
+    </span>
+  );
+}
+
 function RegionPanel({ game, medium, regionId }: { game: GameState; medium: Medium; regionId: RegionId }) {
   const run = useGameStore((s) => s.run);
   const region = getRegion(regionId);
   const { yours, rivals, free, auctions } = holders(game, medium, regionId);
   const candidates = game.channels.filter((c) => c.medium === medium && !yours.some((y) => y.channel.id === c.id));
-  const price = licensePrice(medium, regionId, game);
+  const price = playerLicensePrice(game, medium, regionId);
   const name = MEDIUM_NAMES[medium];
   const barred = barredUntil(game, medium, regionId);
   const nextYear = nextTvLicenseYear(regionId, game.day);
@@ -178,9 +203,14 @@ function RegionPanel({ game, medium, regionId }: { game: GameState; medium: Medi
 
       <h3>{medium === 'tv' ? 'TV' : 'Radio'} licenses</h3>
       <p className="muted small">
-        {free} free at {formatMoney(price)} plus {formatMoney(licenseMonthly(medium, regionId, game))} a month
+        {free} free at {formatMoney(price)} plus {formatMoney(playerLicenseMonthly(game, medium, regionId, 1))} a month
         {auctions > 0 && ` · ${auctions} being auctioned`}
       </p>
+      {medium === 'radio' && (
+        <p className="muted small">
+          Each radio license you hold makes the next one dearer (+{formatPercent(LICENSE_RISE.price)} of the list price) and raises your radio fees by {formatPercent(LICENSE_RISE.monthly)}, up to {formatPercent(LICENSE_RISE.maxMonthly - 1)}. A new license brings its listeners over {LICENSE_RAMP.days} days.
+        </p>
+      )}
       {medium === 'tv' && free === 0 && (
         <p className="muted small">
           {nextYear
@@ -194,13 +224,15 @@ function RegionPanel({ game, medium, regionId }: { game: GameState; medium: Medi
           <span>
             <strong>{channel.name}</strong> <Tag tone="good">yours</Tag>
             <span className="muted small"> · until {formatDate(license.expiresOn).slice(4)}</span>
+            {license.takenOver && <span className="muted small"> · taken over from {rivalNameOf(game, license.takenOver.from) ?? 'a rival'}</span>}
           </span>
           <button
             className="link danger"
-            onClick={() => window.confirm(`Stop broadcasting ${channel.name} in ${region.name}? The license is given back without a refund, and you can’t buy another ${name} license there for ${RENEWAL.barYears} years.`) && run((s) => dropLicense(s, license.id))}
+            onClick={() => window.confirm(`Stop broadcasting ${channel.name} in ${region.name}? The license is given back without a refund${license.transmitter ? ', and its transmitter goes with it' : ''}, and you can’t buy another ${name} license there for ${RENEWAL.barYears} years.`) && run((s) => dropLicense(s, license.id))}
           >
             Drop
           </button>
+          {isUnlocked(game, 'transmitters') && <TransmitterRow game={game} license={license} />}
         </div>
       ))}
       {rivals.map(({ rival, channel }) => (
@@ -225,13 +257,20 @@ function RegionPanel({ game, medium, regionId }: { game: GameState; medium: Medi
       ) : candidates.length === 0 ? (
         <p className="muted small">{game.channels.some((c) => c.medium === medium) ? `All your ${name} channels broadcast here.` : `Start a ${name} channel in On air, under Channels, to buy a license here.`}</p>
       ) : (
-        <div className="row">
-          {candidates.map((c) => (
-            <button key={c.id} className="primary" disabled={free === 0 || barred !== undefined} onClick={() => run((s) => buyLicense(s, c.id, regionId))}>
-              {free === 0 ? `No free license for ${c.name}` : `Buy for ${c.name} · ${formatMoney(price)}`}
-            </button>
+        <>
+          <div className="row">
+            {candidates.map((c) => (
+              <button key={c.id} className="primary" disabled={free === 0 || barred !== undefined || (medium === 'tv' && tvLicenseBlocker(game, c.id) !== null)} onClick={() => run((s) => buyLicense(s, c.id, regionId))}>
+                {free === 0 ? `No free license for ${c.name}` : `Buy for ${c.name} · ${formatMoney(price)}`}
+              </button>
+            ))}
+          </div>
+          {medium === 'tv' && (free > 0 || auctions > 0) && [...new Set(candidates.map((c) => tvLicenseBlocker(game, c.id)).filter((b): b is string => b !== null))].map((blocker) => (
+            <p key={blocker} className="muted small" title={blocker}>
+              <Icon name="locked" size={13} /> {blocker}
+            </p>
           ))}
-        </div>
+        </>
       )}
     </Panel>
   );

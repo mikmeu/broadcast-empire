@@ -6,6 +6,8 @@ import {
   BREAKING,
   EXTRA_PRODUCER,
   FAME_APPEAL,
+  JURY_FAME_WEIGHT,
+  JURY_SIZE,
   MAX_SHOWS_PER_HOST,
   MAX_SHOWS_PER_PERSON,
   OFF_SPECIALTY_SKILL,
@@ -14,6 +16,7 @@ import {
   QUALITY_WEIGHTS,
   RERUN,
   RIVAL_QUALITY_CAP,
+  RIVALRY,
   SALES,
   SHARE_EXPONENT,
   SPECIALIZATION,
@@ -57,13 +60,33 @@ import { onAirIds, soldIn } from './deals';
 import { presenterOf } from './backup';
 import { PLAYER, type Channel, type ChannelDay, type DayResult, type Employee, type GameState, type Id, type RivalShow, type Role, type Show, type ShowSale, type SlotFactors, type Title } from './state';
 import { cleanlinessFactor, moraleFactor } from './upkeep';
-import { awayWithoutTemp, isStriking, meetingFactor, onStrike } from './teams';
+import { awayWithoutTemp, isAway, isStriking, meetingFactor, onStrike } from './teams';
+import { licenseReach, licenseSignal } from './transmitters';
 import { countryPopulation, reach } from './world';
 
 // --- Quality ---
 
 export function hostSkill(host: Pick<Employee, 'skill' | 'specialties' | 'away'> & { trainingUntil?: number | null }, genre: GenreId): number {
-  return (skillAtWork(host) / 100) * (host.specialties.includes(genre) ? 1 : OFF_SPECIALTY_SKILL);
+  return (skillAtWork(host) / 100) * (fitsGenre(host, genre) ? 1 : OFF_SPECIALTY_SKILL);
+}
+
+/** Whether a genre is one of a host's specialties; a game show specialist counts in full on a talent show (0.23.0, #405). */
+export const fitsGenre = (host: Pick<Employee, 'specialties'>, genre: GenreId): boolean =>
+  host.specialties.includes(genre) || (genre === 'talentShow' && host.specialties.includes('gameShow'));
+
+/** Whether a person sits on a show's jury (0.23.0, #405). */
+export const onJury = (show: Pick<Show, 'jury'>, personId: Id): boolean => show.jury?.includes(personId) ?? false;
+
+/**
+ * The fame a show draws on (0.23.0, #405): the presenter's, and for a talent show half of each juror's on top, up to 100.
+ * A juror who is away, ill or on strike adds nothing today; a temp at the microphone brings no fame.
+ */
+export function showFame(state: GameState, show: Show): number {
+  const host = presenterOf(state, show);
+  const own = host && !host.away?.temp ? host.fame : 0;
+  if (!show.jury?.length) return own;
+  const jurors = show.jury.map((id) => state.employees.find((e) => e.id === id)).filter((e): e is Employee => e !== undefined && !onStrike(state, e) && !isAway(state, e));
+  return Math.min(100, own + jurors.reduce((sum, e) => sum + e.fame * JURY_FAME_WEIGHT, 0));
 }
 
 /**
@@ -73,7 +96,7 @@ export function hostSkill(host: Pick<Employee, 'skill' | 'specialties' | 'away'>
  */
 export function hostTaken(state: Pick<GameState, 'shows'>, host: Pick<Employee, 'id' | 'talentUntil'>, showId?: Id | null): boolean {
   if (host.talentUntil != null) return true;
-  const on = (s: Show) => s.hostId === host.id || s.staffIds.includes(host.id) || s.writerIds.includes(host.id) || s.editorIds.includes(host.id);
+  const on = (s: Show) => s.hostId === host.id || onJury(s, host.id) || s.staffIds.includes(host.id) || s.writerIds.includes(host.id) || s.editorIds.includes(host.id);
   return state.shows.filter((s) => s.id !== showId && on(s)).length >= MAX_SHOWS_PER_HOST;
 }
 
@@ -378,7 +401,8 @@ export function showQuality(state: GameState, show: Show, desked = employeesWith
   const problems: string[] = [];
   // Production staff, writers and editors are one team: when it strikes, nothing is made (0.15.0).
   const strike = isStriking(state, 'production');
-  if (hosted && !host) problems.push('No host');
+  if (show.genre === 'talentShow' && (show.jury?.length ?? 0) < JURY_SIZE) problems.push('The jury needs three hosts');
+  else if (hosted && !host) problems.push('No host');
   else if (host && onStrike(state, host)) problems.push('The host is on strike');
   else if (host && awayWithoutTemp(state, host)) problems.push('The host is away');
   if (!hosted && show.writerIds.length === 0) problems.push('No writers');
@@ -424,7 +448,7 @@ export function channelRegions(state: GameState, channelId: Id): RegionId[] {
 
 /** Number of shows a person is assigned to (as host, production staff, writer or editor). Audio engineers are not assigned: see `engineeredShows`. */
 export function showLoad(state: GameState, personId: Id): number {
-  return state.shows.filter((s) => s.hostId === personId || s.staffIds.includes(personId) || s.writerIds.includes(personId) || s.editorIds.includes(personId)).length;
+  return state.shows.filter((s) => s.hostId === personId || onJury(s, personId) || s.staffIds.includes(personId) || s.writerIds.includes(personId) || s.editorIds.includes(personId)).length;
 }
 
 /** How many shows someone can be on: one for a host, more for production staff, writers and editors. */
@@ -511,6 +535,10 @@ interface BroadcastingChannel {
   medium: Medium;
   regionIds: RegionId[];
   reputation: Partial<Record<RegionId, number>>;
+  /** The share of a region's people a new radio license reaches yet (0.23.0, #430; see `licenseRamp`). Missing: all of them. */
+  ramp?: Partial<Record<RegionId, number>>;
+  /** What a transmitter does to the channel's appeal in a region (0.23.0, #478; see `licenseSignal`). Missing: 1. */
+  signal?: Partial<Record<RegionId, number>>;
   /** Null when off air. */
   programs: (Program | null)[];
   /** The minutes an hour that salespeople on airtime add to what advertisers want here (0.21.0, #363). */
@@ -563,6 +591,8 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
     medium: channel.medium,
     regionIds: channelRegions(state, channel.id),
     reputation: channel.reputation,
+    ramp: Object.fromEntries(state.licenses.filter((l) => l.channelId === channel.id).map((l) => [l.regionId, licenseReach(l, state.day)])),
+    signal: Object.fromEntries(state.licenses.filter((l) => l.channelId === channel.id && l.transmitter).map((l) => [l.regionId, licenseSignal(l)])),
     adSellers: airtimeChannels(state, desked).get(channel.id)?.minutes ?? 0,
     programs: channel.schedule.map((showId, slot): Program | null => {
       if (offAir) return null;
@@ -588,7 +618,6 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
           ads: { dial: channel.adMinutes, sponsored: false },
         };
       }
-      const host = presenterOf(state, show);
       const genre = getGenre(show.genre);
       const contract = state.contracts.find((c) => c.showId === show.id);
       const prestige = rightsBonus(state, genre);
@@ -605,7 +634,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         quality,
         fit: genre.fit,
         // A temp at the microphone brings no fame (0.20.0).
-        fame: host && !host.away?.temp ? host.fame : 0,
+        fame: showFame(state, show),
         freshness: title ? title.freshness : show.freshness,
         bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift,
         promotedIds: [channel.id, show.id],
@@ -639,14 +668,13 @@ function soldProgram(state: GameState, sale: ShowSale, desked: Desks, events: Ev
     return { showId: null, titleId: null, name: 'Rerun', quality: RERUN.quality, fit: RERUN_FIT, fame: 0, freshness: 1, bonus: 1, promotedIds: [], cpmMultiplier: 1, preferredAudience: null, fixedFee: 0, reachBoost: 1, revenueBoost: 1 };
   }
   const genre = getGenre(show.genre);
-  const host = presenterOf(state, show);
   return {
     showId: null,
     titleId: null,
     name: show.name,
     quality,
     fit: genre.fit,
-    fame: host && !host.away?.temp ? host.fame : 0,
+    fame: showFame(state, show),
     freshness: show.freshness,
     bonus: rightsBonus(state, genre) * eventAppeal(events, genre, PLAYER) * toneAppeal(show) * formatAppeal(show),
     promotedIds: [show.id],
@@ -667,6 +695,9 @@ function rivalChannels(state: GameState, events: EventContext, desked: Desks): B
       const schedule = live ? rc.schedule.map((s, slot) => (slot === EVENTS.rivalSlot ? coverage : s)) : rc.schedule;
       const specialization = specializationOf(rc.schedule.map((s) => s.genre));
       const sold = soldIn(state, rc.id);
+      // A rival that spends on its show in a slot for a season (#412) makes it better, up to the cap.
+      const move = rival.move;
+      const spendSlot = move?.kind === 'spend' && move.channelId === rc.id && state.day >= move.on && (move.until === undefined || state.day < move.until) ? move.slot : -1;
       return {
         id: rc.id,
         name: rc.name,
@@ -679,7 +710,7 @@ function rivalChannels(state: GameState, events: EventContext, desked: Desks): B
             showId: null,
             titleId: null,
             name: s.name,
-            quality: s.quality,
+            quality: slot === spendSlot ? Math.min(RIVAL_QUALITY_CAP, s.quality * RIVALRY.spendLift) : s.quality,
             fit: getGenre(s.genre).fit,
             fame: s.hostFame,
             freshness: 1,
@@ -746,20 +777,21 @@ export function simulateDay(state: GameState): DayResult {
           const people = reach(regionId, medium, slot, audience.id, state.day);
           tunedIn += people;
           const audienceShares = shares(
-            competing.map(({ channel, program }) =>
-              appeal(
-                program.quality,
-                program.fit[audience.id],
-                program.fame,
-                program.freshness,
-                channel.reputation[regionId] ?? 0,
-                promotionFor(state, program.promotedIds, audience.id),
-                program.bonus,
-              ),
+            competing.map(
+              ({ channel, program }) =>
+                appeal(
+                  program.quality,
+                  program.fit[audience.id],
+                  program.fame,
+                  program.freshness,
+                  channel.reputation[regionId] ?? 0,
+                  promotionFor(state, program.promotedIds, audience.id),
+                  program.bonus,
+                ) * (channel.signal?.[regionId] ?? 1),
             ),
           );
-          competing.forEach(({ result, program }, i) => {
-            const listeners = people * audienceShares[i]! * program.reachBoost;
+          competing.forEach(({ channel, result, program }, i) => {
+            const listeners = people * audienceShares[i]! * program.reachBoost * (channel.ramp?.[regionId] ?? 1);
             const preferred = program.preferredAudience === audience.id ? SALES.preferredAudienceBonus : 1;
             const slotResult = result.slots[slot]!;
             slotResult.listeners += listeners;
@@ -845,7 +877,7 @@ export function slotFactors(state: GameState, channelId: Id, desked = employeesW
     if (!program || !program.showId) return null;
     let weight = 0;
     let tunedIn = 0;
-    const sum = { fit: 0, reputation: 0, promotion: 0 };
+    const sum = { fit: 0, reputation: 0, promotion: 0, signal: 0 };
     const rivalSums = new Map<BroadcastingChannel, number>();
     let rivalWeight = 0;
     for (const regionId of ours.regionIds) {
@@ -857,6 +889,7 @@ export function slotFactors(state: GameState, channelId: Id, desked = employeesW
         sum.fit += w * program.fit[audience.id];
         sum.reputation += w * (ours.reputation[regionId] ?? 0);
         sum.promotion += w * promotionFor(state, program.promotedIds, audience.id);
+        sum.signal += w * (ours.signal?.[regionId] ?? 1);
         for (const rc of rivals.filter((r) => r.regionIds.includes(regionId))) {
           const p = rc.programs[slot];
           if (!p) continue;
@@ -878,7 +911,8 @@ export function slotFactors(state: GameState, channelId: Id, desked = employeesW
       fame: program.fame,
       promotion,
       bonus: program.bonus,
-      appeal: appeal(program.quality, fit, program.fame, program.freshness, reputation, promotion, program.bonus),
+      // A transmitter lifts the appeal in its region (0.23.0, #478).
+      appeal: appeal(program.quality, fit, program.fame, program.freshness, reputation, promotion, program.bonus) * (sum.signal / weight),
       rival: best ? { channel: best[0].name, program: best[0].programs[slot]!.name, appeal: best[1] / rivalWeight } : null,
       tunedIn,
     };

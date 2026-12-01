@@ -1,29 +1,47 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, CALLS, COOKS, HELICOPTER, MERCH, MERCH_LINES, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, SECURITY, WEATHER, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, CALLS, COOKS, EVENTS, HELICOPTER, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_LINES, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, TITLES_PER_SHELF, type RoomType } from '../config/office';
+import type { RegionId } from '../config/world';
 import {
   acceptOffer,
   assignVan,
   buildRoom,
   buyLicense,
+  takeOverLicense,
+  upgradeTransmitter,
+  takeOverRival,
+  closeChannel,
   buyBoxes,
   buyNewsVan,
   buyHelicopter,
   sellHelicopter,
   buyRecords,
+  buyRights,
   buyTitle,
+  placeRightsBid,
+  rightsPrice,
   createChannel,
   createShow,
+  deleteShow,
   fire,
   grantRaise,
   hire,
   hireTemp,
+  poachHost,
+  callBrainstorm,
+  setBackupHost,
+  hireFlexWorker,
+  letFlexWorkerGo,
   updateShow,
   matchPoachOffer,
   openStreaming,
+  sendOnTraining,
+  sendToTalentProgramme,
+  promote,
+  coachHost,
   placeBid,
   setStreamingPrice,
   research,
@@ -41,39 +59,57 @@ import {
   setMonthlyMeeting,
   setSalesJob,
   startCampaign,
+  openSocialAccount,
+  setShowTone,
+  setAdMinutes,
+  breakIn,
   type ActionResult,
 } from './actions';
 import { callInSlots, channelSpecialization, hasCapacity, hostSkill } from './broadcast';
 import { takesVotes, votesWanted, votingOpen } from './calls';
+import { buyOut, letStudio, sellShow } from './commands/deals';
+import { buyOutCost, buyersFor, estimateSale, letBlocker, saleBlocker, salesAtDesk } from './deals';
 import { shiftOf, vanBlocker } from './newsVans';
-import { canHire, isUnlocked } from './unlocks';
+import { canHire, isUnlocked, tvChannelsOnAir } from './unlocks';
 import { weatherStudioOf } from './weather';
 import { hasRushNews, helicopterBlocker } from './helicopter';
 import { ordersBlocker, roomLeft, sellsMerchandise, shopHolds, showHype } from './merchandise';
-import { unsoldShare } from './adMinutes';
-import { onAirtime, onOrders, onTill } from './staff';
+import { adAppeal, adLimit, unsoldShare } from './adMinutes';
+import { breakInBlocker } from './breakingNewsBooking';
+import { isNewsGenre, leadStory } from './breakingNews';
+import { freeMarketer } from './marketing';
+import { onAirtime, onOrders, onTill, promotionBlocker, talentCost, trainingBlocker, trainingCost, workshops } from './staff';
 import { mondayOf } from './themeWeeks';
 import { themeWeekCost } from './themeWeekBooking';
 import { airingsByGenre, hasPostRoom, hasRecords, hasServerRack, libraryCapacity, libraryUsed, playsRecords } from './content';
 import { isFirstOfMonth, toCalendarDate } from './calendar';
-import { dividendReserve } from './economy';
+import { sameSlot, standInFor } from './backup';
+import { freeFlexWorkers } from './life';
+import { brainstormBlocker, brainstormCost, brainstormShows } from './morale';
+import { poachCooldown, poachTargets } from './poaching';
+import { dividendReserve, loanPayment, maxLoan } from './economy';
+import { repayLoan, takeLoan } from './commands/money';
 import { addMissingEquipment, autoPlaceFurniture } from './fixtures';
-import { ownEventBlocker, ownEventCost } from './ownEvents';
+import { EVENT_SIZE } from '../config/venues';
+import { eventHosts, ownEventBlocker, ownEventCost } from './ownEvents';
 import { TECHS, type TechId } from '../config/tech';
 import { decadeBlocker, nextDecade, outdatedItems, researchBlocker } from './tech';
-import { freeLicenses, licensePrice } from './licenses';
+import { freeLicenses, licensePrice, playerLicenseMonthly, playerLicensePrice } from './licenses';
+import { transmitterBlocker, transmitterGain, transmitterPrice } from './transmitters';
+import { channelRegionRevenue, keptRegions, takeoversForSale, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findFreeSpot, needsDesk, wearsOut } from './office';
 import { masterControlRoom } from './control';
 import { candidatePlans, proposeBeside, proposeRoom, roomError } from './rooms';
 import { lossChance, settlement } from './legal';
-import { unsafeHost } from './conduct';
+import { isCoached, unsafeHost } from './conduct';
 import { showListeners, sponsorRefusal } from './sales';
 import { fairPrice, onDemandTitles, roundPrice, serverRacks } from './streaming';
-import { PLAYER, type GameState, type Id, type Person, type Role } from './state';
+import { PLAYER, type Employee, type GameState, type Id, type Person, type Role } from './state';
 import { canteenCoverage, targets, upkeepLoad } from './upkeep';
 
 import { TEAMS, TEAM_IDS, isAway } from './teams';
 import { population } from './world';
+import { regionCostFactor } from './difficulty';
 
 export type Bot = (state: GameState) => GameState;
 
@@ -255,16 +291,24 @@ function setUpStation(state: GameState, station: StationPlan, studios: Partial<R
   let s = must(createChannel(state, { name: station.name, logo: { shape: 'circle', color: '#6631d2', initials: 'BOT' }, medium }));
   const channelId = s.lastId!;
   s = must(buyLicense(s, channelId, station.region));
+  return staffStation(s, channelId, station, studios, scheduleShows, medium);
+}
 
+/** Gives a channel that holds its first licence its manager, hosts, production staff and schedule (the rest of `setUpStation`). */
+function staffStation(state: GameState, channelId: Id, station: StationPlan, studios: Partial<Record<RoomType, string>>, scheduleShows: boolean, medium: 'radio' | 'tv'): GameState {
+  let s: GameState & { lastId?: Id } = state;
   // A host's skill counts in full only in their specialties.
   const hostValue = (p: Person) => p.skill * (p.specialties.some((g) => station.plan.includes(g)) ? 1 : OFF_SPECIALTY_SKILL);
   const before = new Set(s.employees.map((e) => e.id));
   s = hireBest(s, 'channelManager', 1);
   s = hireBest(s, 'host', station.hosts, hostValue);
-  s = hireBest(s, 'production', station.production);
+  // A radio station uses the production capacity the company has free before it hires more (#436): a producer works on two shows.
+  const spare = medium === 'radio' ? s.employees.filter((e) => e.role === 'production' && before.has(e.id) && hasCapacity(s, e.id)) : [];
+  s = hireBest(s, 'production', Math.max(0, station.production - spare.length));
   if (station.writers) s = hireBest(s, 'writer', station.writers);
   s = ensureDesks(s);
-  const team = (role: Role) => s.employees.filter((e) => e.role === role && !before.has(e.id));
+  const spareIds = new Set(spare.map((e) => e.id));
+  const team = (role: Role) => s.employees.filter((e) => e.role === role && (!before.has(e.id) || (role === 'production' && spareIds.has(e.id))));
 
   const manager = team('channelManager')[0];
   if (manager) s = must(setChannelManager(s, channelId, manager.id));
@@ -310,6 +354,22 @@ const FIRST_STATION: StationPlan = {
   region: 'capital',
 };
 
+/**
+ * The first station of a bot that starts at home (#429), by headquarters region: shows for the region's main audiences, from the radio genres
+ * that are open in 1970. The Capital's is `FIRST_STATION`.
+ */
+export const HOME_STATIONS: Record<(typeof ACTIVE_REGIONS)[number], StationPlan> = {
+  capital: FIRST_STATION,
+  // Transponder Valley shares Coaxia's students and professionals, and sports commentary earned less there than music did (0.23.0, #429): Coaxia's plan.
+  north: { name: 'Bot FM', plan: ['morningShow', 'top40', 'top40', 'news', 'rock'], hosts: 5, production: 5, region: 'north' },
+  // Skywave Beach is older and well off: talk and news through the day, classical music for its professionals and seniors.
+  coast: { name: 'Bot FM', plan: ['morningShow', 'talk', 'news', 'classical', 'classical'], hosts: 5, production: 5, region: 'coast' },
+  // Aerial Fields has teens and workers: pop, rock and sport around a morning show for the families.
+  heartland: { name: 'Bot FM', plan: ['morningShow', 'top40', 'top40', 'sportsCommentary', 'rock'], hosts: 5, production: 5, region: 'heartland' },
+  // Amplify Hills is families and seniors: talk and news, with classical music in the evening.
+  highlands: { name: 'Bot FM', plan: ['morningShow', 'talk', 'news', 'classical', 'talk'], hosts: 5, production: 5, region: 'highlands' },
+};
+
 const SECOND_STATION: StationPlan = {
   name: 'Bot Rock',
   // News in the evening too, for the professionals.
@@ -328,12 +388,105 @@ const TALK_STATION: StationPlan = {
   region: 'capital',
 };
 
+/** Whether the first station is bought in the headquarters region, not the Capital (#428): see `atHome`. */
+let firstStationAtHome = false;
+
+/** A bot that buys its first licence in the region of its headquarters, as a player who skips Penny's advice does (#428). */
+export const atHome =
+  (bot: Bot): Bot =>
+  (state) => {
+    firstStationAtHome = true;
+    try {
+      return bot(state);
+    } finally {
+      firstStationAtHome = false;
+    }
+  };
+
+const CAPITAL_AND_UP = ['capital', 'growth', 'network', 'nosupport', 'research', 'tv', 'stream'];
+const GROWERS = ['growth', 'network', 'research', 'tv', 'stream'];
+const WITH_SHOP = ['sensible', 'capital', 'growth', 'network', 'research', 'tv', 'stream'];
+
+/**
+ * The features a test player can leave out (#442), each with the bots that play it. `npm run simulate -- --without <feature>`
+ * plays the same bot without it, to show what it is worth. A bot that never plays a feature cannot leave it out.
+ */
+export const LEAVE_OUT = {
+  events: { what: 'staging its own events', usedBy: GROWERS },
+  themeWeeks: { what: 'booking theme weeks', usedBy: GROWERS },
+  helicopter: { what: 'buying the traffic helicopter', usedBy: GROWERS },
+  giftShop: { what: 'the gift shop', usedBy: WITH_SHOP },
+  secondStation: { what: 'the second radio station', usedBy: [...GROWERS, 'nosupport'] },
+  sponsors: { what: 'accepting sponsor offers (the deal salespeople stay)', usedBy: CAPITAL_AND_UP },
+  canteen: { what: 'the canteen', usedBy: ['sensible', 'capital', ...GROWERS] },
+  marketing: { what: 'hiring marketing and running campaigns', usedBy: [...GROWERS, 'nosupport'] },
+  lawyer: { what: 'hiring a lawyer (cases are still settled)', usedBy: [...GROWERS, 'nosupport'] },
+  newsVan: { what: 'the news van', usedBy: GROWERS },
+  weather: { what: 'the weather studio', usedBy: GROWERS },
+  callCentre: { what: 'the call centre', usedBy: GROWERS },
+  security: { what: 'the security room', usedBy: GROWERS },
+  scheduling: { what: 'the music scheduling office', usedBy: GROWERS },
+  tv: { what: 'the TV channel (launch, auctions and licences)', usedBy: ['tv', 'stream'] },
+  streaming: { what: 'the streaming service', usedBy: ['stream'] },
+  loans: { what: 'borrowing to launch TV sooner or to buy a rival, and repaying early', usedBy: ['tv', 'stream', 'growth'] },
+  deals: { what: 'selling a show to a rival, letting a studio, and buying out', usedBy: GROWERS },
+  sportsRights: { what: 'buying sports rights and bidding for the World Cup and the Olympics (the sports show stays)', usedBy: ['tv', 'stream'] },
+  training: { what: 'courses, the workshop and the talent programme (weak hosts are still replaced from the hiring pool)', usedBy: GROWERS },
+  promotions: { what: 'promoting a head of production from inside (one is hired instead)', usedBy: GROWERS },
+  coaching: { what: 'a psychologist to coach an unsafe host (the host is let go instead)', usedBy: GROWERS },
+  formats: { what: 'documentaries, teleshopping, a game show and reality TV on the TV channel (the plain schedule stays)', usedBy: ['tv', 'stream'] },
+  poaching: { what: 'signing a rival’s host for the weakest show of that genre', usedBy: GROWERS },
+  brainstorms: { what: 'a consultant’s brainstorm when it is cheaper than the revamps', usedBy: GROWERS },
+  flexWorkers: { what: 'flex workers in place of agency temps', usedBy: GROWERS },
+  backupHosts: { what: 'back-up hosts for an ill host (a temp is hired at once instead)', usedBy: GROWERS },
+  socialAccounts: { what: 'a social media account for every channel, with a marketer to run it', usedBy: GROWERS },
+  tone: { what: 'a bold tone on the shows that can be sued, while a lawyer is at a desk (every show stays normal instead)', usedBy: GROWERS },
+  adMinutes: { what: 'the ad minutes dial, kept at what sells (it stays at 5 instead)', usedBy: GROWERS },
+  breakingNews: { what: 'breaking in on a story, in the emptiest slot that is not news', usedBy: GROWERS },
+  moreStations: { what: 'a third radio station in the Capital', usedBy: GROWERS },
+  secondTvChannel: { what: 'a second TV channel with licensed titles only, when it pays back within 8 years', usedBy: ['tv', 'stream'] },
+  thirdTvChannel: { what: 'a third TV channel with licensed titles only, on a late TV licence when it pays back within 8 years', usedBy: ['tv', 'stream'] },
+  takeovers: { what: 'buying a rival channel’s licence in one region', usedBy: ['growth', 'network'] },
+  transmitters: { what: 'a stronger transmitter on a licence when it pays back within 8 years', usedBy: GROWERS },
+  wholeTakeover: { what: 'buying the weakest rival outright, with its radio channel and hosts', usedBy: ['growth'] },
+} as const satisfies Record<string, { what: string; usedBy: readonly string[] }>;
+
+export type LeftOut = keyof typeof LEAVE_OUT;
+
+/** Why a bot cannot leave a feature out, or null when it can: an unknown name, or a bot that never plays the feature (#442). */
+export function leaveOutProblem(feature: string, bot: string): string | null {
+  if (!(feature in LEAVE_OUT)) return `Unknown feature "${feature}". Use: ${Object.keys(LEAVE_OUT).join(', ')}`;
+  const { what, usedBy } = LEAVE_OUT[feature as LeftOut];
+  const users: readonly string[] = usedBy;
+  return users.includes(bot) ? null : `The ${bot} bot never plays "${feature}" (${what}), so the game would only repeat the full one. Bots that do: ${users.join(', ')}.`;
+}
+
+/** The feature the bot now playing leaves out (#442): see `without`. */
+// A set, so wrapped bots nest: `without('a')(without('b')(bot))` leaves out both.
+const leftOutFeatures = new Set<LeftOut>();
+const leftOut = (feature: LeftOut) => leftOutFeatures.has(feature);
+
+/** A bot that leaves one feature out, to show what the feature is worth (#442). Nothing changes for a bot that is not wrapped. */
+export const without =
+  (feature: LeftOut) =>
+  (bot: Bot): Bot =>
+  (state) => {
+    const already = leftOutFeatures.has(feature);
+    leftOutFeatures.add(feature);
+    try {
+      return bot(state);
+    } finally {
+      if (!already) leftOutFeatures.delete(feature);
+    }
+  };
+
 function setUpFirstStation(state: GameState, scheduleShows: boolean): GameState {
   const withStudio = setUpStudio(state, 'radioStudio');
   const withTalk = setUpStudio(withStudio, 'radioTalkStudio');
-  const station = setUpMasterControl(setUpHeadquarters(setUpStation(withTalk, FIRST_STATION, { radioStudio: withStudio.lastId!, radioTalkStudio: withTalk.lastId! }, scheduleShows)));
+  const first = firstStationAtHome ? HOME_STATIONS[state.headquarters as keyof typeof HOME_STATIONS] : FIRST_STATION;
+  const station = setUpMasterControl(setUpHeadquarters(setUpStation(withTalk, first, { radioStudio: withStudio.lastId!, radioTalkStudio: withTalk.lastId! }, scheduleShows)));
   // The records come last (0.18.0), so the post room and the library take the floor that is left after the rooms the station is made in.
-  return scheduleShows ? stockRecords(station, FIRST_STATION.plan) : station;
+  return scheduleShows ? stockRecords(station, first.plan) : station;
 }
 
 /** The shows its writers lead are rewritten, not revamped (0.22.0, #260): see `rewriteStaleShows`. */
@@ -388,6 +541,7 @@ function staffSupport(state: GameState): GameState {
  * tables as the staff grows, and a cook for every COOKS.mealsEach of them while there is room for a stove.
  */
 function runCanteen(state: GameState, budget: number): GameState {
+  if (leftOut('canteen')) return state;
   let s = state;
   if (!s.rooms.some((r) => r.type === 'canteen')) {
     if (!placeFor(s, 'canteen') || s.money < budget) return s;
@@ -409,7 +563,7 @@ function runCanteen(state: GameState, budget: number): GameState {
 }
 
 /** The most call agents a bot hires (0.20.0). */
-const CALL_AGENTS_MAX = 12;
+const CALL_AGENTS_MAX = 40;
 /** What a bot keeps in hand for a weather studio and its kit (0.22.0): the room, a camera, lights, a green screen and a weather desk. */
 const WEATHER_BUDGET = 40_000;
 /** What a bot keeps in hand after buying the traffic helicopter (0.22.0, #395). */
@@ -436,7 +590,7 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
   }
   // Once a host is famous (0.18.0): a security room, with a guard for every SECURITY.hostsEach of them.
   const famous = targets(s).length;
-  if (famous > 0 && !room('securityRoom') && placeFor(s, 'securityRoom')) s = setUpStudio(s, 'securityRoom');
+  if (famous > 0 && !leftOut('security') && !room('securityRoom') && placeFor(s, 'securityRoom')) s = setUpStudio(s, 'securityRoom');
   const security = room('securityRoom');
   const guards = () => s.employees.filter((e) => e.role === 'guard').length;
   if (security && guards() < Math.ceil(famous / SECURITY.hostsEach) && s.candidates.some((c) => c.role === 'guard')) {
@@ -449,25 +603,31 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
   const voters = (s.lastDay?.channels ?? []).filter((c) => c.isPlayer).flatMap((c) => c.slots).filter((slot) => slot.showId && !slot.titleId && takesVotes(s.shows.find((x) => x.id === slot.showId)?.genre ?? ''));
   const wanted = callInSlots(s, desked) * CALLS.callIn + (votingOpen(s) ? voters.reduce((sum, slot) => sum + votesWanted(slot.listeners), 0) : 0);
   const agents = () => s.employees.filter((e) => e.role === 'callAgent').length;
-  if (wanted > 0 && canHire(s, 'callAgent') && !room('callCentre') && placeFor(s, 'callCentre')) s = setUpStudio(s, 'callCentre');
-  const centre = room('callCentre');
-  if (centre && agents() < Math.min(CALL_AGENTS_MAX, Math.ceil(wanted / CALLS.each)) && s.candidates.some((c) => c.role === 'callAgent')) {
-    const callDesks = centre.furniture.filter((f) => f.type === 'callDesk').length;
-    if (callDesks <= agents() && findFreeSpot(s, centre, 'callDesk')) s = must(autoPlaceFurniture(s, centre.roomId, 'callDesk'));
+  if (wanted > 0 && !leftOut('callCentre') && canHire(s, 'callAgent') && !room('callCentre') && placeFor(s, 'callCentre')) s = setUpStudio(s, 'callCentre');
+  // Up to six a month, so the agents keep up with the votes of a game show.
+  for (let hired = 0; hired < 6 && room('callCentre') && agents() < Math.min(CALL_AGENTS_MAX, Math.ceil(wanted / CALLS.each)) && s.candidates.some((c) => c.role === 'callAgent'); hired++) {
+    const centres = () => s.rooms.filter((r) => r.type === 'callCentre');
+    const callDesks = () => centres().reduce((n, r) => n + r.furniture.filter((f) => f.type === 'callDesk').length, 0);
+    if (callDesks() <= agents()) {
+      // A call centre holds a few desks: when the last one is full the next goes in a call centre of its own (#456, a game show's votes need many agents).
+      const open = centres().find((r) => findFreeSpot(s, r, 'callDesk'));
+      if (open) s = must(autoPlaceFurniture(s, open.roomId, 'callDesk'));
+      else if (placeFor(s, 'callCentre')) s = setUpStudio(s, 'callCentre');
+    }
     s = hireBest(s, 'callAgent', 1);
   }
   // News vans (0.20.0): once there is a news show on the air, one van and one journalist, for the shift with more news shows.
   const newsIn = (shift: 'day' | 'evening') =>
     s.channels.reduce((n, c) => n + c.schedule.filter((id, slot) => shiftOf(slot) === shift && (NEWS_VAN.newsGenres as readonly string[]).includes(s.shows.find((x) => x.id === id)?.genre ?? '')).length, 0);
   const newsShift = newsIn('evening') >= newsIn('day') ? 'evening' : 'day';
-  if (s.vans.length === 0 && vanBlocker(s) === null && newsIn(newsShift) > 0 && s.money >= budget + NEWS_VAN.price) {
+  if (!leftOut('newsVan') && s.vans.length === 0 && vanBlocker(s) === null && newsIn(newsShift) > 0 && s.money >= budget + NEWS_VAN.price) {
     const bought = attempt(s, buyNewsVan);
     if (bought.vans.length > 0) s = attempt(bought, (x) => assignVan(x, x.vans[0]!.id, newsShift));
   }
   if (s.vans.length > 0 && !s.employees.some((e) => e.role === 'journalist') && s.candidates.some((c) => c.role === 'journalist')) s = seat(hireBest(s, 'journalist', 1));
   // The weather studio (0.22.0): once there is a news show on the air, one weather studio wall to wall with the studio it is made in, and a meteorologist.
   const newsStudios = [...new Set(s.channels.flatMap((c) => c.schedule).map((id) => s.shows.find((x) => x.id === id)).filter((show) => show && (WEATHER.newsGenres as readonly string[]).includes(show.genre) && show.studioId).map((show) => show!.studioId!))];
-  if (!room('weatherStudio') && isUnlocked(s, 'weather') && s.money >= budget + WEATHER_BUDGET && newsStudios.some((id) => !weatherStudioOf(s, id) && proposeBeside(s, id, 'weatherStudio'))) {
+  if (!leftOut('weather') && !room('weatherStudio') && isUnlocked(s, 'weather') && s.money >= budget + WEATHER_BUDGET && newsStudios.some((id) => !weatherStudioOf(s, id) && proposeBeside(s, id, 'weatherStudio'))) {
     const studio = newsStudios.find((id) => proposeBeside(s, id, 'weatherStudio'))!;
     const plan = proposeBeside(s, studio, 'weatherStudio')!;
     const built = must(buildRoom(s, { ...plan, type: 'weatherStudio' }));
@@ -476,9 +636,9 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
   const weatherRoom = room('weatherStudio');
   if (weatherRoom && !s.employees.some((e) => e.role === 'meteorologist') && canHire(s, 'meteorologist') && s.candidates.some((c) => c.role === 'meteorologist')) s = seat(hireBest(s, 'meteorologist', 1));
   // The traffic helicopter (0.22.0, #395): once it is open and a news show is on in a rush slot, with its price and a reserve in hand.
-  // It costs about €365,000 a year in flights and a bot's news draws little more for it: a bot buys only when rich and sheds it when cash runs low.
+  // It costs up to about €182,000 a year in flights (#435: €500 a day, lift ×1.12), and a bot's news draws only a little more for it: a bot buys only when rich and sheds it when cash runs low.
   if (s.helicopter && s.money < HELICOPTER_SELL_BELOW) s = attempt(s, sellHelicopter);
-  else if (helicopterBlocker(s) === null && hasRushNews(s) && s.money >= budget + HELICOPTER.price + HELICOPTER_RESERVE) s = attempt(s, buyHelicopter);
+  else if (!leftOut('helicopter') && helicopterBlocker(s) === null && hasRushNews(s) && s.money >= budget + HELICOPTER.price + HELICOPTER_RESERVE) s = attempt(s, buyHelicopter);
   if (!room('meetingRoom') && placeFor(s, 'meetingRoom')) s = setUpStudio(s, 'meetingRoom');
   for (const team of TEAM_IDS) {
     if (TEAMS[team].ledBy && !s.meetings[team]?.monthly) s = attempt(s, (x) => setMonthlyMeeting(x, team, true));
@@ -506,7 +666,8 @@ function seat(state: GameState): GameState {
 function coverStaff(state: GameState): GameState {
   let s = state;
   for (const e of s.employees) {
-    if (isAway(s, e) && !e.away!.temp) s = attempt(s, (x) => hireTemp(x, e.id));
+    // An ill host whose back-up stands in gets no temp: the back-up saves the fee. Once the days of cover run out, the temp comes (#457).
+    if (isAway(s, e) && !e.away!.temp && !(e.role === 'host' && !leftOut('backupHosts') && standInFor(s, e))) s = attempt(s, (x) => hireTemp(x, e.id));
   }
   for (const channel of s.channels) {
     if (channel.managerId && s.employees.some((e) => e.id === channel.managerId)) continue;
@@ -561,23 +722,37 @@ function keepHosts(state: GameState): GameState {
   for (const auction of s.auctions) {
     const holder = auction.holder;
     if (holder?.ownerId !== PLAYER || auction.bid || auction.interested === 0) continue;
-    const safe = Math.ceil((holder.value * RENEWAL.challengeYears.max) / (1 + RENEWAL.holderAdvantage) / 1000) * 1000;
-    const amount = Math.max(auction.reserve, Math.min(safe, Math.floor(s.money / 1000) * 1000));
+    // Rivalry only pushes a challenger's bid once a rival watches you (#414): before that the old bid is safe.
+    const push = s.rivals.some((r) => r.rivalry >= RIVALRY.watch) ? 1 + RIVALRY.bidPush : 1;
+    const safe = Math.ceil((holder.value * RENEWAL.challengeYears.max * push) /(1 + RENEWAL.holderAdvantage) / 1000) * 1000;
+    // No challenger can bid more than it has (#414), so a bid of that money over the holder's advantage is safe too.
+    const richest = Math.max(0, ...s.rivals.map((r) => r.money));
+    const beyondAnyPurse = Math.ceil(richest / (1 + RENEWAL.holderAdvantage) / 1000) * 1000;
+    const amount = Math.max(auction.reserve, Math.min(safe, beyondAnyPurse, Math.floor(s.money / 1000) * 1000));
     if (amount > auction.reserve) s = attempt(s, (x) => placeBid(x, auction.id, holder.channelId, amount));
   }
   return s;
 }
 
+/** A concert goes ahead only when the spare cash is this many times its cost (#434). */
+const EVENT_SPARE_MULTIPLE = 10;
+
 /**
- * Once a year per channel, stages the biggest event the company can pay for
- * out of the cash above its dividend reserve: money the owners would otherwise take.
+ * Once a year per channel, stages a concert when the cash above its dividend
+ * reserve is ten times its cost. Events pay in prestige, not profit (#434):
+ * the biggest ones cost €82 to €124 million a game and earned next to nothing,
+ * so the test players only take the cheap prestige.
  */
 function stageEvents(state: GameState): GameState {
+  if (leftOut('events')) return state;
   let s = state;
+  const kind: OwnEventKind = 'concert';
   for (const channel of s.channels) {
     const spare = s.money - dividendReserve(s);
-    const kind = (['telethon', 'gala', 'concert'] as OwnEventKind[]).find((k) => ownEventCost(s, channel, k) <= spare && !ownEventBlocker(s, channel, k));
-    if (kind && OWN_EVENTS[kind]) s = attempt(s, (x) => stageEvent(x, channel.id, kind));
+    // They hold it at the outside venue that fits the kind, with their most famous host (0.22.0, #404).
+    const hostId = eventHosts(s, channel)[0]?.id ?? null;
+    const cost = ownEventCost(s, channel, kind, EVENT_SIZE[kind], hostId).total;
+    if (OWN_EVENTS[kind] && cost * EVENT_SPARE_MULTIPLE <= spare && !ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId)) s = attempt(s, (x) => stageEvent(x, channel.id, kind, EVENT_SIZE[kind], hostId));
   }
   return s;
 }
@@ -587,6 +762,7 @@ function stageEvents(state: GameState): GameState {
  * Monday five weeks ahead, when the cash above the dividend reserve covers it and no other week is near.
  */
 function bookThemeWeeks(state: GameState): GameState {
+  if (leftOut('themeWeeks')) return state;
   let s = state;
   for (const channel of s.channels.filter((c) => c.medium === 'radio')) {
     const startDay = mondayOf(s.day) + 35;
@@ -608,26 +784,132 @@ const sensibleBotMoves = (state: GameState): GameState => {
 
 /**
  * With a second salesperson, and a tenth of the ad minutes unsold yesterday, the newest goes on airtime to find buyers (0.21.0, #363); the
- * first stays on deals. A player who reads the line under the dial does the same.
+ * first stays on deals. A player who reads the line under the dial does the same. One salesperson looks after `ADS.sellers.channelsEach`
+ * channels, so a company with more channels puts one more on airtime for each (#436); one still stays on deals.
  */
 function putOnAirtime(state: GameState): GameState {
-  const sellers = state.employees.filter((e) => e.role === 'sales' && !onTill(e) && !onOrders(e));
-  if (sellers.length < 2 || sellers.some(onAirtime) || unsoldShare(state, state.lastDay) < 0.1) return state;
-  return attempt(state, (x) => setSalesJob(x, sellers[sellers.length - 1]!.id, 'airtime'));
+  const sellersOf = (s: GameState) => s.employees.filter((e) => e.role === 'sales' && !onTill(e) && !onOrders(e));
+  const needed = Math.ceil(state.channels.length / ADS.sellers.channelsEach);
+  if (sellersOf(state).filter(onAirtime).length >= needed || unsoldShare(state, state.lastDay) < 0.1) return state;
+  let s = state;
+  // A third channel needs a second salesperson on airtime: hire one for it, when there is cash to spare and a first is on airtime already.
+  if (sellersOf(s).filter((e) => !onAirtime(e)).length < 2 && sellersOf(s).some(onAirtime) && s.money > 150_000) s = ensureDesks(hireBest(s, 'sales', 1));
+  const open = sellersOf(s).filter((e) => !onAirtime(e));
+  if (open.length < 2) return s;
+  return attempt(s, (x) => setSalesJob(x, open[open.length - 1]!.id, 'airtime'));
 }
+
+/**
+ * Whether a salesperson works on sponsor deals (a missing job counts as deals). The gift shop's people on the till and on orders have the
+ * role `sales` too, so the bots hire for deals by this, not by the role (#426).
+ */
+const onDeals = (e: Employee) => e.role === 'sales' && (e.salesJob ?? 'deals') === 'deals';
+
+// --- Deals: selling a show, letting a studio, buying out (#453) ---
+
+/** Cash a bot wants before it makes a deal, the same as the gift shop's. */
+const DEALS_MONEY = 150_000;
+/** A sale has to bring in this many times the monthly salary of the host hired for it. */
+const SALE_OVER_SALARY = 1.5;
+/** Cash above which a bot buys a tenant out to have the studio back, the same as for a second station's licence. */
+const BUY_OUT_RESERVE = 200_000;
+
+/** Whether a bot can make a deal today: Selling shows is open, a salesperson on deals has a desk, and the cash is there (#453). */
+const dealsOpen = (s: GameState) => !leftOut('deals') && isUnlocked(s, 'showSales') && salesAtDesk(s) && s.money > DEALS_MONEY;
+
+/** The radio shows the bot has records for, that it makes to sell: they come in the genre its studios are for. */
+const SALE_GENRES: readonly GenreId[] = ['top40', 'rock'];
+
+/**
+ * Sells a show to the rival channel that pays most, one sale at a time. A produced show that is off the schedule (one that is back
+ * from last year's sale) goes first. Otherwise the bot hires the cheapest host and makes a show to sell, when the sale is worth
+ * 1.5 times the host's salary. It plays the whole try on a copy and keeps it only when the sale goes through, so a failed try costs nothing.
+ */
+function sellAShow(state: GameState): GameState {
+  if (!dealsOpen(state) || state.showSales.length > 0) return state;
+  const bestBuyer = (s: GameState, show: GameState['shows'][number], atLeast: number) =>
+    buyersFor(s, show)
+      .map((b) => ({ ...b, estimate: estimateSale(s, b.channel.id, b.slot) }))
+      .filter((b) => b.estimate >= atLeast)
+      .sort((a, b) => b.estimate - a.estimate);
+  const spare = state.shows.find((show) => saleBlocker(state, show) === null && getGenre(show.genre).medium === 'radio');
+  if (spare) {
+    for (const buyer of bestBuyer(state, spare, 0)) {
+      const sold = attempt(state, (x) => sellShow(x, spare.id, buyer.channel.id));
+      if (sold !== state) return sold;
+    }
+    return state;
+  }
+  const genre = SALE_GENRES.find((g) => hasRecords(state, g));
+  const host = state.candidates.filter((c) => c.role === 'host').sort((a, b) => a.salary - b.salary)[0];
+  if (!genre || !host) return state;
+  const hired = attempt(state, (x) => hire(x, host.id));
+  if (hired === state) return state;
+  const hostId = hired.employees.find((e) => !state.employees.some((o) => o.id === e.id) && e.role === 'host')?.id;
+  const crew = hired.employees
+    .filter((e) => e.role === 'production' && hasCapacity(hired, e.id))
+    .sort((a, b) => b.skill - a.skill)
+    .slice(0, getGenre(genre).requiredStaff);
+  if (!hostId || crew.length < getGenre(genre).requiredStaff) return state;
+  for (const studio of hired.rooms.filter((r) => r.type === 'radioStudio')) {
+    const made = attempt(hired, (x) => createShow(x, { name: `Sold ${getGenre(genre).name} ${hired.shows.length + 1}`, genre, hostId, staffIds: crew.map((e) => e.id), studioId: studio.roomId }));
+    const show = made.shows.find((sh) => !hired.shows.some((o) => o.id === sh.id));
+    if (!show) continue;
+    for (const buyer of bestBuyer(made, show, host.salary * SALE_OVER_SALARY)) {
+      const sold = attempt(made, (x) => sellShow(x, show.id, buyer.channel.id));
+      if (sold !== made) return sold;
+    }
+  }
+  return state;
+}
+
+/**
+ * Lets one studio no show uses, one letting at a time. When there is none it builds a bare radio studio (no equipment) to let, as long
+ * as a place is left for the next one the bot will want.
+ */
+function letAStudio(state: GameState): GameState {
+  if (!dealsOpen(state) || state.studioLets.length > 0) return state;
+  const unused = state.rooms.find((r) => letBlocker(state, r) === null);
+  if (unused) return attempt(state, (x) => letStudio(x, unused.roomId));
+  if (!placeFor(state, 'radioStudio')) return state;
+  const built = build(state, 'radioStudio');
+  if (!placeFor(built, 'radioStudio')) return state;
+  const let_ = attempt(built, (x) => letStudio(x, built.lastId!));
+  return let_ === built ? state : let_;
+}
+
+/** Whether a studio of a kind is let out to a tenant. */
+const hasLetStudio = (state: GameState, type: RoomType) => state.studioLets.some((l) => state.rooms.some((r) => r.roomId === l.roomId && r.type === type));
+
+/**
+ * Buys the tenant out of a let studio of a kind the bot is about to build, when the cash above its reserve covers it, and puts in
+ * the equipment it lacks. Null when there is no such studio or it costs too much. The id of the room is `lastId`.
+ */
+function buyOutToUse(state: GameState, type: RoomType): (GameState & { lastId?: Id }) | null {
+  const deal = state.studioLets.find((l) => state.rooms.some((r) => r.roomId === l.roomId && r.type === type));
+  if (!deal || state.money - buyOutCost(state, deal) < BUY_OUT_RESERVE) return null;
+  const bought = attempt(state, (x) => buyOut(x, deal.id));
+  if (bought === state) return null;
+  const equipped = attempt(bought, (x) => addMissingEquipment(x, deal.roomId));
+  return Object.assign(equipped, { lastId: deal.roomId });
+}
+
+/** Sells a show and lets a studio, once a month (#453). */
+const makeDeals = (state: GameState): GameState => letAStudio(sellAShow(state));
 
 /**
  * One well-run channel that stays in the Capital: like the sensible bot, plus
  * sponsors, a production manager and one researcher to keep the studios up to
- * date. The "tight but profitable" case.
+ * date. The case Penny warns about (#431).
  */
 const capitalBotMoves = (state: GameState): GameState => {
   if (state.day === 0) return sensibleBotMoves(state);
   let s = acceptGoodOffers(sensibleBotMoves(state));
   if (!isFirstOfMonth(s.day)) return s;
   const has = (role: Role) => s.employees.some((e) => e.role === role);
-  if (!has('sales')) s = ensureDesks(hireBest(s, 'sales', 2));
+  if (!s.employees.some(onDeals)) s = ensureDesks(hireBest(s, 'sales', 2));
   s = putOnAirtime(s);
+  s = makeDeals(s);
   if (!has('manager') && s.money > 100_000) {
     const manager = s.candidates.find((c) => c.role === 'manager' && c.department === 'production');
     if (manager) s = ensureDesks(attempt(s, (x) => hire(x, manager.id)));
@@ -642,7 +924,7 @@ const neglectfulBotMoves = (state: GameState): GameState => (state.day === 0 ? s
 
 /** Attaches open offers to unsponsored shows that comfortably beat the minimum. */
 function acceptGoodOffers(state: GameState): GameState {
-  if (state.offers.length === 0 || !state.lastDay) return state;
+  if (leftOut('sponsors') || state.offers.length === 0 || !state.lastDay) return state;
   let s = state;
   const listeners = showListeners(state.lastDay);
   for (const offer of [...s.offers].sort((a, b) => b.cpmMultiplier - a.cpmMultiplier)) {
@@ -662,7 +944,7 @@ function expandChannel(state: GameState, channelId: Id): GameState {
   const region = ACTIVE_REGIONS.filter((r) => !covered.has(r) && freeLicenses(state, 'radio', r) > 0).sort(
     (a, b) => population(b, state.day) - population(a, state.day),
   )[0];
-  if (!region || state.money - licensePrice('radio', region, state) < RESERVE) return state;
+  if (!region || state.money - playerLicensePrice(state, 'radio', region) < RESERVE) return state;
   return attempt(state, (s) => buyLicense(s, channelId, region));
 }
 
@@ -677,15 +959,125 @@ const RESERVE = 50_000;
  */
 const growthBotMoves = (state: GameState): GameState => {
   if (state.day === 0) return staffSupport(setUpFirstStation(state, true));
-  const s = acceptGoodOffers(keepHosts(state));
-  return isFirstOfMonth(s.day) ? growRadio(s) : s;
+  const s = breakInOnStories(staffMoves(acceptGoodOffers(keepHosts(state))));
+  return isFirstOfMonth(s.day) ? takeOverRivalWhenItPays(takeOverWhenItPays(growRadio(repayEarly(s)))) : s;
 };
+
+/** Cash a bot keeps above the dividend reserve after a takeover (#476). */
+const TAKEOVER_BUFFER = 1_500_000;
+
+/**
+ * Once a month the growers buy the rival licence that pays back best (#476): of those whose price is within `paybackYears` of what the rival
+ * earns there less the yearly fee on its own side, the one with the lowest price for each euro of that gain. Cash after the purchase must stay
+ * above the dividend reserve and a buffer. At most one a month.
+ */
+export function takeOverWhenItPays(state: GameState): GameState {
+  if (leftOut('takeovers') || !isUnlocked(state, 'takeovers')) return state;
+  let best: { rival: string; region: RegionId; mine: Id; price: number; ratio: number } | null = null;
+  for (const { rival, channel, regionId, mine } of takeoversForSale(state)) {
+    const { price, revenue, fee } = takeoverTerms(state, rival, channel, regionId);
+    const gain = revenue - fee;
+    if (gain <= 0 || price > TAKEOVER.paybackYears * gain || state.money - price < dividendReserve(state) + TAKEOVER_BUFFER) continue;
+    if (!best || price / gain < best.ratio) best = { rival: channel.id, region: regionId, mine, price, ratio: price / gain };
+  }
+  const chosen = best;
+  return chosen ? attempt(state, (x) => takeOverLicense(x, chosen.rival, chosen.region, chosen.mine)) : state;
+}
+
+/** How long the growth bot's loan for a rival runs: the longer term, so the instalment fits the gain (#482). */
+const TAKEOVER_LOAN_MONTHS = 48;
+
+/**
+ * Once a month the growth bot buys the weakest rival it can carry (#477): it keeps the radio channel if there is room and closes the rest, and
+ * buys when the price, less the rival's money that comes with it, is within `paybackYears` of what the kept channel earns less its fees and the
+ * hosts' pay. Cash after the purchase must stay above the dividend reserve and a buffer. The kept channel then gets studios and crews, or is
+ * closed when there is no room to build them.
+ */
+export function takeOverRivalWhenItPays(state: GameState): GameState {
+  if (leftOut('wholeTakeover') || !isUnlocked(state, 'wholeTakeover')) return state;
+  const rival = weakestRival(state);
+  if (!rival) return state;
+  const radio = rival.channels.find((c) => c.medium === 'radio' && keptRegions(state, c).length > 0);
+  const keep = radio && state.channels.length < MAX_PLAYER_CHANNELS ? [radio.id] : [];
+  const terms = wholeTakeoverTerms(state, rival, keep);
+  const gain = terms.revenue - terms.fees - terms.salaries;
+  const net = terms.price - terms.money;
+  if (gain <= 0 || net > WHOLE_TAKEOVER.paybackYears * gain) return state;
+  const shortfall = net - (state.money - dividendReserve(state) - TAKEOVER_BUFFER);
+  let bought: GameState;
+  if (shortfall <= 0) {
+    bought = attempt(state, (x) => takeOverRival(x, rival.id, keep));
+  } else {
+    // The gap is borrowed (#482): one loan over 48 months, when its interest still pays back and the instalment fits the gain.
+    if (leftOut('loans') || state.loan) return state;
+    const amount = Math.max(LOAN.minAmount, Math.ceil(shortfall / 10_000) * 10_000);
+    const instalment = loanPayment(amount, TAKEOVER_LOAN_MONTHS);
+    const interest = instalment * TAKEOVER_LOAN_MONTHS - amount;
+    if (amount > maxLoan(state) || net + interest > WHOLE_TAKEOVER.paybackYears * gain || instalment > gain / 12) return state;
+    bought = attempt(state, (x) => {
+      const loan = takeLoan(x, amount, TAKEOVER_LOAN_MONTHS);
+      return loan.ok ? takeOverRival(loan.state, rival.id, keep) : loan;
+    });
+  }
+  return bought !== state && radio ? staffTakenOver(bought, radio.name) : bought;
+}
+
+/**
+ * Once a month the growers take a licence's transmitter up a step when it pays back (#478): of the steps whose price is within `paybackYears` of
+ * what they add a year (the channel's revenue in the region times the rise in reach and appeal), the one with the lowest price for each euro of
+ * that gain. Cash after the purchase must stay above the dividend reserve and a buffer. At most one a month.
+ */
+export function upgradeTransmitterWhenItPays(state: GameState): GameState {
+  if (leftOut('transmitters') || !isFirstOfMonth(state.day) || !isUnlocked(state, 'transmitters')) return state;
+  let best: { id: Id; ratio: number } | null = null;
+  for (const license of state.licenses) {
+    if (transmitterBlocker(state, license.id) !== null) continue;
+    const price = transmitterPrice(state, license);
+    const gain = transmitterGain(state, license);
+    if (gain <= 0 || price > TRANSMITTER.paybackYears * gain || state.money - price < dividendReserve(state) + TAKEOVER_BUFFER) continue;
+    if (!best || price / gain < best.ratio) best = { id: license.id, ratio: price / gain };
+  }
+  const chosen = best;
+  return chosen ? attempt(state, (x) => upgradeTransmitter(x, chosen.id)) : state;
+}
+
+/** Gives a channel taken over with a rival its studios, a manager and crews for the shows it came with; closes it when the building has no room for the studios (#477). */
+function staffTakenOver(state: GameState, name: string): GameState {
+  let s = setUpMasterControl(state);
+  const channel = s.channels.find((c) => c.name === name);
+  if (!channel) return s;
+  const shows = SLOTS_BY_REACH.map((slot) => s.shows.find((x) => x.id === channel.schedule[slot])).filter((x): x is NonNullable<typeof x> => !!x && getGenre(x.genre).kind !== 'licensed');
+  const kinds = [...new Set(shows.map((x) => getGenre(x.genre).studio))];
+  if (!masterControlRoom(s) || !kinds.every((type) => placeFor(s, type) || hasLetStudio(s, type))) return attempt(s, (x) => closeChannel(x, channel.id));
+  const studios: Partial<Record<RoomType, string>> = {};
+  for (const type of kinds) {
+    const built = buyOutToUse(s, type) ?? setUpStudio(s, type);
+    studios[type] = built.lastId!;
+    s = built;
+  }
+  const spare = s.employees.filter((e) => e.role === 'production' && hasCapacity(s, e.id)).length;
+  s = hireBest(s, 'production', Math.max(0, shows.reduce((n, x) => n + getGenre(x.genre).requiredStaff, 0) - spare));
+  const writers = shows.reduce((n, x) => n + (getGenre(x.genre).writers?.needed ?? 0), 0);
+  if (writers > 0) s = hireBest(s, 'writer', writers);
+  const before = new Set(state.employees.map((e) => e.id));
+  s = hireBest(s, 'channelManager', 1);
+  s = ensureDesks(s);
+  const manager = s.employees.find((e) => e.role === 'channelManager' && !before.has(e.id));
+  if (manager) s = attempt(s, (x) => setChannelManager(x, channel.id, manager.id));
+  for (const show of shows) {
+    const genre = getGenre(show.genre);
+    const staff = s.employees.filter((e) => e.role === 'production' && hasCapacity(s, e.id)).sort((a, b) => b.skill - a.skill).slice(0, genre.requiredStaff);
+    const writing = s.employees.filter((e) => e.role === 'writer' && hasCapacity(s, e.id)).sort((a, b) => b.skill - a.skill).slice(0, genre.writers?.needed ?? 0);
+    s = attempt(s, (x) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: staff.map((e) => e.id), writerIds: writing.map((e) => e.id), studioId: studios[genre.studio] ?? null }));
+  }
+  return stockRecords(s, shows.map((x) => x.genre));
+}
 
 /** Grows like the growth bot, but its second station is aimed at other audiences than its first: the way to grow the wiki's article “Growing” describes. */
 const networkBotMoves = (state: GameState): GameState => {
   if (state.day === 0) return staffSupport(setUpFirstStation(state, true));
-  const s = acceptGoodOffers(keepHosts(state));
-  return isFirstOfMonth(s.day) ? growRadio(s, true, TALK_STATION) : s;
+  const s = breakInOnStories(staffMoves(acceptGoodOffers(keepHosts(state))));
+  return isFirstOfMonth(s.day) ? takeOverWhenItPays(growRadio(s, true, TALK_STATION)) : s;
 };
 
 /** Grows like the growth bot but never hires support staff or builds a canteen. */
@@ -722,7 +1114,7 @@ function keepUp(state: GameState, researchers: number, yearsEarly: number, reser
 /** Once the company has two channels and `budget` in the bank, a music scheduling office with one scheduler in it (0.18.0), the way the post room gets its clerk. */
 function runScheduling(state: GameState, budget: number): GameState {
   let s = state;
-  if (s.channels.length < 2 || s.money < budget) return s;
+  if (leftOut('scheduling') || s.channels.length < 2 || s.money < budget) return s;
   if (!canHire(s, 'scheduler')) return s;
   if (!s.rooms.some((r) => r.type === 'musicSchedulingOffice')) {
     if (!placeFor(s, 'musicSchedulingOffice')) return s;
@@ -733,13 +1125,14 @@ function runScheduling(state: GameState, budget: number): GameState {
 }
 
 /**
- * Lawsuits (0.19.0): the bots leave every show on the normal tone. With three or more shows that can be sued on the
- * air, a lawyer at a workstation; and a case is settled when the chance of losing it is above a half and the money is there.
+ * Lawsuits (0.19.0): with three or more shows that can be sued on the air, a lawyer at a workstation; and a case is settled when
+ * the chance of losing it is above a half and the money is there. The growers set the tone of those shows in `setTones` (#458);
+ * every other bot leaves every show on the normal tone.
  */
 function defendShows(state: GameState): GameState {
   let s = state;
   const sueable = s.shows.filter((show) => lawsuitSource(show.genre) !== null && s.channels.some((c) => c.schedule.includes(show.id)));
-  if (sueable.length >= 3 && !s.employees.some((e) => e.role === 'lawyer') && s.candidates.some((c) => c.role === 'lawyer') && s.money > 100_000) {
+  if (!leftOut('lawyer') && sueable.length >= 3 && !s.employees.some((e) => e.role === 'lawyer') && s.candidates.some((c) => c.role === 'lawyer') && s.money > 100_000) {
     s = ensureDesks(hireBest(s, 'lawyer', 1));
   }
   const desked = employeesWithDesk(s);
@@ -749,26 +1142,349 @@ function defendShows(state: GameState): GameState {
   return s;
 }
 
+// --- Social accounts, tone, the ad dial and breaking news (#458) ---
+
+/** Cash a bot wants in hand before it opens social media accounts (#458). */
+const SOCIAL_MONEY = 200_000;
+
+/** A social media account for every channel once Social media is researched and 200k is in hand, with a marketer hired for each that has none free (#458). Never closed again. */
+function openSocialAccounts(state: GameState): GameState {
+  if (leftOut('socialAccounts') || !state.techs.includes('socialMedia') || state.money < SOCIAL_MONEY) return state;
+  return state.channels
+    .filter((c) => !c.social)
+    .reduce((s, channel) => {
+      const free = freeMarketer(s, employeesWithDesk(s)) ? s : ensureDesks(hireBest(s, 'marketing', 1));
+      return attempt(free, (x) => openSocialAccount(x, channel.id));
+    }, state);
+}
+
+/**
+ * The tone of the shows that can be sued (#458): bold while a lawyer is at a desk and no case is pending against the show, normal
+ * while one is, and normal everywhere without a lawyer. It only changes a show whose tone is not what it should be.
+ */
+function setTones(state: GameState): GameState {
+  if (leftOut('tone')) return state;
+  const lawyer = state.employees.some((e) => e.role === 'lawyer' && employeesWithDesk(state).has(e.id));
+  return state.shows
+    .filter((show) => lawsuitSource(show.genre) !== null)
+    .reduce((s, show) => {
+      const tone = lawyer && !s.lawsuits.some((l) => l.showId === show.id) ? 'bold' : 'normal';
+      return show.tone === tone ? s : attempt(s, (x) => setShowTone(x, show.id, tone));
+    }, state);
+}
+
+/**
+ * The ad minutes dial (#458): a step a month towards what sold best yesterday. Each slot's demand is the dial less what went unsold; a
+ * slot with nothing unsold would take more. A minute earns what sells at it, times how much listeners like the breaks at that dial, over
+ * the slot's listeners. Never above 5, the limit from 1972, so the bot never breaks the law.
+ */
+function setAdDials(state: GameState): GameState {
+  const day = state.lastDay;
+  if (leftOut('adMinutes') || !day) return state;
+  return state.channels.reduce((s, channel) => {
+    const slots = day.channels.find((c) => c.channelId === channel.id && c.isPlayer)?.slots.filter((slot) => slot.listeners > 0) ?? [];
+    if (slots.length === 0) return s;
+    const score = (dial: number) => slots.reduce((sum, slot) => sum + slot.listeners * Math.min(dial, slot.unsold ? channel.adMinutes - slot.unsold : Infinity) * adAppeal(dial), 0);
+    const top = Math.min(ADS.neutral, adLimit(s.day));
+    let best = channel.adMinutes;
+    for (let dial = ADS.min; dial <= top; dial += ADS.step) if (score(dial) > score(best) + 1e-9) best = dial;
+    const next = channel.adMinutes + Math.sign(best - channel.adMinutes) * ADS.step;
+    return next === channel.adMinutes ? s : attempt(s, (x) => setAdMinutes(x, channel.id, next));
+  }, state);
+}
+
+/**
+ * Breaks in on a story that is breaking (#458), once on each channel: in the slot that had the fewest listeners yesterday, that is not news
+ * and has a show without a sponsor contract. That buys the reputation for the least ad money.
+ */
+function breakInOnStories(state: GameState): GameState {
+  if (leftOut('breakingNews') || !leadStory(state)) return state;
+  return state.channels.reduce((s, channel) => {
+    const slots = s.lastDay?.channels.find((c) => c.channelId === channel.id)?.slots ?? [];
+    const candidates = channel.schedule
+      .map((id, slot) => ({ slot, show: s.shows.find((x) => x.id === id) }))
+      .filter(({ show }) => show && !isNewsGenre(getGenre(show.genre)) && !s.contracts.some((c) => c.showId === show.id))
+      .sort((a, b) => (slots[a.slot]?.listeners ?? 0) - (slots[b.slot]?.listeners ?? 0));
+    const pick = candidates.find(({ slot }) => breakInBlocker(s, channel.id, slot) === null);
+    return pick ? attempt(s, (x) => breakIn(x, channel.id, pick.slot)) : s;
+  }, state);
+}
+
+// --- Training, the talent programme, promotions and coaching (#455) ---
+
+/** Staff the company has before a bot builds a workshop (#455). */
+const WORKSHOP_STAFF = 20;
+/** Cash a bot keeps after a course, a workshop or the talent programme (#455). */
+const TRAINING_RESERVE = 150_000;
+/** Staff at or above this skill are not sent on a course (#455). */
+const COURSE_BELOW = 70;
+/** Points of host skill a candidate must have over the weakest host on air to take their place (#455). */
+const CANDIDATE_GAP = 15;
+/** Points a talent programme graduate must have over the weakest host on air to take their place (#455). */
+const GRADUATE_GAP = 5;
+/** Days after the programme a graduate who is not needed waits before they are let go (#455): three months. */
+const GRADUATE_WAIT = 90;
+/** Points a head of production from inside may be behind the best candidate (#455). */
+const PROMOTE_WITHIN = 5;
+/** Cash a bot wants in hand to hire a psychologist (#455). */
+const COACHING_MONEY = 100_000;
+
+const onSchedule = (state: GameState, showId: Id) => state.channels.some((c) => c.schedule.includes(showId));
+/** A host who presents no show, is not away on the talent programme or a course, and has not given notice. */
+const freeHosts = (state: GameState) =>
+  state.employees.filter((e) => e.role === 'host' && !e.leaving && e.talentUntil == null && e.trainingUntil == null && !state.shows.some((x) => x.hostId === e.id));
+
+/** Builds a workshop and hires its talent manager at 20 staff and 150k; the TV bots wait for their TV channel, so the workshop never takes the place of the kids' studio (#455). */
+function runWorkshop(state: GameState, waitingForTv: boolean): GameState {
+  if (leftOut('training') || waitingForTv || state.employees.length < WORKSHOP_STAFF || state.money < TRAINING_RESERVE) return state;
+  try {
+    let s = state;
+    if (!s.rooms.some((r) => r.type === 'workshop')) {
+      if (!placeFor(s, 'workshop')) return state;
+      s = setUpStudio(s, 'workshop');
+    }
+    if (!s.employees.some((e) => e.role === 'talentManager')) s = seat(hireBest(s, 'talentManager', 1));
+    return s;
+  } catch {
+    return state;
+  }
+}
+
+/** Sends whoever works on a scheduled show and has a skill under 70 on a course, the weakest first, while 150k is left after each one (#455). */
+function trainStaff(state: GameState): GameState {
+  if (leftOut('training')) return state;
+  const shows = state.shows.filter((x) => onSchedule(state, x.id));
+  const working = new Set<Id>(shows.flatMap((x) => [...(x.hostId ? [x.hostId] : []), ...x.staffIds, ...x.writerIds]));
+  return state.employees
+    .filter((e) => working.has(e.id) && e.skill < COURSE_BELOW)
+    .sort((a, b) => a.skill - b.skill)
+    .reduce((s, e) => {
+      const now = s.employees.find((x) => x.id === e.id)!;
+      return trainingBlocker(s, now) === null && s.money - trainingCost(s, now) >= TRAINING_RESERVE ? attempt(s, (x) => sendOnTraining(x, e.id)) : s;
+    }, state);
+}
+
+/**
+ * Puts a weak host through the talent programme: with a workshop, and nobody in it or waiting free, it hires the cheapest host of skill 40
+ * or less with a specialty in a genre of the bot's shows and sends them. Every host a bot has presents a show, so none would qualify otherwise.
+ * The try is played on a copy and kept only when the programme takes them, so a failed one costs nothing (#455).
+ */
+function useTalentProgramme(state: GameState): GameState {
+  if (leftOut('training') || workshops(state).length === 0 || state.employees.some((e) => e.talentUntil != null) || freeHosts(state).length > 0) return state;
+  const genres = new Set(state.shows.map((x) => x.genre));
+  const host = state.candidates
+    .filter((c) => c.role === 'host' && c.skill <= TALENT.maxSkill && c.specialties.some((g) => genres.has(g)))
+    .sort((a, b) => a.salary - b.salary)[0];
+  if (!host) return state;
+  const hired = attempt(state, (x) => hire(x, host.id));
+  const newcomer = hired.employees.find((e) => e.role === 'host' && !state.employees.some((o) => o.id === e.id));
+  if (hired === state || !newcomer || hired.money - talentCost(newcomer) < TRAINING_RESERVE) return state;
+  const hostId = newcomer.id;
+  const sent = attempt(hired, (x) => sendToTalentProgramme(x, hostId));
+  return sent === hired ? state : sent;
+}
+
+/**
+ * Lets the weakest host on air go for a better one, once a month: a free host (a talent programme graduate) first, who must have 5 points
+ * more, otherwise a candidate with 15 more. The show gets the new host, then the old one is let go with severance. A free host nobody needs
+ * three months after the programme is let go too, so nobody is paid to sit idle (#455).
+ */
+function replaceWeakHost(state: GameState): GameState {
+  let s = state;
+  const onAir = s.shows.filter((x) => x.hostId && hasHost(getGenre(x.genre)) && onSchedule(s, x.id));
+  const weakest = onAir
+    .map((show) => ({ show, host: s.employees.find((e) => e.id === show.hostId) }))
+    .filter((x): x is { show: GameState['shows'][number]; host: Employee } => !!x.host && !x.host.leaving && x.host.trainingUntil == null)
+    .sort((a, b) => hostSkill(a.host, a.show.genre) - hostSkill(b.host, b.show.genre))[0];
+  if (weakest) {
+    const { show, host } = weakest;
+    const have = hostSkill(host, show.genre) * 100;
+    const free = freeHosts(s).sort((a, b) => hostSkill(b, show.genre) - hostSkill(a, show.genre))[0];
+    const candidate = s.candidates.filter((c) => c.role === 'host').sort((a, b) => hostSkill(b, show.genre) - hostSkill(a, show.genre))[0];
+    let nextId: Id | null = null;
+    let hired = s;
+    if (free && hostSkill(free, show.genre) * 100 >= have + GRADUATE_GAP) nextId = free.id;
+    else if (candidate && hostSkill(candidate, show.genre) * 100 >= have + CANDIDATE_GAP && s.money > TRAINING_RESERVE) {
+      hired = attempt(s, (x) => hire(x, candidate.id));
+      nextId = hired === s ? null : (hired.employees.find((e) => e.role === 'host' && !s.employees.some((o) => o.id === e.id))?.id ?? null);
+    }
+    if (nextId) {
+      const swapped = attempt(seat(hired), (x) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: nextId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId }));
+      if (swapped.shows.find((x) => x.id === show.id)?.hostId === nextId) {
+        // The old host may present another show: then they stay.
+        s = swapped.shows.some((x) => x.hostId === host.id) ? swapped : attempt(swapped, (x) => fire(x, host.id));
+      }
+    }
+  }
+  const idle = freeHosts(s).find((e) => s.day > e.hiredOn + TALENT.days + GRADUATE_WAIT);
+  return idle ? attempt(s, (x) => fire(x, idle.id)) : s;
+}
+
+/**
+ * The head of production: a production person or writer is promoted from inside when they are within 5 points of the best candidate,
+ * and the show they led is covered the next day. Otherwise the best candidate is hired, as before (#455).
+ */
+function promoteOrHire(state: GameState): GameState {
+  const manager = state.candidates.filter((c) => c.role === 'manager' && c.department === 'production').sort((a, b) => b.skill - a.skill)[0];
+  if (!manager) return state;
+  const inside = leftOut('promotions')
+    ? undefined
+    : state.employees
+        .filter((e) => (e.role === 'production' || e.role === 'writer') && promotionBlocker(state, e) === null)
+        .sort((a, b) => b.skill - a.skill)[0];
+  if (inside && inside.skill >= manager.skill - PROMOTE_WITHIN) {
+    const promoted = attempt(state, (x) => promote(x, inside.id));
+    if (promoted !== state) return seat(promoted);
+  }
+  return ensureDesks(attempt(state, (x) => hire(x, manager.id)));
+}
+
+/**
+ * A host who is unsafe to work with (0.22.0, #259) is coached by a psychologist: one at a desk is used, or one is hired and given a desk
+ * when 100k is in hand, all on a copy kept only when the coaching starts. Without one the host is let go at once. The psychologist is
+ * let go, with severance, once nobody needs them: a host turns unsafe about once a decade (#455).
+ */
+function coachUnsafeHost(state: GameState): GameState {
+  if (leftOut('coaching')) return letUnsafeHostGo(state);
+  const unsafe = unsafeHost(state);
+  if (!unsafe) {
+    const psychologist = state.employees.find((e) => e.role === 'psychologist');
+    return psychologist ? attempt(state, (x) => fire(x, psychologist.id)) : state;
+  }
+  if (isCoached(unsafe)) return state;
+  const coach = (s: GameState) => attempt(s, (x) => coachHost(x, unsafe.id));
+  // A psychologist the bot has: at a desk already, or given one now.
+  if (state.employees.some((e) => e.role === 'psychologist')) {
+    const seated = seat(state);
+    const coached = coach(seated);
+    return coached !== seated ? coached : letUnsafeHostGo(state);
+  }
+  const pick = state.candidates.find((c) => c.role === 'psychologist');
+  if (!state.employees.some((e) => e.role === 'psychologist') && pick && state.money >= COACHING_MONEY) {
+    const hired = attempt(state, (x) => hire(x, pick.id));
+    if (hired !== state) {
+      const started = coach(seat(hired));
+      if (started !== hired) return started;
+    }
+  }
+  return letUnsafeHostGo(state);
+}
+
+// --- Poaching, brainstorms, flex workers and back-up hosts (#457) ---
+
+/** Cash a bot keeps after the signing fee of a rival's host (#457): the margin `bidOnAuctions` keeps. */
+const POACH_RESERVE = 300_000;
+/** A bot has one flex worker for every this many staff other than hosts (#457). */
+const FLEX_STAFF = 30;
+/** Cash a bot wants in hand to take on a flex worker (#457). */
+const FLEX_MONEY = 150_000;
+
+/**
+ * Signs the host of a rival's show for the weakest host on air in that genre (#457), once a month when the cooldown is over: the most famous
+ * rival host whose genre a show of the bot's is on the air in, 15 points better than that show's host, with 300k left after the fee. The show
+ * gets the new host, then the old one is let go with severance unless they present another show.
+ */
+function poachRivalHost(state: GameState): GameState {
+  if (leftOut('poaching') || poachCooldown(state) > 0) return state;
+  const onAir = state.shows.filter((x) => x.hostId && hasHost(getGenre(x.genre)) && onSchedule(state, x.id));
+  const weakOf = (genre: GenreId) =>
+    onAir
+      .filter((x) => x.genre === genre)
+      .map((show) => ({ show, host: state.employees.find((e) => e.id === show.hostId) }))
+      .filter((x): x is { show: GameState['shows'][number]; host: Employee } => !!x.host && !x.host.leaving && x.host.trainingUntil == null)
+      .sort((a, b) => hostSkill(a.host, genre) - hostSkill(b.host, genre))[0];
+  for (const target of poachTargets(state)) {
+    const weak = weakOf(target.show.genre);
+    if (!weak || target.skill < hostSkill(weak.host, weak.show.genre) * 100 + CANDIDATE_GAP || state.money - target.fee < POACH_RESERVE) continue;
+    const signed = attempt(state, (x) => poachHost(x, target.channel.id, target.slot));
+    const newcomer = signed.employees.find((e) => !state.employees.some((o) => o.id === e.id));
+    if (signed === state || !newcomer) return state;
+    const { show, host } = weak;
+    const swapped = attempt(seat(signed), (x) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: newcomer.id, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId }));
+    if (swapped.shows.find((x) => x.id === show.id)?.hostId !== newcomer.id) return signed;
+    return swapped.shows.some((x) => x.hostId === host.id) ? swapped : attempt(swapped, (x) => fire(x, host.id));
+  }
+  return state;
+}
+
+/**
+ * A consultant's brainstorm for a channel (#457), on the 15th, away from the monthly meetings that take the meeting room on the 1st: when it
+ * costs no more than the revamps of the shows `revampStaleShows` would revamp there, and 40k is left after it.
+ */
+function holdBrainstorms(state: GameState): GameState {
+  if (leftOut('brainstorms') || toCalendarDate(state.day).dayOfMonth !== 15) return state;
+  return state.channels.reduce((s, channel) => {
+    if (brainstormBlocker(s, channel.id) !== null) return s;
+    const stale = brainstormShows(s, channel.id).filter((x) => x.freshness < 0.8 && !hasFormat(x.genre)).length;
+    const cost = brainstormCost(s, channel.id);
+    return cost <= REVAMP_COST * stale && s.money - cost > 40_000 ? attempt(s, (x) => callBrainstorm(x, channel.id)) : s;
+  }, state);
+}
+
+/**
+ * Flex workers in place of agency temps (#457): one is hired when someone other than a host is away with an agency temp, none is free, there
+ * are fewer than one for every 30 staff other than hosts and 150k is in hand. A free one goes, with severance, when there are more than that.
+ */
+function hireFlexWorkers(state: GameState): GameState {
+  if (leftOut('flexWorkers')) return state;
+  const cap = Math.floor(state.employees.filter((e) => e.role !== 'host').length / FLEX_STAFF);
+  const free = freeFlexWorkers(state);
+  if (state.flexWorkers.length > cap) return free[0] ? attempt(state, (x) => letFlexWorkerGo(x, free[0]!.id)) : state;
+  const agencyTemp = state.employees.some((e) => e.role !== 'host' && isAway(state, e) && e.away!.temp && e.away!.temp.flexId === undefined);
+  return agencyTemp && free.length === 0 && state.flexWorkers.length < cap && state.money >= FLEX_MONEY ? attempt(state, hireFlexWorker) : state;
+}
+
+/** Names a back-up for every host on the air who has none (#457): another host who is never on in the same slot, the best fit for the host's genre first, and one who backs nobody up yet before one who does. */
+function nameBackups(state: GameState): GameState {
+  if (leftOut('backupHosts')) return state;
+  return state.employees
+    .filter((h) => h.role === 'host' && !h.backupId && state.shows.some((x) => x.hostId === h.id && onSchedule(state, x.id)))
+    .reduce((s, host) => {
+      const genre = s.shows.find((x) => x.hostId === host.id && onSchedule(s, x.id))!.genre;
+      const backs = (e: Employee) => s.employees.filter((o) => o.backupId === e.id).length;
+      const pick = s.employees
+        .filter((e) => e.role === 'host' && e.id !== host.id && !e.leaving && s.shows.some((x) => x.hostId === e.id && onSchedule(s, x.id)) && !sameSlot(s, host, e))
+        .sort((a, b) => backs(a) - backs(b) || hostSkill(b, genre) - hostSkill(a, genre))[0];
+      return pick ? attempt(s, (x) => setBackupHost(x, host.id, pick.id)) : s;
+    }, state);
+}
+
+/** The staff moves of the growers (#457): poaching, flex workers and back-ups on the 1st of the month, brainstorms on the 15th. */
+function staffMoves(state: GameState): GameState {
+  const day = toCalendarDate(state.day).dayOfMonth;
+  if (day === 15) return holdBrainstorms(state);
+  return day === 1 ? nameBackups(hireFlexWorkers(poachRivalHost(state))) : state;
+}
+
 function growRadio(state: GameState, support = true, second: StationPlan = SECOND_STATION, saveFor: readonly TechId[] = []): GameState {
   let s = defendShows(keepUp(state, 2, 0, 100_000, saveFor));
   if (support) s = runScheduling(bookThemeWeeks(stageEvents(lookAfterStaff(runCanteen(staffSupport(s), 100_000), 150_000))), 150_000);
+  // The TV bots wait for their TV channel before they build a workshop (saveFor is empty once it is on the air, or left out).
+  if (support) s = trainStaff(useTalentProgramme(replaceWeakHost(runWorkshop(s, saveFor.length > 0))));
+  if (support) s = setTones(openSocialAccounts(s));
 
   const month = Math.round(s.day / 30.44);
-  s = revampStaleShows(s, 40_000);
+  s = revampStaleShows(s, 40_000 * regionCostFactor(s));
   const has = (role: Role, department?: string) =>
     s.employees.some((e) => e.role === role && (!department || e.department === department));
 
   // Licenses pay back fastest, so expansion comes first.
   for (const channel of s.channels.filter((c) => c.medium === 'radio')) s = expandChannel(s, channel.id);
 
-  if (month >= 1 && !has('sales')) s = ensureDesks(hireBest(s, 'sales', 2));
+  if (month >= 1 && !s.employees.some(onDeals)) s = ensureDesks(hireBest(s, 'sales', 2));
   s = putOnAirtime(s);
+  if (support) s = setAdDials(s);
+  s = makeDeals(s);
   if (month >= 6 && s.money > 150_000 && !has('manager', 'production')) {
-    const manager = s.candidates.find((c) => c.role === 'manager' && c.department === 'production');
-    if (manager) s = ensureDesks(attempt(s, (x) => hire(x, manager.id)));
+    // The growers promote a head of production from inside when someone is good enough (#455); the others hire one.
+    if (support) s = promoteOrHire(s);
+    else {
+      const manager = s.candidates.find((c) => c.role === 'manager' && c.department === 'production');
+      if (manager) s = ensureDesks(attempt(s, (x) => hire(x, manager.id)));
+    }
   }
-  if (month >= 6 && s.money > 150_000 && !has('marketing')) s = ensureDesks(hireBest(s, 'marketing', 1));
-  if (has('marketing') && s.campaigns.length === 0 && s.money > 200_000) {
+  if (!leftOut('marketing') && month >= 6 && s.money > 150_000 && !has('marketing')) s = ensureDesks(hireBest(s, 'marketing', 1));
+  if (!leftOut('marketing') && has('marketing') && s.campaigns.length === 0 && s.money > 200_000) {
     s = attempt(s, (x) => startCampaign(x, { targetId: x.channels[0]!.id, audience: 'all', weeklyBudget: 2_500, weeks: 8 }));
   }
 
@@ -776,20 +1492,58 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   const firstDone = ACTIVE_REGIONS.every(
     (r) => s.licenses.some((l) => l.channelId === first.id && l.regionId === r) || freeLicenses(s, 'radio', r) === 0,
   );
-  if (firstDone && !s.channels.some((c) => c.name === second.name) && s.money > 200_000) {
-    s = setUpMasterControl(s);
-    // A studio of every kind its plan needs, once there is a master control room for it and a place for each.
-    const kinds = [...new Set(second.plan.map((genre) => getGenre(genre).studio))];
-    if (!masterControlRoom(s) || !kinds.every((type) => placeFor(s, type))) return s;
-    const studios: Partial<Record<RoomType, string>> = {};
-    for (const type of new Set(second.plan.map((genre) => getGenre(genre).studio))) {
-      const built = setUpStudio(s, type);
-      studios[type] = built.lastId!;
-      s = built;
-    }
-    s = stockRecords(setUpStation(s, second, studios, true), second.plan);
+  // The second station's license is dearer with every license held (#430), so its price comes on top of the cash the bot wants.
+  const secondRegion = stationRegion(s, 'radio', second.region);
+  if (!leftOut('secondStation') && firstDone && secondRegion && !s.channels.some((c) => c.name === second.name) && s.money > 200_000 + playerLicensePrice(s, 'radio', secondRegion)) {
+    return openStation(s, second);
   }
-  return s;
+  return support && saveFor.length === 0 ? moreStations(s, second) : s;
+}
+
+/**
+ * Where a new station's licence is bought (#429): the region the plan wants when it has a free licence, else the most populous region that
+ * has one, else null and the bot waits. A start at home can find the Capital full, or its own region, so the plans cannot be fixed to one.
+ */
+function stationRegion(state: GameState, medium: 'radio' | 'tv', wanted: (typeof ACTIVE_REGIONS)[number]): (typeof ACTIVE_REGIONS)[number] | null {
+  if (freeLicenses(state, medium, wanted) > 0) return wanted;
+  return ACTIVE_REGIONS.filter((r) => freeLicenses(state, medium, r) > 0).sort((a, b) => population(b, state.day) - population(a, state.day))[0] ?? null;
+}
+
+/** Opens a radio station: its studios (bought back from a tenant first, #453), its channel and its records. It waits for a master control room and a place for every studio. */
+function openStation(state: GameState, wanted: StationPlan): GameState {
+  const region = stationRegion(state, 'radio', wanted.region);
+  if (!region) return state;
+  const station = { ...wanted, region };
+  let s = setUpMasterControl(state);
+  // A studio of every kind its plan needs, once there is a master control room for it and a place for each.
+  const kinds = [...new Set(station.plan.map((genre) => getGenre(genre).studio))];
+  if (!masterControlRoom(s) || !kinds.every((type) => placeFor(s, type) || hasLetStudio(s, type))) return s;
+  const studios: Partial<Record<RoomType, string>> = {};
+  for (const type of kinds) {
+    // A studio the bot let out is bought back before it builds another of the kind (#453).
+    const built = buyOutToUse(s, type) ?? setUpStudio(s, type);
+    studios[type] = built.lastId!;
+    s = built;
+  }
+  return stockRecords(setUpStation(s, station, studios, true), station.plan);
+}
+
+/** Cash a bot wants in hand besides the licence before it opens a third station (#458). */
+const MORE_STATIONS_MONEY = 1_000_000;
+
+/**
+ * A third radio station, in the Capital (#458): when the newest station covers every region it can, a licence in the Capital is free, there
+ * is room for another channel, and 1M is in hand besides the licence. It is dearer than the last (#430). It is Talk (Rock for the network
+ * bot, whose second is Talk). A fourth (Gold) sent the growth bot bankrupt in 2004 on seed 2, so the bots stop at three.
+ */
+function moreStations(state: GameState, second: StationPlan): GameState {
+  if (leftOut('moreStations') || state.channels.length >= MAX_PLAYER_CHANNELS || !state.channels.some((c) => c.name === second.name)) return state;
+  const next = [second === TALK_STATION ? SECOND_STATION : TALK_STATION].find((plan) => !state.channels.some((c) => c.name === plan.name));
+  const newest = [...state.channels].reverse().find((c) => c.medium === 'radio');
+  const region = next && stationRegion(state, 'radio', next.region);
+  if (!next || !newest || !region) return state;
+  const covered = ACTIVE_REGIONS.every((r) => state.licenses.some((l) => l.channelId === newest.id && l.regionId === r) || freeLicenses(state, 'radio', r) === 0);
+  return covered && state.money >= MORE_STATIONS_MONEY + playerLicensePrice(state, 'radio', region) ? openStation(state, next) : state;
 }
 
 // --- TV bot ---
@@ -811,12 +1565,24 @@ const TV_STATION: StationPlan = {
 /** Keeps enough titles in the library for the licensed programs, buying the best value first. */
 function stockLibrary(state: GameState): GameState {
   let s = state;
-  const wanted: Partial<Record<string, number>> = { movies: 45, series: 90 };
+  // A second TV channel airs titles as much again (#458), once it is on air: one that waits on an auction does not (#485).
+  const tvChannels = tvChannelsOnAir(s);
+  const wanted: Partial<Record<string, number>> = { movies: 45 * Math.max(1, tvChannels), series: 90 * Math.max(1, tvChannels) };
+  if (tvChannels > 1) {
+    wanted.cartoons = 30;
+    wanted.documentary = 30;
+  }
+  // Documentaries while they are on the air, and teleshopping once it is researched (#456).
+  if (!leftOut('formats')) {
+    if (tvSlotGenre(s, LATE_SLOT) === 'documentary') wanted.documentary = 30;
+    if (s.techs.includes('teleshoppingFormat')) wanted.teleshopping = 40;
+  }
   const offers = [...s.market.titles].sort((a, b) => b.quality ** 2 / Math.max(1, b.price / b.airings) - a.quality ** 2 / Math.max(1, a.price / a.airings));
   for (const offer of offers) {
     const have = airingsByGenre(s).get(offer.genre) ?? 0;
     // The bot keeps the broadcasting authority's rules: no film for adults (0.19.0).
-    if (have >= (wanted[offer.genre] ?? 0) || offer.quality < 0.45 || offer.adult) continue;
+    // Teleshopping is capped at 0.3 quality and pays a fee per airing instead of costing one, so the floor does not apply to it (#456).
+    if (have >= (wanted[offer.genre] ?? 0) || (offer.quality < 0.45 && offer.genre !== 'teleshopping') || offer.adult) continue;
     if (libraryUsed(s) >= libraryCapacity(s) || s.money - offer.price < 100_000) continue;
     s = attempt(s, (x) => buyTitle(x, offer.id));
   }
@@ -826,7 +1592,7 @@ function stockLibrary(state: GameState): GameState {
 /** Bids on TV auctions where its channel doesn't broadcast yet, if it can afford to. */
 function bidOnAuctions(state: GameState): GameState {
   const tv = state.channels.find((c) => c.medium === 'tv');
-  if (!tv) return state;
+  if (!tv || leftOut('tv')) return state;
   return state.auctions
     .filter((a) => !a.holder && a.medium === 'tv' && !a.bid && !state.licenses.some((l) => l.channelId === tv.id && l.regionId === a.regionId))
     .reduce((s, a) => {
@@ -837,34 +1603,299 @@ function bidOnAuctions(state: GameState): GameState {
 
 /** Buys free TV licenses (left over from auctions nobody won) for its channel. */
 function expandTv(state: GameState): GameState {
+  if (leftOut('tv')) return state;
+  // Bot TV first, then Bot TV 2 (#458).
+  const first = state.channels.find((c) => c.medium === 'tv');
+  for (const tv of state.channels.filter((c) => c.medium === 'tv')) {
+    const region = tvRegionWithout(state, tv.id);
+    if (!region || state.money - licensePrice('tv', region, state) < 250_000) continue;
+    // Every other TV channel adds a region only when it pays back within 8 years, like Bot TV 3 (#485).
+    if (tv !== first) {
+      const price = playerLicensePrice(state, 'tv', region);
+      if (price > THIRD_TV.paybackYears * lateTvGain(state, region) || state.money - price < dividendReserve(state) + TAKEOVER_BUFFER) continue;
+    }
+    return attempt(state, (s) => buyLicense(s, tv.id, region));
+  }
+  return state;
+}
+
+/** The most populous region with a free TV licence that a channel does not cover yet. */
+function tvRegionWithout(state: GameState, channelId: Id) {
+  const covered = new Set(state.licenses.filter((l) => l.channelId === channelId).map((l) => l.regionId));
+  return ACTIVE_REGIONS.filter((r) => !covered.has(r) && freeLicenses(state, 'tv', r) > 0).sort((a, b) => population(b, state.day) - population(a, state.day))[0];
+}
+
+const SECOND_TV_STATION: StationPlan = {
+  name: 'Bot TV 2',
+  // Licensed titles only: no studio, no host, no production staff.
+  plan: ['cartoons', 'series', 'movies', 'movies', 'documentary'],
+  hosts: 0,
+  production: 0,
+  region: 'capital',
+};
+
+/**
+ * A second TV channel with licensed titles only (#458): once a second TV licence is unlocked and Bot TV covers every region it can, on a free
+ * TV licence or a new-licence auction, when it pays back within 8 years (#479, #485): the channel is made empty for a bid, and is staffed when it wins.
+ */
+function secondTvChannel(state: GameState): GameState {
+  const tv = state.channels.find((c) => c.medium === 'tv');
+  if (leftOut('secondTvChannel') || !tv || !isUnlocked(state, 'secondTvLicense')) return state;
+  if (state.channels.some((c) => c.name === SECOND_TV_STATION.name)) return lateTvChannel(state, SECOND_TV_STATION, 1, true);
+  if (state.channels.length >= MAX_PLAYER_CHANNELS) return state;
+  return lateTvChannel(state, SECOND_TV_STATION, 1, tvRegionWithout(state, tv.id) !== undefined);
+}
+
+const THIRD_TV_STATION: StationPlan = {
+  name: 'Bot TV 3',
+  // Licensed titles only, like the second: no studio, no host, no production staff.
+  plan: ['series', 'movies', 'movies', 'documentary', 'cartoons'],
+  hosts: 0,
+  production: 0,
+  region: 'capital',
+};
+
+/** A third TV channel with licensed titles only (#479): once it is unlocked and two TV channels are on air, on a late licence that pays back. */
+function thirdTvChannel(state: GameState): GameState {
+  if (leftOut('thirdTvChannel') || !isUnlocked(state, 'thirdTvChannel')) return state;
+  return lateTvChannel(state, THIRD_TV_STATION, 2, false);
+}
+
+/**
+ * What a channel of licensed titles brings a year on a late TV licence in a region (#479): `THIRD_TV.share` of what the weakest of the bot's
+ * TV channels there earns, less the yearly fee and the library it needs. 0 when none of its TV channels broadcasts there to show it.
+ */
+function lateTvGain(state: GameState, regionId: RegionId): number {
+  const there = state.channels.filter((c) => c.medium === 'tv' && state.licenses.some((l) => l.channelId === c.id && l.regionId === regionId));
+  if (there.length === 0) return 0;
+  const weakest = Math.min(...there.map((c) => channelRegionRevenue(state, c.id, regionId)));
+  return THIRD_TV.share * weakest - 12 * playerLicenseMonthly(state, 'tv', regionId) - THIRD_TV.library;
+}
+
+/**
+ * Opens a TV channel of licensed titles on a TV licence that pays back within `paybackYears` (#479), when exactly `onAir` TV channels are on
+ * air. The licence is a free one (unless `auctionsOnly`) or a new-licence auction nobody has bid in, bid at twice the reserve. The channel is made
+ * empty for a bid, waits when it loses, and is staffed with its five titles on the day it wins. Cash after paying must stay above the dividend reserve and a buffer.
+ */
+function lateTvChannel(state: GameState, station: StationPlan, onAir: number, auctionsOnly: boolean): GameState {
+  const existing = state.channels.find((c) => c.name === station.name);
+  const held = existing && state.licenses.some((l) => l.channelId === existing.id);
+  if (existing && held) {
+    if (existing.schedule.some((id) => id)) return state;
+    try {
+      return staffStation(state, existing.id, station, {}, true, 'tv');
+    } catch {
+      return state;
+    }
+  }
+  if (tvChannelsOnAir(state) !== onAir || (!existing && state.channels.length >= MAX_PLAYER_CHANNELS)) return state;
+  if (existing && state.auctions.some((a) => a.bid?.channelId === existing.id)) return state;
+  const options: { region: RegionId; price: number; auction?: Id; ratio: number }[] = [];
+  const consider = (region: RegionId, price: number, auction?: Id) => {
+    const gain = lateTvGain(state, region);
+    if (gain <= 0 || price > THIRD_TV.paybackYears * gain || state.money - price < dividendReserve(state) + TAKEOVER_BUFFER) return;
+    options.push({ region, price, auction, ratio: price / gain });
+  };
+  if (!auctionsOnly) for (const r of ACTIVE_REGIONS) if (freeLicenses(state, 'tv', r) > 0) consider(r, playerLicensePrice(state, 'tv', r));
+  for (const a of state.auctions) if (!a.holder && a.medium === 'tv' && !a.bid) consider(a.regionId, Math.round((a.reserve * 2) / 1000) * 1000, a.id);
+  for (const option of options.sort((a, b) => a.ratio - b.ratio)) {
+    try {
+      let s: GameState & { lastId?: Id } = state;
+      let channelId = existing?.id;
+      if (!channelId) {
+        s = must(createChannel(s, { name: station.name, logo: { shape: 'circle', color: '#6631d2', initials: 'BOT' }, medium: 'tv' }));
+        channelId = s.lastId!;
+      }
+      if (option.auction) return must(placeBid(s, option.auction, channelId, option.price));
+      s = must(buyLicense(s, channelId, option.region));
+      return staffStation(s, channelId, station, {}, true, 'tv');
+    } catch {
+      // The next option, or none.
+    }
+  }
+  return state;
+}
+
+/** Cash the bot keeps after paying a loan off early, the same reserve `expandTv` keeps (#452). */
+const LOAN_REPAY_RESERVE = 250_000;
+
+/** Borrows what is still missing for the TV launch, once everything else is ready: floors, formats and a place for the kids' studio (#452). One loan, 24 months, never to cover a loss. */
+function borrowForTv(state: GameState): GameState {
+  if (leftOut('loans') || state.loan || state.channels.some((c) => c.medium === 'tv') || state.money >= TV_LAUNCH_MONEY) return state;
+  if (state.floorsUnlocked < 2 || !state.techs.includes('kidsFormat') || !state.techs.includes('soapOperaFormat') || !placeFor(state, 'tvKidsStudio')) return state;
+  const amount = Math.max(LOAN.minAmount, Math.ceil((TV_LAUNCH_MONEY - state.money) / 10_000) * 10_000);
+  return amount > maxLoan(state) ? state : attempt(state, (x) => takeLoan(x, amount, 24));
+}
+
+/** Pays the loan off on the 1st of the month once cash after paying would still be 250k (#452). */
+function repayEarly(state: GameState): GameState {
+  if (leftOut('loans') || !state.loan || state.money - state.loan.balance < LOAN_REPAY_RESERVE) return state;
+  return attempt(state, repayLoan);
+}
+
+/** Cash the bot wants before it sets up a sports show: the studio, a host and four staff (#454). */
+const SPORTS_MONEY = 400_000;
+/** Cash left over after season rights, the same reserve `expandTv` keeps (#454). */
+const RIGHTS_RESERVE = 250_000;
+/** The TV slot the sports show takes: the evening, in place of the films (#454). */
+const SPORTS_SLOT = 3;
+
+const sportsShow = (state: GameState) => state.shows.find((x) => x.genre === 'tvSports');
+const sportsOnAir = (state: GameState) => {
+  const show = sportsShow(state);
+  return !!show && state.channels.some((c) => c.medium === 'tv' && c.schedule.includes(show.id));
+};
+
+/** Builds a TV news studio, hires a host and four staff, and airs a TV sports show in the evening in place of the films (#454). Once, when sports rights are unlocked. */
+function setUpSports(state: GameState): GameState {
+  const tv = state.channels.find((c) => c.medium === 'tv');
+  if (!tv || sportsShow(state) || !isUnlocked(state, 'sportsRights') || state.money < SPORTS_MONEY || !placeFor(state, 'tvNewsStudio')) return state;
+  const genre = getGenre('tvSports');
+  const built = setUpStudio(state, 'tvNewsStudio');
+  const before = new Set(built.employees.map((e) => e.id));
+  let s = hireBest(built, 'host', 1, (p) => hostSkill(p, 'tvSports'));
+  s = hireBest(s, 'production', genre.requiredStaff);
+  s = ensureDesks(s);
+  const hired = (role: Role) => s.employees.filter((e) => e.role === role && !before.has(e.id) && hasCapacity(s, e.id));
+  const host = hired('host')[0];
+  const staff = hired('production').slice(0, genre.requiredStaff);
+  if (!host || staff.length < genre.requiredStaff) return state;
+  const made = attempt(s, (x) => createShow(x, { name: 'TV sports 1', genre: 'tvSports', hostId: host.id, staffIds: staff.map((e) => e.id), studioId: built.lastId! }));
+  const show = sportsShow(made);
+  if (!show) return state;
+  const aired = attempt(made, (x) => scheduleShow(x, tv.id, SPORTS_SLOT, show.id));
+  return aired === made ? state : aired;
+}
+
+/** Buys season rights while the sports show is on the air: when it holds none, or all end within 31 days, the offer with the most prestige that leaves 250k (#454). */
+function keepSportsRights(state: GameState): GameState {
+  if (leftOut('sportsRights') || !sportsOnAir(state) || !isUnlocked(state, 'sportsRights')) return state;
+  if (state.sportsRights.some((r) => r.endDay > state.day + 31)) return state;
+  const offer = state.market.rights.filter((r) => state.money - rightsPrice(state, r.price) >= RIGHTS_RESERVE).sort((a, b) => b.prestige - a.prestige)[0];
+  return offer ? attempt(state, (x) => buyRights(x, offer.id)) : state;
+}
+
+/** Bids 2.5 times the reserve in every open event rights auction it has not bid in, while the sports show is on the air (#454). Beats every rival that does not watch the player. */
+function bidForEvents(state: GameState): GameState {
+  if (leftOut('sportsRights') || !sportsOnAir(state) || !isUnlocked(state, 'sportsRights')) return state;
+  return state.rightsAuctions
+    .filter((a) => a.bid == null)
+    .reduce((s, a) => {
+      const amount = Math.round((a.reserve * (1 + EVENTS.aggression.max)) / 1000) * 1000;
+      return s.money - amount > 300_000 ? attempt(s, (x) => placeRightsBid(x, a.id, amount)) : s;
+    }, state);
+}
+
+/** Cash the bot wants before it builds a game or reality studio and hires for it (#456). Below `SPORTS_MONEY`: a game studio costs less than a news studio and rights. */
+const FORMATS_MONEY = 300_000;
+/** The TV slots the formats take: lunch for the game show, the afternoon for reality TV, late at night for documentaries and teleshopping (#456). */
+const GAME_SLOT = 1;
+const REALITY_SLOT = 2;
+const LATE_SLOT = 4;
+
+/** The genre of the show in a slot of the bot's TV channel, if any (#456). */
+function tvSlotGenre(state: GameState, slot: number): GenreId | null {
+  const id = state.channels.find((c) => c.medium === 'tv')?.schedule[slot];
+  return state.shows.find((x) => x.id === id)?.genre ?? null;
+}
+
+/** Puts a show in a slot of the TV channel and takes the show that was there off the books if nothing else airs it (#456). */
+function replaceInSlot(state: GameState, channelId: Id, slot: number, showId: Id): GameState | null {
+  const old = state.channels.find((c) => c.id === channelId)?.schedule[slot] ?? null;
+  const aired = attempt(state, (x) => scheduleShow(x, channelId, slot, showId));
+  if (aired === state) return null;
+  return old && old !== showId && !aired.channels.some((c) => c.schedule.includes(old)) ? attempt(aired, (x) => deleteShow(x, old)) : aired;
+}
+
+/** Hires what is missing of `count` free people in a role, and returns the free ones (#456). */
+function crewOf(state: GameState, role: Role, count: number, prefer?: (p: Person) => number): { state: GameState; people: Employee[] } {
+  const free = (x: GameState) => x.employees.filter((e) => e.role === role && hasCapacity(x, e.id));
+  const missing = count - free(state).length;
+  const s = missing > 0 ? ensureDesks(hireBest(state, role, missing, prefer)) : state;
+  return { state: s, people: free(s).sort((a, b) => b.skill - a.skill).slice(0, count) };
+}
+
+/** Airs documentaries late at night from the start, and teleshopping in their place once it is researched and titles are in the library (#456). Licensed, so no studio and no host. */
+function airLateNight(state: GameState): GameState {
   const tv = state.channels.find((c) => c.medium === 'tv');
   if (!tv) return state;
-  const covered = new Set(state.licenses.filter((l) => l.channelId === tv.id).map((l) => l.regionId));
-  const region = ACTIVE_REGIONS.filter((r) => !covered.has(r) && freeLicenses(state, 'tv', r) > 0).sort(
-    (a, b) => population(b, state.day) - population(a, state.day),
-  )[0];
-  if (!region || state.money - licensePrice('tv', region, state) < 250_000) return state;
-  return attempt(state, (s) => buyLicense(s, tv.id, region));
+  const now = tvSlotGenre(state, LATE_SLOT);
+  const shopping = state.techs.includes('teleshoppingFormat') && (airingsByGenre(state).get('teleshopping') ?? 0) > 0;
+  const genre = shopping ? 'teleshopping' : 'documentary';
+  if (now === genre || now === 'teleshopping') return state;
+  const made = attempt(state, (x) => createShow(x, { name: `${getGenre(genre).name} 5`, genre, hostId: null, staffIds: [], studioId: null }));
+  const show = made.shows.find((x) => x.genre === genre && !made.channels.some((c) => c.schedule.includes(x.id)));
+  return (show && replaceInSlot(made, tv.id, LATE_SLOT, show.id)) || state;
+}
+
+/** Builds a game show studio, hires a host and three staff, and airs a game show at lunch in place of the series. Once, when the format is researched (#456). */
+function setUpGameShow(state: GameState): GameState {
+  const tv = state.channels.find((c) => c.medium === 'tv');
+  if (!tv || state.shows.some((x) => x.genre === 'gameShow') || !state.techs.includes('gameShowFormat') || state.money < FORMATS_MONEY || !placeFor(state, 'tvGameStudio')) return state;
+  const genre = getGenre('gameShow');
+  const built = setUpStudio(state, 'tvGameStudio');
+  // A new host: the free ones may be in the talent programme (#455).
+  const before = new Set(built.employees.map((e) => e.id));
+  const hired = hireBest(built, 'host', 1, (p) => hostSkill(p, 'gameShow'));
+  const host = hired.employees.find((e) => e.role === 'host' && !before.has(e.id) && hasCapacity(hired, e.id));
+  const staff = crewOf(hired, 'production', genre.requiredStaff);
+  if (!host || staff.people.length < genre.requiredStaff) return state;
+  const made = attempt(staff.state, (x) => createShow(x, { name: 'Game show 2', genre: 'gameShow', hostId: host.id, staffIds: staff.people.map((e) => e.id), studioId: built.lastId! }));
+  const show = made.shows.find((x) => x.genre === 'gameShow');
+  return (show && replaceInSlot(made, tv.id, GAME_SLOT, show.id)) || state;
+}
+
+/** Builds a reality studio and airs reality TV in the afternoon, from 2000, in place of the soap (or what stands in for it). The soap's writers and staff move over (#456). */
+function setUpReality(state: GameState): GameState {
+  const tv = state.channels.find((c) => c.medium === 'tv');
+  if (!tv || state.shows.some((x) => x.genre === 'reality') || !state.techs.includes('realityFormat') || state.money < FORMATS_MONEY || !placeFor(state, 'tvRealityStudio')) return state;
+  const genre = getGenre('reality');
+  const old = state.shows.find((x) => x.id === tv.schedule[REALITY_SLOT]);
+  // The old show goes first, so its people are free for the new one; if the new one fails, the state before is kept.
+  let s = old ? attempt(state, (x) => deleteShow(x, old.id)) : state;
+  if (old && s === state) return state;
+  const built = setUpStudio(s, 'tvRealityStudio');
+  const staff = crewOf(built, 'production', genre.requiredStaff);
+  const writers = crewOf(staff.state, 'writer', genre.writers!.needed);
+  if (staff.people.length < genre.requiredStaff || writers.people.length < genre.writers!.needed) return state;
+  s = attempt(writers.state, (x) =>
+    createShow(x, { name: 'Reality TV 3', genre: 'reality', hostId: null, staffIds: staff.people.map((e) => e.id), writerIds: writers.people.map((e) => e.id), studioId: built.lastId! }),
+  );
+  const show = s.shows.find((x) => x.genre === 'reality');
+  if (!show) return state;
+  const aired = attempt(s, (x) => scheduleShow(x, tv.id, REALITY_SLOT, show.id));
+  return aired === s ? state : aired;
+}
+
+/** The formats of the TV channel besides kids and sports, once each (#456): documentaries and teleshopping late at night, a game show at lunch, reality TV in the afternoon. */
+function airFormats(state: GameState): GameState {
+  if (leftOut('formats') || !state.channels.some((c) => c.medium === 'tv')) return state;
+  return setUpReality(setUpGameShow(airLateNight(state)));
 }
 
 /** Grows like the growth bot, but with a bigger R&D team that researches every tech as early as it can. */
 const researchBotMoves = (state: GameState): GameState => {
   if (state.day === 0) return staffSupport(setUpFirstStation(state, true));
-  const s = acceptGoodOffers(keepHosts(state));
+  const s = breakInOnStories(staffMoves(acceptGoodOffers(keepHosts(state))));
   return isFirstOfMonth(s.day) ? growRadio(keepUp(s, 5, 5)) : s;
 };
 
 /** Grows radio like the growth bot, then launches a TV channel in the Capital once it has the money. */
 const tvBotMoves = (state: GameState): GameState => {
   if (state.day === 0) return staffSupport(setUpFirstStation(state, true));
-  let s = bidOnAuctions(acceptGoodOffers(keepHosts(state)));
+  let s = breakInOnStories(staffMoves(bidForEvents(bidOnAuctions(acceptGoodOffers(keepHosts(state))))));
   if (!isFirstOfMonth(s.day)) return s;
-  s = growRadio(s, true, SECOND_STATION, s.channels.some((c) => c.medium === 'tv') ? [] : ['kidsFormat', 'soapOperaFormat']);
+  s = growRadio(s, true, SECOND_STATION, leftOut('tv') || s.channels.some((c) => c.medium === 'tv') ? [] : ['kidsFormat', 'soapOperaFormat']);
+  // Without the TV channel the bot plays radio only (#442).
+  if (leftOut('tv')) return s;
 
+  s = repayEarly(s);
+  s = borrowForTv(s);
   const hasTv = s.channels.some((c) => c.medium === 'tv');
   if (!hasTv && s.money >= TV_LAUNCH_MONEY && s.floorsUnlocked >= 2) s = setUpMasterControl(s);
   // The kids' show is a format of the 1970s that has to be researched first (#207): the bot waits a month if it cannot yet.
-  if (!hasTv && s.money >= TV_LAUNCH_MONEY && s.floorsUnlocked >= 2 && s.techs.includes('kidsFormat') && s.techs.includes('soapOperaFormat') && masterControlRoom(s) && placeFor(s, 'tvKidsStudio')) {
+  const tvRegion = hasTv ? null : stationRegion(s, 'tv', TV_STATION.region);
+  if (tvRegion && s.money >= TV_LAUNCH_MONEY && s.floorsUnlocked >= 2 && s.techs.includes('kidsFormat') && s.techs.includes('soapOperaFormat') && masterControlRoom(s) && placeFor(s, 'tvKidsStudio')) {
     const built = setUpStudio(s, 'tvKidsStudio');
     const studios: Partial<Record<RoomType, string>> = { tvKidsStudio: built.lastId! };
     s = built;
@@ -882,9 +1913,13 @@ const tvBotMoves = (state: GameState): GameState => {
     // The titles come by post (0.17.0): a post room with its sorting case before the library. A shelf of its own beside the records.
     s = makeRoomInLibrary(s, TITLES_PER_SHELF);
     s = stockLibrary(s);
-    s = setUpStation(s, { ...TV_STATION, plan: TV_STATION.plan.map((genre) => (genre !== 'soap' || soap ? genre : sitcom ? 'sitcom' : 'movies')) }, studios, true, 'tv');
+    s = setUpStation(s, { ...TV_STATION, region: tvRegion, plan: TV_STATION.plan.map((genre) => (genre !== 'soap' || soap ? genre : sitcom ? 'sitcom' : 'movies')) }, studios, true, 'tv');
   }
   if (s.channels.some((c) => c.medium === 'tv')) s = expandTv(stockLibrary(s));
+  s = keepSportsRights(setUpSports(s));
+  s = airFormats(s);
+  s = secondTvChannel(s);
+  s = thirdTvChannel(s);
   return s;
 };
 
@@ -930,7 +1965,7 @@ function addRacks(state: GameState, wanted: number): GameState {
  */
 const streamBotMoves = (state: GameState): GameState => {
   let s = tvBotMoves(state);
-  if (!isFirstOfMonth(s.day) || !s.techs.includes('streaming') || !s.rooms.some((r) => r.type === 'library')) return s;
+  if (leftOut('streaming') || !isFirstOfMonth(s.day) || !s.techs.includes('streaming') || !s.rooms.some((r) => r.type === 'library')) return s;
   s = addRacks(s, s.streaming?.capped ? serverRacks(s).length + 1 : STREAM_RACKS);
   s = stockCatalogue(s);
   const price = roundPrice(fairPrice(toCalendarDate(s.day).year));
@@ -945,7 +1980,7 @@ const streamBotMoves = (state: GameState): GameState => {
  */
 function runGiftShop(state: GameState): GameState {
   let s = state;
-  if (!isUnlocked(s, 'merchandise') || s.money < 150_000) return s;
+  if (leftOut('giftShop') || !isUnlocked(s, 'merchandise') || s.money < 150_000) return s;
   const find = (type: RoomType) => s.rooms.find((r) => r.type === type);
   const newestSeller = () => [...s.employees].reverse().find((e) => e.role === 'sales' && !onTill(e) && !onOrders(e));
   if (!find('giftShop')) {
@@ -1009,7 +2044,7 @@ function played(state: GameState): GameState {
   return game;
 }
 
-/** A host who is unsafe to work with (0.22.0, #259) is let go at once; the bots hire no psychologist. */
+/** A host who is unsafe to work with (0.22.0, #259) is let go at once. The sensible and the capital bot hire no psychologist; the growers do (`coachUnsafeHost`, #455). */
 function letUnsafeHostGo(state: GameState): GameState {
   const unsafe = unsafeHost(state);
   return unsafe ? attempt(state, (x) => fire(x, unsafe.id)) : state;
@@ -1019,9 +2054,9 @@ function letUnsafeHostGo(state: GameState): GameState {
 export const sensibleBot: Bot = (state) => played(runGiftShop(sensibleBotMoves(letUnsafeHostGo(state))));
 export const capitalBot: Bot = (state) => played(runGiftShop(capitalBotMoves(letUnsafeHostGo(state))));
 export const neglectfulBot: Bot = (state) => played(neglectfulBotMoves(state));
-export const growthBot: Bot = (state) => played(runGiftShop(growthBotMoves(letUnsafeHostGo(state))));
-export const networkBot: Bot = (state) => played(runGiftShop(networkBotMoves(letUnsafeHostGo(state))));
+export const growthBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(growthBotMoves(coachUnsafeHost(state)))));
+export const networkBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(networkBotMoves(coachUnsafeHost(state)))));
 export const noSupportBot: Bot = (state) => played(noSupportBotMoves(state));
-export const researchBot: Bot = (state) => played(runGiftShop(researchBotMoves(letUnsafeHostGo(state))));
-export const tvBot: Bot = (state) => played(runGiftShop(tvBotMoves(letUnsafeHostGo(state))));
-export const streamBot: Bot = (state) => played(runGiftShop(streamBotMoves(letUnsafeHostGo(state))));
+export const researchBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(researchBotMoves(coachUnsafeHost(state)))));
+export const tvBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(tvBotMoves(coachUnsafeHost(state)))));
+export const streamBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(streamBotMoves(coachUnsafeHost(state)))));

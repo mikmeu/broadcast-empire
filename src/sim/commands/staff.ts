@@ -3,14 +3,14 @@
 import { LIFE, MORALE, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
 import { coachBlocker, isUnsafe, startCoaching } from '../conduct';
 import { personName } from '../generate';
-import { birthAt, lifeRng, tempBlocker, tempPrice } from '../life';
+import { lifeRng, tempBlocker, tempPrice } from '../life';
 import { furnitureSpec, ROOM_TYPE_NAMES, inText, type FurnitureType } from '../../config/office';
 import { salaryFor, spend } from '../economy';
 import { refuseRaise } from '../awards';
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
 import { hireBlocker } from '../unlocks';
-import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost } from '../poaching';
+import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
 import { DEPARTMENT_NAMES, brandLimit, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
 import { addHeadline, addMessage, newId, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
@@ -29,7 +29,9 @@ export function hire(state: GameState, candidateId: Id): ActionResult {
       return fail(`You already have a ${DEPARTMENT_NAMES[department].toLowerCase()} manager.`);
     }
     draft.candidates = draft.candidates.filter((c) => c !== candidate);
-    const { foundFor: _, ...person } = candidate;
+    const { foundFor: _, rivalOffer, ...person } = candidate;
+    const rival = rivalOffer && draft.rivals.find((r) => r.id === rivalOffer.rivalId);
+    if (rival) addHeadline(draft, `${candidate.name} turns down ${rival.name} for you.`);
     // A new salesperson goes to the job with fewer people, deals on a tie (0.21.0, #360).
     const salesJob = candidate.role === 'sales' ? (draft.employees.filter(onBrands).length < draft.employees.filter(onDeals).length ? 'brands' : 'deals') : undefined;
     draft.employees.push({ ...person, ...(salesJob && { salesJob }), hiredOn: draft.day, xp: 0, level: 1, morale: MORALE.neutral, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null, away: null });
@@ -316,6 +318,7 @@ export function matchPoachOffer(state: GameState, offerId: Id): ActionResult {
     const host = offer && draft.employees.find((e) => e.id === offer.hostId);
     if (!offer || !host) return fail('That offer is no longer open.');
     host.salary = Math.max(host.salary, offer.salary);
+    host.courtedOn = draft.day;
     draft.poachOffers = draft.poachOffers.filter((o) => o !== offer);
     addMessage(draft, 'good', `${host.name} stays, now on ${formatEuro(host.salary)} a month.`, undefined, undefined, 'staff');
   });
@@ -359,31 +362,8 @@ export function poachHost(state: GameState, rivalChannelId: Id, slot: number): A
     if (wait > 0) return fail(`Word gets around: wait ${wait} more day${wait === 1 ? '' : 's'} before approaching another rival host.`);
     if (draft.money < target.fee) return fail(`Not enough money (${formatEuro(target.fee)} signing fee).`);
     spend(draft, target.fee, 'severance');
-    const id = newId(draft, 'p');
     const { show, rival } = target;
-    draft.employees.push({
-      id,
-      name: show.hostName,
-      role: 'host',
-      skill: target.skill,
-      salary: target.salary,
-      specialties: [show.genre],
-      fame: show.hostFame,
-      department: null,
-      // A rival's host has no age until they sign with you (0.20.0): between 25 and 45.
-      bornOn: birthAt(draft, id, 25, 45),
-      hiredOn: draft.day,
-      xp: 0,
-      level: 1,
-      morale: MORALE.neutral,
-      location: null,
-      desk: null,
-      trainingUntil: null,
-      courseIn: null,
-      leaving: null,
-      talentUntil: null,
-      away: null,
-    });
+    const id = rivalHostEmployee(draft, show.hostName, show.hostFame, show.genre, target.skill, target.salary);
     draft.lastPoachDay = draft.day;
     addHeadline(draft, `${show.hostName} leaves ${rival.name} to join your channels.`);
     const rng = new Rng(draft.rngState);

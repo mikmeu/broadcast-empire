@@ -6,7 +6,7 @@ import { buildingOf, findRoom } from './office';
 import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
 import type { GameState, Person, Show } from './state';
 import { tick, advance } from './tick';
-import { MORALE, RENEWAL } from '../config/balance';
+import { DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { toDay } from './calendar';
 import { withoutRecordRooms, addMissingEquipment, autoPlaceFurniture } from './fixtures';
@@ -352,3 +352,135 @@ describe('version 0.14.0', () => {
     });
   });
 }
+
+// Version 84 (0.22.0, #404).
+describe('saves from before the event hall (#404)', () => {
+  it('turn the day of the last event into a concert at a small venue with no host picked, or into nothing', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const old = structuredClone(s) as unknown as { channels: Record<string, unknown>[] };
+    old.channels[0]!.lastEventDay = 123;
+    delete old.channels[0]!.lastEvent;
+    const withEvent = fromSaveFile({ version: 83, savedAt: 1, state: old as never });
+    expect(withEvent.version).toBe(SAVE_VERSION);
+    expect(withEvent.state.channels[0]!.lastEvent).toEqual({ day: 123, kind: 'concert', venue: 'small', hostId: null });
+    expect('lastEventDay' in withEvent.state.channels[0]!).toBe(false);
+
+    old.channels[0]!.lastEventDay = null;
+    const without = fromSaveFile({ version: 83, savedAt: 1, state: old as never });
+    expect(without.state.channels[0]!.lastEvent).toBeNull();
+    expect(tick(without.state).day).toBe(without.state.day + 1);
+  });
+});
+
+// Version 85 (0.23.0, #405).
+describe('saves from before the talent show (#405)', () => {
+  it('load unchanged: no show has a jury, and the game goes on', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 84, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.shows.some((show) => show.jury !== undefined)).toBe(false);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 86 (0.23.0, #409).
+describe('saves from before rival money (#409)', () => {
+  const old = (s: GameState) => {
+    const copy = structuredClone(s) as unknown as { rivals: Record<string, unknown>[] };
+    for (const r of copy.rivals) for (const key of ['money', 'rivalry', 'move']) delete r[key];
+    return copy as never;
+  };
+
+  it('give each rival its start money without a weekly report, no rivalry and no move', () => {
+    const s = structuredClone(advance(station(), 1)) as unknown as GameState;
+    s.weeklyReports = [];
+    const { state } = fromSaveFile({ version: 85, savedAt: 1, state: old(s) });
+    for (const rival of state.rivals) {
+      expect(rival.money).toBe(RIVALRY.startMoney[rival.personality]);
+      expect(rival.rivalry).toBe(0);
+      expect(rival.move).toBeNull();
+    }
+    expect(tick(state).day).toBe(state.day + 1);
+  });
+
+  it('take the money from the revenue of the last weekly report, up to the ceiling', () => {
+    const s = structuredClone(advance(station(), 1)) as unknown as GameState;
+    const [first, second] = s.rivals;
+    const row = (ownerId: string, revenue: number) => ({ channelId: ownerId, name: 'R', ownerId, isPlayer: false, medium: 'radio' as const, slots: [], regionListeners: {}, audienceListeners: {}, revenue });
+    s.weeklyReports = [{ fromDay: 0, days: 7, channels: [row(first!.id, 7000), row(second!.id, 7e9)] }];
+    const { state } = fromSaveFile({ version: 85, savedAt: 1, state: old(s) });
+    expect(state.rivals[0]!.money).toBeCloseTo(1000 * RIVALRY.keptShare * DAYS_PER_YEAR);
+    expect(state.rivals[1]!.money).toBe(RIVALRY.startMoney[second!.personality] * RIVALRY.ceilingTimesStart);
+  });
+});
+
+// Version 87 (0.23.0, #413).
+describe('saves from before aimed poaching (#413)', () => {
+  it('load unchanged: no host was courted, no offer has a fee, and the game goes on', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 86, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.employees.some((e) => e.courtedOn != null)).toBe(false);
+    expect(loaded.state.poachOffers.some((o) => o.fee !== undefined)).toBe(false);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 88 (0.23.0, #415).
+describe('saves from before a rival’s offer in the hiring pool (#415)', () => {
+  it('load unchanged: no candidate has a rival’s offer, and the game goes on', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 87, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.candidates.some((c) => c.rivalOffer != null)).toBe(false);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 89 (0.23.0, #430).
+describe('saves from before a new radio license builds up its listeners (#430)', () => {
+  it('load unchanged: no license has a start day, so each is established, and the game goes on', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 88, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.licenses.length).toBeGreaterThan(0);
+    expect(loaded.state.licenses.some((l) => l.since !== undefined)).toBe(false);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 90 (0.23.0, #476).
+describe('saves from before takeovers (#476)', () => {
+  it('load unchanged: no license was taken over, and the game goes on', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 89, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.licenses.length).toBeGreaterThan(0);
+    expect(loaded.state.licenses.some((l) => l.takenOver !== undefined)).toBe(false);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 91 (0.23.0, #477).
+describe('saves from before buying a whole rival (#477)', () => {
+  it('load unchanged: no rival was bought, all three are still there, and the game goes on', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 90, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.boughtRivals ?? []).toEqual([]);
+    expect(loaded.state.rivals.length).toBe(s.rivals.length);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 92 (0.23.0, #478).
+describe('saves from before transmitters (#478)', () => {
+  it('load unchanged: no licence has a transmitter, and the game goes on', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 91, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.licenses.length).toBeGreaterThan(0);
+    expect(loaded.state.licenses.some((l) => l.transmitter !== undefined)).toBe(false);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});

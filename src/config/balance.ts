@@ -3,6 +3,7 @@
 import type { SportsEventKind } from './events';
 import type { GenreId } from './genres';
 import type { Medium, RegionId } from './world';
+import type { Personality } from './rivals';
 
 // --- Time ---
 
@@ -56,6 +57,17 @@ export const DIFFICULTY_COSTS: Record<Difficulty, number> = { easy: 0.75, normal
  * instead of none. Rivals start a channel at RIVAL_START_REPUTATION.
  */
 export const HOME_REGION = { startReputation: 0.15 };
+
+/** A new channel starts in a region with this share of the best reputation your other channels have there, when that is more than it would start with (0.23.0, #436). */
+export const SISTER_REPUTATION = 0.5;
+/**
+ * Wages and rent follow the region of the headquarters (#428): a company pays
+ * its region's share of the Capital's people (in 1970), raised to `power`, of
+ * what the Capital pays, and never less than `floor` of it. The Capital pays in
+ * full. (A smaller region earns less per person too: 43% of the Capital's
+ * revenue for 72% of its people in Transponder Valley.)
+ */
+export const REGION_COSTS = { floor: 0.2, power: 1.5 };
 export const RENT_PER_TILE = 30;
 /** What building a room costs, once, per tile of its floor; a room that is made larger pays it for the tiles it gains. */
 export const BUILD_COST_PER_TILE = 50;
@@ -76,6 +88,18 @@ export const LICENSE: Record<Medium, { basePrice: number; baseMonthly: number; m
   tv: { basePrice: 160_000, baseMonthly: 8_000, minPrice: 40_000, minMonthly: 2_150 },
 };
 export const LICENSE_BASE_POPULATION = 2_500_000;
+/**
+ * Each radio license the company already holds makes the next one dearer (0.23.0, #430), for the player only:
+ * `price` is added to the one-off price per license held, and `monthly` to the multiplier of every radio fee per
+ * license held beyond the first, up to `maxMonthly`, so a big company is not bled dry for decades. This also holds
+ * for a new license won at auction.
+ */
+export const LICENSE_RISE = { price: 1, monthly: 0.15, maxMonthly: 1.3 };
+/**
+ * A radio license bought after the start needs time to bring its listeners (0.23.0, #430): in its first days in a
+ * region the channel reaches `start` of the people there, and the share climbs in a straight line to 1 over `days`.
+ */
+export const LICENSE_RAMP = { start: 0.5, days: 180 };
 /** Radio licenses per region = base + floor(population / peoplePerSlot), so they grow with the population. */
 export const RADIO_LICENSE_SLOTS = { base: 3, peoplePerSlot: 500_000 };
 /**
@@ -483,6 +507,14 @@ export const CONTENT = {
    */
   pricePerAiring: { movies: 1_250, series: 600, documentary: 400, musicVideos: 300, teleshopping: 0, cartoons: 350 } as Partial<Record<GenreId, number>>,
   quality: { min: 0.35, max: 0.95 },
+  /**
+   * Titles get better with the years (#437), as the rivals' shows do: the lowest
+   * quality on the market rises `perYear` a year from 1970, up to `maxMin`
+   * (0.6 by 2020). The best stays `quality.max`. The price follows the quality
+   * drawn without the lift, so a better title costs what an older one of the
+   * same draw did.
+   */
+  era: { perYear: 0.005, maxMin: 0.6 },
   /** Teleshopping pays a fixed fee per airing instead of ad revenue, and its quality is capped. */
   teleshopping: { maxQuality: 0.3, feePerAiring: { min: 800, max: 2_000 } },
   /** A title's freshness is multiplied by this each time it airs, and recovers daily off air. */
@@ -501,7 +533,12 @@ export const EPISODE_COST: Partial<Record<GenreId, number>> = {
   tvNews: 900,
   tvSports: 600,
   reality: 800,
+  talentShow: 900,
 };
+
+/** The jury of a talent show (0.23.0, #405): three of your own hosts, each adding half their fame to the show's (the total is capped at 100). */
+export const JURY_SIZE = 3;
+export const JURY_FAME_WEIGHT = 0.5;
 
 /** Sports broadcast rights, bought by the season on the content market. */
 export const SPORTS_RIGHTS = {
@@ -750,7 +787,7 @@ export const ROYALTIES = { share: 0.015, genres: ['top40', 'rock', 'classical'] 
  * orders for the merchandise, which sells `lift` more for every `each` calls of spare capacity, up to `max`.
  */
 export const CALLS = { each: 300, callIn: 100, callInBonus: 1.08, callInGenres: ['talk', 'sportsCommentary', 'morningShow'] as readonly GenreId[] };
-export const VOTES = { share: 0.002, price: 0.5, overload: 0.5, scandalChance: 0.02, genres: ['gameShow', 'reality'] as readonly GenreId[] };
+export const VOTES = { share: 0.002, price: 0.5, overload: 0.5, scandalChance: 0.02, genres: ['gameShow', 'talentShow', 'reality'] as readonly GenreId[] };
 export const MAIL = { lift: 0.05, max: 0.25 };
 
 /**
@@ -792,8 +829,8 @@ export const WEATHER = {
  */
 export const HELICOPTER = {
   price: 250_000,
-  flight: 1_000,
-  lift: 1.08,
+  flight: 500,
+  lift: 1.12,
   slots: [0, 3] as readonly number[],
   newsGenres: ['news', 'tvNews'] as readonly GenreId[],
 };
@@ -1088,7 +1125,7 @@ export const REPUTATION_RATE = 0.01;
 /** Appeal bonus for shows in a channel's specialization (3+ slots of one genre group). */
 export const SPECIALIZATION = { minSlots: 3, bonus: 1.1 };
 /** A studio audience lifts the quality of these shows by `perBlock` for each block of audience seating in their studio, up to `maxBlocks` (0.13.0). */
-export const STUDIO_AUDIENCE = { genres: ['sitcom', 'kids', 'gameShow'] as readonly GenreId[], perBlock: 0.05, maxBlocks: 2 };
+export const STUDIO_AUDIENCE = { genres: ['sitcom', 'kids', 'gameShow', 'talentShow'] as readonly GenreId[], perBlock: 0.05, maxBlocks: 2 };
 
 /** Host fame moves toward 100 × L / (L + FAME_HALF_LISTENERS), where L is their best show's listeners. */
 export const FAME_HALF_LISTENERS = 250_000;
@@ -1100,7 +1137,7 @@ export const FAME_DECAY_RATE = 0.002;
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 /** Multiplies every rival show's quality; chosen when a game starts. */
-export const RIVAL_DIFFICULTY: Record<Difficulty, number> = { easy: 0.6, normal: 0.7, hard: 0.8 };
+export const RIVAL_DIFFICULTY: Record<Difficulty, number> = { easy: 0.6, normal: 0.7, hard: 0.75 };
 /** Rival shows can get this good at most. */
 export const RIVAL_QUALITY_CAP = 1.1;
 export const RIVAL_START_REPUTATION = 0.3;
@@ -1112,6 +1149,101 @@ export const RIVAL_EXPANSION_FROM_YEAR = 1971;
 export const RIVAL_MIN_FREE_SLOTS = 2;
 /** Rival TV channels start with this reputation in a region they win. */
 export const RIVAL_TV_START_REPUTATION = 0.2;
+
+/** Rival money and rivalry (0.23.0, #409). First guesses, not tried in the game yet. */
+export const RIVALRY = {
+  /** What each rival starts with, and what an old save gets if it has no weekly report. */
+  startMoney: { news: 150_000, cheap: 100_000, highbrow: 300_000, youth: 120_000 } as Record<Personality, number>,
+  /** The share of its ad money a rival keeps each day. */
+  keptShare: 0.15,
+  /** A rival's money stops growing at this many times its start money. */
+  ceilingTimesStart: 3,
+  /** EPB lives on public money: this much a day in 1970, times rivalEraQuality. */
+  grantPerDay: 400,
+  /** The first year rivals can watch you, by difficulty, and then only once you have led a market. */
+  fromYear: { easy: 1975, normal: 1973, hard: 1972 } as Record<Difficulty, number>,
+  /** Your share of the listeners where you meet a rival (yours / yours + its) at which it starts to watch you, and to fight you. */
+  watchShare: 0.3,
+  fightShare: 0.5,
+  /** Under this, a rival plays as it did before; at or over it, it watches you. */
+  watch: 0.35,
+  /** At or over this, it fights you. The target is this much at fightShare, and 1 at most. */
+  fight: 0.7,
+  /** Each month rivalry moves this share of the way to its target, up and down. */
+  rise: 0.25,
+  fall: 0.1,
+  /** A rival with less than this many times its start money is short of money; with this many or more it is flush (#410). */
+  shortBelow: 0.5,
+  flushFrom: 2,
+  /** A rival that fights you can copy your genre with a new show in your slot, or spend on its own show there for a season (#412). Both in 1970 money, times rivalEraQuality. */
+  copyCost: 40_000,
+  spendCost: 30_000,
+  /** A show with a budget behind it is this much better for the season, up to RIVAL_QUALITY_CAP. */
+  spendLift: 1.25,
+  /** A rival that watches you bids and challenges with (1 + bidPush × rivalry) times its usual aggression, at auctions and renewals (#414). */
+  bidPush: 0.5,
+};
+
+/**
+ * Buying a rival channel's licence in one region (0.23.0, #476). The price is the region's value (the licence's list price and
+ * `revenueMonths` of what the channel earns there) times a premium: base, plus `rivalry` times its rivalry, plus `purse` times its money as a share of its ceiling.
+ */
+export const TAKEOVER = {
+  revenueMonths: 12,
+  /** A licence earns much more in your hands than the rival's revenue there shows: the first sweep (#476) paid back in 0.2 years at 1, so a region's value is this many times its list price and revenue. Tuned to land in 5 to 8 years. */
+  worth: 20,
+  premium: { base: 1.5, rivalry: 1.0, purse: 0.5 },
+  /** Your channel starts with this share of the rival's reputation there (or what it would start with, if more), and reaches this share of the region at first (a new licence starts at LICENSE_RAMP.start). */
+  reputation: 0.5,
+  listeners: 0.75,
+  /** The test players buy when the price pays back within this many years. */
+  paybackYears: 8,
+};
+
+/**
+ * Buying a whole rival (0.23.0, #477). The price is what its regions are worth to you (as in TAKEOVER) plus its money, times the
+ * takeover premium plus `extraPremium`: more than its regions bought one at a time.
+ */
+export const WHOLE_TAKEOVER = {
+  extraPremium: 0.5,
+  /** The test players buy when the price, less the rival's money that comes with it, pays back within this many years. */
+  paybackYears: 8,
+};
+
+/**
+ * A third TV channel (0.23.0, #479), for the TV licences the authority issues late. The test players open it on a licence (free or at
+ * auction) when its price pays back within `paybackYears` of what a channel of licensed titles earns there. The second channel's licence
+ * and its extra regions pass the same test (#485).
+ */
+export const THIRD_TV = {
+  /**
+   * A channel of licensed titles only earns this share of what the bot's weakest TV channel earns in the region. The first sweep (#479) played
+   * 0.5 and the extra channels lost 30 to 45 million a game: Bot TV 2 and 3 earned 3 to 6% of what Bot TV did.
+   */
+  share: 0.05,
+  /** What the library for another channel costs a year: titles, shelves and their upkeep. */
+  library: 300_000,
+  /** The test players open it when the price pays back within this many years. */
+  paybackYears: 8,
+};
+
+/**
+ * Transmitters (0.23.0, #478): each licence can take up to three steps, each opened by a tech. A step adds reach (a share of the region's people
+ * on top of the licence's ramp) and a little appeal there. Indexed by tier, 0 to 3. No running cost until failures come.
+ */
+export const TRANSMITTER = {
+  reach: [0, 0.1, 0.2, 0.3] as readonly number[],
+  appeal: [1, 1.02, 1.04, 1.06] as readonly number[],
+  /** The price of the step from tier N to N+1 (index N) at LICENSE_BASE_POPULATION people, when its tech comes out. */
+  // Tuned on the growth bot (#478): the first prices (150k, 300k, 500k radio) paid back in 4.7 to 5.0 years, so they are a third dearer to land near 6.
+  price: { radio: [200_000, 400_000, 650_000], tv: [520_000, 1_040_000, 1_700_000] } as Record<'radio' | 'tv', readonly number[]>,
+  /** A small region pays at least this share of the step's price at LICENSE_BASE_POPULATION. */
+  minShare: 0.4,
+  /** A step is this much cheaper for each year after its tech's year, down to `floor` of the price. */
+  ageing: { perYear: 0.04, floor: 0.5 },
+  /** The test players buy when the price pays back within this many years. */
+  paybackYears: 8,
+};
 
 // --- Events (the calendar is in config/events.ts) ---
 
@@ -1186,6 +1318,13 @@ export const OWN_EVENTS: Record<OwnEventKind, { name: string; costPerRegion: num
   gala: { name: 'Gala', costPerRegion: 100_000, reputation: 0.1, fame: 10, prestigePerRegion: 4 },
   telethon: { name: 'Telethon', costPerRegion: 300_000, reputation: 0.18, fame: 18, prestigePerRegion: 15 },
 };
+/**
+ * What an event costs (0.22.0, #404), per region the channel broadcasts in: the venue's rent and the catering add up to
+ * the `costPerRegion` of the event. In your own event hall there is no rent, and the catering is `homeCatering` of
+ * what it is outside: the hall saves the rest. The host's fee, one month of their salary, comes on top, wherever it is.
+ */
+export const EVENT_COSTS = { rentShare: 0.4, homeCatering: 0.6, hostMonths: 1 };
+
 /** A channel can stage one event per this many days, and an event can't lift reputation above the cap. */
 export const OWN_EVENT_LIMITS = { cooldownDays: 365, maxReputation: 1.5 };
 
@@ -1287,6 +1426,18 @@ export const POACH = {
   cooldownDays: 90,
   /** Skill range of rival hosts (from their show's quality). */
   skill: { min: 40, max: 95 },
+  /** Rivals leave a host alone this many days after you matched an offer for them (0.23.0, #413). */
+  restDays: 180,
+  /** A rival that watches you pays this many months of the offered salary as a signing fee. */
+  rivalFeeMonths: 6,
+  /** A rival host this famous stays when their show is replaced at the season start. */
+  starFame: 60,
+  /** A rival that fights you makes an offer to a host in your hiring pool this famous (pool hosts top out near 28)… */
+  poolFame: 20,
+  /** …who then asks this many times their salary… */
+  poolRaise: 1.15,
+  /** …and signs with the rival on this day of the month if you haven't hired them (0.23.0, #415). */
+  poolDay: 15,
 };
 
 // --- Milestones (the list is in config/milestones.ts) ---
@@ -1305,8 +1456,11 @@ export const MILESTONES = {
   prestige: 100,
   /** Dividends paid for the three dividend milestones. */
   dividends: [1_000_000, 10_000_000, 100_000_000] as const,
-  /** What Uncle Tabby sends for a level (XP.levelPay) is multiplied by this. */
-  rewardScale: { easy: 1.5, normal: 1, hard: 0.5 } as Record<Difficulty, number>,
+  /**
+   * What Uncle Tabby sends for a level (XP.levelPay) is multiplied by this. Hard got 0.5 when the gift was €20,000 a
+   * level; at €5,000 (#432) half was too little to get through the second year, so hard gets the full gift (#474).
+   */
+  rewardScale: { easy: 1.5, normal: 1, hard: 1 } as Record<Difficulty, number>,
 };
 
 // --- Company levels (0.20.0; the levels are in config/levels.ts) ---
@@ -1322,8 +1476,8 @@ export const COMPANY_XP = {
   award: 20,
   /** One XP for each this much paid out in dividends. */
   perDividend: 100_000,
-  /** What Uncle Tabby sends for reaching a level is this times the level, on normal. */
-  levelPay: 20_000,
+  /** What Uncle Tabby sends for reaching a level is this times the level, on normal. Levels 1 to 7 come in the first year, so the first three years' gifts stay near the starting money (#432). */
+  levelPay: 5_000,
 };
 
 // --- Level crossings (0.21.0, #288) ---

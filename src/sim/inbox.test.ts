@@ -27,7 +27,7 @@ function employee(id: string, role: Role, extra: Partial<Employee> = {}): Employ
 function empty(): GameState {
   const s = structuredClone(createInitialState(1));
   s.employees = [];
-  s.channels = [{ id: 'ch1', name: 'Radio One', logo: { shape: 'circle', color: '#000', initials: 'R1' }, medium: 'radio', managerId: null, schedule: [], reputation: {}, lastEventDay: null, social: null, adMinutes: 5 }];
+  s.channels = [{ id: 'ch1', name: 'Radio One', logo: { shape: 'circle', color: '#000', initials: 'R1' }, medium: 'radio', managerId: null, schedule: [], reputation: {}, lastEvent: null, social: null, adMinutes: 5 }];
   return s;
 }
 
@@ -203,7 +203,7 @@ describe('the inbox (0.17.0, #60)', () => {
       const level = structuredClone(s);
       level.xp = 30;
       checkMilestones(level);
-      expect(level.messages.find((m) => m.text.startsWith('Level 1:'))?.text).toMatch(/\n\n.*I’ve wired you €20,000\./);
+      expect(level.messages.find((m) => m.text.startsWith('Level 1:'))?.text).toMatch(/\n\n.*I’ve wired you €5,000\./);
     });
   });
 

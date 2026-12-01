@@ -49,8 +49,10 @@ import {
   MORALE,
   MS_PER_DAY,
   OFF_SPECIALTY_SKILL,
+  EVENT_COSTS,
   OWN_EVENTS,
   OWN_EVENT_LIMITS,
+  type OwnEventKind,
   THEME_WEEKS,
   THEME_WEEK_LIMITS,
   POACH,
@@ -75,6 +77,9 @@ import {
   MILESTONES,
   RIVAL_ERA,
   RIVAL_EXPANSION_FROM_YEAR,
+  RIVALRY,
+  TAKEOVER,
+  WHOLE_TAKEOVER,
   SALARY,
   BRANDS,
   SPONSOR_TERMS,
@@ -107,6 +112,8 @@ import {
   WEATHER,
   NEWS_VAN,
   HELICOPTER,
+  LICENSE_BASE_POPULATION,
+  TRANSMITTER,
   CALLS,
   VOTES,
   MAIL,
@@ -130,6 +137,11 @@ import {
   XP,
   STREAMING,
   MAX_MESSAGES,
+  JURY_SIZE,
+  JURY_FAME_WEIGHT,
+  LICENSE_RAMP,
+  LICENSE_RISE,
+  SISTER_REPUTATION,
 } from '../config/balance';
 import { countryPopulation } from '../sim/world';
 import { formatPrice } from '../sim/streaming';
@@ -137,6 +149,7 @@ import { ELECTIONS, RECESSIONS, SPORTS_EVENTS } from '../config/events';
 import { ACTS, FORMATS, GENRES, getGenre, type Genre } from '../config/genres';
 import { STEPS } from '../config/guide';
 import { MILESTONE_LIST } from '../config/milestones';
+import { EVENT_SIZE, HALL_SEATING, VENUES } from '../config/venues';
 import { furnitureTypes, furnitureSpec, BUILDINGS, FURNITURE, JOIN_MIN_WALL, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_TYPE_NAMES, ROOM_TYPE_NOTES, SEATS_PER_MEETING_TABLE, STAFF_PER_TABLE, STUDIO_REQUIREMENTS, TITLES_PER_RACK, TITLES_PER_SHELF, type FurnitureType, type RoomType } from '../config/office';
 import { PERSONALITIES } from '../config/rivals';
 import { DECADES, TECHS, getTech } from '../config/tech';
@@ -475,7 +488,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Difficulty',
         body: [
-          'The difficulty is chosen when a game starts and stays with it. It sets the money a company starts with, what things cost, how good the shows of your [[rivals]] are, and what Uncle Tabby sends for a [[levels|level]]. **Costs** are rent, salaries, license prices and fees, and what titles and sports rights cost on the [[content-market]]; the prices elsewhere in this wiki are those of normal.',
+          'The difficulty is chosen when a game starts and stays with it. It sets the money a company starts with, what things cost, how good the shows of your [[rivals]] are, and what Uncle Tabby sends for a [[levels|level]]. **Costs** are rent, salaries, license prices and fees, and what titles and sports rights cost on the [[content-market]]; the prices elsewhere in this wiki are those of normal and of a headquarters in Coaxia: rent and salaries are lower in a smaller region, in line with its people (never below a fifth), and license prices follow the people of the region they are for.',
           {
             table: {
               head: ['Difficulty', 'Starting money', 'Costs', 'Rival show quality', 'For a level', 'In short'],
@@ -485,7 +498,7 @@ export const GAME_ARTICLES = {
                 percent(DIFFICULTY_COSTS[d]),
                 percent(RIVAL_DIFFICULTY[d]),
                 percent(MILESTONES.rewardScale[d]),
-                { easy: 'One good channel is enough to live on.', normal: 'A single channel gets by; growing pays off.', hard: 'A company that doesn’t grow goes under.' }[d],
+                { easy: 'One good channel is enough to live on.', normal: 'One channel in one region doesn’t last: grow in the first years.', hard: 'A company that doesn’t grow goes under.' }[d],
               ]),
             },
           },
@@ -1322,6 +1335,13 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'Each radio license costs more than the last',
+        body: [
+          `The table is the price of a first license. For every radio license your company already holds, the next one costs the list price plus ${LICENSE_RISE.price} times the list price more, and the fee of every radio license you hold goes up ${Math.round(LICENSE_RISE.monthly * 100)}% for each one after the first, up to ${Math.round((LICENSE_RISE.maxMonthly - 1) * 100)}%. A license you win at an [[auctions|auction]] is dearer in the same way; a renewal is not. TV is not affected.`,
+          `A new radio license also needs time to bring its listeners: in a region new to you, a channel reaches ${Math.round(LICENSE_RAMP.start * 100)}% of the people at first, and all of them after ${LICENSE_RAMP.days} days. Growing is still the way to win, but it takes years, not months.`,
+        ],
+      },
+      {
         heading: 'How many there are',
         body: [
           `A region has ${RADIO_LICENSE_SLOTS.base} radio licenses, plus one for every ${count(RADIO_LICENSE_SLOTS.peoplePerSlot)} people. Your [[rivals]] hold some of them from the start.`,
@@ -1329,16 +1349,19 @@ export const GAME_ARTICLES = {
           { table: { head: ['Region', 'TV licenses issued in'], rows: REGIONS.map((r) => [r.name, TV_LICENSE_YEARS[r.id].join(', ')]) } },
           'Every region gets a second TV license in 1971 or 1972; the license screens say when the next one comes.',
           'A license that is still free can be bought at the list price. One that is issued later is [[auctions|auctioned]].',
+          'The last TV licenses come late: the Capital’s in 1987 and 1996, the North’s in 1990, the Heartland’s in 1993 and the Coast’s in 1999. A third TV channel opens at level 12 to use them (see [[levels]]). No company runs more than three TV channels.',
         ],
       },
       {
         heading: 'Terms',
         body: [
           `A license runs for ${RENEWAL.termYears} years and then goes into a renewal round, where rivals can bid for it ([[auctions]]). A license you give up is not refunded, and you cannot get another for that medium in that region for ${RENEWAL.barYears} years.`,
+          `From level ${UNLOCKS.takeovers.level} a rival’s license can also be bought outright, one region at a time, and from level ${UNLOCKS.wholeTakeover.level} a whole rival with all its licenses ([[rivals]]).`,
+          `From level ${UNLOCKS.transmitters.level} each license can also take a stronger transmitter, which reaches more of its region ([[transmitters]]).`,
         ],
       },
     ],
-    seeAlso: ['auctions', 'broadcasting-authority', 'channels', 'etheria', 'reputation'],
+    seeAlso: ['auctions', 'broadcasting-authority', 'channels', 'etheria', 'reputation', 'transmitters'],
   },
 
   'broadcasting-authority': {
@@ -1373,7 +1396,7 @@ export const GAME_ARTICLES = {
         body: [
           `Break one of the first two and viewers complain the same day. Run ad breaks over the limit and there is a ${percent(ADS.complaint)} chance a day of a complaint for each minute over, so it is a matter of time. A channel has one open complaint per rule. The authority decides it ${REGULATOR.decideDays} days later, and upholds ${percent(REGULATOR.upheld)} of them. If it does, you pay the fine: ${euro(REGULATOR.fine.min)}, or ${REGULATOR.fine.adDays} days of what the channel earns in advertising, whichever is more, and double for the same rule within a year. The fine is its own line in the Finance report, and the difficulty changes it as it does your other costs.`,
           `A lawyer at a desk takes ${LEGAL.lawyerCut * 100} points off the chance of a complaint being upheld ([[lawsuits]]), down to ${percent(LEGAL.minLoss)}.`,
-          `Another rule comes with the paid phone votes of game shows and reality TV: viewers who paid to vote and were not counted may complain, on a day when more than ${percent(VOTES.overload)} of the votes go unanswered ([[call-centre]]).`,
+          `Another rule comes with the paid phone votes of game shows, talent shows and reality TV: viewers who paid to vote and were not counted may complain, on a day when more than ${percent(VOTES.overload)} of the votes go unanswered ([[call-centre]]).`,
         ],
       },
       {
@@ -1435,7 +1458,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'A new license',
         body: [
-          `When a new license is issued in a region, it is auctioned for ${AUCTION.days} days. Everyone bids once, without seeing the other bids; the highest bid wins and is paid at once. The lowest bid allowed is the list price. The auction shows how many rivals are interested, not what they bid.`,
+          `When a new license is issued in a region, it is auctioned for ${AUCTION.days} days. Everyone bids once, without seeing the other bids; the highest bid wins and is paid at once. The lowest bid allowed is the list price. The auction names the rivals that want the license and can pay the reserve, not what they bid. A rival pays what it bids from its own money and cannot bid more than it has to spare, and a rival that watches you bids up to ${Math.round(RIVALRY.bidPush * 100)}% harder as its rivalry rises.`,
           'Auctions are on the Channels page of the On air window.',
         ],
       },
@@ -1712,7 +1735,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Starting out',
         body: [
-          `A channel starts in a new region with no reputation, except in the region of your headquarters, where it starts at ${Math.round(HOME_REGION.startReputation * 100)}. That is why a new region earns little at first and more every month. Your rivals’ channels start higher.`,
+          `A channel starts in a new region with no reputation, except in the region of your headquarters, where it starts at ${Math.round(HOME_REGION.startReputation * 100)}. That is why a new region earns little at first and more every month. A new channel in a region where another of your channels is known starts with ${Math.round(SISTER_REPUTATION * 100)}% of that channel’s reputation there, if that is more. Your rivals’ channels start higher.`,
           'An [[prestige|event of your own]] lifts a channel’s reputation at once, in every region it is in. The lift fades again unless the shows hold it up.',
           'The figure in the bar at the bottom is the average over all your channels and regions.',
         ],
@@ -1798,7 +1821,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('content'),
-          'On the 1st of every month new titles come on the market, on the Content page of the On air window. What you don’t buy goes to other broadcasters. A title has a genre, a quality, and a number of **airings**: how often it can be shown before it is used up.',
+          `On the 1st of every month new titles come on the market, on the Content page of the On air window. What you don’t buy goes to other broadcasters. A title has a genre, a quality, and a number of **airings**: how often it can be shown before it is used up. As the years go by, better titles come on the market: the weakest new title improves from the 1970s on, and by 2020 none is below ${percent(CONTENT.era.maxMin)} quality. The price does not rise with it.`,
           {
             table: {
               head: ['Genre', 'New a month', 'Airings', 'Price per airing, for the best'],
@@ -1848,6 +1871,7 @@ export const GAME_ARTICLES = {
         heading: 'Event rights',
         body: [
           `During a World Cup or the Olympics ([[history]]), sports shows are ${percent(EVENTS.sportsAppeal - 1)} more appealing: on radio for everyone, on TV only for the broadcaster that holds the rights to the event. Those are auctioned ${EVENTS.auctionLeadDays} days before it starts, with one sealed bid each, like a license ([[auctions]]). You place the bid on the same Content page, and only a company with a TV channel can. The lowest bid was ${euro(EVENTS.reserve.worldCup)} for a World Cup and ${euro(EVENTS.reserve.olympics)} for the Olympics in 1970, and rises every year.`,
+          'Rivals bid for the rights from their own money, and a rival that watches you bids harder. A rival that wins pays what it bid.',
           'A rival that wins shows the event live in the evening, and takes the crowd. The holder’s TV sports shows show the event while it is on, with or without other rights.',
         ],
       },
@@ -2024,6 +2048,55 @@ export const GAME_ARTICLES = {
       },
     ],
     seeAlso: ['news-van', 'weather-studio', 'ratings', 'money'],
+  },
+
+  transmitters: {
+    title: 'Transmitters',
+    category: 'air',
+    summary: 'A stronger transmitter on a license reaches more of its region, and the channel is a little more appealing there (since 0.23.0).',
+    facts: [
+      ['Opens at', `level ${UNLOCKS.transmitters.level}`],
+      ['Steps', '3 for each license'],
+      ['Reach', `+${percent(TRANSMITTER.reach[1]!)}, +${percent(TRANSMITTER.reach[2]!)}, +${percent(TRANSMITTER.reach[3]!)} of the region`],
+      ['Running cost', 'none'],
+    ],
+    sections: [
+      {
+        body: [
+          lockLine('transmitters'),
+          'Every license can take a stronger transmitter, in three steps. Each step is bought on the Licenses screen, next to the license, and needs a technology first ([[research]]). A step reaches more of the people in that region, on top of what the license already reaches ([[licenses]]), and makes the channel a little more appealing there: it draws a bigger share of the audience against the channels it competes with. The effect is in that region only, for that license.',
+        ],
+      },
+      {
+        heading: 'The steps',
+        body: [
+          {
+            table: {
+              head: ['Step', 'Technology', 'Reach', 'Appeal', 'Radio price', 'TV price'],
+              rows: [1, 2, 3].map((tier) => {
+                const tech = TECHS.find((t) => t.effects.transmitter === tier)!;
+                return [`Tier ${tier}`, `${tech.name} (${tech.year})`, `+${percent(TRANSMITTER.reach[tier]!)}`, `+${percent(TRANSMITTER.appeal[tier]! - 1)}`, euro(TRANSMITTER.price.radio[tier - 1]!), euro(TRANSMITTER.price.tv[tier - 1]!)];
+              }),
+            },
+          },
+          `The prices are for a region of ${count(LICENSE_BASE_POPULATION)} people, in the year of the technology. A region with more people costs more and one with fewer costs less, down to ${percent(TRANSMITTER.minShare)} of the price. Each year after the technology comes out, a step is ${percent(TRANSMITTER.ageing.perYear)} cheaper, down to ${percent(TRANSMITTER.ageing.floor)} of the price. The difficulty changes it as it does your other costs. You take the steps in order.`,
+        ],
+      },
+      {
+        heading: 'The mast',
+        body: [
+          'Your best transmitter among the licenses in your home region stands in the home town as a mast, and it looks different at each step: a lattice mast, a taller guyed mast with dishes, and a tall tower with panels and lights. Before the first step nothing stands there. Every town has a place for it, and in the map editor the **Mast** tool puts it down: a map has one or none.',
+        ],
+      },
+      {
+        heading: 'What to know',
+        body: [
+          'A transmitter has no running cost, and it does not add to what the company is worth. When a license is lost at a renewal or given up, its transmitter goes with it, and nothing is paid back. A license you buy, win or take over ([[rivals]]) starts without one. A renewed license keeps its transmitter.',
+          { tip: 'A step pays back in years, not months, and more the bigger the region and the more its channel earns there. Put the first ones where your channels are strongest.' },
+        ],
+      },
+    ],
+    seeAlso: ['licenses', 'research', 'rivals', 'ratings'],
   },
 
   'breaking-news': {
@@ -2291,6 +2364,7 @@ export const GAME_ARTICLES = {
               'While a studio is let you can not give it to a show, change its type, take it away or sell or move its furniture.',
               `Ending a deal early costs a buy-out: the money still to come, plus ${percent(SHOW_SALES.buyOut - 1)}. The Deals tab of the Sales window shows both kinds with their price.`,
               'A strong show sold to the market leader makes that rival stronger, and it competes with your own channels in that slot.',
+              'A rival that fights you buys none of your shows. A sale already running carries on until it ends.',
             ],
           },
           { tip: 'Sell a show that is good but has no slot left, to a rival you are not fighting in that medium, and let a studio that is only costing you rent.' },
@@ -2437,15 +2511,36 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('events'),
-          'A channel can stage an event of its own, from the Marketing window. An event lifts the channel’s [[reputation]] in every region it broadcasts in and makes its best-known [[hosts|host]] more famous. Both fade again over the following months. What stays is **prestige**, the company’s second score.',
+          'A channel can stage an event of its own, from the Marketing window. An event lifts the channel’s [[reputation]] in every region it broadcasts in and makes the [[hosts|host]] you pick more famous. Both fade again over the following months. What stays is **prestige**, the company’s second score.',
           {
             table: {
-              head: ['Event', 'Cost per region', 'Reputation', 'Host fame', 'Prestige per region'],
-              rows: Object.values(OWN_EVENTS).map((e) => [e.name, euro(e.costPerRegion), `+${Math.round(e.reputation * 100)}`, `+${e.fame}`, String(e.prestigePerRegion)]),
+              head: ['Event', 'Rent per region', 'Catering per region', 'Reputation', 'Host fame', 'Prestige per region', 'Smallest venue'],
+              rows: (Object.keys(OWN_EVENTS) as OwnEventKind[]).map((kind) => {
+                const e = OWN_EVENTS[kind];
+                const rent = Math.round(e.costPerRegion * EVENT_COSTS.rentShare);
+                return [e.name, euro(rent), euro(e.costPerRegion - rent), `+${Math.round(e.reputation * 100)}`, `+${e.fame}`, String(e.prestigePerRegion), EVENT_SIZE[kind]];
+              }),
             },
           },
-          `A channel can stage one event every ${OWN_EVENT_LIMITS.cooldownDays} days. The cost and the prestige count once for each region the channel is in.`,
+          `A channel can stage one event every ${OWN_EVENT_LIMITS.cooldownDays} days. The rent, the catering and the prestige count once for each region the channel is in. On top comes the **host’s fee**, one month of their salary, paid once. Without a host on the channel there is no fee and nobody gains fame.`,
+          'Events cost more than they earn back in profit. They are for prestige and the score, and for a short lift in reputation and host fame. Prestige makes rivals poach your hosts less, and hosts ask for less.',
           `Prestige also comes with the radio and TV [[awards]]: ${AWARDS.prestige.nomination} for each nomination, and ${AWARDS.prestige.win} more for each win.`,
+        ],
+      },
+      {
+        heading: 'Venues and your own hall',
+        body: [
+          `An event is held at a venue, and you pick the host who fronts it from among the hosts with a show on the channel. There are three made-up venues in the country, which charge rent: **${VENUES.small.name}** (small), **${VENUES.medium.name}** (medium) and **${VENUES.large.name}** (large). A venue takes its own kind of event and every smaller one: a small one a concert, a medium one a gala, a large one a telethon.`,
+          `Or hold it at home. An **event hall** is a room of its own, from the level that opens events, with a **stage** (${euro(FURNITURE.stage.cost)}), two TV cameras, two sets of studio lights, blocks of audience seating and a control room next door, like a TV studio ([[television]]). Its size is its seating: ${HALL_SEATING.small} blocks make it small, ${HALL_SEATING.medium} medium and ${HALL_SEATING.large} or more large. At home there is no rent, and the catering is ${percent(EVENT_COSTS.homeCatering)} of what it is outside. A **technician** must be on the staff to run the control room.`,
+          'On the evening of an event held at home every seat in the hall fills, the host stands on the stage and a technician sits at the control desk. It is there to look at: it changes nothing in the figures. A hall that is let out can’t hold an event.',
+        ],
+      },
+      {
+        heading: 'Talent shows',
+        body: [
+          `Once **Talent shows** are [[research|researched]] (2001), a **talent show** can be made on the stage of an event hall, next to a **jury table** (${euro(FURNITURE.juryTable.cost)}). A hall without one has no set for it, and the show does not air. Its host presents it from the stage, and **${JURY_SIZE} of your own hosts** sit on its jury, each a host with no show of their own: a juror presents nothing else, and a host with a show cannot join a jury.`,
+          `The jury lends its fame. The show draws on its host’s fame plus ${percent(JURY_FAME_WEIGHT)} of each juror’s, never more than 100, and the jurors grow famous as the show airs, as its host does. A juror who is away, ill or on strike adds nothing that day. Their skill does not count, only their fame. A show with fewer than ${JURY_SIZE} jurors does not air. A host who is best at game shows counts in full as a talent show’s host; nobody is hired as a talent show specialist.`,
+          'Viewers pay to vote on a talent show, as on a game show and reality TV ([[call-centre]]), and blocks of audience seating make it better. Rivals never make one.',
         ],
       },
       {
@@ -2496,7 +2591,7 @@ export const GAME_ARTICLES = {
         body: [
           'The company has XP, and the XP adds up to a **level**. The status bar shows the level with a thin bar for the XP to the next one, and the Milestones window shows the next three levels and what they open.',
           `XP comes from every [[milestones|milestone]] (each gives its own), from every month that ends in the black after the first profitable one (${COMPANY_XP.blackMonth} XP), from every award the company wins (${COMPANY_XP.award} XP) and from the [[dividends]] (1 XP for every ${euro(COMPANY_XP.perDividend)} paid out).`,
-          `Reaching a level brings a gift from Uncle Tabby: ${euro(COMPANY_XP.levelPay)} times the level on normal, ${percent(MILESTONES.rewardScale.easy)} of that on easy and ${percent(MILESTONES.rewardScale.hard)} on hard ([[saving|difficulty]]). It is in the Finance window as a gift, apart from what the company earns.`,
+          `Reaching a level brings a gift from Uncle Tabby: ${euro(COMPANY_XP.levelPay)} times the level on normal and on hard, and ${percent(MILESTONES.rewardScale.easy)} of that on easy ([[saving|difficulty]]). It is in the Finance window as a gift, apart from what the company earns.`,
           `There is no last level. The first ten need ${COMPANY_XP.totals.join(', ')} XP in all; after level 10 each step is ${percent(COMPANY_XP.growth - 1)} bigger than the one before, and every level is paid.`,
         ],
       },
@@ -2506,7 +2601,7 @@ export const GAME_ARTICLES = {
           'A new company starts with what it takes to make radio: the office, hosts, production staff and the people who keep the building going, one channel’s worth of shows and schedule, one license, and the books. The rest opens with the levels. Until then its window in the menu is dimmed, with a lock; pressing it says what opens it.',
           { table: { head: ['Opens', 'What it is', 'At'], rows: FEATURES.map((feature) => [`**${UNLOCKS[feature].name}**`, UNLOCKS[feature].opens, opensWith(feature)]) } },
           { table: { head: ['Level', 'XP in all', 'Uncle Tabby sends', 'Opens'], rows: Array.from({ length: 12 }, (_, i) => i + 1).map((level) => [`${level}`, `${xpForLevel(level)}`, euro(levelPay({ difficulty: 'normal' }, level)), opensText(level) || '–']) } },
-          'A second channel, the first TV license and television itself, signing a rival’s host and borrowing are open from the first day. A company that holds one TV license needs level 7 for another, whichever region it is in. The floors of the office open with the levels too ([[office]]).',
+          'A second channel, the first TV license and television itself, signing a rival’s host and borrowing are open from the first day. A company that holds one TV license needs level 7 for another, whichever region it is in: level 7 for a second TV channel, level 12 for a third, and never a fourth. A company that already runs more keeps them. The floors of the office open with the levels too ([[office]]).',
         ],
       },
     ],
@@ -2538,7 +2633,7 @@ export const GAME_ARTICLES = {
         heading: 'Why bother',
         body: [
           'Studio equipment is judged against what rivals use that year ([[studios]]). When they move to a newer version and you don’t, your shows get worse without anything in your building changing. Researching and upgrading keeps you level; being early puts you ahead.',
-          'Other technologies open genres, make bought titles better or cheaper, or get more work out of every desk. Streaming opens a service of your own ([[streaming]]).',
+          'Other technologies open genres, make bought titles better or cheaper, or get more work out of every desk. Streaming opens a service of your own ([[streaming]]), and three steps of stronger transmitters open for every license ([[transmitters]]).',
         ],
       },
       {
@@ -2546,7 +2641,7 @@ export const GAME_ARTICLES = {
         body: [{ table: { head: ['Year', 'Technology', 'Points', 'What it brings'], rows: TECHS.map((t) => [String(t.year), t.name, count(t.cost), t.description]) } }],
       },
     ],
-    seeAlso: ['studios', 'furniture', 'rivals', 'staff'],
+    seeAlso: ['studios', 'furniture', 'rivals', 'staff', 'transmitters'],
   },
 
   rivals: {
@@ -2584,15 +2679,52 @@ export const GAME_ARTICLES = {
             list: [
               `From ${RIVAL_EXPANSION_FROM_YEAR} on they buy licenses in new regions, but only where enough are left that you are not locked out.`,
               'They start TV channels over the years, and bid in [[auctions]] for licenses and event rights.',
-              'They make offers to your famous hosts ([[poaching]]).',
+              'They make offers to your famous hosts ([[poaching]]); one that watches you aims at the host who hurts it most.',
               'They bid for your licenses when those come up for renewal.',
               'Their shows and hosts are in the running for the [[awards]].',
+              'A rival that watches you moves its best show against yours, a month after it says so. One that fights you may copy your show or spend on its own instead.',
             ],
           },
         ],
       },
+      {
+        heading: 'How they see you',
+        body: [
+          `The Competition panel (in Channels) says how each rival regards you: it ignores you, watches you, or fights you. It follows your share of the listeners where you meet it: under ${Math.round(RIVALRY.watchShare * 100)}% it ignores you, and at ${Math.round(RIVALRY.fightShare * 100)}% or more it fights you. It moves slowly, a little each month, and it falls back more slowly than it rises.`,
+          `A rival ignores you in the first years, whatever your share: not before ${RIVALRY.fromYear.easy} on easy, ${RIVALRY.fromYear.normal} on normal and ${RIVALRY.fromYear.hard} on hard, and not until you lead a market for the first time. Until then the panel says so. Penny sends an e-mail when a rival starts to watch you, and when it starts to fight you.`,
+          `A rival that watches you picks the show of yours that draws most where you meet it. On the 1st of February, May, August and November it plans to move its own best show into that slot, and says so at once: a headline, an e-mail from Penny, and a note on that slot on your Schedule screen. The swap happens a month later, at the start of the season. A rival makes one move a season, and two rivals never take the same slot. You can move your show, or make it stronger before then.`,
+          `[[epb]] does it too, but with a public duty: it moves only ${list((PERSONALITIES.highbrow.counters ?? []).map((id) => getGenre(id).name.toLowerCase()))}.`,
+          `A rival that fights you has two more answers, and they cost it money. It can **copy** you: a new show in your genre, in your slot, which it pays ${euro(RIVALRY.copyCost)} for in 1970 money. Or it can **spend** on its own show in that slot for a season, ${euro(RIVALRY.spendCost)} a season, which makes the show ${percent(RIVALRY.spendLift - 1)} better, up to the best a rival's show can be. Each says so a month ahead, like a move. A rival tries its answers in the order of its kind and takes the first that works: a news company spends and then moves, a cheap entertainment company copies and then moves, a youth company copies, then spends, then moves. [[epb]] never copies, and spends only on a show of its public duty. A rival that only watches you just moves. Both prices rise with the years, a rival pays only if it keeps half its start money, and it only copies a show you make yourself.`,
+          'A spend lasts a season, so a rival that spends answers every other season. A rival that fights you also buys none of your shows ([[deals]]).',
+        ],
+      },
+      {
+        heading: 'Money and value',
+        body: [
+          `Each rival has money, and the panel puts it in three words: short of money (under ${RIVALRY.shortBelow} times what it started with), comfortable, and flush (${RIVALRY.flushFrom} times or more). A rival earns it from the ads on its own channels, so a rival that loses listeners earns less. It stops growing at ${RIVALRY.ceilingTimesStart} times its start money. [[epb]] lives on public money: its income does not follow its ratings.`,
+          'The panel also shows what a rival is worth: its money, its licenses and a few months of its revenue. [[epb]] is not for sale.',
+          'A rival pays for its licenses, its sports rights and the radio regions it expands into out of that money. A rival that cannot pay to renew a license gives it up, but never a channel’s last region; the license can then be bought at the list price. [[epb]] is always renewed.',
+        ],
+      },
+      {
+        heading: 'Buying a rival’s licence',
+        body: [
+          `From level ${UNLOCKS.takeovers.level} (${UNLOCKS.takeovers.name}) you can buy a rival channel’s licence in one region. Each region in the Competition panel has a Buy link with its price. The price is the licence’s list price plus ${TAKEOVER.revenueMonths} months of what the channel earns in that region, times ${TAKEOVER.worth} (a licence earns far more in your hands than the rival’s figures show), times a premium: ${TAKEOVER.premium.base} at least, up to ${TAKEOVER.premium.base + TAKEOVER.premium.rivalry + TAKEOVER.premium.purse} for a rival that fights you and is flush. The more a rival minds you and the more money it has, the more it asks. The rival is paid the price, so it has more to spend on you afterwards.`,
+          `The licence goes to one of your channels of the same medium, with its renewal date. The channel starts there with ${percent(TAKEOVER.reputation)} of the rival’s reputation in that region, if that is more than it would start with, and reaches ${percent(TAKEOVER.listeners)} of the people at first (a new radio licence starts at ${percent(LICENSE_RAMP.start)}; [[licenses]]). A radio licence still makes the next one dearer and raises your radio fees. The company’s value counts the list price, not the premium.`,
+          '[[epb]] is not for sale, and a channel’s last region is not for sale on its own. A licence that is up for renewal is not for sale until the round is over. A TV licence, or a rival’s TV channel, counts against the same limit as any other TV licence: a second TV channel needs level 7 and a third level 12. A region you were barred from stays closed.',
+        ],
+      },
+      {
+        heading: 'Buying a whole rival',
+        body: [
+          `From level ${UNLOCKS.wholeTakeover.level} (${UNLOCKS.wholeTakeover.name}) you can buy a private rival outright: the Competition panel shows a Buy outright link beside its name. The price is its money plus what each of its regions is worth (worked out as for a single licence above), times the same premium plus ${WHOLE_TAKEOVER.extraPremium}. That is more than its regions would cost one at a time. Its money comes to you.`,
+          `You choose which of its channels to keep. A kept channel becomes one of yours, with its licences (the renewal dates stay), its reputation and its shows; you can run up to ${MAX_PLAYER_CHANNELS} channels in all. A channel you close gives its licences back, free for anyone to buy. The shows of a kept channel come with their hosts but with no studio or crew: give them some before they air properly. Your radio fees rise with every radio licence you take on, so the card shows what a kept channel earns and what it costs a year.`,
+          'Every host of the rival joins your staff, with their fame, at the going rate for their skill. There is no signing fee and no waiting period. The rival leaves the game, with a headline and a letter from Uncle Tabby. Its offers, the shows you sold to it and its sports rights are settled the same day.',
+          '[[epb]] is not for sale. A rival with a licence in a renewal round cannot be bought until the round is over.',
+        ],
+      },
     ],
-    seeAlso: ['epb', 'ratings', 'poaching', 'auctions', 'awards'],
+    seeAlso: ['epb', 'ratings', 'poaching', 'auctions', 'awards', 'licenses'],
   },
 
   poaching: {
@@ -2605,6 +2737,14 @@ export const GAME_ARTICLES = {
         body: [
           `Once a host’s fame is ${POACH.minFame} or more, a rival may make them an offer: a salary well above what they earn. You have ${POACH.answerDays} days to match it, in the Staff window. Matching means paying that salary from then on. If you don’t, or let them go, the host signs with the rival and works out ${POACH.noticeDays} days of notice: they present their shows as before, which gives you that long to hire someone in their place; a recruiter finds you one ([[staff]]). Then they leave, their shows are without a host, and the rival’s show gets better.`,
           `Rivals try less often with a company that has [[prestige]]: up to ${percent(PRESTIGE.poachCut)} less, from ${PRESTIGE.full} prestige.`,
+        ],
+      },
+      {
+        heading: 'When a rival watches you',
+        body: [
+          `A rival that watches you ([[rivals]]) goes after the host who hurts it most: the one whose shows take the most of its listeners where you meet it. It offers the top of the usual premium and pays the host a signing fee of ${POACH.rivalFeeMonths} months of that salary out of its own money, so a rival that is short of money makes no such offer. It tries up to twice as often, the more closely it watches you. You match the salary only; the fee is the rival’s cost.`,
+          `A host whose offer you matched is left alone by every rival for ${POACH.restDays} days. And a rival host with fame ${POACH.starFame} or more stays on the air when the rival replaces their show at the start of a season.`,
+          `A rival that fights you also goes after the best-known host in your hiring pool (fame ${POACH.poolFame} or more), once a month at most. The host stays in the pool, asking ${POACH.poolRaise} times their salary, and signs with the rival on the ${POACH.poolDay}th if you haven’t hired them. The pool shows who has an offer. Hire them first and you pay the higher salary, and the rival gets nothing.`,
         ],
       },
       {

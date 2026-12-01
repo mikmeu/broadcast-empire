@@ -7,10 +7,12 @@
 // any hint that cuts into it.
 
 import type { Feature } from '../config/unlocks';
-import { isUnlocked } from './unlocks';
+import { isUnlocked, tvChannelsOnAir } from './unlocks';
+import { takeoversForSale, takeoverPrice } from './takeovers';
+import { transmitterBlocker, transmitterPrice } from './transmitters';
 import { unsafeHost } from './conduct';
 import { hasRushNews, helicopterBlocker } from './helicopter';
-import { ACTIVE_REGIONS, NEWS_VAN, RECORDS, WEATHER } from '../config/balance';
+import { ACTIVE_REGIONS, MAX_PLAYER_CHANNELS, NEWS_VAN, RECORDS, RIVALRY, WEATHER } from '../config/balance';
 import { HINTS, OFFER, STEPS, TV_STEPS, WELCOME, type Line } from '../config/guide';
 import { SLOTS } from '../config/world';
 import { AD_LAW_NEWS_DAY } from './adMinutes';
@@ -19,11 +21,11 @@ import { hasPostRoom, hasServerRack, libraryCapacity, libraryUsed } from './cont
 import { dividendDue, dividendReserve, runningResult } from './economy';
 import { storiesRunning } from './breakingNews';
 import { electionOn, recessionIn, sportsEventOn } from './events';
-import { freeLicenses, licensePrice } from './licenses';
+import { freeLicenses, licensePrice, playerLicensePrice } from './licenses';
 import { buildingOf, employeesWithDesk, isFurnished, isManager, isStudioReady, needsDesk, wearsOut } from './office';
 import { getGenre, hasFormat } from '../config/genres';
-import { channelOffAirReason, talksOnly } from './broadcast';
-import { ownEventBlocker, ownEventCost } from './ownEvents';
+import { channelOffAirReason, channelRegions, talksOnly } from './broadcast';
+import { eventHosts, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
 import { titleSupply, TITLES_LOW_DAYS } from './insight';
 import { canteenCoverage, guardCapacity, targets } from './upkeep';
 import { PLAYER, type GameState, type Role } from './state';
@@ -146,7 +148,7 @@ function nextRegion(state: GameState) {
   if (!channel) return undefined;
   const covered = new Set(state.licenses.filter((l) => l.channelId === channel.id).map((l) => l.regionId));
   return ACTIVE_REGIONS.filter((r) => !covered.has(r) && freeLicenses(state, channel.medium, r) > 0)
-    .map((r) => licensePrice(channel.medium, r, state))
+    .map((r) => playerLicensePrice(state, channel.medium, r))
     .sort((a, b) => a - b)[0];
 }
 
@@ -187,6 +189,7 @@ export const HINT_NEEDS: Record<string, Feature> = {
   rights: 'content',
   'sports-rights': 'content',
   'own-event': 'events',
+  'event-hall': 'events',
 };
 
 /** When each hint is due. Each is said once. */
@@ -204,7 +207,7 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
     return earning(s) && price !== undefined && s.money >= price + CUSHION;
   },
   'talk-station': (s) => {
-    const price = Math.min(...ACTIVE_REGIONS.filter((r) => freeLicenses(s, 'radio', r) > 0).map((r) => licensePrice('radio', r, s)));
+    const price = Math.min(...ACTIVE_REGIONS.filter((r) => freeLicenses(s, 'radio', r) > 0).map((r) => playerLicensePrice(s, 'radio', r)));
     return earning(s) && s.channels.length === 1 && s.channels[0]!.medium === 'radio' && s.money >= price + TALK_START;
   },
   technician: (s) => count(s, 'technician') === 0 && s.rooms.some((r) => r.furniture.some((f) => wearsOut(f.type) && f.condition < 70)),
@@ -231,7 +234,15 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   rights: (s) => s.rightsAuctions.length > 0 && s.channels.some((c) => c.medium === 'tv'),
   'sports-rights': (s) => s.shows.some((show) => talksOnly(s, getGenre(show.genre))),
   streaming: (s) => s.techs.includes('streaming') && s.channels.some((c) => c.medium === 'tv') && !s.streaming,
-  'own-event': (s) => s.channels.some((c) => !ownEventBlocker(s, c, 'concert') && spare(s) >= ownEventCost(s, c, 'concert')),
+  'own-event': (s) =>
+    s.channels.some((c) => {
+      const host = eventHosts(s, c)[0]?.id ?? null;
+      return !ownEventBlocker(s, c, 'concert', 'small', host) && spare(s) >= ownEventCost(s, c, 'concert', 'small', host).total;
+    }),
+  // A channel's last event was held outside, and there is no hall to hold the next at home (0.22.0, #404).
+  'event-hall': (s) => !s.rooms.some((r) => r.type === 'eventHall') && s.channels.some((c) => c.lastEvent !== null && isOutside(c.lastEvent.venue)),
+  // Talent shows are researched and no event hall has a jury table (0.23.0, #405).
+  'talent-show': (s) => s.techs.includes('talentShowFormat') && !s.rooms.some((r) => r.type === 'eventHall' && r.furniture.some((f) => f.type === 'juryTable')),
   'theme-week': (s) => s.monthlyReports.length >= 12 && s.channels.some((c) => c.medium === 'radio' && channelOffAirReason(s, c) === null) && !s.themeWeeks.some((w) => w.startDay + 7 > s.day),
   'news-van': (s) => s.vans.length === 0 && vanBlocker(s) === null && s.candidates.some((c) => c.role === 'journalist') && s.channels.some((c) => c.schedule.some((id) => (NEWS_VAN.newsGenres as readonly string[]).includes(s.shows.find((x) => x.id === id)?.genre ?? ''))),
   'weather-studio': (s) => isUnlocked(s, 'weather') && !s.rooms.some((r) => r.type === 'weatherStudio') && s.channels.some((c) => c.schedule.some((id) => (WEATHER.newsGenres as readonly string[]).includes(s.shows.find((x) => x.id === id)?.genre ?? ''))),
@@ -252,6 +263,16 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   'second-floor': (s) => s.floorsUnlocked > 1,
   'top-floor': (s) => s.floorsUnlocked > 2 && s.floorsUnlocked >= buildingOf(s).floors,
   places: (s) => s.rooms.filter((r) => r.type === 'office').length > 1,
+  // Still one channel in one region after six monthly reports: on any difficulty (0.23.0, #431).
+  'one-station': (s) => guideFinished(s) && s.monthlyReports.length >= 6 && s.channels.length === 1 && channelRegions(s, s.channels[0]!.id).length <= 1,
+  // A rival has started to watch you (0.23.0, #410).
+  rivalry: (s) => s.rivals.some((r) => r.rivalry >= RIVALRY.watch),
+  // A rival has a region for sale and the company has the price over the dividend reserve (0.23.0, #476).
+  takeovers: (s) => takeoversForSale(s).some(({ rival, channel, regionId }) => s.money - dividendReserve(s) >= takeoverPrice(s, rival, channel, regionId)),
+  // Transmitters are open, tier 1 is researched and a licence's next step is within reach of the cash over the dividend reserve (0.23.0, #478).
+  // A third TV channel is open, two are on air and a TV licence is free or at auction (0.23.0, #479).
+  'third-tv': (s) => isUnlocked(s, 'thirdTvChannel') && tvChannelsOnAir(s) === 2 && s.channels.length < MAX_PLAYER_CHANNELS && ACTIVE_REGIONS.some((r) => freeLicenses(s, 'tv', r) > 0 || s.auctions.some((a) => !a.holder && a.medium === 'tv' && a.regionId === r)),
+  transmitters: (s) => isUnlocked(s, 'transmitters') && s.techs.includes('solidStateTransmitters') && s.licenses.some((l) => transmitterBlocker(s, l.id) === null && s.money - dividendReserve(s) >= transmitterPrice(s, l)),
 };
 
 /** What the tutorial has to say right now, if anything. */

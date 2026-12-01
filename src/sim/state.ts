@@ -4,7 +4,7 @@
 // are built in newGame.ts.
 
 import type { Look } from '../config/looks';
-import type { Difficulty, MerchLine, ThemeWeekKind } from '../config/balance';
+import type { Difficulty, MerchLine, OwnEventKind, ThemeWeekKind } from '../config/balance';
 import type { Format, GenreId } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
 import type { MapFile } from '../mods/mapFile';
@@ -150,6 +150,11 @@ export interface Candidate extends Person {
    * refresh until they are hired or that host has gone. Unset or null for everyone else.
    */
   foundFor?: Id | null;
+  /**
+   * A rival that fights you has made this host an offer too (0.23.0, #415): they stay in the pool,
+   * asking more, until the game day `on` (the 15th), when they sign with the rival. Unset for everyone else.
+   */
+  rivalOffer?: { rivalId: Id; on: number } | null;
 }
 
 export interface Employee extends Person {
@@ -175,6 +180,8 @@ export interface Employee extends Person {
    * `found` once a recruiter has found someone in their place (0.17.0; see RECRUITING).
    */
   leaving: { on: number; rivalId: Id; found?: true } | null;
+  /** The day you last matched a rival's offer for this host (0.23.0, #413): rivals leave them alone for POACH.restDays. Missing or null when never. */
+  courtedOn?: number | null;
   /** A host in the talent programme until this day, presenting nothing meanwhile (see TALENT), or null. */
   talentUntil: number | null;
   /** Away on leave or ill, or told they will be (0.20.0, #174; see LIFE). Missing or null when not. */
@@ -240,6 +247,12 @@ export interface License {
   price: number;
   /** The license returns to auction on this day (see RENEWAL in balance.ts). */
   expiresOn: number;
+  /** The day a radio license was bought after the start: its listeners build up from then (0.23.0, #430; see `licenseRamp`). Missing: established. */
+  since?: number;
+  /** Bought from a rival (0.23.0, #476): who held it, what was paid (the list price is in `price`) and the day. */
+  takenOver?: { from: Id; paid: number; on: number };
+  /** The licence's transmitter (0.23.0, #478): its tier, and everything spent on it. Missing: tier 0. Lost with the licence. */
+  transmitter?: { tier: 1 | 2 | 3; paid: number };
   /** What the broadcasting authority has on this license this term (0.19.0). Missing in a license made before; see `recordOf` in sim/regulator.ts. */
   record?: LicenseRecord;
 }
@@ -288,8 +301,8 @@ export interface Channel {
   schedule: (Id | null)[];
   /** 0–1 per region. */
   reputation: Partial<Record<RegionId, number>>;
-  /** The last day this channel staged an event of its own, or null. */
-  lastEventDay: number | null;
+  /** The last event this channel staged (0.22.0, #404): the day, the kind, where it was held ('small', 'medium', 'large' or the room id of the event hall) and its host. Null if it never did. */
+  lastEvent: { day: number; kind: OwnEventKind; venue: string; hostId: Id | null } | null;
   /** The social media account (0.18.0): its marketer and its following, 0–1. Null while there is none. */
   social: { marketerId: Id | null; following: number } | null;
   /** Minutes of ads an hour (0.21.0): the dial, ADS.min to ADS.max. See sim/adMinutes.ts. */
@@ -310,6 +323,8 @@ export interface Show {
   writerIds: Id[];
   /** The video editor who edits it, for a produced TV show (0.14.0): none or one. */
   editorIds: Id[];
+  /** The three hosts on the jury of a talent show (0.23.0, #405); only a talent show has one. */
+  jury?: Id[];
   /** Room id of the studio. */
   studioId: string | null;
   /** 0.6–1 */
@@ -451,6 +466,27 @@ export interface Rival {
   name: string;
   personality: Personality;
   channels: RivalChannel[];
+  /** What it can spend on answering you, on auctions and on renewals. Never below 0 (0.23.0, #409). */
+  money: number;
+  /** How closely it watches you, 0 to 1. Under RIVALRY.watch it plays exactly as it did before. */
+  rivalry: number;
+  /** The change it has announced for next season, or the budget that runs this season. One at a time. Always null for now. */
+  move?: RivalMove | null;
+}
+
+export interface RivalMove {
+  kind: 'move' | 'copy' | 'spend';
+  /** Its own channel and slot. */
+  channelId: Id;
+  slot: number;
+  /** What it is aimed at, kept as text so the news reads the same after you change your schedule. */
+  against: { channelId: Id; show: string };
+  /** 'move': the slot its show comes from. 'copy': the genre it will make. */
+  from?: number;
+  genre?: GenreId;
+  /** The season start it begins on. 'spend' runs until `until`, the next season start. */
+  on: number;
+  until?: number;
 }
 
 // --- Sales, marketing and loans ---
@@ -701,6 +737,9 @@ export interface PoachOffer {
   salary: number;
   /** The host leaves at the start of this day. */
   expiresOn: number;
+  /** A rival that aims its offer (0.23.0, #413) pays this signing fee from its money when the host signs, and says why. Missing on a random offer. */
+  fee?: number;
+  reason?: string;
 }
 
 // --- Radio and TV awards (0.18.0) ---
@@ -1048,6 +1087,8 @@ export interface GameState {
   channels: Channel[];
   shows: Show[];
   rivals: Rival[];
+  /** Rivals the company bought outright (0.23.0, #477): what was paid and the day. Old reports and licences can still name them. Missing: none. */
+  boughtRivals?: { id: Id; name: string; on: number; price: number }[];
   offers: SponsorOffer[];
   contracts: SponsorContract[];
   /** Contracts that ended under their minimum, and what the player must settle or give (0.21.0, #361). */

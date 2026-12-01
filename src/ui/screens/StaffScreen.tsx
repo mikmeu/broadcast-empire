@@ -80,7 +80,7 @@ const ROLE_HELP: Record<Role, string> = {
   talentManager: `Give courses in the workshop, for ${WORKSHOP.salaryMonths} month of salary instead of ${TRAINING.salaryMonths}, and as many at once as there are training seats. They run the talent programme for weak hosts too. Each needs a trainer’s desk in a workshop.`,
   recruiter: `Bring up to ${RECRUITING.extraEach} better candidates into the pool each month, for the jobs you have (${RECRUITING.max} count at most). They find someone in the place of a host who works out their notice. Each needs a workstation.`,
   lawyer: `Defend your shows when they are sued: each lawyer takes ${Math.round(LEGAL.lawyerCut * 100)} points off the chance of losing in court (${LEGAL.lawyers} count at most), and settling costs ${Math.round(LEGAL.settle.lawyer * 100)}% of the claim instead of ${Math.round(LEGAL.settle.alone * 100)}%. Each needs a workstation.`,
-  callAgent: `Answer the phone: listeners phoning in to the radio talk shows (free, and the shows are better for it), then viewers paying to vote on game shows and reality TV, then, with what is left, more orders for the gift shop. Each answers about ${CALLS.each} calls a day. Each needs a call desk in a call centre.`,
+  callAgent: `Answer the phone: listeners phoning in to the radio talk shows (free, and the shows are better for it), then viewers paying to vote on game shows, talent shows and reality TV, then, with what is left, more orders for the gift shop. Each answers about ${CALLS.each} calls a day. Each needs a call desk in a call centre.`,
   journalist: `Crew a news van, one each, so that the news shows of its shift draw ${Math.round((NEWS_VAN.lift - 1) * 100)}% more. Each needs a workstation in an office, and a van to go out in.`,
   meteorologist: `Present the weather at a weather desk, one each, so that the news made in the TV news studio or radio talk studio next door draws ${Math.round((WEATHER.lift - 1) * 100)}% more, less for a weak or unhappy one. Sports and talk shows gain nothing. Each needs a weather desk in a weather studio.`,
   psychologist: `Look after the reality shows: with one at a workstation, a reality show is sued for an injury ${Math.round(PSYCHOLOGY.injuryCut * 100)}% less often (the best one counts). Can coach a host who is unsafe to work with, for ${PSYCHOLOGY.coachDays} days, so that they can stay. Each needs a workstation.`,
@@ -443,8 +443,8 @@ function PoachOffers({ game }: { game: GameState }) {
     return (
       <div key={offer.id} className="banner warning poach-offer" role="alert">
         <span>
-          <strong>{rival.name}</strong> has offered <strong>{host.name}</strong> {formatMoney(offer.salary)}/mo (now{' '}
-          {formatMoney(host.salary)}). Unless you match it by {formatDate(offer.expiresOn).slice(4)}, they sign, work out a month and go.
+          <strong>{rival.name}</strong> has offered <strong>{host.name}</strong> {formatMoney(offer.salary)}/mo
+          {offer.fee ? ` and a ${formatMoney(offer.fee)} signing fee from them` : ''} (now {formatMoney(host.salary)}).{offer.reason ? ` ${offer.reason}` : ''} Unless you match it by {formatDate(offer.expiresOn).slice(4)}, they sign, work out a month and go.
         </span>
         <button className="primary" onClick={() => run((s) => matchPoachOffer(s, offer.id))}>Match {formatMoney(offer.salary)}/mo</button>
         <button className="link danger" onClick={() => run((s) => declinePoachOffer(s, offer.id))}>Let them go</button>
@@ -660,6 +660,9 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         )
       )}
       {employee.role === 'host' && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupSelect game={game} host={employee} />}
+      {employee.role === 'host' && employee.courtedOn != null && employee.courtedOn + POACH.restDays > game.day && (
+        <p className="muted">Rivals leave them alone until {formatDate(employee.courtedOn + POACH.restDays).slice(4)}.</p>
+      )}
       {hasCourses(employee.role) && employee.trainingUntil == null && (
         <button
           data-guide="send-on-course"
@@ -715,7 +718,7 @@ const seatsFree = (n: number) => (n === 0 ? 'no seat free' : n === 1 ? '1 seat f
 /** The confirm before a promotion (0.17.0): what they leave, and what they will be paid. */
 function promotionWarning(game: GameState, employee: Employee, department: Department): string {
   const leaves: string[] = [];
-  const shows = game.shows.filter((s) => s.hostId === employee.id || [...s.staffIds, ...s.writerIds, ...s.editorIds].includes(employee.id));
+  const shows = game.shows.filter((s) => s.hostId === employee.id || [...(s.jury ?? []), ...s.staffIds, ...s.writerIds, ...s.editorIds].includes(employee.id));
   if (shows.length > 0) leaves.push(shows.map((s) => `“${s.name}”`).join(', '));
   const campaign = game.campaigns.find((c) => c.marketerId === employee.id);
   if (campaign) {
@@ -848,7 +851,10 @@ function HiringPool({ game }: { game: GameState }) {
   }));
   const later = FEATURES.filter((feature) => !isUnlocked(game, feature) && ['sales', 'marketing', 'research'].includes(feature));
   // Whoever a recruiter found in the place of a leaving host comes first (0.17.0).
-  const candidates = hirable.filter((c) => c.role === role).sort((a, b) => Number(!a.foundFor) - Number(!b.foundFor) || b.skill - a.skill);
+  // Then those a rival has made an offer to (0.23.0, #415).
+  const candidates = hirable
+    .filter((c) => c.role === role)
+    .sort((a, b) => Number(!a.foundFor) - Number(!b.foundFor) || Number(!a.rivalOffer) - Number(!b.rivalOffer) || b.skill - a.skill);
 
   return (
     <Panel title="Hiring pool" help="staff" actions={<span className="muted small">New candidates on the 1st</span>}>
@@ -876,9 +882,12 @@ function HiringPool({ game }: { game: GameState }) {
             <PersonDetails person={c} />
             <div className="person-meta">
               <div>{formatMoney(c.salary)}/mo</div>
-              {c.foundFor && (
+              {(c.foundFor || c.rivalOffer) && (
                 <div className="tags">
-                  <Tag tone="good">Found by your recruiter for {game.employees.find((e) => e.id === c.foundFor)?.name ?? 'a leaving host'}</Tag>
+                  {c.foundFor && <Tag tone="good">Found by your recruiter for {game.employees.find((e) => e.id === c.foundFor)?.name ?? 'a leaving host'}</Tag>}
+                  {c.rivalOffer && (
+                    <Tag tone="danger">Offer from {game.rivals.find((r) => r.id === c.rivalOffer!.rivalId)?.name ?? 'a rival'}: signs on {formatDate(c.rivalOffer.on)}</Tag>
+                  )}
                 </div>
               )}
             </div>

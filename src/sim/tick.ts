@@ -37,11 +37,12 @@ import { buildingOf, employeesWithDesk, type Desks } from './office';
 import { runMeetings, runUnrest } from './morale';
 import { conductEvents } from './conduct';
 import { lifeEvents } from './life';
-import { resolvePoachOffers, rivalPoachAttempt } from './poaching';
+import { resolvePoachOffers, resolvePoolOffers, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import { findReplacements, recruitedCandidates } from './recruiting';
 import { runDeals } from './deals';
 import { presenterOf } from './backup';
-import { expandRivals, isSeasonStart, refreshRivalShows } from './rivals';
+import { notWorking } from './teams';
+import { applyRivalMoves, expandRivals, isSeasonStart, payRival, planRivalMoves, refreshRivalShows, updateRivalry } from './rivals';
 import { Rng } from './rng';
 import { refreshOffers, showListeners, trackContracts, workOnRelations } from './sales';
 import { departmentPower, finishTraining, gainExperience } from './staff';
@@ -117,6 +118,7 @@ export function tick(state: GameState): GameState {
   conductEvents(draft);
   resolveRaises(draft);
   findReplacements(draft, desked);
+  resolvePoolOffers(draft);
   if (isStartOfWeek(draft.day)) {
     const losses = reportLosses(draft);
     if (draft.week.length > 0) fileWeeklyReport(draft, losses);
@@ -135,8 +137,14 @@ export function tick(state: GameState): GameState {
     expandRivals(draft, rng);
     issueLicenses(draft);
     refreshMarket(draft, rng);
-    if (isSeasonStart(month)) refreshRivalShows(draft, rng);
+    if (isSeasonStart(month)) {
+      const copied = applyRivalMoves(draft, rng);
+      refreshRivalShows(draft, rng, copied);
+    }
+    updateRivalry(draft);
+    if (month % 3 === 2) planRivalMoves(draft);
     rivalPoachAttempt(draft, rng);
+    rivalPoolOffer(draft);
     runAwards(draft, rng);
     openRivalServices(draft);
     monthInTheBlack(draft);
@@ -227,6 +235,12 @@ function applyBroadcast(draft: GameState, result: DayResult, desked: Desks): voi
     }
   }
 
+  // A rival keeps a share of the ad money its channels earned, up to its ceiling; EPB gets its grant (0.23.0, #409).
+  for (const rival of draft.rivals) {
+    const earned = rival.channels.reduce((sum, rc) => sum + (byId.get(rc.id)?.slots.reduce((s, slot) => s + slot.revenue, 0) ?? 0), 0);
+    payRival(draft, rival, earned);
+  }
+
   // Shows that aired get a little staler; a radio show an audio engineer looks after, more slowly (0.15.0).
   const aired = new Map<string, number>();
   for (const slot of result.channels.filter((c) => c.isPlayer).flatMap((c) => c.slots)) {
@@ -242,10 +256,12 @@ function applyBroadcast(draft: GameState, result: DayResult, desked: Desks): voi
   // Hosts become famous from big audiences and are slowly forgotten off air. Fan mail that reaches them speeds it up (0.15.0).
   const fanMail = postCoverage(draft, desked) > 0 ? POST.fameGrowth : 1;
   // A back-up earns the fame of the shows they stand in for, and the ill host none (0.21.0, #352).
-  const presenters = draft.shows.map((s) => ({ id: s.id, presenter: presenterOf(draft, s)?.id }));
+  const presenters = draft.shows.map((s) => ({ id: s.id, presenter: presenterOf(draft, s)?.id, jury: s.jury ?? [] }));
   for (const host of draft.employees.filter((e) => e.role === 'host')) {
-    // A host whose temp presents their shows earns no fame meanwhile (0.20.0).
-    const best = host.away?.temp ? 0 : Math.max(0, ...presenters.filter((p) => p.presenter === host.id).map((p) => aired.get(p.id) ?? 0));
+    // A host whose temp presents their shows earns no fame meanwhile (0.20.0). A juror of a talent show earns it as its host does,
+    // unless they are away or on strike (0.23.0, #405).
+    const sits = !notWorking(draft, host);
+    const best = host.away?.temp ? 0 : Math.max(0, ...presenters.filter((p) => p.presenter === host.id || (sits && p.jury.includes(host.id))).map((p) => aired.get(p.id) ?? 0));
     if (best > 0) {
       const target = (100 * best) / (best + FAME_HALF_LISTENERS);
       host.fame += (target - host.fame) * Math.min(1, FAME_GROWTH_RATE * techMultiplier(draft, 'fameGrowth') * fanMail);

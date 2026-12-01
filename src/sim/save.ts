@@ -5,10 +5,10 @@ import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './conte
 import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres';
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
-import { ACTIVE_REGIONS, LIFE, MERCH, MORALE } from '../config/balance';
+import { ACTIVE_REGIONS, DAYS_PER_YEAR, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
 import { birthAt } from './life';
 import type { RegionId } from '../config/world';
-import { PERSONALITIES } from '../config/rivals';
+import { PERSONALITIES, type Personality } from '../config/rivals';
 import { DEFAULT_SETUP, createInitialState } from './newGame';
 import { defaultLook, isLook } from '../config/looks';
 import { furnitureSpec, BUILDINGS, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, ROOM_TYPE_NAMES, inText, plotsOf, receptionOf, type FurnitureType, type RoomType } from '../config/office';
@@ -27,7 +27,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 83;
+export const SAVE_VERSION = 92;
 
 export interface SaveFile {
   version: number;
@@ -954,6 +954,44 @@ const MIGRATIONS: Record<number, Migration> = {
     for (const e of s.employees) e.conduct ??= null;
     return s;
   },
+  // Events are held at a venue, and a host is picked (0.22.0, #404): the day of the last one becomes the event itself. An older one was a concert at a small venue, and nobody was picked.
+  83: (old) => {
+    const s = structuredClone(old) as any;
+    for (const c of s.channels) {
+      c.lastEvent ??= typeof c.lastEventDay === 'number' ? { day: c.lastEventDay, kind: 'concert', venue: 'small', hostId: null } : null;
+      delete c.lastEventDay;
+    }
+    return s;
+  },
+  // A talent show has a jury of three hosts (0.23.0, #405): `Show.jury` is only on a talent show, and no saved game has one.
+  84: (old) => structuredClone(old),
+  // Rivals have money, a rivalry and a move (0.23.0, #409): money is a year of what the rival kept from the ad money of its last weekly report, up to its ceiling, or its start money without one; it watches nobody yet.
+  85: (old) => {
+    const s = structuredClone(old) as any;
+    const report = s.weeklyReports?.[s.weeklyReports.length - 1];
+    for (const rival of s.rivals) {
+      const start = RIVALRY.startMoney[rival.personality as Personality] ?? RIVALRY.startMoney.news;
+      const channels = (report?.channels ?? []).filter((c: { ownerId: string }) => c.ownerId === rival.id);
+      const revenue = channels.reduce((sum: number, c: { revenue?: number }) => sum + (c.revenue ?? 0), 0);
+      const kept = report && revenue > 0 ? (revenue / Math.max(1, report.days)) * RIVALRY.keptShare * DAYS_PER_YEAR : start;
+      rival.money ??= Math.min(start * RIVALRY.ceilingTimesStart, kept);
+      rival.rivalry ??= 0;
+      rival.move ??= null;
+    }
+    return s;
+  },
+  // Rivals poach on purpose (0.23.0, #413): `Employee.courtedOn` and `PoachOffer.fee` are optional, and no saved game has either.
+  86: (old) => structuredClone(old),
+  // A rival's second offer in the hiring pool (0.23.0, #415): `Candidate.rivalOffer` is optional, and no saved game has one.
+  87: (old) => structuredClone(old),
+  // A new radio license's listeners build up (0.23.0, #430): `License.since` is optional, and a saved license has none: it is established.
+  88: (old) => structuredClone(old),
+  // Taking over a rival's license (0.23.0, #476): `License.takenOver` is optional, and no saved game has one. The `takeovers` unlock opens in a loaded game by level.
+  89: (old) => structuredClone(old),
+  // Buying a whole rival (0.23.0, #477): `GameState.boughtRivals` is optional, and no saved game has bought one. The `wholeTakeover` unlock opens in a loaded game by level.
+  90: (old) => structuredClone(old),
+  // Transmitters (0.23.0, #478): `License.transmitter` and `TownMap.mast` are optional; no saved licence has a transmitter, and a saved custom map has no mast. The `transmitters` unlock opens in a loaded game by level.
+  91: (old) => structuredClone(old),
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */
