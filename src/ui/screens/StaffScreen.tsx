@@ -26,7 +26,7 @@ import { canHire, isUnlocked } from '../../sim/unlocks';
 import { coachBlocker, isCoached, isUnsafe } from '../../sim/conduct';
 import { Empty, GroupedTabs, LockNote, Meter, Panel, Tag } from '../components';
 import { formatMoney, formatPercent } from '../format';
-import { CONTROLS_FROM, TEAM_TABS, groupOf, listStaff, needsAttention, openTop, sortsFor, topDots, useStaffList, visiblePoolGroups, visibleStaffGroups, type StaffSort, type StaffTop } from '../staffList';
+import { CONTROLS_FROM, TEAM_TABS, awayStaff, groupOf, listStaff, needsAttention, openTop, sortsFor, topDots, useStaffList, visiblePoolGroups, visibleStaffGroups, type StaffSort, type StaffTop } from '../staffList';
 import { useGame, useGameStore } from '../store';
 
 const ROLE_NAMES: Record<Role, string> = {
@@ -143,7 +143,7 @@ function StaffList({ game }: { game: GameState }) {
   const sortOf = (t: TeamTab) => (view.sort && sortsFor(t.roles).includes(view.sort) ? view.sort : null);
   const listed = (t: TeamTab) => (controls ? listStaff(game, inTab(t), { ...view, sort: sortOf(t) }) : inTab(t));
   const people = listed(tab);
-  const filtering = controls && (view.query.trim() !== '' || view.attention || view.lowMorale);
+  const filtering = controls && (view.query.trim() !== '' || view.attention || view.lowMorale || view.away);
   const elsewhere = filtering && people.length === 0 ? allTabs.filter((t) => t.id !== tab.id && listed(t).length > 0) : [];
   const attention = (t: TeamTab) => inTab(t).some((e) => needsAttention(game, e));
   const note = 'Someone here needs attention';
@@ -161,6 +161,7 @@ function StaffList({ game }: { game: GameState }) {
         <strong>{game.playerName}</strong> <span className="muted">· CEO of {game.companyName}. That’s you.</span>
       </p>
       <FlexWorkers game={game} />
+      <AwayStrip game={game} onPick={view.setTab} />
       {game.employees.length === 0 ? (
         <Empty>Nobody works here yet. Hire from the Hiring tab.</Empty>
       ) : (
@@ -238,6 +239,37 @@ function FlexWorkers({ game }: { game: GameState }) {
   );
 }
 
+/** How many names the strip of those who are away lists before it says “+N more” (#497). */
+const AWAY_STRIP_MAX = 6;
+
+/** Everyone who is ill or on leave today, with a button for each that opens their tab (#497). */
+function AwayStrip({ game, onPick }: { game: GameState; onPick: (tab: string) => void }) {
+  const away = awayStaff(game);
+  if (away.length === 0) return null;
+  const shown = away.slice(0, AWAY_STRIP_MAX);
+  return (
+    <p className="small away-strip">
+      <strong>Away now ({away.length}):</strong>{' '}
+      {shown.map(({ employee, tab }, i) => {
+        const { reason, until } = employee.away!;
+        return (
+          <span key={employee.id}>
+            {i > 0 && <span className="muted"> · </span>}
+            <button className="link" title={`Go to ${employee.name}`} onClick={() => onPick(tab)}>
+              {employee.name}
+            </button>{' '}
+            <span className="muted">
+              ({roleName(game, employee.role).toLowerCase()}, {reason === 'leave' ? 'on leave' : 'ill'} until {formatDate(until - 1)}
+              {standInFor(game, employee) || employee.away!.temp ? ', someone stands in' : ''})
+            </span>
+          </span>
+        );
+      })}
+      {away.length > shown.length && <span className="muted"> · +{away.length - shown.length} more: use Away in the controls</span>}
+    </p>
+  );
+}
+
 const SORT_LABELS: Record<StaffSort, string> = { name: 'Name', age: 'Age', skill: 'Skill', morale: 'Morale', shows: 'Shows', salary: 'Salary', hired: 'Hired', fame: 'Fame' };
 
 /** Names in a sentence: “Hosts, Writers and Audio”. */
@@ -245,7 +277,7 @@ const andList = (names: string[]) => (names.length <= 1 ? (names[0] ?? '') : `${
 
 /** The search, the sorts and the two toggles above the list of staff (0.17.0, #70). */
 function ListControls({ sorts, sort }: { sorts: StaffSort[]; sort: StaffSort | null }) {
-  const { query, dir, attention, lowMorale, setQuery, sortBy, toggleAttention, toggleLowMorale } = useStaffList();
+  const { query, dir, attention, lowMorale, away, setQuery, sortBy, toggleAttention, toggleLowMorale, toggleAway } = useStaffList();
   return (
     <div className="list-controls">
       <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find someone by name" aria-label="Find someone by name" />
@@ -263,6 +295,9 @@ function ListControls({ sorts, sort }: { sorts: StaffSort[]; sort: StaffSort | n
         </button>
         <button className={lowMorale ? 'active' : undefined} aria-pressed={lowMorale} title={`Only those whose morale is under ${STRIKES.below}, where a team threatens to strike`} onClick={toggleLowMorale}>
           Low morale
+        </button>
+        <button className={away ? 'active' : undefined} aria-pressed={away} title="Only those who are ill or on leave" onClick={toggleAway}>
+          Away
         </button>
       </div>
     </div>

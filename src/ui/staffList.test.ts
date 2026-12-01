@@ -11,7 +11,7 @@ import { proposeRoom } from '../sim/rooms';
 import type { Employee, GameState } from '../sim/state';
 import { advance } from '../sim/tick';
 import { unlockAll } from '../sim/unlocks';
-import { ALL_STAFF, firstDirection, listStaff, needsAttention, showCount, sortsFor, useStaffList, type StaffListOptions } from './staffList';
+import { ALL_STAFF, awayStaff, firstDirection, isAway, listStaff, needsAttention, showCount, sortsFor, useStaffList, type StaffListOptions } from './staffList';
 
 function ok(result: ActionResult): GameState & { lastId?: string } {
   if (!result.ok) throw new Error(result.error);
@@ -101,6 +101,21 @@ describe('the staff list (#70)', () => {
     s.employees = staff;
     expect(staff.map((e) => needsAttention(s, e))).toEqual([true, false]);
     expect(listStaff(s, staff, { ...ALL_STAFF, attention: true }).map((e) => e.id)).toEqual(['p1']);
+  });
+
+  it('finds those who are ill or on leave today, not leave booked for later (#497)', () => {
+    const s = structuredClone(game);
+    const day = s.day;
+    const staff = [
+      person('i', 'Ill Person', { away: { reason: 'sick', from: day, until: day + 5, temp: null } }),
+      person('l', 'Leave Person', { role: 'host', away: { reason: 'leave', from: day - 2, until: day + 9, temp: null } }),
+      person('f', 'Later Person', { away: { reason: 'leave', from: day + 10, until: day + 20, temp: null } }),
+      person('w', 'Well Person'),
+    ];
+    s.employees = staff;
+    expect(staff.map((e) => isAway(s, e))).toEqual([true, true, false, false]);
+    expect(listStaff(s, staff, { ...ALL_STAFF, away: true }).map((e) => e.id)).toEqual(['i', 'l']);
+    expect(awayStaff(s).map(({ employee, tab }) => [employee.id, tab])).toEqual([['i', 'other'], ['l', 'host']]);
   });
 
   it('offers Shows where people are on shows, and Fame for hosts only', () => {
