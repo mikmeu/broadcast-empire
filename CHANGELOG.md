@@ -4,6 +4,25 @@ What changed in each version of Broadcast Empire, newest first. What is still wa
 
 Version numbers are `0.minor.patch` until the game is finished: the minor number goes up with a bundle of requests, the patch number with fixes only.
 
+## 0.23.1 (1 December 2026)
+
+Staff and inbox, as players asked: see who is away in one line, know every person's job, choose where a flex worker stands in, and keep a to-do list and unread e-mails for next time.
+
+**New**
+
+- **Who is away, in one line (#497).** The Staff window has an Away filter next to "Needs attention" and "Low morale", and a line above the tabs that names everyone who is ill or on leave, with their job and until when. Each name opens that person's tab. It shows up to six names, then "+N more".
+- **Choose where a flex worker stands in (#499).** Each flex worker has a "Stands in for" choice among the people who are away today (hosts excepted), and a standing choice of "Anyone but a host", "Channel managers only" or "Production only" for the absences they cover by themselves. In the Away line, someone nobody covers gets a "Put (name) on it" link when a flex worker is free.
+- **A to-do list (#500).** The Inbox has a "To do" pane, saved with your company: up to 50 lines of 120 letters, to tick off, delete or clear. Load a game with open lines and a toast tells you how many, and the Inbox opens on the list.
+- **Mark an e-mail as unread (#501).** An open e-mail has a "Mark as unread" button that closes it and puts it back among the unread.
+
+**Changed**
+
+- **A job on every staff card (#498).** The name line shows the person's job, such as Host or Writer, including for someone who is ill.
+
+**Saves**
+
+- Saves are at version 94. Older games load with an empty to-do list and flex workers that cover anyone but a host, as before.
+
 ## 0.23.0 (28 November 2026)
 
 Rivals that fight back, and somewhere to spend money late: the event hall with its stage and a talent show, rivals with money of their own that watch you, move against you and poach on purpose, rival licences and whole rivals to buy, transmitters and a mast in your home town, and a first year that no longer decides the whole game.
