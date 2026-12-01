@@ -8,7 +8,7 @@ import { isWoman } from './names';
 import { Rng } from './rng';
 import { backupBlocker, standInFor, tireBackups } from './backup';
 import { removeEmployee } from './staff';
-import { addHeadline, addMessage, type Employee, type GameState, type Person, type Role } from './state';
+import { addHeadline, addMessage, type Employee, type FlexWorker, type GameState, type Person, type Role } from './state';
 import { TEAMS, isAway } from './teams';
 
 /** A stream of random numbers for one person on one day, apart from the game's own. `what` tells draws apart. */
@@ -150,7 +150,18 @@ export function freeFlexWorkers(state: Pick<GameState, 'flexWorkers' | 'employee
 }
 
 /** Whether a flex worker may stand in for this role. */
-const flexCovers = (role: Role) => !LIFE.flex.notFor.includes(role);
+export const flexCovers = (role: Role) => !LIFE.flex.notFor.includes(role);
+
+/** Whether a flex worker's standing choice (0.23.1, #499) lets them stand in for this role by themselves. */
+export const flexSuits = (flex: Pick<FlexWorker, 'focus'>, role: Role) =>
+  flexCovers(role) && (!flex.focus || (flex.focus === 'channelManager' ? role === 'channelManager' : TEAMS.production.roles.includes(role)));
+
+/** Why a flex worker cannot be put on this person by hand, or null (0.23.1, #499). The standing choice does not count: a choice you make today beats it. */
+export function flexBlocker(state: GameState, employee: Employee): string | null {
+  if (!isAway(state, employee)) return `${employee.name} is not away today.`;
+  if (!flexCovers(employee.role)) return 'A flex worker does not stand in for a host.';
+  return null;
+}
 
 /** Who a flex worker covers first: channel managers, then production, then the rest by highest salary. */
 const flexRank = (e: Employee) => (e.role === 'channelManager' ? 0 : TEAMS.production.roles.includes(e.role) ? 1 : 2);
@@ -166,15 +177,20 @@ export function assignFlex(draft: GameState): void {
   const byPay = (a: Employee, b: Employee) => b.salary - a.salary;
   const uncovered = away.filter((e) => !e.away!.temp && !e.away!.noFlex).sort((a, b) => flexRank(a) - flexRank(b) || byPay(a, b));
   const agency = away.filter((e) => e.away!.temp && e.away!.temp.flexId === undefined && !e.away!.noFlex).sort((a, b) => b.away!.temp!.salary - a.away!.temp!.salary);
+  // The first free flex worker whose standing choice fits the person.
+  const next = (e: Employee) => {
+    const at = free.findIndex((f) => flexSuits(f, e.role));
+    return at < 0 ? undefined : free.splice(at, 1)[0];
+  };
   for (const e of uncovered) {
-    const flex = free.shift();
-    if (!flex) return;
+    const flex = next(e);
+    if (!flex) continue;
     e.away!.temp = { name: flex.name, salary: 0, flexId: flex.id };
     if (matters(e.role)) addMessage(draft, 'info', `${flex.name}, your flex worker, stands in for ${e.name}.`, undefined, undefined, undefined, 'staffNews');
   }
   for (const e of agency) {
-    const flex = free.shift();
-    if (!flex) return;
+    const flex = next(e);
+    if (!flex) continue;
     const was = e.away!.temp!.name;
     e.away!.temp = { name: flex.name, salary: 0, flexId: flex.id };
     addMessage(draft, 'info', `${flex.name}, your flex worker, takes over from the agency temp ${was} for ${e.name}. The agency stops charging you.`, undefined, undefined, undefined, 'staffNews');

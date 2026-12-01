@@ -28,9 +28,21 @@ export interface StaffListOptions {
   attention: boolean;
   /** Only those whose morale is under the line where a team threatens to strike. */
   lowMorale: boolean;
+  /** Only those who are ill or on leave today: see `isAway`. */
+  away: boolean;
 }
 
-export const ALL_STAFF: StaffListOptions = { query: '', sort: null, dir: 'up', attention: false, lowMorale: false };
+export const ALL_STAFF: StaffListOptions = { query: '', sort: null, dir: 'up', attention: false, lowMorale: false, away: false };
+
+/** Whether someone is ill or on leave today; leave that is only booked for later does not count (#497). */
+export const isAway = (game: GameState, employee: Employee): boolean => employee.away != null && game.day >= employee.away.from;
+
+/** Everyone who is away today, in the order they were hired, each with the tab of the Staff window they are on (#497). */
+export function awayStaff(game: GameState): { employee: Employee; tab: string }[] {
+  return game.employees
+    .filter((e) => isAway(game, e))
+    .map((employee) => ({ employee, tab: TEAM_TABS.find((t) => t.roles.includes(employee.role))!.id }));
+}
 
 /** The controls show once the company has more than this many people; a new company does not need them. */
 export const CONTROLS_FROM = 5;
@@ -91,7 +103,7 @@ const byName = (a: Employee, b: Employee) => a.name.localeCompare(b.name, 'en', 
 export function listStaff(game: GameState, people: Employee[], options: StaffListOptions): Employee[] {
   const query = plain(options.query.trim());
   const shown = people.filter(
-    (e) => (query === '' || plain(e.name).includes(query)) && (!options.attention || needsAttention(game, e)) && (!options.lowMorale || e.morale < STRIKES.below),
+    (e) => (query === '' || plain(e.name).includes(query)) && (!options.attention || needsAttention(game, e)) && (!options.lowMorale || e.morale < STRIKES.below) && (!options.away || isAway(game, e)),
   );
   const { sort } = options;
   if (sort === null) return shown;
@@ -208,6 +220,7 @@ interface StaffListView extends StaffListOptions {
   sortBy(sort: StaffSort): void;
   toggleAttention(): void;
   toggleLowMorale(): void;
+  toggleAway(): void;
 }
 
 export const useStaffList = create<StaffListView>()((setState) => ({
@@ -222,4 +235,5 @@ export const useStaffList = create<StaffListView>()((setState) => ({
   sortBy: (sort) => setState((s) => (s.sort === sort ? { dir: s.dir === 'up' ? 'down' : 'up' } : { sort, dir: firstDirection(sort) })),
   toggleAttention: () => setState((s) => ({ attention: !s.attention })),
   toggleLowMorale: () => setState((s) => ({ lowMorale: !s.lowMorale })),
+  toggleAway: () => setState((s) => ({ away: !s.away })),
 }));

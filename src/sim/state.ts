@@ -234,7 +234,12 @@ export interface FlexWorker {
   /** The monthly pay. */
   salary: number;
   hiredOn: number;
+  /** A standing choice (0.23.1, #499): the only people this flex worker stands in for by themselves. Missing: anyone but a host. */
+  focus?: FlexFocus;
 }
+
+/** Whom a flex worker covers by themselves: only channel managers, or only the production team. */
+export type FlexFocus = 'channelManager' | 'production';
 
 // --- Broadcasting ---
 
@@ -1007,6 +1012,14 @@ export interface Sender {
   kind: 'staff' | 'tabby' | 'penny';
 }
 
+/** A line on the player's to-do list (#500): `day` is the game date it was written. */
+export interface Todo {
+  id: number;
+  text: string;
+  done: boolean;
+  day: number;
+}
+
 /** A message from the simulation: a toast or a pop-up when it comes, and an e-mail in the inbox (0.17.0) after. */
 export interface Message {
   id: number;
@@ -1158,6 +1171,9 @@ export interface GameState {
   nextMessageId: number;
   /** The groups of e-mail you have switched off (0.21.0, #349): they are not sent. Trouble always is. */
   mailOff: MailGroup[];
+  /** The player's own to-do list (#500), kept with the company. The simulation never reads it. */
+  todos: Todo[];
+  nextTodoId: number;
 
   /** Month-ends in a row with negative money. */
   negativeMonths: number;

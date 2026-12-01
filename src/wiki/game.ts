@@ -137,6 +137,7 @@ import {
   XP,
   STREAMING,
   MAX_MESSAGES,
+  MAX_TODOS,
   JURY_SIZE,
   JURY_FAME_WEIGHT,
   LICENSE_RAMP,
@@ -420,12 +421,13 @@ export const GAME_ARTICLES = {
     facts: [
       ['Kept', `The last ${count(MAX_MESSAGES)}`],
       ['Your address', 'firstname.lastname@your-company.eth'],
+      ['To-do list', `Up to ${MAX_TODOS} lines`],
     ],
     sections: [
       {
         body: [
           'Almost everything the game tells you while it runs, in a toast at the bottom or a pop-up at the top, also arrives as an e-mail to you, the CEO. The Inbox, in the menu under the Office, keeps them, so you can read again what went by too fast. Click a toast to open its e-mail.',
-          'The number on the Inbox in the menu is how many you have not read. An e-mail is read once you open it; “Mark all as read” does them all.',
+          'The number on the Inbox in the menu is how many you have not read. An e-mail is read once you open it; “Mark as unread” on an open e-mail puts it back, so you can find it again later. “Mark all as read” does them all.',
         ],
       },
       {
@@ -453,6 +455,13 @@ export const GAME_ARTICLES = {
         body: [
           '“Which e-mails” in the Inbox lists twelve groups of e-mail, each with a tick: sales offers, sales reports, HR employee updates (illness, leave, retirement and death), breaking news, milestones, audience reports, minutes, the monthly report, research, upkeep, events in the country and rivals. Untick a group and it is no longer sent: no e-mail, no toast. The choice belongs to your company and is saved with it.',
           'Trouble, a red e-mail, always comes through. E-mails already in the inbox stay, and switching a group on again does not bring back what was not sent. The game itself plays the same either way, but you hear less: without audience reports, nobody warns you when a show loses listeners; without the monthly report, nobody tells you who reached a new level; without milestones you lose Uncle Tabby’s thanks, though the pop-up stays; without sales offers the dot on Sales still shows when offers wait.',
+        ],
+      },
+      {
+        heading: 'To do',
+        body: [
+          '“To do” in the Inbox is your own to-do list, for what you still want to do next time. Write a line and press Add (or Enter), tick it off when it is done, or delete it. “Clear ticked” removes every line that is ticked off. The list holds up to 50 lines of 120 letters each. It is saved with your company, so it goes with an exported save.',
+          'When you load a game that has open lines, a toast tells you how many are waiting and the Inbox opens on the list. The game itself never reads the list.',
         ],
       },
       {
@@ -817,7 +826,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           'People are hired from the **hiring pool**, on the Hiring tab of the Staff window. The kinds of staff are grouped under Hosts, Content, Management, Business and Support, in the pool and in the list of your people alike. The pool is new on the 1st of every month; whoever you don’t hire is gone. Each candidate has a **skill** from 1 to 100, and a salary that goes with it. The salaries below are those of normal; the [[saving|difficulty]] makes them lower or higher.',
-          `Once more than ${CONTROLS_FROM} people work for you, the Staff window can sort everyone by skill, morale, shows, salary or the day they were hired, and hosts by fame (since 0.17.0). You can find someone by name, and show only those who need attention or whose morale is under ${STRIKES.below}. The count on each tab is of those who match.`,
+          `Once more than ${CONTROLS_FROM} people work for you, the Staff window can sort everyone by skill, morale, shows, salary or the day they were hired, and hosts by fame (since 0.17.0). You can find someone by name, and show only those who need attention whose morale is under ${STRIKES.below}, or who are ill or on leave. The count on each tab is of those who match. Whoever is away today is also named in a line above the tabs, whatever the size of the company; a name takes you to that person’s tab (since 0.23.1).`,
         ],
       },
       {
@@ -950,7 +959,7 @@ export const GAME_ARTICLES = {
               `**Death.** Rare, and more likely with age. A famous host makes the news.`,
             ],
           },
-          `While someone is away, nobody does their work: a show whose host is away goes out in reruns, and an away producer, editor or engineer is missed like one on strike ([[morale]]). You have two ways out. **Hire a temp** with the button beside them in the Staff window: a temp does ${percent(TRAINING.standIn)} of the skill of the one they stand in for, at their desk, and the agency charges ${percent(LIFE.temp.agency)} of their salary while they are there. A temp host brings no fame. The temp goes when the person is back. Or **hire someone else** for good, and give them the work: the only way when someone retires or dies. Or **take on a flex worker** at the top of the Staff window, ${euro(LIFE.flex.salary)} a month whether anyone is away or not: they stand in by themselves, at the same ${percent(TRAINING.standIn)} of the skill, for channel managers first, then production, then whoever is paid most. They take over from an agency temp too, and the agency stops charging you. A flex worker does not stand in for a host, and you can have as many as you like.`,
+          `While someone is away, nobody does their work: a show whose host is away goes out in reruns, and an away producer, editor or engineer is missed like one on strike ([[morale]]). You have two ways out. **Hire a temp** with the button beside them in the Staff window: a temp does ${percent(TRAINING.standIn)} of the skill of the one they stand in for, at their desk, and the agency charges ${percent(LIFE.temp.agency)} of their salary while they are there. A temp host brings no fame. The temp goes when the person is back. Or **hire someone else** for good, and give them the work: the only way when someone retires or dies. Or **take on a flex worker** at the top of the Staff window, ${euro(LIFE.flex.salary)} a month whether anyone is away or not: they stand in by themselves, at the same ${percent(TRAINING.standIn)} of the skill, for channel managers first, then production, then whoever is paid most. They take over from an agency temp too, and the agency stops charging you. A flex worker does not stand in for a host, and you can have as many as you like. You can also choose for them. Under "Stands in for", or with "Put … on it" in the strip of those who are away, you pick whom a flex worker stands in for today; whoever they stood in for loses them, and when that person is back the game places them again. Under "Covers by themselves" you pick who they stand in for from now on: anyone but a host, only channel managers, or only the production team.`,
           `**A back-up host.** Every host can have a back-up, chosen with "Back-up host" beside them in the Staff window. When the host falls ill, the back-up presents their shows as well as their own, at their own skill and fame, for the first ${LIFE.backup.maxDays} days of the spell. It is the one time a host does two shows in a day. The back-up gets tired of it: ${LIFE.backup.morale} morale for each day. It does not work when the back-up is away, on a course or in the talent programme, when they are on the air in the same slot, or for parental leave. A temp you hire comes first. One back-up covers one host a day: the one who fell ill first.`,
         ],
       },
