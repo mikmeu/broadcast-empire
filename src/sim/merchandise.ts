@@ -458,7 +458,11 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
     units[r.item.id] = (units[r.item.id] ?? 0) + sold;
     if (showOfItem(draft, r.item)) sellingShows.add(r.item.subject);
   }
-  for (const item of draft.merch.items) item.sold = [...(item.sold ?? []), units[item.id] ?? 0].slice(-7);
+  // An item that sold nothing all week keeps its empty list: touching every item every day makes the state copy slow.
+  for (const item of draft.merch.items) {
+    const today = units[item.id] ?? 0;
+    if (today > 0 || (item.sold ?? []).some((n) => n > 0)) item.sold = [...(item.sold ?? []), today].slice(-7);
+  }
   if (total <= 0) return;
   draft.money += total;
   draft.ledger.revenue += total;

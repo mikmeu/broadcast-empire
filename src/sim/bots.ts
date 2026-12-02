@@ -15,6 +15,7 @@ import {
   takeOverRival,
   closeChannel,
   buyBoxes,
+  deleteItem,
   createItem,
   placeItem,
   buyNewsVan,
@@ -2010,6 +2011,12 @@ function runGiftShop(state: GameState): GameState {
       else if (kind === 'boxSet') make(show.id, kind, Math.max(0, Math.floor((seasonsAired(show) - SEASON.boxSet) / SEASON.boxSet)) * SEASON.boxSet + 1);
       else make(show.id, kind, 1);
     }
+  }
+  // An older season with no goods left is let go, so the list of items stays short (the shop is checked item by item every day).
+  const newest = (item: MerchItem) => !s.merch.items.some((i) => i.subject === item.subject && i.kind === item.kind && i.season > item.season);
+  const shelved = new Set(shelfPieces(s).map((p) => p.piece.goods));
+  for (const item of s.merch.items.filter((i) => i.units <= 0 && !newest(i) && !shelved.has(i.id))) {
+    s = attempt(s, (x) => deleteItem(x, item.id));
   }
   for (const channel of s.channels) make(channel.id, 'mug', 1);
   for (const host of s.employees.filter((e) => e.role === 'host')) make(host.id, 'shirt', 1);
