@@ -286,7 +286,10 @@ export function unassign(draft: GameState, employeeId: Id): void {
     show.editorIds = show.editorIds.filter((id) => id !== employeeId);
     if (show.jury) show.jury = show.jury.filter((id) => id !== employeeId);
   }
-  for (const channel of draft.channels) if (channel.managerId === employeeId) channel.managerId = null;
+  for (const channel of draft.channels) {
+    if (channel.managerId === employeeId) channel.managerId = null;
+    if (channel.engineerId === employeeId) channel.engineerId = null;
+  }
   draft.campaigns = draft.campaigns.filter((c) => c.marketerId !== employeeId);
   const seller = draft.employees.find((e) => e.id === employeeId);
   if (seller?.brands?.length) addMessage(draft, 'warning', `${seller.name} no longer works on ${seller.brands.join(', ')}. Nobody does until a salesperson on brands takes over.`, undefined, 'sales');

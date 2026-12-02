@@ -65,6 +65,7 @@ export function needsAttention(game: GameState, employee: Employee): boolean {
   if (awayWithoutTemp(game, employee) && !standInFor(game, employee)) return true;
   if (needsDesk(employee.role) && !employeesWithDesk(game).has(employee.id)) return true;
   if (employee.role === 'channelManager') return !game.channels.some((c) => c.managerId === employee.id);
+  if (employee.role === 'engineer') return !game.channels.some((c) => c.engineerId === employee.id);
   if (employee.role === 'host')
     return (
       isUnsafe(employee) ||

@@ -304,6 +304,8 @@ export interface Channel {
   logo: Logo;
   medium: Medium;
   managerId: Id | null;
+  /** The audio engineer put on this radio station (0.24.0, #512); none if missing. */
+  engineerId?: Id | null;
   /** Show per slot, in SLOTS order. */
   schedule: (Id | null)[];
   /** 0–1 per region. */

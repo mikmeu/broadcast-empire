@@ -319,3 +319,20 @@ export function setChannelManager(state: GameState, channelId: Id, employeeId: I
     channel.managerId = employeeId;
   });
 }
+
+/** Puts an audio engineer on a radio station, or takes them off (0.24.0). One engineer to a station and one station to an engineer. */
+export function setChannelEngineer(state: GameState, channelId: Id, employeeId: Id | null): ActionResult {
+  return act(state, (draft) => {
+    const channel = draft.channels.find((c) => c.id === channelId);
+    if (!channel) return fail('That channel doesn’t exist.');
+    if (employeeId !== null) {
+      if (channel.medium !== 'radio') return fail('Only a radio station has an audio engineer.');
+      const employee = draft.employees.find((e) => e.id === employeeId);
+      if (employee?.role !== 'engineer') return fail('Only an audio engineer can look after a station’s sound.');
+      if (draft.channels.some((c) => c.id !== channelId && c.engineerId === employeeId)) {
+        return fail(`${employee.name} already works for another station.`);
+      }
+    }
+    channel.engineerId = employeeId;
+  });
+}

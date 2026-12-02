@@ -627,3 +627,37 @@ describe('saves from before the deliveries (#523)', () => {
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });
+
+// Version 98 (0.24.0, #512).
+describe('saves from before an audio engineer to a station (#512)', () => {
+  function oldGame(skills: number[]) {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const radio = s.channels.find((c) => c.medium === 'radio')!;
+    const second = { ...structuredClone(radio), id: 'c-second' };
+    s.channels.push(second);
+    s.employees = s.employees.filter((e) => e.role !== 'engineer');
+    skills.forEach((skill, i) => s.employees.push({ ...s.employees[0]!, id: `eng-${i}`, role: 'engineer', skill }));
+    for (const c of s.channels) delete (c as { engineerId?: unknown }).engineerId;
+    return { s, radio, second };
+  }
+
+  it('puts the most skilled engineer on the station with the most listeners, then the next', () => {
+    const { s, radio, second } = oldGame([40, 80]);
+    s.lastDay = { channels: [radio, second].map((c, i) => ({ channelId: c.id, isPlayer: true, slots: [{ listeners: i === 0 ? 10 : 500 }] })) } as never;
+    const loaded = fromSaveFile({ version: 97, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const by = (id: string) => loaded.state.channels.find((c) => c.id === id)!.engineerId;
+    expect(by('c-second')).toBe('eng-1');
+    expect(by(radio.id)).toBe('eng-0');
+  });
+
+  it('goes by the order of the stations without a last day, and frees the engineers left over', () => {
+    const { s, radio } = oldGame([50, 60, 70]);
+    s.lastDay = null;
+    const loaded = fromSaveFile({ version: 97, savedAt: 1, state: s as never });
+    expect(loaded.state.channels.find((c) => c.id === radio.id)!.engineerId).toBe('eng-2');
+    expect(loaded.state.channels.find((c) => c.id === 'c-second')!.engineerId).toBe('eng-1');
+    expect(loaded.state.messages.some((m) => /no station/.test(m.text))).toBe(true);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});

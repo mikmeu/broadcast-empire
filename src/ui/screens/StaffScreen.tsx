@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { AWARDS, CALLS, EDITORS, ENGINEERS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
+import { AWARDS, CALLS, EDITORS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
 import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
@@ -64,7 +64,7 @@ const ROLE_HELP: Record<Role, string> = {
   production: 'Make shows. Each genre needs a number of them.',
   writer: 'Write sitcoms, soaps and reality TV, which have no host, and make kids’ shows and radio drama better. Each needs a place in a writers’ room.',
   editor: 'Edit produced TV shows, two each, and make them better. Each needs an editing desk in an editing room.',
-  engineer: `Look after the sound of the radio shows on the air, ${ENGINEERS.showsEach} each, so that listeners tire of them more slowly. Each needs an audio desk in an audio room.`,
+  engineer: 'Look after the sound of one radio station, which you choose in its channel screen: every produced show on it goes stale more slowly. Each needs an audio desk in an audio room.',
   scheduler: `Look after one radio station that specialises in music, so that its music shows are more appealing, up to ${Math.round(SCHEDULERS.bonus * 100)}% for the best. Each needs a scheduling desk in a music scheduling office.`,
   channelManager: 'Every channel needs one to broadcast.',
   manager: 'Boost the skill of up to 8 people in their department.',
@@ -922,10 +922,12 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
         </Tag>
       );
     case 'engineer': {
+      const station = game.channels.find((c) => c.engineerId === employee.id);
+      if (!station) return <Tag tone="warning">No station</Tag>;
       const desked = employeesWithDesk(game);
       if (!desked.has(employee.id)) return null;
       const shows = [...engineeredShows(game, desked).values()].filter((x) => x.engineerId === employee.id).length;
-      return <Tag tone={shows === 0 ? 'warning' : undefined}>Looks after {shows}/{ENGINEERS.showsEach} radio shows</Tag>;
+      return <Tag tone={shows === 0 ? 'warning' : undefined}>Looks after {station.name} · {shows} {shows === 1 ? 'show' : 'shows'}</Tag>;
     }
     case 'scheduler': {
       const desked = employeesWithDesk(game);

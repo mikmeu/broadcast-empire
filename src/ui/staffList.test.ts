@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STRIKES } from '../config/balance';
 import { STUDIO_REQUIREMENTS } from '../config/office';
-import { buildRoom, hire, type ActionResult } from '../sim/actions';
+import { buildRoom, hire, setChannelEngineer, type ActionResult } from '../sim/actions';
 import { sensibleBot } from '../sim/bots';
 import { engineeredShows, showLoad } from '../sim/broadcast';
 import { addMissingEquipment } from '../sim/fixtures';
@@ -151,6 +151,12 @@ describe('the staff list (#70)', () => {
     s.candidates.push({ id, name: 'Test Engineer', role: 'engineer', skill: 60, salary: 2_000, specialties: [], fame: 0, department: null });
     s = ok(hire(s, id));
     const engineer = s.employees.find((e) => e.id === id)!;
+    // On no station an engineer does nothing, and the list flags them (#512).
+    expect(showCount(s, engineer)).toBe(0);
+    expect(needsAttention(s, engineer)).toBe(true);
+    const radio = s.channels.find((c) => c.medium === 'radio')!;
+    s = ok(setChannelEngineer(s, radio.id, id));
+    expect(needsAttention(s, engineer)).toBe(false);
     const looked = [...engineeredShows(s, employeesWithDesk(s)).values()].filter((x) => x.engineerId === id).length;
     expect(looked).toBeGreaterThan(0);
     expect(showLoad(s, id)).toBe(0);

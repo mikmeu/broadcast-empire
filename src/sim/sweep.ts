@@ -116,12 +116,14 @@ export function channelWages(state: GameState, channelId: string): number {
   };
   for (const c of state.channels) {
     if (c.managerId) add(jobs, c.managerId);
+    if (c.engineerId) add(jobs, c.engineerId);
     for (const showId of onAir(c)) forShow(showId, (id) => add(jobs, id));
   }
   const mine = new Map<string, number>();
   const channel = state.channels.find((c) => c.id === channelId);
   if (!channel) return 0;
   add(mine, channel.managerId);
+  add(mine, channel.engineerId);
   for (const showId of onAir(channel)) forShow(showId, (id) => add(mine, id));
   let wages = 0;
   for (const [id, n] of mine) wages += ((state.employees.find((e) => e.id === id)?.salary ?? 0) * n) / (jobs.get(id) ?? n);

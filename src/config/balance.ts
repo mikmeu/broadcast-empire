@@ -274,11 +274,11 @@ export const ADS = {
   sellers: { channelsEach: 2, minutes: 1.5 },
 };
 /**
- * Audio engineers (0.15.0). Each looks after `showsEach` produced radio
- * shows, those with the most listeners first; the best engineering makes a
- * show lose `slower` less of its freshness each day it airs.
+ * Audio engineers (0.15.0). The one you put on a radio station looks after
+ * all its produced shows (0.24.0); the best engineering makes a show lose
+ * `slower` less of its freshness each day it airs.
  */
-export const ENGINEERS = { showsEach: 3, slower: 0.5 };
+export const ENGINEERS = { slower: 0.5 };
 /** Music schedulers in the hiring pool each month (0.18.0), drawn after the recruiters. */
 export const SCHEDULER_CANDIDATES = 2;
 /** Guards in the hiring pool each month (0.18.0), drawn after the music schedulers. */

@@ -690,7 +690,7 @@ export const GAME_ARTICLES = {
                 [FURNITURE.bin.name, 'Any room', `The room gets dirty ${percent(DECOR.bin)} more slowly`],
                 [FURNITURE.dishwasher.name, 'A canteen', `The canteen gets dirty ${percent(DECOR.dishwasher)} more slowly`],
                 [FURNITURE.flipChart.name, 'A meeting room', `A meeting there lifts morale ${percent(DECOR.flipChart)} more`],
-                [FURNITURE.recordingBooth.name, 'An audio room', `The radio shows its audio engineer looks after are ${percent(DECOR.recordingBooth)} better: jingles and promos`],
+                [FURNITURE.recordingBooth.name, 'An audio room', `The radio shows of its audio engineer’s station are ${percent(DECOR.recordingBooth)} better: jingles and promos`],
                 [FURNITURE.recordShelves.name, 'A radio studio', `The Top 40, rock and classical shows made there are ${percent(DECOR.recordShelves)} better; one set counts`],
               ],
             },
@@ -1036,7 +1036,7 @@ export const GAME_ARTICLES = {
     facts: [
       ['Shows per writer', `${WRITERS.showsEach} at most`],
       ['Shows per editor', `${EDITORS.showsEach} at most`],
-      ['Shows per audio engineer', String(ENGINEERS.showsEach)],
+      ['Stations per audio engineer', '1'],
       ['Stations per music scheduler', String(SCHEDULERS.channelsEach)],
       ['In the pool', `${WRITER_CANDIDATES} writers, ${EDITOR_CANDIDATES} editors, ${ENGINEER_CANDIDATES} audio engineers and ${SCHEDULER_CANDIDATES} music schedulers a month`],
       ['On a show writers help', `up to +${percent(WRITERS.bonus)}`],
@@ -1090,9 +1090,9 @@ export const GAME_ARTICLES = {
       {
         heading: 'Audio engineers',
         body: [
-          `An **audio engineer** looks after the sound of the radio shows you make, so that listeners tire of them more slowly: a show an engineer looks after loses up to ${percent(ENGINEERS.slower)} less of its [[freshness]] each day it airs, by how good the engineer is. Engineers work in an **audio room**, one to a room, at an audio desk, which comes in the versions of the radio equipment: a newer one gets more done. With a **recording booth** (${euro(FURNITURE.recordingBooth.cost)}) beside the desk, the engineer records jingles and promos as well, and the shows they look after are ${percent(DECOR.recordingBooth)} better.`,
+          `An **audio engineer** looks after the sound of the radio station you put them on, so that listeners tire of its shows more slowly: a produced show an engineer looks after loses up to ${percent(ENGINEERS.slower)} less of its [[freshness]] each day it airs, by how good the engineer is. Engineers work in an **audio room**, one to a room, at an audio desk, which comes in the versions of the radio equipment: a newer one gets more done. With a **recording booth** (${euro(FURNITURE.recordingBooth.cost)}) beside the desk, the engineer records jingles and promos as well, and the shows they look after are ${percent(DECOR.recordingBooth)} better.`,
           `You can hire audio engineers, and build an audio room, once you have researched **${getTech('multitrack').name}** (${getTech('multitrack').year}).`,
-          `Nobody picks the shows: each engineer looks after ${ENGINEERS.showsEach} radio shows that are on the air, the best engineers taking the shows with the most listeners. The audio room’s panel says how many of your radio shows are looked after.`,
+          `You put an engineer on a radio station, in its channel screen, as you do a channel manager (since 0.24.0). Every produced show on that station gets the engineer’s work. One engineer works for one station, and a station has one engineer; an engineer on no station does nothing. A show on two stations gets the better of the two engineers. Moving an engineer costs nothing and counts at once. Closing a station frees its engineer. The audio room’s panel says how many of your radio stations have a working engineer.`,
         ],
       },
       {
@@ -1232,7 +1232,7 @@ export const GAME_ARTICLES = {
         heading: 'Meetings',
         body: [
           `In a **meeting room** with a meeting table (${euro(FURNITURE.meetingTable.cost)}, ${SEATS_PER_MEETING_TABLE} seats), a manager can call their team together: the manager of Production for the production staff, writers, video editors and audio engineers; the manager of Sales, Marketing or R&D for theirs. Hosts and support staff have no meetings. The button is on the Teams tab of the Staff window.`,
-          `A **channel manager** at a desk calls the meetings of the production team of their channel: everyone in production who works on its shows, and the audio engineer who looks after them. Someone on the shows of two such channels meets with the one where most of their shows air. They no longer sit in the meeting of Production, which is for those who are left; a channel manager needs no manager of Production for theirs. Each channel has its own row on the Teams tab, with its own Meeting button and “Every month”.`,
+          `A **channel manager** at a desk calls the meetings of the production team of their channel: everyone in production who works on its shows, and the audio engineer you put on it. Someone on the shows of two such channels meets with the one where most of their shows air. They no longer sit in the meeting of Production, which is for those who are left; a channel manager needs no manager of Production for theirs. Each channel has its own row on the Teams tab, with its own Meeting button and “Every month”.`,
           `A meeting lifts the team’s morale by ${MEETINGS.morale} for ${MEETINGS.lasts} days, in full when everyone has a seat, and for less when the team is bigger than the room; a flip chart in the room makes it ${percent(DECOR.flipChart)} more. It costs a day: while the team sits there, it gets only ${percent(MEETINGS.workOnTheDay)} of its work done. A team meets once every ${MEETINGS.every} days at most, and a meeting room holds one meeting a day. Tick “Every month” and the team meets by itself whenever it may and a room is free.`,
           `After each meeting the leader e-mails you the **minutes**: where the team met, who came, a point of business from their work, and the date of the next meeting. They are low priority, so they land in the inbox without a toast. Untick “Minutes” beside “Every month” to stop them for a team, or switch off the group “Minutes” under “Which e-mails” in the [[inbox]] to stop them for all.`,
         ],
