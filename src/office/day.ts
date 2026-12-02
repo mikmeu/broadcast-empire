@@ -16,7 +16,9 @@ import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
 import { shiftOf as vanShiftOf, vanCovers, vanCrews } from '../sim/newsVans';
 import { buildingOf, employeesWithDesk } from '../sim/office';
-import { carBays, parkedVans } from './parking';
+import { DELIVERY } from '../config/balance';
+import { shops } from '../sim/merchandise';
+import { carBays, parkedVans, vanBays } from './parking';
 import { siteOfGame } from './sites';
 import { layoutOf } from './townLayout';
 import { roadsOf } from './traffic';
@@ -370,6 +372,32 @@ export function vanTripsOf(state: GameState, day: number): VanTrip[] {
     const out = Math.max(OFFICE_DAY.from + 0.25, Math.min(...hours.map((h) => h[0])) - VAN_DAY.before);
     const back = Math.max(...hours.map((h) => h[1])) + VAN_DAY.after;
     return { key, vanId: van.id, bay: bay.id, out, back: back < OFFICE_DAY.to ? back : null };
+  });
+}
+
+/** A visit of the delivery van (0.24.0, #523): the bay it stands in, and when it drives in and out, on the office clock. */
+export interface DeliveryTrip {
+  /** Unique for the day. */
+  key: string;
+  bay: number;
+  in: number;
+  out: number;
+}
+
+/**
+ * The visits of the delivery van on a day: at `DELIVERY.morning` and `DELIVERY.afternoon` o'clock on the office clock it stands in a van bay
+ * for `DELIVERY.stay` hours, while the company has a gift shop that works and items to sell. It takes a bay no news van uses that day, or one
+ * whose van is out for the whole visit; with none free it is not drawn (the goods come all the same). The office clock shows one day for each
+ * month, so the town sees it twice a month, while the game brings two vans every day. The town only reads the game.
+ */
+export function deliveryTripsOf(state: GameState, day: number): DeliveryTrip[] {
+  if (state.merch.items.length === 0 || shops(state).length === 0) return [];
+  const news = vanTripsOf(state, day);
+  const bays = vanBays(buildingOf(state), state.floorsUnlocked, layoutOf(siteOfGame(state)));
+  return [DELIVERY.morning, DELIVERY.afternoon].flatMap((from, n): DeliveryTrip[] => {
+    const to = from + DELIVERY.stay;
+    const bay = bays.find((b) => news.every((t) => t.bay !== b.id || (t.out !== null && t.out <= from && (t.back === null || t.back >= to))));
+    return bay ? [{ key: `${day}:delivery:${n}`, bay: bay.id, in: from, out: to }] : [];
   });
 }
 

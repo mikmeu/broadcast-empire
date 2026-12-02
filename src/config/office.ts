@@ -147,7 +147,7 @@ export const ROOM_TYPE_NOTES: Record<RoomType, string> = {
   musicSchedulingOffice: 'Where a music scheduler works, at a scheduling desk: one to a room. They look after one radio station that specialises in music, and its music shows are a little more appealing.',
   audioRoom: 'Where an audio engineer works, at an audio desk: one to a room. They keep the sound of the radio shows fresh, so listeners tire of them more slowly. With a recording booth beside the desk they record jingles and promos too, and their shows are a little better.',
   meetingRoom: 'A table to sit around. A manager calls their team here for a meeting, and the team is happier for a month.',
-  postRoom: 'Where the letters come in and are sorted, by a clerk at a sorting case. Post lifts everyone’s morale, and fan mail makes the hosts famous faster.',
+  postRoom: 'Where the letters come in and are sorted, by a clerk at a sorting case. Post lifts everyone’s morale, and fan mail makes the hosts famous faster. With the time the letters leave over, the clerks sort the goods of the gift shop: the boxes the delivery van brings, and the parcels of orders.',
   callCentre: 'Where call agents take the phone calls, each at a call desk: listeners phoning in to the radio talk shows, and viewers paying to vote on game shows, talent shows and reality TV. Every call answered is a better show or money in the bank.',
   securityRoom: 'Where a guard watches the building on a bank of small monitors, at a security desk. A famous host with a guard is safe from fans; one without is on edge, and now and then a fan gets in. A guard looks after four hosts, the most famous first.',
   workshop: 'Where your staff go on a course in the house, taught by a talent manager at a trainer’s desk. It costs less than a course outside, and as many go at once as there are training seats. The talent manager runs the talent programme as well.',
@@ -158,7 +158,7 @@ export const ROOM_TYPE_NOTES: Record<RoomType, string> = {
   toilets: 'Toilets and sinks. People on the same floor go here instead of down the stairs, and are a little happier for it.',
   reception: 'The entrance hall on the ground floor. It comes with the building; it only needs a desk.',
   giftShop: 'Where the merchandise of your own shows is sold: tapes, clothes and gifts on shelves and racks, and a till where someone from Sales rings it up. Ground floor only, from level 9.',
-  storageRoom: 'Boxes of stock, next door to the gift shop, and a hand truck. Someone from Sales packs the orders here: they come in by post and, with the Internet, from the web. Ground floor only, from level 9.',
+  storageRoom: 'Boxes of stock, next door to the gift shop, and a hand truck. Someone from Sales packs the orders here: they come in by post and, with the Internet, from the web. The boxes you buy arrive here from the post room, and the parcels go back to it for the afternoon van. Ground floor only, from level 9.',
 };
 
 /** A piece of furniture that ships with the game. */

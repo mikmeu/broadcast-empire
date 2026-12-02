@@ -191,12 +191,13 @@ export function deliveryProblem(state: GameState, desked: Desks): { stage: 'post
 }
 
 /** What the people of a stage would be, for a number of units sent out a week: packers and clerks needed, from your own staff's average (skill 50 if you have none). */
-export function staffFor(state: GameState, desked: Desks, perWeek: number): { packers: number; clerks: number; packersHave: number; clerksHave: number } {
+export function staffFor(state: GameState, desked: Desks, perWeek: number, packerUnits?: number): { packers: number; clerks: number; packersHave: number; clerksHave: number } {
   const units = Math.max(0, perWeek) / 7;
   const mine = state.employees.filter((e) => e.role === 'clerk' && desked.has(e.id));
   const rate = mine.length > 0 ? mine.reduce((n, e) => n + helperRate(state, e, desked), 0) / mine.length : SUPPORT.skillBase + 0.5;
   const band = ORDERS.bands.find((b) => b.from >= 50) ?? ORDERS.bands[0]!;
-  const packer = (band.perWeek * ORDERS.units) / 7;
+  // A packer of your own: the units a day they pack (the caller reads it from `orderPackers`, which this file cannot import); else a packer of skill 50.
+  const packer = packerUnits ?? (band.perWeek * ORDERS.units) / 7;
   // Letters come first: the goods in and the parcels out, the same number of units, each take DELIVERY.unitsPerPerson to a person's worth of time.
   const people = state.employees.length + (2 * units) / DELIVERY.unitsPerPerson;
   return {

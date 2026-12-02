@@ -7,6 +7,7 @@ import { CALLS, COOKS, ENGINEERS, MEETINGS, POST, SCHEDULERS, SECURITY, TRAINING
 import { countOf, isFurnished, deskFor, deskOf, deskRoomFor, employeesWithDesk, isBroken, isManager, managerDeskCount, needsDesk, wearsOut, workstationCount } from '../../../sim/office';
 import type { Employee, GameState, RentedRoom } from '../../../sim/state';
 import { formatDate } from '../../../sim/calendar';
+import { parcelsToSort, sortCapacity, unsortedUnits } from '../../../sim/deliveries';
 import { averageMorale, canteenStatus, guardedHosts, hotMeals, postSorted, targets, technicianTitle, upkeepLoad, type Workload } from '../../../sim/upkeep';
 import { engineeredShows, isEngineered, isMusicStation, scheduledChannels } from '../../../sim/broadcast';
 import { getGenre } from '../../../config/genres';
@@ -69,9 +70,13 @@ export function meetingsToday(game: GameState): string {
 
 /** Whose post is sorted, and what fan mail does (0.15.0). */
 export function postText(game: GameState): string {
-  const sorted = postSorted(game, employeesWithDesk(game));
-  if (sorted === 0) return `Nobody sorts it: a clerk at a sorting case sorts the post of ${POST.staffEach} staff (+${POST.morale} morale), and fan mail makes the hosts famous faster.`;
-  return `Sorted for ${Math.min(game.employees.length, Math.floor(sorted))} of ${game.employees.length} staff (+${POST.morale} morale). Fan mail makes the hosts famous ${POST.fameGrowth} times as fast.`;
+  const desked = employeesWithDesk(game);
+  const sorted = postSorted(game, desked);
+  // Goods of the gift shop wait here too (0.24.0, #523).
+  const waiting = unsortedUnits(game) + parcelsToSort(game);
+  const goods = waiting > 0 ? ` ${Math.round(waiting)} units of goods and parcels wait to be sorted: the clerks sort them with the time the letters leave over (${Math.round(sortCapacity(game, desked))} a day).` : '';
+  if (sorted === 0) return `Nobody sorts it: a clerk at a sorting case sorts the post of ${POST.staffEach} staff (+${POST.morale} morale), and fan mail makes the hosts famous faster.${goods}`;
+  return `Sorted for ${Math.min(game.employees.length, Math.floor(sorted))} of ${game.employees.length} staff (+${POST.morale} morale). Fan mail makes the hosts famous ${POST.fameGrowth} times as fast.${goods}`;
 }
 
 /** The calls the agents took yesterday: call-ins, votes and mail orders (0.20.0). */

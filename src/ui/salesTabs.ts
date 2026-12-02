@@ -12,7 +12,7 @@ export type SalesTab = 'offers' | 'contracts' | 'merchandise' | 'deals' | 'spons
 export const SALES_TABS: { id: SalesTab; label: string; dot: string }[] = [
   { id: 'offers', label: 'Offers', dot: 'There are sponsor offers to answer' },
   { id: 'contracts', label: 'Contracts', dot: 'A contract is below its minimum, or a make-good waits for your choice' },
-  { id: 'merchandise', label: 'Merchandise', dot: 'Nobody is on the till, or the shop floor is empty' },
+  { id: 'merchandise', label: 'Merchandise', dot: 'Nobody is on the till, goods stand on no shelf or at a price nobody pays, or goods wait in the post room for days (see Deliveries)' },
   { id: 'deals', label: 'Deals', dot: '' },
   { id: 'sponsors', label: 'Sponsors', dot: '' },
   { id: 'team', label: 'Team', dot: 'A sponsor under contract has nobody working on it' },
