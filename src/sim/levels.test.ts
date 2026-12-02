@@ -153,7 +153,7 @@ describe('what the levels lock (#205)', () => {
     const bid = buyRights({ ...s, unlocked: ['content'] }, 'none');
     expect(bid.ok ? '' : bid.error).toBe(lockedReason('sportsRights'));
     expect(isUnlocked(s, 'merchandise')).toBe(false);
-    const boxes = buyBoxes(s, s.shows[0]?.id ?? 'x', 'clothes', 1);
+    const boxes = buyBoxes(s, 'x', 1);
     expect(boxes.ok ? '' : boxes.error).toBe(lockedReason('merchandise'));
     const show = s.shows[0] ?? ({ id: 'x', name: 'X', genre: 'news' } as GameState['shows'][number]);
     expect(saleBlocker(s, show)).toBe(lockedReason('showSales'));

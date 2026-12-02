@@ -1,7 +1,7 @@
 // The office building, room types and furniture (prompt.md section 5.1).
 
 import type { Role } from '../sim/state';
-import { DECOR, ROYALTIES, type MerchLine } from './balance';
+import { DECOR, ROYALTIES, type MerchGroup } from './balance';
 import type { TechId, TechLine } from './tech';
 import type { RegionId } from './world';
 import { MAPS } from './maps';
@@ -232,9 +232,9 @@ export type BuiltInFurniture =
   | 'shoppingBasket'
   | 'clothingRack'
   | 'clothingTable'
-  | 'shelfBags'
-  | 'displayCans'
-  | 'displayFlowers'
+  | 'mugShelf'
+  | 'posterStand'
+  | 'toyShelf'
   | 'tapeShelf'
   | 'boxStack'
   | 'handTruck';
@@ -302,8 +302,8 @@ export interface FurnitureSpec {
   comfort?: boolean | number;
   /** What it does for the room or the company besides (see `FurnitureBoost`); read through `roomBoost` in sim/boosts.ts. */
   boosts?: readonly FurnitureBoost[];
-  /** Goods of a merchandise line it holds on show in a gift shop, in units; `storage` goods are kept in boxes in a storage room (0.21.0). */
-  holds?: { line: MerchLine | 'any'; units: number };
+  /** Goods of a shelf group (see MerchGroup) it holds on show in a gift shop, in units; `any` goods are kept in boxes in a storage room (0.21.0, groups 0.24.0). */
+  holds?: { group: MerchGroup | 'any'; units: number };
   /** What it is for, in a sentence: shown in the furniture catalog. */
   about: string;
   cost: number;
@@ -381,13 +381,13 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   aquarium: { name: 'Aquarium', about: 'A tank of tropical fish among green plants, on a low white cabinet, after the designer’s photo. Watching them calms anyone down: it counts as much as three plants.', note: 'Comfort ×3', cost: 2_200, w: 2, h: 1, rooms: ['office', 'managementOffice', 'ceoOffice', 'reception', 'canteen', 'meetingRoom'], durable: true, comfort: 3 },
   till: { name: 'Till', about: 'A counter with a cash register, where someone from Sales rings up what the shop sells. One person works here; the better their grade, the more they sell.', note: 'A place for one person', cost: 1_200, w: 2, h: 1, rooms: ['giftShop'], durable: true },
   shoppingBasket: { name: 'Shopping baskets', about: 'A stack of baskets by the door. A gift shop needs them before it opens.', cost: 100, w: 1, h: 1, rooms: ['giftShop'], durable: true },
-  clothingRack: { name: 'Clothing rack', about: 'A rail of T-shirts and hoodies with the names of your shows.', note: 'Holds 50 clothes', cost: 600, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'clothes', units: 50 } },
-  clothingTable: { name: 'Clothing table', about: 'A table piled with folded shirts and caps.', note: 'Holds 100 clothes', cost: 900, w: 2, h: 2, rooms: ['giftShop'], durable: true, holds: { line: 'clothes', units: 100 } },
-  shelfBags: { name: 'Shelf of bags', about: 'A shelf of tote bags, mugs and keyrings.', note: 'Holds 100 gifts', cost: 800, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'gifts', units: 100 } },
-  displayCans: { name: 'Display of cans', about: 'A pyramid of tins, souvenirs and sweets.', note: 'Holds 50 gifts', cost: 400, w: 1, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'gifts', units: 50 } },
-  displayFlowers: { name: 'Display of flowers', about: 'A stand of flowers in the colours of your shows, and plush toys.', note: 'Holds 50 gifts', cost: 400, w: 1, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'gifts', units: 50 } },
-  tapeShelf: { name: 'Tape shelf', about: 'A shelf for cassettes, VHS tapes and DVDs of your shows.', note: 'Holds 100 tapes', cost: 800, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'tapes', units: 100 } },
-  boxStack: { name: 'Stack of boxes', about: 'Cardboard boxes of stock on a pallet: five boxes, of any line. It adds room to keep goods that do not fit on the shop floor, and orders are packed from it.', note: 'Keeps 250 units', cost: 500, w: 2, h: 1, rooms: ['storageRoom'], durable: true, holds: { line: 'any', units: 250 } },
+  clothingRack: { name: 'Clothing rack', about: 'A rail of T-shirts and hoodies with the names of your shows and hosts.', note: 'Holds 50 clothes', cost: 600, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'clothes', units: 50 } },
+  clothingTable: { name: 'Clothing table', about: 'A table piled with folded shirts and caps.', note: 'Holds 100 clothes', cost: 900, w: 2, h: 2, rooms: ['giftShop'], durable: true, holds: { group: 'clothes', units: 100 } },
+  mugShelf: { name: 'Mug shelf', about: 'A shelf of mugs with the logo of your channels.', note: 'Holds 100 mugs', cost: 800, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'mugs', units: 100 } },
+  posterStand: { name: 'Poster stand', about: 'A stand of rolled and framed posters of your shows.', note: 'Holds 50 posters', cost: 400, w: 1, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'posters', units: 50 } },
+  toyShelf: { name: 'Toy and game shelf', about: 'A shelf of toys from your kids’ shows and board games from your game shows.', note: 'Holds 50 toys and games', cost: 400, w: 1, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'toys', units: 50 } },
+  tapeShelf: { name: 'Tape shelf', about: 'A shelf for mixtapes, CDs, season tapes and box sets of your shows.', note: 'Holds 100 tapes', cost: 800, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'tapes', units: 100 } },
+  boxStack: { name: 'Stack of boxes', about: 'Cardboard boxes of stock on a pallet: five boxes, of any kind. It adds room to keep goods that do not fit on the shop floor, and orders are packed from it.', note: 'Keeps 250 units', cost: 500, w: 2, h: 1, rooms: ['storageRoom'], durable: true, holds: { group: 'any', units: 250 } },
   handTruck: { name: 'Hand truck', about: 'A hand truck beside the boxes. Someone from Sales packs the orders here: one person to a hand truck.', note: 'A place for one person', cost: 700, w: 1, h: 1, rooms: ['storageRoom'], durable: true },
 };
 

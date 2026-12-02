@@ -1,8 +1,8 @@
 // The panel of the selected room, with its pieces and who works there.
 
 import { useEffect, useRef, useState } from 'react';
-import { CLEANLINESS, FURNITURE_WORTH, MERCH_LINES } from '../../../config/balance';
-import { LINE_NAMES, onShow, ordersBlocker, shopHolds, storageNextToShop } from '../../../sim/merchandise';
+import { CLEANLINESS, FURNITURE_WORTH, GROUP_NAMES, MERCH_GROUPS } from '../../../config/balance';
+import { onShow, ordersBlocker, shopHolds, storageNextToShop } from '../../../sim/merchandise';
 import { furnitureSpec, CONTROL_ROOM_KIT, REMOTE_DESKS, ROOM_TYPE_NAMES, inText, isStudioType, type FurnitureType, type RoomType } from '../../../config/office';
 import { NAME_LENGTH } from '../../../sim/newGame';
 import { COMFORT, CONTROL_ROOM, WEATHER } from '../../../config/balance';
@@ -362,7 +362,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         {room.type === 'giftShop' && (
           <>
             <dt>Goods</dt>
-            <dd>{MERCH_LINES.map((line) => `${LINE_NAMES[line]}: ${Math.round(onShow(game, line))} on show of ${shopHolds(game, line)}`).join(' · ')}</dd>
+            <dd>{MERCH_GROUPS.map((group) => `${GROUP_NAMES[group]}: ${Math.round(onShow(game, group))} on show of ${shopHolds(game, group)}`).join(' · ')}</dd>
           </>
         )}
         {room.type === 'storageRoom' && (

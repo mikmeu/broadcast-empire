@@ -497,3 +497,67 @@ describe('saves from before a flex worker had a standing choice (#499)', () => {
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });
+
+// Version 95 (0.24.0, #521).
+describe('saves from before merchandise items (#521)', () => {
+  const oldShow = (id: string, genre: string, fans: number, stock: Record<string, { units: number; paid: number }>) =>
+    ({ id, name: id, genre, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal', fans, hype: 0.5, stock }) as unknown as Show;
+
+  /** A station whose channel airs the soap, with old shelves in the shop and in storage, and old stock on five shows. */
+  function oldGame() {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const channel = s.channels[0]!;
+    s.shows = [
+      oldShow('soap', 'soap', 0.7, { tapes: { units: 100, paid: 1_000 }, clothes: { units: 50, paid: 300 }, gifts: { units: 50, paid: 150 } }),
+      oldShow('hits', 'top40', 0.2, { tapes: { units: 50, paid: 200 }, clothes: { units: 50, paid: 300 } }),
+      oldShow('news', 'news', 0.1, { tapes: { units: 50, paid: 200 }, gifts: { units: 50, paid: 150 } }),
+      oldShow('quiet', 'sitcom', 0.1, {}),
+    ];
+    channel.schedule[0] = 'soap';
+    const furniture = (id: string, type: string) => ({ id, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+    s.rooms = [...s.rooms, { roomId: 'shop', name: 'Shop', floor: 1, x: 0, y: 20, w: 6, h: 5, door: { x: 1, z: 20 }, type: 'giftShop', furniture: [furniture('a', 'shelfBags'), furniture('b', 'displayCans'), furniture('c', 'tapeShelf')], cleanliness: 100, issue: null } as never];
+    s.storage = [furniture('d', 'displayFlowers') as never];
+    return { s, channel };
+  }
+
+  it('renames the shelf pieces in the rooms and in storage', () => {
+    const { s } = oldGame();
+    const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.rooms.find((r) => r.roomId === 'shop')!.furniture.map((f) => f.type)).toEqual(['mugShelf', 'posterStand', 'tapeShelf']);
+    expect(loaded.state.storage.map((f) => f.type)).toEqual(['toyShelf']);
+  });
+
+  it('turns stock into items: what the genre sells stays, the rest becomes mugs of the channel that airs the show, and nothing is lost', () => {
+    const { s, channel } = oldGame();
+    const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never }).state;
+    const items = loaded.merch.items;
+    const find = (kind: string, subject: string) => items.find((i) => i.kind === kind && i.subject === subject);
+    expect(find('seasonTape', 'soap')).toMatchObject({ units: 100, paid: 1_000, season: 1, name: 'soap: season 1' });
+    expect(find('clothing', 'soap')).toMatchObject({ units: 50, paid: 300 });
+    expect(find('mixtape', 'hits')).toMatchObject({ units: 50, paid: 200, name: 'hits: mixtape' });
+    // Radio loses its clothes, news its tapes and gifts, the soap its gifts: all mugs of the channel, adding up.
+    expect(find('mug', channel.id)).toMatchObject({ units: 50 + 50 + 50 + 50, paid: 150 + 300 + 200 + 150 });
+    expect(items.reduce((sum, i) => sum + i.units, 0)).toBe(400);
+    expect(loaded.shows.every((show) => (show as { stock?: unknown }).stock === undefined)).toBe(true);
+  });
+
+  it('pays the stock back at cost when there is no channel, and counts the days on the air', () => {
+    const { s } = oldGame();
+    s.channels = [];
+    const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never }).state;
+    expect(loaded.merch.items.some((i) => i.kind === 'mug')).toBe(false);
+    expect(loaded.money).toBe(s.money + 150 + 300 + 200 + 150);
+    const days = (id: string) => loaded.shows.find((show) => show.id === id)!.daysAired;
+    expect(days('soap')).toBe(90);
+    expect(days('hits')).toBe(90);
+    expect(days('news')).toBe(90);
+    expect(days('quiet')).toBe(0);
+  });
+
+  it('goes on after the move', () => {
+    const { s } = oldGame();
+    const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});

@@ -710,7 +710,7 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
       }));
       const used = new Set<string>();
       let n = 0;
-      for (const piece of room.furniture.filter((f) => furnitureSpec(f.type).holds && furnitureSpec(f.type).holds!.line !== 'any')) {
+      for (const piece of room.furniture.filter((f) => furnitureSpec(f.type).holds && furnitureSpec(f.type).holds!.group !== 'any')) {
         const size = footprint(piece.type, piece.turn);
         const front = [...Array(size.w).keys()].flatMap((i) => [[piece.x + i, piece.y + size.h, 0], [piece.x + i, piece.y - 1, 2]] as const);
         let here = 0;

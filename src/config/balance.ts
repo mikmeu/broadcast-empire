@@ -835,9 +835,59 @@ export const HELICOPTER = {
   newsGenres: ['news', 'tvNews'] as readonly GenreId[],
 };
 
-/** The three lines of merchandise (0.21.0): tapes (cassettes, VHS, DVD), clothes and gifts. */
-export type MerchLine = 'tapes' | 'clothes' | 'gifts';
-export const MERCH_LINES: readonly MerchLine[] = ['tapes', 'clothes', 'gifts'];
+/**
+ * The kinds of merchandise item (0.24.0, #521): what a show, a channel or a host can sell. The three lines of 0.21.0 (tapes,
+ * clothes, gifts) are gone: each kind belongs to a shelf group, the pieces of the gift shop that hold it.
+ */
+export type MerchKind = 'mixtape' | 'seasonTape' | 'boxSet' | 'clothing' | 'poster' | 'toy' | 'boardGame' | 'mug' | 'shirt';
+export const MERCH_KIND_LIST: readonly MerchKind[] = ['mixtape', 'seasonTape', 'boxSet', 'clothing', 'poster', 'toy', 'boardGame', 'mug', 'shirt'];
+
+/** What a piece of the shop holds: tapes, clothes, posters, toys and games, mugs. */
+export type MerchGroup = 'tapes' | 'clothes' | 'posters' | 'toys' | 'mugs';
+export const MERCH_GROUPS: readonly MerchGroup[] = ['tapes', 'clothes', 'posters', 'toys', 'mugs'];
+export const GROUP_NAMES: Readonly<Record<MerchGroup, string>> = { tapes: 'Tapes', clothes: 'Clothes', posters: 'Posters', toys: 'Toys and games', mugs: 'Mugs' };
+
+/** Whose an item is: a show's, the channel's (its logo) or a host's (their face). */
+export type MerchSubject = 'show' | 'channel' | 'host';
+
+/**
+ * The kinds of item. `pay` and `price` are what a unit costs you and sells for (the tapes follow MERCH_ERAS and
+ * MIXTAPE_ERAS instead); `fit` is how well it suits the genres that sell it (default 1, `kids` its own).
+ */
+export const MERCH_KINDS: Readonly<Record<MerchKind, { name: string; group: MerchGroup; subject: MerchSubject; pay: number; price: number; fit: number; kidsFit?: number }>> = {
+  mixtape: { name: 'Mixtape', group: 'tapes', subject: 'show', pay: 0, price: 0, fit: 1 },
+  seasonTape: { name: 'Season tape', group: 'tapes', subject: 'show', pay: 0, price: 0, fit: 1, kidsFit: 0.8 },
+  boxSet: { name: 'Box set', group: 'tapes', subject: 'show', pay: 0, price: 0, fit: 0.3 },
+  clothing: { name: 'Clothing', group: 'clothes', subject: 'show', pay: 6, price: 15, fit: 0.8 },
+  poster: { name: 'Poster', group: 'posters', subject: 'show', pay: 2, price: 6, fit: 1 },
+  toy: { name: 'Toy', group: 'toys', subject: 'show', pay: 4, price: 10, fit: 1.6 },
+  boardGame: { name: 'Board game', group: 'toys', subject: 'show', pay: 8, price: 20, fit: 1.2 },
+  mug: { name: 'Mug', group: 'mugs', subject: 'channel', pay: 3, price: 8, fit: 1 },
+  shirt: { name: 'T-shirt', group: 'clothes', subject: 'host', pay: 6, price: 15, fit: 1 },
+};
+
+/** What each genre's shows sell (the channel's mug and the host's T-shirt are not here). A genre not listed, and any bought title, sells nothing of its own. */
+export const MERCH_BY_GENRE: Readonly<Partial<Record<GenreId, readonly MerchKind[]>>> = {
+  top40: ['mixtape'],
+  rock: ['mixtape'],
+  classical: ['mixtape'],
+  radioDrama: ['seasonTape', 'boxSet'],
+  soap: ['seasonTape', 'boxSet', 'clothing', 'poster'],
+  sitcom: ['seasonTape', 'boxSet', 'clothing', 'poster'],
+  reality: ['seasonTape', 'boxSet', 'clothing', 'poster'],
+  talentShow: ['seasonTape', 'boxSet', 'clothing', 'poster'],
+  kids: ['seasonTape', 'boxSet', 'toy'],
+  gameShow: ['boardGame'],
+};
+
+/** Days on the air that make a season (about 3 months), and the seasons in a box set. */
+export const SEASON = { days: 90, boxSet: 4 };
+
+/** A host's T-shirt sells once their fame reaches this (about 167,000 listeners). */
+export const SHIRT_FAME = 40;
+
+/** The longest name an item can be given. */
+export const MERCH_NAME_MAX = 40;
 
 /**
  * Merchandise (0.20.0, a gift shop from 0.21.0). A show the station makes itself sells goods you buy up front,
@@ -852,20 +902,19 @@ export const MERCH_LINES: readonly MerchLine[] = ['tapes', 'clothes', 'gifts'];
 export const MERCH = {
   /** Units in a box. */
   box: 50,
-  /** What you pay for a unit and what it sells for; tapes follow MERCH_ERAS. */
-  lines: { clothes: { pay: 6, price: 15 }, gifts: { pay: 3, price: 8 } } as Readonly<Record<'clothes' | 'gifts', { pay: number; price: number }>>,
+  /** A box set sells for this many times a season tape, and is wanted this part as much as one (see MERCH_KINDS.boxSet.fit). */
+  boxSetPrice: 2.5,
+  /** Of a show's season tapes, the newest counts fully and each older one this part of the next. */
+  olderSeason: 0.5,
+  /** A mug sells to the channel's average reputation in place of fans, with this devotion and neutral hype. A host's shirt sells to fame / 100 in place of fans. */
+  mugDevotion: 0.3,
+  neutralHype: 0.5,
   /** Units a day for one show at fans 1, devotion 1, hype 0.5 and `listeners.per` listeners. */
   base: 16,
   listeners: { per: 20_000, cap: 400_000, floor: 0.15 },
   /** How devoted the fans of a genre are, so how much they buy; else `devotionOther`. */
-  devotion: { kids: 1.2, sitcom: 1, soap: 1, rock: 1, talk: 0.7, tvTalk: 0.7, top40: 0.4, morningShow: 0.3, news: 0.2, tvNews: 0.2 } as Readonly<Record<string, number>>,
+  devotion: { kids: 1.2, sitcom: 1, soap: 1, rock: 1, talk: 0.7, top40: 0.4, morningShow: 0.3, news: 0.2, tvNews: 0.2 } as Readonly<Record<string, number>>,
   devotionOther: 0.5,
-  /** How well a line suits the show: kids sell gifts (toys) best, radio sells clothes and cassettes, TV tapes. */
-  fit: {
-    kids: { tapes: 0.8, clothes: 0.6, gifts: 1.6 },
-    tv: { tapes: 1, clothes: 0.8, gifts: 0.8 },
-    radio: { tapes: 1, clothes: 1.2, gifts: 0.6 },
-  } as Readonly<Record<string, Record<MerchLine, number>>>,
   /** A day on air moves the fans this part of the way to the quality; a day off air loses `fade`. */
   grow: 1 / 120,
   fade: 1 / 240,
@@ -915,6 +964,16 @@ export const MERCH_ERAS: readonly { from: number; radio: { name: string; price: 
   { from: 1992, radio: { name: 'cassettes', price: 8, demand: 1 }, tv: { name: 'VHS tapes', price: 15, demand: 1 } },
   { from: 1998, radio: { name: 'cassettes', price: 6, demand: 0.4 }, tv: { name: 'DVDs', price: 18, demand: 1.2 } },
   { from: 2010, radio: { name: 'cassettes', price: 4, demand: 0.1 }, tv: { name: 'DVDs', price: 10, demand: 0.6 } },
+];
+
+/** Mixtapes (0.24.0, #521): cassettes at first, CDs from 1988. What they sell for, and how much is wanted (1 = a normal demand). */
+export const MIXTAPE_ERAS: readonly { from: number; name: string; price: number; demand: number }[] = [
+  { from: 1970, name: 'mixtapes', price: 8, demand: 0.6 },
+  { from: 1978, name: 'mixtapes', price: 8, demand: 0.8 },
+  { from: 1985, name: 'mixtapes', price: 8, demand: 1 },
+  { from: 1988, name: 'CDs', price: 12, demand: 1 },
+  { from: 1998, name: 'CDs', price: 12, demand: 0.8 },
+  { from: 2010, name: 'CDs', price: 12, demand: 0.1 },
 ];
 
 /** What a tape costs you against what it sells for. */
