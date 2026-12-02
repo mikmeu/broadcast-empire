@@ -2137,17 +2137,74 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
   clothingTable: {
     parts: [0.5, 1.5].flatMap((x) => [0.5, 1.5].map((z): Part => ({ model: 'clothingTable', size: 0.85, at: [x, 0, z] }))),
   },
-  shelfBags: {
+  // The gift shop's mug shelf (#521): a wooden shelf of three rows, with a mug for every few centimetres,
+  // in the colours of a channel logo (red, blue-ish accent, yellow and white) and a handle on each.
+  mugShelf: {
     parts: [
-      { model: 'shelfBags', size: 0.95, at: [0.5, 0, 0.5] },
-      { model: 'shelfBags', size: 0.95, at: [1.5, 0, 0.5] },
+      { box: [1.84, 1.2, 0.05], tone: 'woodDark', at: [1, 0, 0.14] },
+      ...[0.1, 1.9].map((x): Part => ({ box: [0.06, 1.2, 0.32], tone: 'wood', at: [x, 0, 0.3] })),
+      ...[0.08, 0.46, 0.84].map((y): Part => ({ box: [1.84, 0.04, 0.32], tone: 'wood', at: [1, y, 0.3] })),
+      { box: [1.84, 0.04, 0.32], tone: 'wood', at: [1, 1.2, 0.3] },
+      ...[0, 1, 2].flatMap((row) => Array.from({ length: 7 }, (_, i): Part[] => {
+        const tone = (['onAir', 'white', 'accent', 'lamp', 'onAir', 'white', 'accent', 'lamp'] as const)[(i + row * 3) % 8]!;
+        const x = 0.32 + i * 0.22;
+        const y = [0.08, 0.46, 0.84][row]! + 0.04;
+        return [
+          { cylinder: [0.055, 0.12, 0.05], tone, at: [x, y, 0.32] },
+          { box: [0.03, 0.07, 0.02], tone, at: [x + 0.075, y + 0.025, 0.32] },
+        ];
+      }).flat()),
     ],
   },
-  displayCans: {
-    parts: [{ model: 'displayCans', size: 0.85, at: [0.5, 0, 0.5] }],
+  // A poster stand (#521): a wooden board on feet with two framed posters hung on it, and in front of it a
+  // bin of rolled posters standing on end.
+  posterStand: {
+    parts: [
+      ...[0.2, 0.8].map((x): Part => ({ box: [0.08, 0.06, 0.4], tone: 'woodDark', at: [x, 0, 0.3] })),
+      { box: [0.9, 1.3, 0.04], tone: 'wood', at: [0.5, 0.06, 0.2] },
+      { box: [0.36, 0.5, 0.03], tone: 'woodDark', at: [0.3, 0.7, 0.23] },
+      { box: [0.3, 0.44, 0.02], tone: 'onAir', at: [0.3, 0.73, 0.25] },
+      { box: [0.16, 0.2, 0.02], tone: 'lamp', at: [0.3, 0.85, 0.27] },
+      { box: [0.36, 0.5, 0.03], tone: 'metalDark', at: [0.7, 0.7, 0.23] },
+      { box: [0.3, 0.44, 0.02], tone: 'accent', at: [0.7, 0.73, 0.25] },
+      { box: [0.16, 0.2, 0.02], tone: 'white', at: [0.7, 0.85, 0.27] },
+      { box: [0.36, 0.5, 0.03], tone: 'woodDark', at: [0.5, 0.12, 0.23] },
+      { box: [0.3, 0.44, 0.02], tone: 'plant', at: [0.5, 0.15, 0.25] },
+      // The bin and the rolls.
+      { box: [0.6, 0.04, 0.3], tone: 'metalDark', at: [0.5, 0.06, 0.62] },
+      ...[0.28, 0.72].map((x): Part => ({ box: [0.03, 0.4, 0.3], tone: 'metalDark', at: [x, 0.06, 0.62] })),
+      { box: [0.6, 0.4, 0.03], tone: 'metalDark', at: [0.5, 0.06, 0.78] },
+      ...([[0.36, 0.55, 'white'], [0.44, 0.68, 'lamp'], [0.52, 0.58, 'onAir'], [0.6, 0.7, 'accent'], [0.4, 0.62, 'accent'], [0.56, 0.6, 'white']] as const)
+        .map(([x, z, tone], i): Part => ({ cylinder: [0.035, 0.7 - (i % 3) * 0.06], tone, at: [x, 0.1, z - 0.02 * i] })),
+    ],
   },
-  displayFlowers: {
-    parts: [{ model: 'displayFlowers', size: 0.5, at: [0.5, 0, 0.52] }],
+  // A toy and game shelf (#521): two rows of toys on top (a plush bear, a stack of blocks, a robot) and
+  // board game boxes standing on their edges in the row below, on a small shelf of wood.
+  toyShelf: {
+    parts: [
+      { box: [0.9, 1.1, 0.04], tone: 'woodDark', at: [0.5, 0, 0.14] },
+      ...[0.06, 0.94].map((x): Part => ({ box: [0.04, 1.1, 0.32], tone: 'wood', at: [x, 0, 0.3] })),
+      ...[0.04, 0.38, 0.72, 1.1].map((y): Part => ({ box: [0.9, 0.04, 0.32], tone: 'wood', at: [0.5, y, 0.3] })),
+      // Top row: a robot with an aerial, and a plush bear.
+      { box: [0.16, 0.18, 0.12], tone: 'metal', at: [0.3, 0.76, 0.3] },
+      { box: [0.12, 0.1, 0.1], tone: 'metalMid', at: [0.3, 0.94, 0.3] },
+      { box: [0.03, 0.02, 0.02], tone: 'onAir', at: [0.27, 0.99, 0.36] },
+      { box: [0.03, 0.02, 0.02], tone: 'onAir', at: [0.33, 0.99, 0.36] },
+      { cylinder: [0.01, 0.08], tone: 'metalDark', at: [0.3, 1.04, 0.3] },
+      { box: [0.07, 0.04, 0.07], tone: 'onAir', at: [0.3, 1.12, 0.3] },
+      { box: [0.18, 0.16, 0.14], tone: 'wood', at: [0.7, 0.76, 0.3] },
+      { box: [0.14, 0.12, 0.12], tone: 'wood', at: [0.7, 0.92, 0.3] },
+      ...[0.63, 0.77].map((x): Part => ({ box: [0.05, 0.05, 0.04], tone: 'wood', at: [x, 1.02, 0.3] })),
+      { box: [0.06, 0.04, 0.02], tone: 'white', at: [0.7, 0.92, 0.37] },
+      // Middle row: stacked blocks and a plush rabbit.
+      ...([[0.2, 0, 'onAir'], [0.36, 0, 'lamp'], [0.28, 1, 'accent']] as const).map(([x, level, tone]): Part => ({ box: [0.14, 0.14, 0.14], tone, turn: level ? 0.2 : 0, at: [x, 0.42 + level * 0.14, 0.3] })),
+      { box: [0.16, 0.18, 0.12], tone: 'white', at: [0.7, 0.42, 0.3] },
+      { box: [0.12, 0.1, 0.1], tone: 'white', at: [0.7, 0.6, 0.3] },
+      ...[0.66, 0.74].map((x): Part => ({ box: [0.03, 0.14, 0.03], tone: 'white', at: [x, 0.7, 0.3] })),
+      // Bottom row: board game boxes standing on their edges.
+      ...([['onAir', 0.22], ['accent', 0.26], ['lamp', 0.24], ['plant', 0.27], ['fabric', 0.23], ['white', 0.26]] as const)
+        .map(([tone, h], i): Part => ({ box: [0.11, h, 0.22], tone, at: [0.2 + i * 0.12, 0.08, 0.3] })),
+    ],
   },
   // On the kit's small display (Mike's wish): one at either end, between them a wooden shelf of three
   // rows, with cassettes (white and glass), VHS tapes (dark) and DVD cases (coloured) standing on their edges.
