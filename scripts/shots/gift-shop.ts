@@ -34,7 +34,7 @@ async function scene(game: InPage): Promise<void> {
       const plan = rooms.proposeRoom(s, 1, 'giftShop');
       const built = must(office.buildRoom(s, { ...plan, type: 'giftShop' }));
       s = must(fixtures.addMissingEquipment(built.state, built.id)).state;
-      for (const type of ['tapeShelf', 'clothingTable', 'clothingRack', 'shelfBags', 'displayFlowers']) {
+      for (const type of ['tapeShelf', 'clothingTable', 'clothingRack', 'mugShelf', 'toyShelf', 'posterStand']) {
         const placed = fixtures.autoPlaceFurniture(s, built.id, type);
         if (placed.ok) s = placed.state;
       }
@@ -45,8 +45,13 @@ async function scene(game: InPage): Promise<void> {
       s.shows = [{ id: 'kids', name: 'Captain Cathode', genre: 'kids', hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal', fans: 0.9, hype: 0.9 }];
       const seller = (id: string, name: string, job: string) => ({ ...structuredClone(s.employees[0]), id, name, role: 'sales', salesJob: job, skill: 90, morale: 95 });
       s.employees = [...s.employees, seller('till-1', 'Rosa Marsh', 'till'), seller('orders-1', 'Ivan Pell', 'orders')];
-      for (const line of ['tapes', 'clothes', 'gifts']) s = must(merch.buyBoxes(s, 'kids', line, 2)).state;
-      s.lastDay = { day: s.day, channels: [], merchandise: 1_200, merchUnits: { kids: 400 } };
+      s.shows[0].daysAired = 400;
+      s.channels = [{ id: 'ch1', name: 'Channel One', logo: { shape: 'circle', color: '#c0392b', initials: 'C1' }, medium: 'tv', managerId: null, schedule: [], reputation: { capital: 0.6 }, lastEvent: null, social: null, adMinutes: 0 }];
+      for (const [kind, id, season, name] of [['seasonTape', 'kids', 1, 'Captain Cathode: season 1'], ['toy', 'kids', 1, 'Captain Cathode plush'], ['mug', 'ch1', 1, 'Channel One mug']] as const) {
+        const made = must(merch.createItem(s, id, kind, season, name));
+        s = must(merch.buyBoxes(made.state, made.id, 2)).state;
+      }
+      s.lastDay = { day: s.day, channels: [], merchandise: 1_200, merchUnits: { toy: 400 } };
       return s;
     });
     be.office.getState().setFloor(1);
