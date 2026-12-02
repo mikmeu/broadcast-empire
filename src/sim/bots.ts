@@ -76,7 +76,7 @@ import { shiftOf, vanBlocker } from './newsVans';
 import { canHire, isUnlocked, tvChannelsOnAir } from './unlocks';
 import { weatherStudioOf } from './weather';
 import { hasRushNews, helicopterBlocker } from './helicopter';
-import { onTheWay } from './deliveries';
+import { hasGoodsOnTheWay, onTheWay } from './deliveries';
 import { demandFor, kindBlocker, kindsOfShow, ordersBlocker, roomLeft, seasonsAired, sellsMerchandise, shelfPieces, shopHolds } from './merchandise';
 import { createBlocker, findItem } from './commands/merch';
 import { adAppeal, adLimit, unsoldShare } from './adMinutes';
@@ -2016,7 +2016,7 @@ function runGiftShop(state: GameState): GameState {
   // An older season with no goods left is let go, so the list of items stays short (the shop is checked item by item every day).
   const newest = (item: MerchItem) => !s.merch.items.some((i) => i.subject === item.subject && i.kind === item.kind && i.season > item.season);
   const shelved = new Set(shelfPieces(s).map((p) => p.piece.goods));
-  for (const item of s.merch.items.filter((i) => i.units <= 0 && !newest(i) && !shelved.has(i.id))) {
+  for (const item of s.merch.items.filter((i) => i.units <= 0 && !newest(i) && !shelved.has(i.id) && !hasGoodsOnTheWay(s, i))) {
     s = attempt(s, (x) => deleteItem(x, item.id));
   }
   for (const channel of s.channels) make(channel.id, 'mug', 1);
@@ -2035,14 +2035,14 @@ function runGiftShop(state: GameState): GameState {
     const want = Math.min(Math.max(wanted, s.merch.items.some((i) => MERCH_KINDS[i.kind].group === group) ? 1 : 0), group === 'tapes' || group === 'clothes' ? 4 : 2);
     if (have < want && findFreeSpot(s, now, type)) s = must(autoPlaceFurniture(s, now.roomId, type));
   }
-  // Each piece holds the item the fans want the most that is not on a piece yet; one that has sold out gives way to another that is wanted.
+  // Each piece holds the item the fans want the most that is not on a piece yet; one that has sold out, with no more on its way, gives way to another that is wanted.
   for (const group of MERCH_GROUPS) {
     const wanted = wantedIn(group);
     for (const { piece } of shelfPieces(s).filter((p) => p.group === group)) {
       const taken = new Set(shelfPieces(s).filter((p) => p.group === group).map((p) => p.piece.goods));
       const current = s.merch.items.find((i) => i.id === piece.goods);
       const next = wanted.find((i) => !taken.has(i.id));
-      if (next && (!current || !wanted.includes(current) || current.units <= 0)) s = attempt(s, (x) => placeItem(x, next.id, piece.id));
+      if (next && (!current || !wanted.includes(current) || (current.units <= 0 && onTheWay(s, current.id) <= 0))) s = attempt(s, (x) => placeItem(x, next.id, piece.id));
     }
   }
   if (!s.employees.some(onTill) && s.candidates.some((c) => c.role === 'sales')) {
@@ -2069,12 +2069,17 @@ function runGiftShop(state: GameState): GameState {
   }
   // Deliveries (0.24.0, #523): goods that wait in the post room for more than 2 days want another clerk, with a sorting case, since the clerks sort goods with the time their letters leave over.
   if (!find('postRoom') && s.merch.deliveries.ordered.length > 0 && placeFor(s, 'postRoom')) s = setUpStudio(s, 'postRoom');
-  const post = find('postRoom');
-  if (post && s.merch.deliveries.unsorted.some((l) => s.day - l.arrived > 2) && s.candidates.some((c) => c.role === 'clerk')) {
+  // Only with a case to work at: a clerk without one sorts nothing and gets letters of their own, so the goods waited longer and the bot hired on (about 100 clerks by 2006).
+  if (find('postRoom') && s.merch.deliveries.unsorted.some((l) => s.day - l.arrived > 2) && s.candidates.some((c) => c.role === 'clerk')) {
+    const posts = () => s.rooms.filter((r) => r.type === 'postRoom');
+    const cases = () => posts().reduce((n, r) => n + r.furniture.filter((f) => f.type === 'sortingCase').length, 0);
     const clerks = s.employees.filter((e) => e.role === 'clerk').length;
-    const cases = post.furniture.filter((f) => f.type === 'sortingCase').length;
-    if (cases <= clerks && findFreeSpot(s, post, 'sortingCase')) s = must(autoPlaceFurniture(s, post.roomId, 'sortingCase'));
-    s = hireBest(s, 'clerk', 1);
+    if (cases() <= clerks) {
+      const roomy = posts().find((r) => findFreeSpot(s, r, 'sortingCase'));
+      if (roomy) s = must(autoPlaceFurniture(s, roomy.roomId, 'sortingCase'));
+      else if (isFirstOfMonth(s.day) && placeFor(s, 'postRoom')) s = setUpStudio(s, 'postRoom');
+    }
+    if (cases() > clerks) s = hireBest(s, 'clerk', 1);
   }
   // Boxes: fill the pieces of each item that stands on one, at the fair price (the bots set none).
   for (const item of s.merch.items.filter((i) => shopHolds(s, i) > 0 && kindBlocker(s, i.kind, i.subject, i.season) === null)) {

@@ -46,8 +46,8 @@ jobs:
       - run: npm ci
       - run: npx vitest run --exclude '**/*.long.test.ts' --shard=${{ matrix.shard }}/3
 
-  # The long tests (*.long.test.ts) too: on a push they run only when a change touches game logic (see test.yml),
-  # so this is the safety net before a release. Each file has a machine of its own: in three shards the slowest
+  # The long tests (*.long.test.ts) too: no build of an issue runs them (see long.yml), so this is the safety net
+  # before a release. Each file has a machine of its own: in three shards the slowest
   # ones shared two cores and ran past their time (0.21.0).
   long-files:
     runs-on: ubuntu-latest

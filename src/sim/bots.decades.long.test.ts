@@ -30,6 +30,9 @@ describe('Phase 4c acceptance', () => {
     }
     expect(s.bankrupt).toBe(false);
     expect(s.day).toBe(end);
+    // It once kept hiring clerks with no sorting case to work at: about 100 by 2006, and nothing was ever sorted (#523).
+    const cases = s.rooms.flatMap((r) => r.furniture).filter((f) => f.type === 'sortingCase').length;
+    expect(s.employees.filter((e) => e.role === 'clerk').length).toBeLessThanOrEqual(cases + 1);
     expect(Number.isFinite(s.money)).toBe(true);
     expect(seen).toBeGreaterThan(150);
     expect(offers).toBeGreaterThan(3);
