@@ -3,7 +3,7 @@
 //
 // `vitest related` alone stopped builds that worked (#371, #402): a change to a file most of the
 // game imports pulls in some 1,600 tests, the long ones too, and on a busy server some run out of
-// time. So this leaves out the long tests (GitHub Actions runs them when game logic changes), gives
+// time. So this leaves out the long tests (GitHub Actions runs them, see PIPELINE.md), gives
 // each test more time, and runs a file again on its own when its only failures were timeouts. Only
 // a failure that stays counts, and the verdict at the end says which is which.
 import { spawnSync } from 'node:child_process';
