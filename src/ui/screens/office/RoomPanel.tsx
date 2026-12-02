@@ -1,13 +1,13 @@
 // The panel of the selected room, with its pieces and who works there.
 
 import { useEffect, useRef, useState } from 'react';
-import { CLEANLINESS, FURNITURE_WORTH, GROUP_NAMES, MERCH_GROUPS } from '../../../config/balance';
-import { onShow, ordersBlocker, shopHolds, storageNextToShop } from '../../../sim/merchandise';
+import { CLEANLINESS, FURNITURE_WORTH, GROUP_NAMES, MERCH_GROUPS, MERCH_KINDS } from '../../../config/balance';
+import { groupHolds, groupOnShow, ordersBlocker, shelfPieces, storageNextToShop } from '../../../sim/merchandise';
 import { furnitureSpec, CONTROL_ROOM_KIT, REMOTE_DESKS, ROOM_TYPE_NAMES, inText, isStudioType, type FurnitureType, type RoomType } from '../../../config/office';
 import { NAME_LENGTH } from '../../../sim/newGame';
 import { COMFORT, CONTROL_ROOM, WEATHER } from '../../../config/balance';
 import { studioServed, weatherRate, weatherStudioOf } from '../../../sim/weather';
-import { assignDesk, buyOut, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
+import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
 import { joinPlan } from '../../../sim/rooms';
 import { buyOutCost, letBlocker, letFee, letOf, tenantFor } from '../../../sim/deals';
 import { isUnlocked } from '../../../sim/unlocks';
@@ -162,6 +162,38 @@ export function PieceWindow({ game, room, item }: { game: GameState; room: Rente
  * the list that opens under it; the places that are nobody's can go to a
  * whole job at once, so that a department gets the room to itself.
  */
+/** The pieces of the gift shop that hold goods (0.24.0, #522), numbered as in the Merchandise tab: what stands on each, and a menu to change it. */
+function ShopShelves({ game, room, onShow }: { game: GameState; room: RentedRoom; onShow: (furnitureId: Id) => void }) {
+  const run = useGameStore((s) => s.run);
+  const pieces = shelfPieces(game).filter((p) => p.room.roomId === room.roomId);
+  if (pieces.length === 0) return null;
+  return (
+    <div className="workplaces">
+      <h3>Shelves</h3>
+      <ol>
+        {pieces.map((p) => {
+          const item = game.merch.items.find((i) => i.id === p.piece.goods);
+          const choices = game.merch.items.filter((i) => MERCH_KINDS[i.kind].group === p.group);
+          return (
+            <li key={p.piece.id}>
+              <div className="workplace">
+                <button className="place-number" onClick={() => onShow(p.piece.id)} title="Show this piece in the office" aria-label={`${p.label}: show it in the office`}>{p.number}</button>
+                <span className="place-who">
+                  <strong>{p.label}</strong> <span className="muted small">· {item ? item.name : 'empty'}</span>
+                </span>
+                <select value={p.piece.goods ?? ''} aria-label={`What stands on ${p.label}`} onChange={(e) => run((s) => (e.target.value ? placeItem(s, e.target.value, p.piece.id) : clearShelf(s, p.piece.id)))}>
+                  <option value="">Empty</option>
+                  {choices.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                </select>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 function Workplaces({ game, room, onShow }: { game: GameState; room: RentedRoom; onShow: (furnitureId: Id) => void }) {
   const run = useGameStore((s) => s.run);
   const seating = useOfficeView((s) => s.seating);
@@ -362,7 +394,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         {room.type === 'giftShop' && (
           <>
             <dt>Goods</dt>
-            <dd>{MERCH_GROUPS.map((group) => `${GROUP_NAMES[group]}: ${Math.round(onShow(game, group))} on show of ${shopHolds(game, group)}`).join(' · ')}</dd>
+            <dd>{MERCH_GROUPS.map((group) => `${GROUP_NAMES[group]}: ${Math.round(groupOnShow(game, group))} on show of ${groupHolds(game, group)}`).join(' · ')}</dd>
           </>
         )}
         {room.type === 'storageRoom' && (
@@ -418,6 +450,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
       )}
 
       {room.type && WORKPLACE_WORDS[room.type] && (room.type !== 'canteen' || room.furniture.some((f) => f.type === 'stove')) && <Workplaces game={game} room={room} onShow={onSelectFurniture} />}
+      {room.type === 'giftShop' && <ShopShelves game={game} room={room} onShow={onSelectFurniture} />}
       {room.type === 'ceoOffice' && (
         <p className="muted small">
           {room.furniture.some((f) => f.type === 'ceoDesk') ? `This is your own office, ${game.playerName}: you work at the desk here.` : 'This is your own office. With a CEO’s desk in it, you work here instead of standing in the hall.'}

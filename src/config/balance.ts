@@ -948,6 +948,12 @@ export const MERCH = {
   graceDays: 30,
   /** The old daily share, for a game in its days of grace: of a slot's revenue at full fans and quality 1. */
   oldShare: { genre: { kids: 0.2, sitcom: 0.12, soap: 0.08 } as Readonly<Record<string, number>>, medium: { tv: 0.05, radio: 0.04 } as Readonly<Record<string, number>>, minQuality: 0.4 },
+  /**
+   * The price of an item (0.24.0, #522): you set it in steps of `step`, from `min` up to `maxTimes` the fair price. The demand is full at the fair
+   * price and falls in a straight line to nothing at `spread` (a share of the fair price) above and below it. A price that far off, or past
+   * `warn`, gets a tag.
+   */
+  price: { step: 0.5, min: 0.5, maxTimes: 3, spread: 0.5, warn: 0.25 },
   /** Shoppers at a display piece: at most `perPiece`, as sales yesterday allow (one per `unitsPerShopper`). */
   shoppers: { perPiece: 2, unitsPerShopper: 40, hours: [10, 17] as readonly [number, number] },
 };

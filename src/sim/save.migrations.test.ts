@@ -561,3 +561,41 @@ describe('saves from before merchandise items (#521)', () => {
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });
+
+// Version 96 (0.24.0, #522).
+describe('saves from before shelves and prices (#522)', () => {
+  const item = (id: string, kind: string, units: number) => ({ id, kind, subject: 'x', season: 1, name: id, units, paid: units });
+  const piece = (id: string, type: string) => ({ id, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+
+  /** A shop with two tape shelves, a clothing table and a mug shelf, and goods for more than they hold. */
+  function oldGame() {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    s.rooms = [...s.rooms, { roomId: 'shop', name: 'Shop', floor: 1, x: 0, y: 20, w: 6, h: 5, door: { x: 1, z: 20 }, type: 'giftShop', furniture: [piece('t1', 'tapeShelf'), piece('t2', 'tapeShelf'), piece('c1', 'clothingTable'), piece('m1', 'mugShelf')], cleanliness: 100, issue: null } as never];
+    s.merch.items = [item('small', 'mixtape', 50), item('big', 'seasonTape', 150), item('tee', 'clothing', 40), item('poster', 'poster', 30)] as never;
+    return s;
+  }
+
+  it('fills the pieces per group, each with the item that has the most units not on a shelf yet', () => {
+    const loaded = fromSaveFile({ version: 95, savedAt: 1, state: oldGame() as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const goods = Object.fromEntries(loaded.state.rooms.find((r) => r.roomId === 'shop')!.furniture.map((f) => [f.id, f.goods]));
+    // The big tape takes the first shelf (50 of it are left over), and then ties with the small one, which comes first in the list.
+    expect(goods).toEqual({ t1: 'big', t2: 'small', c1: 'tee', m1: undefined });
+  });
+
+  it('starts with no sales and no set price, and says which goods stand on no shelf', () => {
+    const loaded = fromSaveFile({ version: 95, savedAt: 1, state: oldGame() as never }).state;
+    for (const i of loaded.merch.items) {
+      expect(i.sold).toEqual([]);
+      expect(i.price).toBeUndefined();
+    }
+    const message = loaded.messages.find((m) => /stand on no shelf/.test(m.text));
+    expect(message?.text).toMatch(/poster/);
+    expect(message?.text).not.toMatch(/small|big|tee/);
+  });
+
+  it('goes on after the move', () => {
+    const loaded = fromSaveFile({ version: 95, savedAt: 1, state: oldGame() as never });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});

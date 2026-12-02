@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { ADS, BRANDS, DAYS_PER_YEAR, GROUP_NAMES, MERCH, MERCH_GROUPS, MERCH_KINDS, MERCH_NAME_MAX, RELATIONS, SALES, SEASON, SHIRT_FAME, SPONSOR_TERMS, type MerchKind, type MerchSubject } from '../../config/balance';
 import { groupOf } from '../../config/names';
 import { AUDIENCES } from '../../config/world';
-import { acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, createItem, declineOffer, deleteItem, renameItem, renegotiateContract, setBrands, setSalesJob } from '../../sim/actions';
+import { acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, clearShelf, createItem, declineOffer, deleteItem, placeItem, renameItem, renegotiateContract, setBrands, setItemPrice, setSalesJob } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { buyOutCost, channelName } from '../../sim/deals';
-import { buyBlocker, createBlocker, findItem, kindsFor } from '../../sim/commands/merch';
+import { buyBlocker, createBlocker, findItem, kindsFor, priceBlocker } from '../../sim/commands/merch';
 import { toCalendarDate } from '../../sim/calendar';
-import { boxPrice, inStorage, kindLabel, kindsOfShow, onShow, orderPackers, ordersBlocker, packingBlocker, shopHolds, shops, showHype, showOfItem, storageHolds, tillStaff, unitPrice, weeklyDemand } from '../../sim/merchandise';
+import { boxPrice, fairUnitPrice, groupHolds, groupOnShow, highestPrice, inStorage, kindLabel, kindsOfShow, onShow, orderPackers, ordersBlocker, packingBlocker, priceVerdict, shelfPieces, shops, showHype, showOfItem, soldThisWeek, storageHolds, tillStaff, unitPrice, weeklyDemand, type ShelfPiece } from '../../sim/merchandise';
 import { isUnlocked, lockedReason } from '../../sim/unlocks';
 import { employeesWithDesk, type Desks } from '../../sim/office';
 import { activeBrands, brandHolder, hasFreeShow, pointsForLevel, refusedShows, relationOf, renegotiatedMinimum, renegotiationBlocker, showForOffer, showListeners, showsForOffer, sponsorRate, unworkedBrands, workableBrands } from '../../sim/sales';
@@ -152,21 +152,101 @@ function ItemRow({ game, item }: { game: GameState; item: MerchItem }) {
     if (name.trim() && name.trim() !== item.name) run((s) => renameItem(s, item.id, name));
     else setName(item.name);
   };
+  const group = MERCH_KINDS[item.kind].group;
+  const pieces = shelfPieces(game).filter((p) => p.group === group);
+  const onPieces = pieces.filter((p) => p.piece.goods === item.id);
+  const free = pieces.filter((p) => p.piece.goods !== item.id);
+  const holdsText = (piece: ShelfPiece) => {
+    const there = game.merch.items.find((i) => i.id === piece.piece.goods);
+    return `${piece.label} · ${there ? there.name : 'empty'}`;
+  };
   return (
-    <div className="row small" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
-      <input value={name} maxLength={MERCH_NAME_MAX} aria-label="Item name" onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-      <span className="muted">{kindLabel(item.kind, year, show)}</span>
-      <span className="muted">
-        {Math.round(item.units)} left{price !== null ? ` · box ${formatMoney(Math.round(boxPrice(game, item)!))}, sells ${formatMoney(price)} a unit` : ' · no tapes yet'} · about {formatCount(Math.round(weeklyDemand(game, item)))} a week wanted
-      </span>
-      <input type="number" min={1} step={1} value={boxes} aria-label="Boxes to buy" style={{ width: '4.5rem' }} onChange={(e) => setBoxes(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
-      <button className="link" disabled={reason !== null} title={reason ?? undefined} onClick={() => run((s) => buyBoxes(s, item.id, boxes))}>
-        Buy {boxes === 1 ? '1 box' : `${boxes} boxes`}
-      </button>
-      {item.units <= 0 && (
-        <button className="link danger" onClick={() => run((s) => deleteItem(s, item.id))}>Delete</button>
-      )}
+    <div className="merch-item small">
+      <div className="merch-line">
+        <span className="merch-label">Item</span>
+        <input type="text" value={name} maxLength={MERCH_NAME_MAX} aria-label="Item name" onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+        <span className="muted">{kindLabel(item.kind, year, show)}</span>
+        {item.units <= 0 && <button className="link danger" onClick={() => run((s) => deleteItem(s, item.id))}>Delete</button>}
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Shelf</span>
+        {onPieces.length === 0 && <Tag tone="warning">On no shelf: it sells by order only</Tag>}
+        {onPieces.map((p) => (
+          <span key={p.piece.id}>
+            {p.label} <button className="link" aria-label={`Take ${item.name} off ${p.label}`} onClick={() => run((s) => clearShelf(s, p.piece.id))}>take off</button>
+          </span>
+        ))}
+        {pieces.length === 0 ? (
+          <span className="muted">The shop has no piece for it yet.</span>
+        ) : free.length > 0 && (
+          <select value="" aria-label={`Put ${item.name} on a shelf`} onChange={(e) => e.target.value && run((s) => placeItem(s, item.id, e.target.value))}>
+            <option value="">{onPieces.length === 0 ? 'Put on a shelf…' : 'Add another shelf…'}</option>
+            {free.map((p) => <option key={p.piece.id} value={p.piece.id}>{holdsText(p)}</option>)}
+          </select>
+        )}
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Price</span>
+        {price === null ? <span className="muted">no tapes yet</span> : <ItemPrice game={game} item={item} price={price} />}
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Stock</span>
+        <span>{Math.round(onShow(game, item))} on show · {Math.round(item.units - onShow(game, item))} in storage</span>
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Sales</span>
+        <span>{formatCount(Math.round(soldThisWeek(item)))} sold this week · about {formatCount(Math.round(weeklyDemand(game, item)))} a week wanted</span>
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Buy</span>
+        <input type="number" min={1} step={1} value={boxes} aria-label="Boxes to buy" style={{ width: '4.5rem' }} onChange={(e) => setBoxes(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+        <button className="link" disabled={reason !== null} title={reason ?? undefined} onClick={() => run((s) => buyBoxes(s, item.id, boxes))}>
+          Buy {boxes === 1 ? '1 box' : `${boxes} boxes`}
+        </button>
+        <span className="muted">a box is {formatMoney(Math.round(boxPrice(game, item) ?? 0))}</span>
+      </div>
     </div>
+  );
+}
+
+/** The price of an item: − and + with a typed value, advice when it is far from what sells, and a way back to the fair price (which is not shown). */
+function ItemPrice({ game, item, price }: { game: GameState; item: MerchItem; price: number }) {
+  const run = useGameStore((s) => s.run);
+  const [typed, setTyped] = useState<string | null>(null);
+  const fair = fairUnitPrice(game, item) ?? price;
+  const { min, step } = MERCH.price;
+  const max = highestPrice(fair);
+  const set = (value: number) => {
+    setTyped(null);
+    run((s) => setItemPrice(s, item.id, Math.min(max, Math.max(min, Math.round(value / step) * step))));
+  };
+  const verdict = priceVerdict(price, fair);
+  return (
+    <>
+      <span className="row price-field">
+        <button type="button" aria-label="Lower the price" disabled={price <= min} onClick={() => set(price - step)}>−</button>
+        <input
+          type="number"
+          inputMode="decimal"
+          min={min}
+          max={max}
+          step={step}
+          value={typed ?? String(price)}
+          aria-label={`Price of ${item.name}`}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            const value = Number(e.target.value);
+            if (e.target.value !== '' && priceBlocker(game, item.id, value) === null) run((s) => setItemPrice(s, item.id, value));
+          }}
+          onBlur={() => setTyped(null)}
+        />
+        <button type="button" aria-label="Raise the price" disabled={price >= max} onClick={() => set(price + step)}>+</button>
+        <span className="muted">euros</span>
+      </span>
+      {verdict === 'dear' && <Tag tone="warning">Too dear: few will buy</Tag>}
+      {verdict === 'cheap' && <Tag tone="warning">Too cheap: it looks poor</Tag>}
+      {item.price !== undefined && <button className="link" onClick={() => run((s) => setItemPrice(s, item.id, null))}>Use the fair price</button>}
+    </>
   );
 }
 
@@ -224,7 +304,7 @@ function MerchandisePanel({ game, desked }: { game: GameState; desked: Desks }) 
       ) : (
         <>
           <div className="small">
-            {MERCH_GROUPS.map((group) => `${GROUP_NAMES[group]}: ${Math.round(onShow(game, group))} of ${shopHolds(game, group)} on show`).join(' · ')} · {Math.round(inStorage(game))} in storage (room for {storageHolds(game)})
+            {MERCH_GROUPS.map((group) => `${GROUP_NAMES[group]}: ${Math.round(groupOnShow(game, group))} of ${groupHolds(game, group)} on show`).join(' · ')} · {Math.round(inStorage(game))} in storage (room for {storageHolds(game)})
           </div>
           <div className="small">
             {tills === 0 ? <Tag tone="warning">Nobody is on the till</Tag> : `${tills} on the till`} · {packers > 0 ? `${packers} on orders` : (blocker ?? 'Nobody is on orders')}

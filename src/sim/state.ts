@@ -34,6 +34,8 @@ export interface Furniture {
   condition: number;
   /** The day it was bought. What it sells for falls with its age (see `resaleValue`). */
   boughtOn: number;
+  /** The merchandise item this piece of a gift shop holds (0.24.0, #522): one item to a piece. Missing when the piece is empty. */
+  goods?: Id;
 }
 
 /** A fault in the building that makes a room unpleasant to work in until maintenance fixes it. */
@@ -364,6 +366,10 @@ export interface MerchItem {
   name: string;
   units: number;
   paid: number;
+  /** The price a unit sells for, as the player set it (0.24.0, #522); missing: the fair price of the era. */
+  price?: number;
+  /** Units sold on each of the last 7 days, the newest last. */
+  sold: number[];
 }
 
 /** The merchandise the company has made (0.24.0, #521). */

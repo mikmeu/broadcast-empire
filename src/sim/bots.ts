@@ -16,6 +16,7 @@ import {
   closeChannel,
   buyBoxes,
   createItem,
+  placeItem,
   buyNewsVan,
   buyHelicopter,
   sellHelicopter,
@@ -74,8 +75,8 @@ import { shiftOf, vanBlocker } from './newsVans';
 import { canHire, isUnlocked, tvChannelsOnAir } from './unlocks';
 import { weatherStudioOf } from './weather';
 import { hasRushNews, helicopterBlocker } from './helicopter';
-import { kindDemand, kindsOfShow, ordersBlocker, roomLeft, seasonsAired, sellsMerchandise, shopHolds } from './merchandise';
-import { buyBlocker, createBlocker, findItem } from './commands/merch';
+import { kindBlocker, kindDemand, kindsOfShow, ordersBlocker, roomLeft, seasonsAired, sellsMerchandise, shelfPieces, shopHolds } from './merchandise';
+import { createBlocker, findItem } from './commands/merch';
 import { adAppeal, adLimit, unsoldShare } from './adMinutes';
 import { breakInBlocker } from './breakingNewsBooking';
 import { isNewsGenre, leadStory } from './breakingNews';
@@ -2012,12 +2013,29 @@ function runGiftShop(state: GameState): GameState {
   }
   for (const channel of s.channels) make(channel.id, 'mug', 1);
   for (const host of s.employees.filter((e) => e.role === 'host')) make(host.id, 'shirt', 1);
-  // One piece for each shelf group an item needs.
+  // One piece for each shelf group an item needs, and a second one for tapes and clothes where two items are wanted and there is a free spot.
   const pieceFor: Record<MerchGroup, 'tapeShelf' | 'clothingTable' | 'posterStand' | 'toyShelf' | 'mugShelf'> = { tapes: 'tapeShelf', clothes: 'clothingTable', posters: 'posterStand', toys: 'toyShelf', mugs: 'mugShelf' };
+  const wantedIn = (group: MerchGroup) => {
+    const score = (item: MerchItem) => kindDemand(s, item.kind, item.subject, year, 100_000);
+    return s.merch.items.filter((i) => MERCH_KINDS[i.kind].group === group && kindBlocker(s, i.kind, i.subject, i.season) === null && score(i) > 0).sort((a, b) => score(b) - score(a));
+  };
   for (const group of MERCH_GROUPS) {
     const type = pieceFor[group];
     const now = find('giftShop')!;
-    if (s.merch.items.some((i) => MERCH_KINDS[i.kind].group === group) && !now.furniture.some((f) => f.type === type) && findFreeSpot(s, now, type)) s = must(autoPlaceFurniture(s, now.roomId, type));
+    const have = now.furniture.filter((f) => f.type === type).length;
+    const wanted = wantedIn(group).length;
+    const want = Math.min(Math.max(wanted, s.merch.items.some((i) => MERCH_KINDS[i.kind].group === group) ? 1 : 0), group === 'tapes' || group === 'clothes' ? 2 : 1);
+    if (have < want && findFreeSpot(s, now, type)) s = must(autoPlaceFurniture(s, now.roomId, type));
+  }
+  // Each piece holds the item the fans want the most that is not on a piece yet; one that has sold out gives way to another that is wanted.
+  for (const group of MERCH_GROUPS) {
+    const wanted = wantedIn(group);
+    for (const { piece } of shelfPieces(s).filter((p) => p.group === group)) {
+      const taken = new Set(shelfPieces(s).filter((p) => p.group === group).map((p) => p.piece.goods));
+      const current = s.merch.items.find((i) => i.id === piece.goods);
+      const next = wanted.find((i) => !taken.has(i.id));
+      if (next && (!current || !wanted.includes(current) || current.units <= 0)) s = attempt(s, (x) => placeItem(x, next.id, piece.id));
+    }
   }
   if (!s.employees.some(onTill) && s.candidates.some((c) => c.role === 'sales')) {
     s = hireBest(s, 'sales', 1);
@@ -2041,18 +2059,12 @@ function runGiftShop(state: GameState): GameState {
     const seller = newestSeller();
     if (seller) s = attempt(s, (x) => setSalesJob(x, seller.id, 'orders'));
   }
-  // Boxes: fill each group's shelves, shared between the items that are open. The shelves hold a few boxes: they go to the items the fans want the most.
-  for (const group of MERCH_GROUPS) {
-    const open = s.merch.items.filter((i) => MERCH_KINDS[i.kind].group === group && buyBlocker(s, i.id) === null);
-    const score = (item: MerchItem) => kindDemand(s, item.kind, item.subject, year, 100_000);
-    const wanted = open.filter((i) => score(i) > 0).sort((a, b) => score(b) - score(a));
-    const places = Math.max(1, Math.floor(shopHolds(s, group) / MERCH.box));
-    for (const item of wanted.slice(0, places)) {
-      const target = shopHolds(s, group) / Math.min(places, wanted.length);
-      const missing = target - (s.merch.items.find((i) => i.id === item.id)?.units ?? 0);
-      const boxes = Math.min(Math.floor(missing / MERCH.box), Math.floor(roomLeft(s, group) / MERCH.box));
-      if (boxes >= 1 && s.money > 150_000) s = attempt(s, (x) => buyBoxes(x, item.id, boxes));
-    }
+  // Boxes: fill the pieces of each item that stands on one, at the fair price (the bots set none).
+  for (const item of s.merch.items.filter((i) => shopHolds(s, i) > 0 && kindBlocker(s, i.kind, i.subject, i.season) === null)) {
+    const now = s.merch.items.find((i) => i.id === item.id)!;
+    const missing = shopHolds(s, now) - now.units;
+    const boxes = Math.min(Math.floor(missing / MERCH.box), Math.floor(roomLeft(s, now) / MERCH.box));
+    if (boxes >= 1 && s.money > 150_000) s = attempt(s, (x) => buyBoxes(x, item.id, boxes));
   }
   return s;
 }
