@@ -75,7 +75,7 @@ import { shiftOf, vanBlocker } from './newsVans';
 import { canHire, isUnlocked, tvChannelsOnAir } from './unlocks';
 import { weatherStudioOf } from './weather';
 import { hasRushNews, helicopterBlocker } from './helicopter';
-import { kindBlocker, kindDemand, kindsOfShow, ordersBlocker, roomLeft, seasonsAired, sellsMerchandise, shelfPieces, shopHolds } from './merchandise';
+import { demandFor, kindBlocker, kindsOfShow, ordersBlocker, roomLeft, seasonsAired, sellsMerchandise, shelfPieces, shopHolds } from './merchandise';
 import { createBlocker, findItem } from './commands/merch';
 import { adAppeal, adLimit, unsoldShare } from './adMinutes';
 import { breakInBlocker } from './breakingNewsBooking';
@@ -2016,7 +2016,7 @@ function runGiftShop(state: GameState): GameState {
   // One piece for each shelf group an item needs, and a second one for tapes and clothes where two items are wanted and there is a free spot.
   const pieceFor: Record<MerchGroup, 'tapeShelf' | 'clothingTable' | 'posterStand' | 'toyShelf' | 'mugShelf'> = { tapes: 'tapeShelf', clothes: 'clothingTable', posters: 'posterStand', toys: 'toyShelf', mugs: 'mugShelf' };
   const wantedIn = (group: MerchGroup) => {
-    const score = (item: MerchItem) => kindDemand(s, item.kind, item.subject, year, 100_000);
+    const score = (item: MerchItem) => demandFor(s, item, year, 100_000);
     return s.merch.items.filter((i) => MERCH_KINDS[i.kind].group === group && kindBlocker(s, i.kind, i.subject, i.season) === null && score(i) > 0).sort((a, b) => score(b) - score(a));
   };
   for (const group of MERCH_GROUPS) {
@@ -2024,7 +2024,7 @@ function runGiftShop(state: GameState): GameState {
     const now = find('giftShop')!;
     const have = now.furniture.filter((f) => f.type === type).length;
     const wanted = wantedIn(group).length;
-    const want = Math.min(Math.max(wanted, s.merch.items.some((i) => MERCH_KINDS[i.kind].group === group) ? 1 : 0), group === 'tapes' || group === 'clothes' ? 2 : 1);
+    const want = Math.min(Math.max(wanted, s.merch.items.some((i) => MERCH_KINDS[i.kind].group === group) ? 1 : 0), group === 'tapes' || group === 'clothes' ? 4 : 2);
     if (have < want && findFreeSpot(s, now, type)) s = must(autoPlaceFurniture(s, now.roomId, type));
   }
   // Each piece holds the item the fans want the most that is not on a piece yet; one that has sold out gives way to another that is wanted.
