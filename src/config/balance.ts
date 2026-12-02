@@ -959,6 +959,15 @@ export const MERCH = {
 };
 
 /**
+ * Deliveries (0.24.0, #523). Boxes you buy come on the vans of the next day: a morning van and an afternoon van, each with at most
+ * `vanBoxes` boxes. The clerks of the post room sort them into storage with the time their letters leave over (each person's worth of
+ * spare letter time sorts `unitsPerPerson` units), the parcels of orders first. A parcel pile holds `pile` units; the afternoon van takes
+ * the sorted parcels out and the money comes then. The office clock shows the vans at `morning` and `afternoon` o'clock, staying `stay` hours.
+ * Goods that wait in the post room longer than `stuckDays` days light the dot on the Merchandise tab.
+ */
+export const DELIVERY = { vanBoxes: 20, unitsPerPerson: 5, pile: 500, stuckDays: 3, morning: 9, afternoon: 14, stay: 0.5 };
+
+/**
  * Tapes by era and medium (0.21.0): from the year on, what a tape sells for, and how much is wanted (1 = a normal
  * demand). TV starts with no tapes at all; VHS is dear and niche in the 1970s, cheap and everywhere in the 1990s,
  * and DVD takes over by 2010. Radio sells cassettes throughout. You pay half the price.

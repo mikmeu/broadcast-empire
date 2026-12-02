@@ -599,3 +599,31 @@ describe('saves from before shelves and prices (#522)', () => {
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });
+
+// Version 97 (0.24.0, #523).
+describe('saves from before the deliveries (#523)', () => {
+  function oldGame(withShop: boolean) {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    if (withShop) s.rooms = [...s.rooms, { roomId: 'shop', name: 'Shop', floor: 1, x: 0, y: 20, w: 6, h: 5, door: { x: 1, z: 20 }, type: 'giftShop', furniture: [], cleanliness: 100, issue: null } as never];
+    s.merch.items = [{ id: 'mug', kind: 'mug', subject: 'x', season: 1, name: 'Mug', units: 80, paid: 80, sold: [] }] as never;
+    delete (s.merch as { deliveries?: unknown }).deliveries;
+    return s;
+  }
+
+  it('starts with nothing on its way and leaves the stock where it is', () => {
+    const loaded = fromSaveFile({ version: 96, savedAt: 1, state: oldGame(true) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.merch.deliveries).toEqual({ ordered: [], unsorted: [], parcels: [] });
+    expect(loaded.state.merch.items[0]!.units).toBe(80);
+  });
+
+  it('tells a game with a gift shop where the goods go now, and a game without one nothing', () => {
+    expect(fromSaveFile({ version: 96, savedAt: 1, state: oldGame(true) as never }).state.messages.some((m) => /delivery van/.test(m.text))).toBe(true);
+    expect(fromSaveFile({ version: 96, savedAt: 1, state: oldGame(false) as never }).state.messages.some((m) => /delivery van/.test(m.text))).toBe(false);
+  });
+
+  it('goes on after the move', () => {
+    const loaded = fromSaveFile({ version: 96, savedAt: 1, state: oldGame(true) as never });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});

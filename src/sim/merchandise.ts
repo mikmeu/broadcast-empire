@@ -11,6 +11,7 @@ import { toCalendarDate } from './calendar';
 import { mailLift } from './calls';
 import { hasPostRoom, isLicensed } from './content';
 import { employeesWithDesk, findRoom, isBroken, isFurnished, sharesWall, type Desks } from './office';
+import { addParcel, deliveriesStuck, onTheWay, pileLeft } from './deliveries';
 import { onOrders, onTill, salesGrade } from './staff';
 import { ownsTech } from './tech';
 import { isUnlocked } from './unlocks';
@@ -206,10 +207,16 @@ export const groupOnShow = (state: GameState, group: MerchGroup) => state.merch.
 /** Units in storage: the stock that does not fit on the pieces of its item, or that stands on no piece. */
 export const inStorage = (state: GameState) => state.merch.items.reduce((sum, i) => sum + Math.max(0, i.units - shopHolds(state, i)), 0);
 
-/** How many units an item has room for on top of what it has: its own pieces, and the storage that is left (if the shop has a piece for its group). */
+/** Units an item claims: what the house holds and what is on its way to it. Goods on their way have a place kept for them. */
+const claimed = (state: GameState, item: MerchItem) => item.units + onTheWay(state, item.id);
+
+/** Units of storage claimed: the goods, and those on their way, that do not fit on the pieces of their item. */
+const storageClaimed = (state: GameState) => state.merch.items.reduce((sum, i) => sum + Math.max(0, claimed(state, i) - shopHolds(state, i)), 0);
+
+/** How many units an item has room for on top of what it has and what is on its way: its own pieces, and the storage that is left (if the shop has a piece for its group). */
 export function roomLeft(state: GameState, item: MerchItem): number {
-  const shelf = Math.max(0, shopHolds(state, item) - item.units);
-  const spare = Math.max(0, storageHolds(state) - inStorage(state));
+  const shelf = Math.max(0, shopHolds(state, item) - claimed(state, item));
+  const spare = Math.max(0, storageHolds(state) - storageClaimed(state));
   return shelf + (groupHolds(state, GROUP_OF(item.kind)) > 0 ? spare : 0);
 }
 
@@ -221,10 +228,11 @@ export const tillStaff = (state: GameState, desked: Desks) => state.employees.fi
 
 /**
  * Whether the shop has goods but cannot sell them well: nobody is at a till, goods stand on no shelf, or an item's price is so far off that
- * nobody wants it (the dot on the Merchandise tab).
+ * nobody wants it, or goods wait in the post room for days (the dot on the Merchandise tab).
  */
 export const merchandiseStuck = (state: GameState, desked: Desks) => {
   if (!isUnlocked(state, 'merchandise') || shops(state).length === 0) return false;
+  if (deliveriesStuck(state)) return true;
   const stocked = state.merch.items.filter((i) => i.units > 0);
   return stocked.length > 0 && (tillStaff(state, desked).length === 0 || stocked.some((i) => shopHolds(state, i) === 0 || priceKept(state, i) === 0));
 };
@@ -428,8 +436,10 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
   const sellingShows = new Set<string>();
   const tillLeft = tillCapacity(draft, desked);
   const packers = orderPackers(draft, desked);
-  const ordersLeft = packers.reduce((sum, p) => sum + p.units, 0);
-  const refund = ordersLeft > 0 ? packers.reduce((sum, p) => sum + p.units * p.refund, 0) / ordersLeft : 0;
+  const packersCan = packers.reduce((sum, p) => sum + p.units, 0);
+  // The packers stop when the post room's parcel pile is full.
+  const ordersLeft = Math.min(packersCan, pileLeft(draft));
+  const refund = packersCan > 0 ? packers.reduce((sum, p) => sum + p.units * p.refund, 0) / packersCan : 0;
   let total = 0;
   const units: Record<string, number> = {};
   const rows = draft.merch.items
@@ -452,9 +462,10 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
     const sold = Math.min(r.item.units, r.walk * walkShare + orderSold);
     if (sold <= 0) continue;
     const orderPart = Math.min(sold, orderSold);
-    const money = price * (sold - orderPart * refund);
     takeFromStock(r.item, sold);
-    total += money;
+    // The till pays now. An order is packed as a parcel: the money comes when the afternoon van takes it away.
+    total += price * (sold - orderPart);
+    if (orderPart > 0) addParcel(draft, result, r.item, orderPart, price * orderPart * (1 - refund));
     units[r.item.id] = (units[r.item.id] ?? 0) + sold;
     if (showOfItem(draft, r.item)) sellingShows.add(r.item.subject);
   }
@@ -463,11 +474,13 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
     const today = units[item.id] ?? 0;
     if (today > 0 || (item.sold ?? []).some((n) => n > 0)) item.sold = [...(item.sold ?? []), today].slice(-7);
   }
-  if (total <= 0) return;
-  draft.money += total;
-  draft.ledger.revenue += total;
-  draft.ledger.merchandise += total;
-  result.merchandise = (result.merchandise ?? 0) + total;
+  if (Object.keys(units).length === 0) return;
+  if (total > 0) {
+    draft.money += total;
+    draft.ledger.revenue += total;
+    draft.ledger.merchandise += total;
+    result.merchandise = (result.merchandise ?? 0) + total;
+  }
   result.merchUnits = units;
   for (const id of sellingShows) {
     const show = draft.shows.find((s) => s.id === id);

@@ -1,0 +1,208 @@
+// Deliveries (0.24.0, #523): boxes you buy come on the vans of the next day, the clerks of the post room sort them into storage, and from
+// there they go to the shelves. Orders go the other way: the packers make parcels, the post room sorts them, and the afternoon van takes
+// them out and the money comes. Goods on their way are saved in `state.merch.deliveries`; `MerchItem.units` is what the house holds.
+// The numbers are in DELIVERY (config/balance.ts). Nothing here draws from the random stream.
+
+import { DELIVERY, MERCH, ORDERS, SUPPORT, POST } from '../config/balance';
+import type { Desks } from './office';
+import { helperRate, postSorted } from './upkeep';
+import type { DeliveriesDay, DayResult, GameState, Id, MerchItem, Parcel } from './state';
+
+const EPS = 1e-6;
+
+/** Units one van brings. */
+export const vanUnits = () => DELIVERY.vanBoxes * MERCH.box;
+
+// --- What is on its way ---
+
+/** Units of an item bought and not yet in storage: at the door's van, or in the post room. */
+export function onTheWay(state: Pick<GameState, 'merch'>, itemId: Id): number {
+  const { ordered, unsorted } = state.merch.deliveries;
+  return ordered.reduce((n, l) => (l.item === itemId ? n + l.units : n), 0) + unsorted.reduce((n, l) => (l.item === itemId ? n + l.units : n), 0);
+}
+
+/** Units of all items bought and not yet in storage. */
+export const incomingUnits = (state: Pick<GameState, 'merch'>) => onTheWay0(state.merch.deliveries.ordered) + onTheWay0(state.merch.deliveries.unsorted);
+const onTheWay0 = (lots: readonly { units: number }[]) => lots.reduce((n, l) => n + l.units, 0);
+
+/** Units waiting in the post room to be sorted into storage. */
+export const unsortedUnits = (state: Pick<GameState, 'merch'>) => onTheWay0(state.merch.deliveries.unsorted);
+
+/** Units of parcels in the post room: packed, sorted or not. */
+export const pileUnits = (state: Pick<GameState, 'merch'>) => onTheWay0(state.merch.deliveries.parcels);
+
+/** Units of parcels that wait to be sorted. */
+export const parcelsToSort = (state: Pick<GameState, 'merch'>) => onTheWay0(state.merch.deliveries.parcels.filter((p) => !p.sorted));
+
+/** Room left in the parcel pile. */
+export const pileLeft = (state: Pick<GameState, 'merch'>) => Math.max(0, DELIVERY.pile - pileUnits(state));
+
+/** Whether an item has anything on its way: bought, in the post room, or packed in a parcel. */
+export const hasGoodsOnTheWay = (state: Pick<GameState, 'merch'>, item: Pick<MerchItem, 'id'>) =>
+  onTheWay(state, item.id) > 0 || state.merch.deliveries.parcels.some((p) => p.item === item.id);
+
+/** What the incoming goods of an item cost, for clearing them. */
+export const incomingPaid = (state: Pick<GameState, 'merch'>, itemId: Id) =>
+  state.merch.deliveries.ordered.reduce((n, l) => (l.item === itemId ? n + l.paid : n), 0) + state.merch.deliveries.unsorted.reduce((n, l) => (l.item === itemId ? n + l.paid : n), 0);
+
+/** Whether goods have waited in the post room for more than DELIVERY.stuckDays days, or the parcel pile is full. */
+export const deliveriesStuck = (state: Pick<GameState, 'merch' | 'day'>) =>
+  state.merch.deliveries.unsorted.some((l) => state.day - l.arrived > DELIVERY.stuckDays) || pileLeft(state) <= 0;
+
+// --- The post room's time ---
+
+/** Units a day the clerks sort into storage: the time their letters leave over (the staff's post comes first), each person's worth of it sorting DELIVERY.unitsPerPerson. */
+export function sortCapacity(state: GameState, desked: Desks): number {
+  return Math.max(0, postSorted(state, desked) - state.employees.length) * DELIVERY.unitsPerPerson;
+}
+
+/** Why the post room sorts no goods, or null: no clerk at a sorting case, or all of their time goes to letters. */
+export function sortBlocker(state: GameState, desked: Desks): string | null {
+  if (!state.employees.some((e) => e.role === 'clerk' && desked.has(e.id))) return 'No clerk works at a sorting case in a post room.';
+  return sortCapacity(state, desked) > 0 ? null : 'The clerks’ time goes to the staff’s letters: another clerk would sort the goods.';
+}
+
+// --- A day ---
+
+/** The day's record, made when something first moves. */
+function dayOf(result: DayResult): DeliveriesDay {
+  return (result.deliveries ??= { arrived: 0, sortedIn: 0, packed: 0, sortedOut: 0, sent: 0 });
+}
+
+function addUnsorted(draft: GameState, item: Id, units: number, paid: number, pm: boolean): void {
+  const lots = draft.merch.deliveries.unsorted;
+  const same = lots.find((l) => l.item === item && l.arrived === draft.day && !!l.pm === pm);
+  if (same) {
+    same.units += units;
+    same.paid += paid;
+  } else lots.push(pm ? { item, units, paid, arrived: draft.day, pm } : { item, units, paid, arrived: draft.day });
+}
+
+/** A van brings up to a load of what was bought on an earlier day, the oldest first. */
+function bring(draft: GameState, result: DayResult, pm: boolean): void {
+  const d = draft.merch.deliveries;
+  let room = vanUnits();
+  const rest: typeof d.ordered = [];
+  for (const lot of d.ordered) {
+    if (lot.day >= draft.day || room <= EPS) {
+      rest.push(lot);
+      continue;
+    }
+    const n = Math.min(room, lot.units);
+    const paid = (lot.paid * n) / lot.units;
+    room -= n;
+    addUnsorted(draft, lot.item, n, paid, pm);
+    dayOf(result).arrived += n;
+    if (lot.units - n > EPS) rest.push({ ...lot, units: lot.units - n, paid: lot.paid - paid });
+  }
+  d.ordered = rest;
+}
+
+/** The morning van (about 9:00): what was bought on an earlier day. */
+export const morningVan = (draft: GameState, result: DayResult): void => bring(draft, result, false);
+
+/**
+ * The clerks sort, with the time their letters leave over: first the parcels of orders (the money waits in them), then the goods the vans
+ * brought, the oldest first. The goods of the afternoon van wait until the next day. Sorted goods join the stock of their item; the shelves
+ * fill from it as they did before.
+ */
+export function sortGoods(draft: GameState, result: DayResult, desked: Desks): void {
+  const d = draft.merch.deliveries;
+  if (d.unsorted.length === 0 && d.parcels.every((p) => p.sorted)) return;
+  let time = sortCapacity(draft, desked);
+  const today = dayOf(result);
+  const parcels: Parcel[] = [];
+  const addSorted = (p: Parcel) => {
+    const same = parcels.find((q) => q.sorted && q.item === p.item);
+    if (same) {
+      same.units += p.units;
+      same.money += p.money;
+    } else parcels.push(p);
+  };
+  for (const p of d.parcels) {
+    if (p.sorted) addSorted(p);
+    else if (time <= EPS) parcels.push(p);
+    else {
+      const n = Math.min(time, p.units);
+      time -= n;
+      today.sortedOut += n;
+      addSorted({ ...p, units: n, money: (p.money * n) / p.units, sorted: true });
+      if (p.units - n > EPS) parcels.push({ ...p, units: p.units - n, money: p.money - (p.money * n) / p.units });
+    }
+  }
+  d.parcels = parcels;
+  const rest: typeof d.unsorted = [];
+  for (const lot of d.unsorted) {
+    const item = draft.merch.items.find((i) => i.id === lot.item);
+    if (!item) continue;
+    if ((lot.pm && lot.arrived >= draft.day) || time <= EPS) {
+      rest.push(lot);
+      continue;
+    }
+    const n = Math.min(time, lot.units);
+    const paid = (lot.paid * n) / lot.units;
+    time -= n;
+    item.units += n;
+    item.paid += paid;
+    today.sortedIn += n;
+    if (lot.units - n > EPS) rest.push({ ...lot, units: lot.units - n, paid: lot.paid - paid });
+  }
+  d.unsorted = rest;
+}
+
+/** A packed order joins the parcel pile, to be sorted and sent. `money` is what it pays, after the refunds. */
+export function addParcel(draft: GameState, result: DayResult, item: MerchItem, units: number, money: number): void {
+  const same = draft.merch.deliveries.parcels.find((p) => !p.sorted && p.item === item.id);
+  if (same) {
+    same.units += units;
+    same.money += money;
+  } else draft.merch.deliveries.parcels.push({ item: item.id, name: item.name, units, money, sorted: false });
+  dayOf(result).packed += units;
+}
+
+/** The afternoon van (about 14:00): takes the sorted parcels out, and the money comes; and brings its own load for the post room. */
+export function afternoonVan(draft: GameState, result: DayResult): void {
+  const d = draft.merch.deliveries;
+  const sent = d.parcels.filter((p) => p.sorted);
+  if (sent.length > 0) {
+    const money = sent.reduce((n, p) => n + p.money, 0);
+    dayOf(result).sent += sent.reduce((n, p) => n + p.units, 0);
+    d.parcels = d.parcels.filter((p) => !p.sorted);
+    if (money > 0) {
+      draft.money += money;
+      draft.ledger.revenue += money;
+      draft.ledger.merchandise += money;
+      result.merchandise = (result.merchandise ?? 0) + money;
+    }
+  }
+  bring(draft, result, true);
+}
+
+// --- For the Deliveries tab ---
+
+/** Which stage holds the goods back, and why: for the tag and the sentence on the tab, or null when the flow runs. */
+export function deliveryProblem(state: GameState, desked: Desks): { stage: 'post' | 'parcels'; text: string } | null {
+  const waiting = unsortedUnits(state) + parcelsToSort(state);
+  const blocker = sortBlocker(state, desked);
+  if (waiting > 0 && blocker) return { stage: 'post', text: blocker };
+  if (pileLeft(state) <= 0) return { stage: 'parcels', text: 'The parcel pile is full: orders wait until the post room has sorted some out.' };
+  if (waiting > sortCapacity(state, desked) * (DELIVERY.stuckDays + 1) && sortCapacity(state, desked) > 0) return { stage: 'post', text: 'The goods come faster than the clerks sort them: another clerk would help.' };
+  return null;
+}
+
+/** What the people of a stage would be, for a number of units sent out a week: packers and clerks needed, from your own staff's average (skill 50 if you have none). */
+export function staffFor(state: GameState, desked: Desks, perWeek: number): { packers: number; clerks: number; packersHave: number; clerksHave: number } {
+  const units = Math.max(0, perWeek) / 7;
+  const mine = state.employees.filter((e) => e.role === 'clerk' && desked.has(e.id));
+  const rate = mine.length > 0 ? mine.reduce((n, e) => n + helperRate(state, e, desked), 0) / mine.length : SUPPORT.skillBase + 0.5;
+  const band = ORDERS.bands.find((b) => b.from >= 50) ?? ORDERS.bands[0]!;
+  const packer = (band.perWeek * ORDERS.units) / 7;
+  // Letters come first: the goods in and the parcels out, the same number of units, each take DELIVERY.unitsPerPerson to a person's worth of time.
+  const people = state.employees.length + (2 * units) / DELIVERY.unitsPerPerson;
+  return {
+    packers: Math.max(0, Math.ceil(units / packer - 1e-9)),
+    clerks: Math.ceil(people / (POST.staffEach * rate) - 1e-9),
+    packersHave: state.employees.filter((e) => e.role === 'sales' && e.salesJob === 'orders').length,
+    clerksHave: mine.length,
+  };
+}

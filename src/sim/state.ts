@@ -372,9 +372,41 @@ export interface MerchItem {
   sold: number[];
 }
 
+/** Boxes bought and not yet at the door (0.24.0, #523): they come on the vans of a later day than `day`. Merged per item and day. */
+export interface OrderedGoods { item: Id; units: number; paid: number; day: number }
+
+/** Goods the van brought, waiting in the post room to be sorted into storage. An afternoon load (`pm`) waits until the next day. Merged per item, day and van. */
+export interface UnsortedGoods { item: Id; units: number; paid: number; arrived: number; pm?: boolean }
+
+/** A packed order: its units are sold already, and the money comes when the afternoon van takes it. `money` is what it pays, after the refunds. Merged per item and sorting. */
+export interface Parcel { item: Id; name: string; units: number; money: number; sorted: boolean }
+
+/** Goods on their way (0.24.0, #523). Their units are not in `MerchItem.units`, which is what the house holds and can sell. */
+export interface Deliveries {
+  ordered: OrderedGoods[];
+  unsorted: UnsortedGoods[];
+  parcels: Parcel[];
+}
+
+/** What went through the deliveries on a day (0.24.0, #523), in units. */
+export interface DeliveriesDay {
+  /** Brought by the vans. */
+  arrived: number;
+  /** Sorted from the post room into storage. */
+  sortedIn: number;
+  /** Packed as parcels. */
+  packed: number;
+  /** Parcels sorted for the afternoon van. */
+  sortedOut: number;
+  /** Taken away by the afternoon van. */
+  sent: number;
+}
+
 /** The merchandise the company has made (0.24.0, #521). */
 export interface Merchandise {
   items: MerchItem[];
+  /** Goods on their way (0.24.0, #523). */
+  deliveries: Deliveries;
 }
 
 /** careful: fewer lawsuits and a smaller audience; bold: more of both. See LEGAL in config/balance.ts. */
@@ -917,6 +949,8 @@ export interface DayResult {
   merchandise?: number;
   /** Units sold today by item (0.24.0; by show before), for the shoppers in the shop and the tab. */
   merchUnits?: Record<Id, number>;
+  /** What the vans, the post room and the packers moved today (0.24.0, #523); missing when nothing moved. */
+  deliveries?: DeliveriesDay;
 }
 
 export interface WeeklyReport {

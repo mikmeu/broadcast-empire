@@ -27,7 +27,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 96;
+export const SAVE_VERSION = 97;
 
 export interface SaveFile {
   version: number;
@@ -1069,6 +1069,16 @@ const MIGRATIONS: Record<number, Migration> = {
     const off = s.merch.items.filter((i: any) => i.units > 0 && !s.rooms.some((r: any) => r.type === 'giftShop' && r.furniture.some((f: any) => f.goods === i.id)));
     if (off.length > 0) {
       addMessage(s, 'warning', `Each piece of the gift shop now holds one item you pick. These stand on no shelf and sell only by order: ${off.map((i: any) => i.name).join(', ')}. Put them on a shelf in the Merchandise tab.`, undefined, undefined, undefined, 'salesReports');
+    }
+    return s;
+  },
+  // Deliveries (0.24.0, #523): boxes come on vans and the post room sorts them into storage; orders go through the post room and the afternoon
+  // van. Nothing is on its way yet, and all stock stays where it is. A game with a gift shop is told where the goods go now.
+  96: (old) => {
+    const s = structuredClone(old) as any;
+    s.merch.deliveries = { ordered: [], unsorted: [], parcels: [] };
+    if (s.rooms.some((r: any) => r.type === 'giftShop')) {
+      addMessage(s, 'warning', 'Boxes you buy now come on a delivery van the next day, and the clerks of the post room sort them into storage with the time their letters leave over: a post room with a clerk is needed. Orders go out through the post room and the afternoon van. The Deliveries tab in Merchandise shows the flow and where it is stuck.', undefined, undefined, undefined, 'salesReports');
     }
     return s;
   },

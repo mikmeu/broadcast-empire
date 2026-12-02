@@ -2,6 +2,7 @@
 
 import { GROUP_NAMES, MERCH, MERCH_KINDS, MERCH_NAME_MAX, SEASON, type MerchKind } from '../../config/balance';
 import { GROUP_OF, boxPrice, defaultItemName, fairUnitPrice, groupHolds, highestPrice, kindBlocker, kindsOfShow, roomLeft, shelfPieces, shopHolds, shops } from '../merchandise';
+import { hasGoodsOnTheWay } from '../deliveries';
 import { takeOffShelves } from '../merchClear';
 import { isUnlocked, lockedReason } from '../unlocks';
 import { newId, type GameState, type Id, type MerchItem } from '../state';
@@ -52,6 +53,7 @@ export function deleteItem(state: GameState, itemId: Id): ActionResult {
     const item = draft.merch.items.find((i) => i.id === itemId);
     if (!item) return fail('That item doesn’t exist.');
     if (item.units > 0) return fail('It still has goods: let them sell first.');
+    if (hasGoodsOnTheWay(draft, item)) return fail('Goods of it are still on their way: let them arrive and sell first.');
     draft.merch.items = draft.merch.items.filter((i) => i.id !== itemId);
     takeOffShelves(draft, [itemId]);
   });
@@ -132,7 +134,7 @@ export function buyBlocker(state: GameState, itemId: Id, count = 1): string | nu
   return null;
 }
 
-/** Buys boxes of an item: each holds MERCH.box units. They stand in the shop and in storage until they sell. Any whole number of boxes from 1. */
+/** Buys boxes of an item: each holds MERCH.box units. They come on a van the next day, and the post room sorts them into storage. Any whole number of boxes from 1. */
 export function buyBoxes(state: GameState, itemId: Id, count: number): ActionResult {
   return act(state, (draft) => {
     if (!Number.isInteger(count) || count < 1) return fail('Buy at least one box.');
@@ -142,8 +144,13 @@ export function buyBoxes(state: GameState, itemId: Id, count: number): ActionRes
     const cost = boxPrice(draft, item)! * count;
     const paid = pay(draft, cost, 'merchStock');
     if (paid) return fail(`Not enough money (${formatEuro(cost)} needed).`);
-    item.units += count * MERCH.box;
-    item.paid += cost;
+    // The boxes come on a van of the next day and the post room sorts them into storage (0.24.0, #523).
+    const lots = draft.merch.deliveries.ordered;
+    const same = lots.find((l) => l.item === itemId && l.day === draft.day);
+    if (same) {
+      same.units += count * MERCH.box;
+      same.paid += cost;
+    } else lots.push({ item: itemId, units: count * MERCH.box, paid: cost, day: draft.day });
   });
 }
 
