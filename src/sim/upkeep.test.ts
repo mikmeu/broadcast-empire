@@ -82,6 +82,41 @@ describe('cleanliness', () => {
   });
 });
 
+describe('support staff spread out (#513)', () => {
+  const dirtied = (cleaners: number, levels: number[]) => {
+    const s = station();
+    levels.forEach((level, i) => (s.rooms[i]!.cleanliness = level));
+    const people = Array.from({ length: cleaners }, () => add(s, 'cleaner'));
+    const next = tick(s);
+    const ids = people.map((p) => next.employees.find((e) => e.id === p.id)!.location);
+    return { ids, rooms: s.rooms.slice(0, levels.length).map((r) => r.roomId) };
+  };
+
+  it('three cleaners go to three different rooms, the first to the dirtiest', () => {
+    const { ids, rooms } = dirtied(3, [50, 20, 30]);
+    expect(ids).toEqual([rooms[1], rooms[2], rooms[0]]);
+  });
+
+  it('more cleaners than rooms double up evenly, the worst room first', () => {
+    const count = station().rooms.length;
+    const { ids, rooms } = dirtied(count + 1, Array.from({ length: count }, (_, i) => 20 + i));
+    expect(new Set(ids.slice(0, count)).size).toBe(count);
+    expect(ids[0]).toBe(rooms[0]);
+    expect(ids[count]).toBe(rooms[0]);
+  });
+
+  it('technicians spread over the rooms with worn items, once per room', () => {
+    const s = station();
+    const worn = s.rooms.find((r) => r.furniture.length > 0)!;
+    worn.furniture.forEach((f) => (f.condition = 10));
+    const people = [add(s, 'technician'), add(s, 'technician')];
+    const next = tick(s);
+    const places = people.map((p) => next.employees.find((e) => e.id === p.id)!.location);
+    // Worn items in one room count as one room: the two technicians do not both stand in it.
+    expect(places.filter((p) => p === worn.roomId).length).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('equipment condition', () => {
   it('wears every day, except durable furniture', () => {
     const s = tick(ok(addMissingEquipment(ok(setRoomType(ok(setUpPostRoom(ok(rentRoom(station(), SPARE)))), SPARE, 'library')), SPARE)));
