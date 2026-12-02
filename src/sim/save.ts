@@ -27,7 +27,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 94;
+export const SAVE_VERSION = 95;
 
 export interface SaveFile {
   version: number;
@@ -1001,6 +1001,48 @@ const MIGRATIONS: Record<number, Migration> = {
   },
   // A flex worker's standing choice (0.23.1, #499): `FlexWorker.focus` is optional, and a flex worker without one stands in for anyone but a host, as before.
   93: (old) => structuredClone(old),
+  // Merchandise items (0.24.0, #521): the three lines become items you name. The shelf pieces get new names; each show's stock of a line becomes an
+  // item of a kind its genre still sells, and what it no longer sells (news, talk, clothes of a kids' show, all gifts) becomes mugs of the channel
+  // that airs the show, else of the first channel, else it is paid back at cost. Stock that lands on one item adds its units and cost. `daysAired`
+  // was never saved: a show with fans of 0.4 or more, or with tapes, has had its first seasons. The old ids and genre lists are frozen here.
+  94: (old) => {
+    const s = structuredClone(old) as any;
+    const renamed: Record<string, string> = { shelfBags: 'mugShelf', displayCans: 'posterStand', displayFlowers: 'toyShelf' };
+    for (const room of s.rooms) for (const f of room.furniture) f.type = renamed[f.type] ?? f.type;
+    for (const f of s.storage ?? []) f.type = renamed[f.type] ?? f.type;
+    const tapeKind: Record<string, string> = { top40: 'mixtape', rock: 'mixtape', classical: 'mixtape', radioDrama: 'seasonTape', soap: 'seasonTape', sitcom: 'seasonTape', reality: 'seasonTape', talentShow: 'seasonTape', kids: 'seasonTape' };
+    const clothingGenres = ['soap', 'sitcom', 'reality', 'talentShow'];
+    const items: any[] = [];
+    const add = (kind: string, subject: string, season: number, name: string, units: number, paid: number) => {
+      const found = items.find((i) => i.kind === kind && i.subject === subject && i.season === season);
+      if (found) {
+        found.units += units;
+        found.paid += paid;
+      } else items.push({ id: newId(s, 'mi'), kind, subject, season, name, units, paid });
+    };
+    for (const show of s.shows) {
+      const stock = show.stock ?? {};
+      const hadTapes = (stock.tapes?.units ?? 0) > 0;
+      show.daysAired = (show.fans ?? 0) >= 0.4 || hadTapes ? 90 : 0;
+      const channel = s.channels.find((c: any) => c.schedule.includes(show.id)) ?? s.channels[0];
+      const toMug = (units: number, paid: number) => {
+        if (channel) add('mug', channel.id, 1, `${channel.name}: mug`, units, paid);
+        else s.money += paid;
+      };
+      for (const line of ['tapes', 'clothes', 'gifts'] as const) {
+        const { units = 0, paid = 0 } = stock[line] ?? {};
+        if (units <= 0) continue;
+        if (line === 'tapes' && tapeKind[show.genre]) {
+          const kind = tapeKind[show.genre]!;
+          add(kind, show.id, 1, `${show.name}: ${kind === 'mixtape' ? 'mixtape' : 'season 1'}`, units, paid);
+        } else if (line === 'clothes' && clothingGenres.includes(show.genre)) add('clothing', show.id, 1, `${show.name}: clothing`, units, paid);
+        else toMug(units, paid);
+      }
+      delete show.stock;
+    }
+    s.merch = { items };
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */

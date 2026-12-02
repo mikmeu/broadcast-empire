@@ -6,6 +6,7 @@ import { SLOTS, getRegion, type Medium, type RegionId } from '../../config/world
 import { barPlayer } from '../auctions';
 import { formatDate } from '../calendar';
 import { barredUntil, freeLicenses, licensePrice, licenseTermDays, MEDIUM_NAMES, playerLicensePrice, startReputation } from '../licenses';
+import { clearItemsOf } from '../merchClear';
 import { checkMilestones } from '../milestones';
 import { rivalHostEmployee } from '../poaching';
 import { findRivalChannel, keptRegions, takeoverBlocker, takeoverPrice, takeoverSince, wholeTakeoverBlocker, wholeTakeoverHosts, wholeTakeoverPrice } from '../takeovers';
@@ -270,7 +271,9 @@ export function createChannel(state: GameState, input: ChannelInput & { medium?:
 /** Closes a channel: its licenses are given back and its campaigns and social media account stop. Its shows stay. */
 export function closeChannel(state: GameState, channelId: Id): ActionResult {
   return act(state, (draft) => {
-    if (!draft.channels.some((c) => c.id === channelId)) return fail('That channel doesn’t exist.');
+    const channel = draft.channels.find((c) => c.id === channelId);
+    if (!channel) return fail('That channel doesn’t exist.');
+    clearItemsOf(draft, channelId, `the mugs of ${channel.name}`);
     draft.channels = draft.channels.filter((c) => c.id !== channelId);
     draft.licenses = draft.licenses.filter((l) => l.channelId !== channelId);
     draft.campaigns = draft.campaigns.filter((c) => c.targetId !== channelId);

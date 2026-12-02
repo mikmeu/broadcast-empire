@@ -206,6 +206,8 @@ describe('rooms in the save (Phase 13a)', () => {
       ...s,
       unlocked: [],
       floorsUnlocked: 0,
+      // (The days a show has aired were never saved before 0.24.0: the migration guesses them (#521).)
+      shows: s.shows.map(({ daysAired: _daysAired, ...show }) => show),
       // (An employee has a conduct once the save has a migration for it (0.22.0); an old test save has none.)
       employees: s.employees.map(({ conduct: _conduct, ...e }) => e),
       // (A license has a record once the save has a migration for it (0.19.0); a new one has none until a complaint is upheld (#254).)

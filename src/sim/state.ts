@@ -4,7 +4,7 @@
 // are built in newGame.ts.
 
 import type { Look } from '../config/looks';
-import type { Difficulty, MerchLine, OwnEventKind, ThemeWeekKind } from '../config/balance';
+import type { Difficulty, MerchKind, OwnEventKind, ThemeWeekKind } from '../config/balance';
 import type { Format, GenreId } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
 import type { MapFile } from '../mods/mapFile';
@@ -344,16 +344,31 @@ export interface Show {
   fans?: number;
   /** How much the show is the talk of the day, 0–1 (0.21.0): it fades, and awards, a good run and a campaign lift it. Merchandise sells on it. */
   hype?: number;
-  /** Boxes of merchandise bought for the show (0.21.0), by line. */
-  stock?: Partial<Record<MerchLine, MerchStock>>;
+  /** Days the show has been on the air (0.24.0, #521): 90 make a season (SEASON in config/balance.ts). The merchandise of its seasons follows. */
+  daysAired?: number;
   /** Set once the show's merchandise has first sold, so the player is told only once. */
   sells?: boolean;
 }
 
-/** The goods of one line bought for a show: the units left, and what they cost (for clearing them at a loss). */
-export interface MerchStock {
+/**
+ * An item of merchandise (0.24.0, #521): one kind of goods for one subject (a show, a channel or a host), with a name the player gives it,
+ * the units left in the shop and storage, and what they cost (for clearing them at a loss). One item to a subject, kind and season.
+ */
+export interface MerchItem {
+  id: Id;
+  kind: MerchKind;
+  /** The id of the show, the channel or the host it is made for. */
+  subject: Id;
+  /** A season tape's season; a box set's first season; else 1. */
+  season: number;
+  name: string;
   units: number;
   paid: number;
+}
+
+/** The merchandise the company has made (0.24.0, #521). */
+export interface Merchandise {
+  items: MerchItem[];
 }
 
 /** careful: fewer lawsuits and a smaller audience; bold: more of both. See LEGAL in config/balance.ts. */
@@ -894,7 +909,7 @@ export interface DayResult {
   calls?: CallsDay;
   /** What the gift shop sold for today, after refunds (0.21.0); a show off the air can sell too. Missing when nothing sold. */
   merchandise?: number;
-  /** Units sold today by show (0.21.0), for the shoppers in the shop and the tab. */
+  /** Units sold today by item (0.24.0; by show before), for the shoppers in the shop and the tab. */
   merchUnits?: Record<Id, number>;
 }
 
@@ -1226,6 +1241,8 @@ export interface GameState {
    * player has time to build a shop. Missing: no grace.
    */
   merchGraceUntil?: number;
+  /** The items of merchandise the company sells (0.24.0, #521). See sim/merchandise.ts. */
+  merch: Merchandise;
 }
 
 /** A streaming service of the player's: every show and title on demand, for a monthly price (0.18.0). */

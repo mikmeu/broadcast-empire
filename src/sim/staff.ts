@@ -4,6 +4,7 @@ import { ADS, BRANDS, MANAGER, TALENT, TRAINING, WORKSHOP, XP } from '../config/
 import { roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
 import { salaryFor } from './economy';
+import { clearItemsOf } from './merchClear';
 import { employeesWithDesk, findRoom, isFurnished, needsDesk, type Desks } from './office';
 import type { Rng } from './rng';
 import { isAway, onStrike } from './teams';
@@ -264,6 +265,8 @@ export function airtimeChannels(state: GameState, desked: Desks): Map<Id, { sell
 
 /** Takes someone off the payroll and out of every show, channel and campaign they worked on. */
 export function removeEmployee(draft: GameState, employeeId: Id): void {
+  const leaving = draft.employees.find((e) => e.id === employeeId);
+  if (leaving) clearItemsOf(draft, employeeId, `the shirts of ${leaving.name}`);
   unassign(draft, employeeId);
   draft.employees = draft.employees.filter((e) => e.id !== employeeId);
   draft.poachOffers = draft.poachOffers.filter((o) => o.hostId !== employeeId);
