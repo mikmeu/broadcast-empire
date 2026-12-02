@@ -33,10 +33,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { yearRecord, market, purchasesMade, takeChannelFigures, takeTvFigures, tallyChannelDay, tallyPurchase, tallyTaken, tallyTvDay, type ChannelTallies, type TvTallies, type GameRecord, type Purchase, type YearRecord } from '../src/sim/sweep';
-import { ACTIVE_REGIONS, DIFFICULTIES, type Difficulty } from '../src/config/balance';
+import { ACTIVE_REGIONS, DIFFICULTIES, MERCH, type Difficulty } from '../src/config/balance';
 import type { RegionId } from '../src/config/world';
 import { atHome, capitalBot, growthBot, leaveOutProblem, networkBot, neglectfulBot, noSupportBot, researchBot, sensibleBot, streamBot, tvBot, without, type LeftOut } from '../src/sim/bots';
 import { toCalendarDate } from '../src/sim/calendar';
+import { christmasSpell } from '../src/sim/busySpells';
+import { pileLeft } from '../src/sim/deliveries';
 import { oldShareToday, ordersBlocker } from '../src/sim/merchandise';
 import { onOrders } from '../src/sim/staff';
 import { companyValue } from '../src/sim/economy';
@@ -151,6 +153,11 @@ let merchPeriod = tally();
 const merchTotal = tally();
 const merchOrders = tally();
 let ordersOpen = '';
+/** Busy spells (0.24.0, #524): gift shop income by calendar month, Black Friday to Christmas against the rest of the year (income and days), boxes left on 1 January, and days the parcel pile was full. */
+const merchMonths = new Array<number>(12).fill(0);
+const merchSpell = { spell: { sold: 0, days: 0 }, rest: { sold: 0, days: 0 } };
+const boxesOnJan1: string[] = [];
+let pileFullDays = 0;
 /** For --json: the yearly figures, and the month Uncle Tabby saved the company. */
 const yearRecords: YearRecord[] = [];
 /** For --json: each channel's own revenue and costs in the year so far (#436). */
@@ -183,6 +190,13 @@ while (state.day < endDay && !state.bankrupt) {
     t.boxes += merchToday.boxes;
     t.old += merchToday.old;
   }
+  // The day that was just played is `before.day`: its sales are in the month and the spell it fell in.
+  const spelled = merchSpell[christmasSpell(before.day) ? 'spell' : 'rest'];
+  spelled.sold += merchToday.sold;
+  spelled.days += 1;
+  merchMonths[toCalendarDate(before.day).month - 1]! += merchToday.sold;
+  if (pileLeft(state) <= 0) pileFullDays += 1;
+  if (toCalendarDate(state.day).month === 1 && toCalendarDate(state.day).dayOfMonth === 1) boxesOnJan1.push(`${toCalendarDate(state.day).year}: ${Math.round(state.merch.items.reduce((sum, i) => sum + i.units, 0) / MERCH.box)}`);
   const tvToday = state.lastDay?.channels.filter((c) => c.isPlayer && c.medium === 'tv').reduce((sum, c) => sum + c.slots.reduce((x, slot) => x + slot.revenue, 0), 0) ?? 0;
   const allToday = state.lastDay?.channels.filter((c) => c.isPlayer).reduce((sum, c) => sum + c.slots.reduce((x, slot) => x + slot.revenue, 0), 0) ?? 0;
   tvRevenue += tvToday;
@@ -243,6 +257,12 @@ console.table(rows);
 const firstProfit = state.monthlyReports.findIndex((r) => r.net > 0);
 if (firstTvMonth) console.log(`First TV channel: ${firstTvMonth}; TV earned ${Math.round((100 * tvTotal) / Math.max(1, revenueTotal))}% of all ad revenue`);
 console.log(`Gift shop, whole run: sold ${euro(merchTotal.sold)}, boxes bought ${euro(merchTotal.boxes)}, old share ${euro(merchTotal.old)}`);
+console.log(`Gift shop per month (all years, euro): ${merchMonths.map((n, i) => `${i + 1}: ${euro(n)}`).join(', ')}`);
+{
+  const perDay = (t: { sold: number; days: number }) => t.sold / Math.max(1, t.days);
+  console.log(`Gift shop per day: Black Friday to Christmas ${euro(perDay(merchSpell.spell))} (${merchSpell.spell.days} days), the rest of the year ${euro(perDay(merchSpell.rest))} (${merchSpell.rest.days} days), lift ${(perDay(merchSpell.spell) / Math.max(1, perDay(merchSpell.rest))).toFixed(2)}×`);
+  console.log(`Gift shop: boxes left on 1 January ${boxesOnJan1.join(', ') || 'none counted'}; days the parcel pile was full ${pileFullDays}`);
+}
 if (ordersOpen) console.log(`Gift shop, since orders opened (${ordersOpen}): sold ${euro(merchOrders.sold)}, boxes ${euro(merchOrders.boxes)}, net ${euro(merchOrders.sold - merchOrders.boxes)}, old share ${euro(merchOrders.old)}, net / old ${(((merchOrders.sold - merchOrders.boxes)) / Math.max(1, merchOrders.old)).toFixed(2)}`);
 const firstLead = rows.findIndex((r) => r.leader === 'yes');
 console.log(`First profitable month: ${firstProfit === -1 ? 'never' : `month ${firstProfit + 1}`}`);

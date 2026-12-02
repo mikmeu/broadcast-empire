@@ -4,7 +4,8 @@ import { MARKETING, OWN_EVENTS, SOCIAL, OWN_EVENT_LIMITS, type OwnEventKind, typ
 import { themeWeekBlocker, themeWeekCost } from '../themeWeekBooking';
 import { channelRegions } from '../broadcast';
 import { spend, weeklyCost } from '../economy';
-import { ownEventBlocker, ownEventCost, ownEventPrestige, venueName, type EventVenue } from '../ownEvents';
+import { shops } from '../merchandise';
+import { isOutside, ownEventBlocker, ownEventCost, ownEventPrestige, venueName, type EventVenue } from '../ownEvents';
 import { freeMarketer } from '../marketing';
 import { employeesWithDesk } from '../office';
 import { isUnlocked, lockedReason } from '../unlocks';
@@ -132,6 +133,7 @@ export function stageEvent(state: GameState, channelId: Id, kind: OwnEventKind, 
     channel.lastEvent = { day: draft.day, kind, venue, hostId: host?.id ?? null };
     const where = venueName(draft, venue);
     addHeadline(draft, `${channel.name} stages a ${spec.name.toLowerCase()} at ${where}${host ? `, presented by ${host.name}` : ''}.`);
-    addMessage(draft, 'good', `The ${spec.name.toLowerCase()} at ${where} was a success: ${channel.name}’s reputation is up${host ? `, ${host.name} is more famous` : ''}, and you earned ${prestige} prestige.`, undefined, undefined, 'marketing');
+    const shopBusy = !isOutside(venue) && isUnlocked(draft, 'merchandise') && shops(draft).length > 0 ? ' The gift shop is busier today and tomorrow.' : '';
+    addMessage(draft, 'good', `The ${spec.name.toLowerCase()} at ${where} was a success: ${channel.name}’s reputation is up${host ? `, ${host.name} is more famous` : ''}, and you earned ${prestige} prestige.${shopBusy}`, undefined, undefined, 'marketing');
   });
 }

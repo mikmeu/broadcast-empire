@@ -1,4 +1,5 @@
 import { isUnlocked } from '../../sim/unlocks';
+import { shops } from '../../sim/merchandise';
 import { LockNote } from '../components';
 import { useState } from 'react';
 import { MARKETING, OWN_EVENTS, OWN_EVENT_LIMITS, SOCIAL, type OwnEventKind } from '../../config/balance';
@@ -136,6 +137,7 @@ function EventsPanel({ game }: { game: GameState }) {
       </label>
       <p className="muted small">
         {isOutside(venue) ? VENUES[venue].about : hallBlocker(game, halls.find((h) => h.roomId === venue)!) ?? 'Your own hall: no rent to pay.'}
+        {!isOutside(venue) && isUnlocked(game, 'merchandise') && shops(game).length > 0 && ' The gift shop will be busier for two days.'}
         {host ? '' : ' No host on this channel’s schedule, so nobody gains fame and there is no fee.'}
         {wait > 0 && ` Next event possible in ${wait} day${wait === 1 ? '' : 's'}.`}
       </p>

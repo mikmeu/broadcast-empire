@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { MERCH, MERCH_BY_GENRE, MERCH_NAME_MAX, ORDERS, SEASON, SHIRT_FAME, type MerchKind } from '../config/balance';
+import { BUSY, MERCH, MERCH_BY_GENRE, MERCH_NAME_MAX, ORDERS, SEASON, SHIRT_FAME, type MerchKind } from '../config/balance';
 import type { FurnitureType } from '../config/office';
 import { buyBoxes, clearShelf, closeChannel, createItem, deleteItem, deleteShow, moveFurniture, placeItem, renameItem, rotateFurniture, setItemPrice, setSalesJob, storeFurniture } from './actions';
+import { blackFriday } from './busySpells';
 import { toDay } from './calendar';
+import { tick } from './tick';
 import { findItem } from './commands/merch';
 import {
-  demandFor, fairUnitPrice, groupHolds, growFans, inStorage, kindBlocker, kindDemand, kindTerms, kindsOfShow, merchPriceFactor, merchandiseStuck, onShow, orderPackers, ordersBand, ordersBlocker, ordersDoubled, roomLeft, sellMerchandise, shelfPieces, shopHolds, soldThisWeek, storageNextToShop, tapeEra, tillCapacity, unitPrice,
+  demandFor, fairUnitPrice, groupHolds, growFans, inStorage, kindBlocker, kindDemand, kindTerms, kindsOfShow, merchPriceFactor, merchandiseStuck, onShow, orderPackers, ordersBand, ordersBlocker, ordersDoubled, roomLeft, sellMerchandise, shelfPieces, shopHolds, soldThisWeek, storageNextToShop, tapeEra, tillCapacity, unitPrice, weeklyDemand,
 } from './merchandise';
 import { DAY_BEATS, peopleOnFloor } from '../office/layout';
 import { createInitialState } from './newGame';
@@ -728,5 +730,89 @@ describe('the save (0.21.0, #362)', () => {
     const plain = shopGame();
     plain.unlocked = [];
     expect(fromSaveFile({ ...JSON.parse(JSON.stringify(toSaveFile(plain, 0))), version: 78 }).state.merchGraceUntil).toBeUndefined();
+  });
+});
+
+describe('busy spells in the gift shop (#524)', () => {
+  /** Units of the toy that sold at the till on a day, for few listeners so no limit holds the sales back. */
+  const sellOn = (s: GameState, day: number, listeners = 5_000) => {
+    s.day = day;
+    const result = dayOf(s, 'kids', listeners);
+    sellMerchandise(s, result, employeesWithDesk(s));
+    return result.merchUnits?.toy ?? 0;
+  };
+  const withHallEvent = (s: GameState, eventDay: number) => {
+    s.rooms.push(room('hall', 'eventHall', 12, 4, []));
+    s.channels[0]!.lastEvent = { day: eventDay, kind: 'concert', venue: 'hall', hostId: null };
+    return s;
+  };
+  const normalDay = toDay(1995, 3, 1);
+  const christmasDay = blackFriday(1995) + 5;
+
+  it('fans want twice as much at the till from Black Friday to Christmas Day', () => {
+    const normal = sellOn(buy(shopGame(), 'toy', 2), normalDay);
+    expect(normal).toBeGreaterThan(0);
+    expect(sellOn(buy(shopGame(), 'toy', 2), christmasDay)).toBeCloseTo(normal * BUSY.christmas, 6);
+    expect(sellOn(buy(shopGame(), 'toy', 2), blackFriday(1995))).toBeCloseTo(normal * BUSY.christmas, 6);
+  });
+
+  it('an event in your own hall lifts the walk-ins for the day and the day after, not the day after that', () => {
+    const normal = sellOn(buy(shopGame(), 'toy', 2), normalDay);
+    expect(sellOn(withHallEvent(buy(shopGame(), 'toy', 2), normalDay), normalDay)).toBeCloseTo(normal * BUSY.event, 6);
+    expect(sellOn(withHallEvent(buy(shopGame(), 'toy', 2), normalDay), normalDay + 1)).toBeCloseTo(normal * BUSY.event, 6);
+    expect(sellOn(withHallEvent(buy(shopGame(), 'toy', 2), normalDay), normalDay + 2)).toBeCloseTo(normal, 6);
+  });
+
+  it('an event at an outside venue changes nothing', () => {
+    const s = buy(shopGame(), 'toy', 2);
+    s.channels[0]!.lastEvent = { day: normalDay, kind: 'concert', venue: 'large', hostId: null };
+    expect(sellOn(s, normalDay)).toBeCloseTo(sellOn(buy(shopGame(), 'toy', 2), normalDay), 6);
+  });
+
+  it('the event leaves orders alone, and Christmas doubles them', () => {
+    const packed = (s: GameState, day: number) => {
+      s.techs = [...s.techs, 'phoneIns'];
+      s.rooms.push(room('post', 'postRoom', 20, 3, [['case', 'sortingCase']]));
+      s.employees.push({ ...structuredClone(s.employees[0]!), id: 'packer', salesJob: 'orders', skill: 100, morale: 100 });
+      for (const f of s.rooms[0]!.furniture) delete f.goods;
+      s.day = day;
+      const result = dayOf(s, 'kids', 5_000);
+      sellMerchandise(s, result, employeesWithDesk(s));
+      return result.merchUnits?.toy ?? 0;
+    };
+    const normal = packed(buy(shopGame(), 'toy', 2), normalDay);
+    expect(normal).toBeGreaterThan(0);
+    expect(packed(withHallEvent(buy(shopGame(), 'toy', 2), normalDay), normalDay)).toBeCloseTo(normal, 6);
+    expect(packed(buy(shopGame(), 'toy', 2), christmasDay)).toBeCloseTo(normal * BUSY.christmas, 6);
+  });
+
+  it('the shelf still limits what sells, and the demand the tab shows follows the coming week', () => {
+    const s = buy(shopGame(), 'toy', 2);
+    expect(sellOn(s, christmasDay, 400_000)).toBeLessThanOrEqual(100 * MERCH.turnover + 1e-9);
+    const item = s.merch.items[0]!;
+    s.lastDay = dayOf(s, 'kids', 20_000);
+    s.day = blackFriday(1995) - 8;
+    const before = weeklyDemand(s, item);
+    s.day = blackFriday(1995) - 3;
+    expect(weeklyDemand(s, item)).toBeGreaterThan(before);
+    s.day = blackFriday(1995) + 3;
+    expect(weeklyDemand(s, item)).toBeCloseTo(before * BUSY.christmas, 6);
+  });
+
+  it('mails come a week before Black Friday and on the day, with a gift shop that works', () => {
+    const mails = (s: GameState, day: number) => {
+      s.day = day;
+      return tick(s).messages.filter((m) => /Black Friday/.test(m.text)).map((m) => m.text);
+    };
+    const bf = blackFriday(1995);
+    expect(mails(shopGame(), bf - 8)).toEqual([expect.stringMatching(/Black Friday is in a week/)]);
+    expect(mails(shopGame(), bf - 1)).toEqual([expect.stringMatching(/It is Black Friday/)]);
+    expect(mails(shopGame(), bf - 5)).toEqual([]);
+    const noShop = shopGame();
+    noShop.rooms = noShop.rooms.filter((r) => r.type !== 'giftShop');
+    expect(mails(noShop, bf - 8)).toEqual([]);
+    const locked = shopGame();
+    locked.unlocked = [];
+    expect(mails(locked, bf - 1)).toEqual([]);
   });
 });
