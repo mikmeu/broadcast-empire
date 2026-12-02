@@ -3,8 +3,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// The long tests (*.long.test.ts) run in a job of their own, only when a change touches what they run on
-// (.github/long-tests-paths.txt). These two checks keep that list and test.yml true as the code grows.
+// The long tests (*.long.test.ts) run in a workflow of their own (long.yml) on the version's branch, only when a change
+// touches what they run on. This keeps its list of paths true as the code grows, and the long tests out of test.yml.
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
@@ -14,11 +14,8 @@ const longTests = readdirSync(join(root, 'src/sim'))
   .map((f) => `src/sim/${f}`)
   .sort();
 
-/** The paths a change must touch for the long tests to run. */
-const watched = read('.github/long-tests-paths.txt')
-  .split('\n')
-  .map((line) => line.trim())
-  .filter((line) => line !== '' && !line.startsWith('#'));
+/** The paths a change must touch for the long tests to run: the `paths` of long.yml, as folders and files. */
+const watched = [...read('.github/workflows/long.yml').matchAll(/^ {6}- '([^']+)'$/gm)].map((m) => m[1]!.replace(/\/\*\*$/, ''));
 
 const watches = (file: string) => watched.some((path) => file === path || file.startsWith(`${path}/`));
 
@@ -38,14 +35,14 @@ function importsOf(file: string): string[] {
 }
 
 describe('the long tests', () => {
-  it('are each named once on a machine of the long job in test.yml', () => {
+  it('hold up no build: test.yml leaves them out', () => {
     expect(longTests.length).toBeGreaterThan(0);
-    const workflow = read('.github/workflows/test.yml');
-    const named = [...workflow.matchAll(/^\s+files:\s*(.+)$/gm)].flatMap((m) => m[1]!.trim().split(/\s+/)).sort();
-    expect(named).toEqual(longTests);
+    const runs = read('.github/workflows/test.yml').match(/vitest run.*/g) ?? [];
+    expect(runs.length).toBeGreaterThan(0);
+    for (const run of runs) expect(run).toContain("--exclude '**/*.long.test.ts'");
   });
 
-  it('run only on files that a change to the paths in long-tests-paths.txt reaches', () => {
+  it('run only on files that a change to the paths of long.yml reaches', () => {
     const seen = new Set<string>();
     const outside: string[] = [];
     const queue = [...longTests];
@@ -58,7 +55,7 @@ describe('the long tests', () => {
       if (/\.tsx?$/.test(file)) queue.push(...importsOf(file));
     }
     // A file here is one the test players run on but a change to it would not run the long tests:
-    // add it to .github/long-tests-paths.txt.
+    // add it to the paths of long.yml.
     expect(outside.sort()).toEqual([]);
     // The reading found the files the long tests are known to need.
     expect(seen.has('src/sim/bots.ts')).toBe(true);
