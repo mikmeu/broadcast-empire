@@ -76,6 +76,7 @@ import { shiftOf, vanBlocker } from './newsVans';
 import { canHire, isUnlocked, tvChannelsOnAir } from './unlocks';
 import { weatherStudioOf } from './weather';
 import { hasRushNews, helicopterBlocker } from './helicopter';
+import { onTheWay } from './deliveries';
 import { demandFor, kindBlocker, kindsOfShow, ordersBlocker, roomLeft, seasonsAired, sellsMerchandise, shelfPieces, shopHolds } from './merchandise';
 import { createBlocker, findItem } from './commands/merch';
 import { adAppeal, adLimit, unsoldShare } from './adMinutes';
@@ -2066,10 +2067,19 @@ function runGiftShop(state: GameState): GameState {
     const seller = newestSeller();
     if (seller) s = attempt(s, (x) => setSalesJob(x, seller.id, 'orders'));
   }
+  // Deliveries (0.24.0, #523): goods that wait in the post room for more than 2 days want another clerk, with a sorting case, since the clerks sort goods with the time their letters leave over.
+  if (!find('postRoom') && s.merch.deliveries.ordered.length > 0 && placeFor(s, 'postRoom')) s = setUpStudio(s, 'postRoom');
+  const post = find('postRoom');
+  if (post && s.merch.deliveries.unsorted.some((l) => s.day - l.arrived > 2) && s.candidates.some((c) => c.role === 'clerk')) {
+    const clerks = s.employees.filter((e) => e.role === 'clerk').length;
+    const cases = post.furniture.filter((f) => f.type === 'sortingCase').length;
+    if (cases <= clerks && findFreeSpot(s, post, 'sortingCase')) s = must(autoPlaceFurniture(s, post.roomId, 'sortingCase'));
+    s = hireBest(s, 'clerk', 1);
+  }
   // Boxes: fill the pieces of each item that stands on one, at the fair price (the bots set none).
   for (const item of s.merch.items.filter((i) => shopHolds(s, i) > 0 && kindBlocker(s, i.kind, i.subject, i.season) === null)) {
     const now = s.merch.items.find((i) => i.id === item.id)!;
-    const missing = shopHolds(s, now) - now.units;
+    const missing = shopHolds(s, now) - now.units - onTheWay(s, now.id);
     const boxes = Math.min(Math.floor(missing / MERCH.box), Math.floor(roomLeft(s, now) / MERCH.box));
     if (boxes >= 1 && s.money > 150_000) s = attempt(s, (x) => buyBoxes(x, item.id, boxes));
   }

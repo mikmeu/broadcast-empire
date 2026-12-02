@@ -55,10 +55,21 @@ function dayOf(state: GameState, showId: string, listeners = 20_000): DayResult 
   };
 }
 
+/** Brings everything that was bought into the stock at once: the vans and the post room have their own tests (deliveries.test.ts). */
+const arrive = (s: GameState) => {
+  for (const lot of s.merch.deliveries.ordered) {
+    const item = s.merch.items.find((i) => i.id === lot.item)!;
+    item.units += lot.units;
+    item.paid += lot.paid;
+  }
+  s.merch.deliveries.ordered = [];
+  return s;
+};
+
 const buy = (s: GameState, id: string, count: number) => {
   const r = buyBoxes(s, id, count);
   if (!r.ok) throw new Error(r.error);
-  return r.state;
+  return arrive(r.state);
 };
 
 const ok = (r: ReturnType<typeof placeItem>) => {
@@ -124,7 +135,9 @@ describe('the gift shop (0.21.0, #362)', () => {
     if (!r.ok) return;
     expect(r.state.money).toBe(s.money - MERCH.box * 4);
     expect(r.state.ledger.merchStock).toBe(MERCH.box * 4);
-    expect(unitsOf(r.state, 'toy')).toBe(MERCH.box);
+    // The boxes are on their way: a van brings them the next day.
+    expect(unitsOf(r.state, 'toy')).toBe(0);
+    expect(r.state.merch.deliveries.ordered).toEqual([{ item: 'toy', units: MERCH.box, paid: MERCH.box * 4, day: s.day }]);
     // Any whole number of boxes: 3 is 100 on the shelves and 50 in storage.
     expect(unitsOf(buy(s, 'toy', 3), 'toy')).toBe(3 * MERCH.box);
     expect(buyBoxes(s, 'toy', 0).ok).toBe(false);
@@ -455,7 +468,9 @@ describe('shelves and prices (0.24.0, #522)', () => {  const piecesOf = (s: Game
     off.employees.push({ ...structuredClone(off.employees[0]!), id: 'packer', salesJob: 'orders', skill: 100, morale: 100 });
     const ordered = dayOf(off, 'kids', 100_000);
     sellMerchandise(off, ordered, employeesWithDesk(off));
-    expect(ordered.merchandise).toBeGreaterThan(0);
+    // The order is packed as a parcel: the money comes when the afternoon van takes it.
+    expect(ordered.merchUnits?.toy).toBeGreaterThan(0);
+    expect(off.merch.deliveries.parcels[0]!.money).toBeGreaterThan(0);
   });
 
   it('cuts every item by the same share when the till cannot ring up everything', () => {
@@ -590,9 +605,11 @@ describe('orders (0.21.0, #362)', () => {
     sellMerchandise(s, result, employeesWithDesk(s));
     const units = result.merchUnits?.toy ?? 0;
     expect(units).toBeGreaterThan(0);
-    // Nobody is at the till, so all of it went by order.
-    expect(result.merchandise!).toBeLessThan(units * 10);
-    expect(result.merchandise!).toBeGreaterThan(units * 10 * (1 - Math.max(grade, ordersBand(30).refund) - 1e-9) - 1e-6);
+    // Nobody is at the till, so all of it went by order: packed, and paid when the van takes it.
+    const money = s.merch.deliveries.parcels.reduce((n, p) => n + p.money, 0);
+    expect(result.merchandise).toBeUndefined();
+    expect(money).toBeLessThan(units * 10);
+    expect(money).toBeGreaterThan(units * 10 * (1 - Math.max(grade, ordersBand(30).refund) - 1e-9) - 1e-6);
   });
 
   it('double with the Internet and a working server rack', () => {

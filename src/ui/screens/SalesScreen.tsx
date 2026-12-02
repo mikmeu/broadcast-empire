@@ -6,6 +6,8 @@ import { AUDIENCES } from '../../config/world';
 import { acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, clearShelf, createItem, declineOffer, deleteItem, placeItem, renameItem, renegotiateContract, setBrands, setItemPrice, setSalesJob } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { buyOutCost, channelName } from '../../sim/deals';
+import { deliveriesStuck, hasGoodsOnTheWay, onTheWay } from '../../sim/deliveries';
+import { DeliveriesPanel } from './DeliveriesPanel';
 import { buyBlocker, createBlocker, findItem, kindsFor, priceBlocker } from '../../sim/commands/merch';
 import { toCalendarDate } from '../../sim/calendar';
 import { boxPrice, fairUnitPrice, groupHolds, groupOnShow, highestPrice, inStorage, kindLabel, kindsOfShow, onShow, orderPackers, ordersBlocker, packingBlocker, priceVerdict, shelfPieces, shops, showHype, showOfItem, soldThisWeek, storageHolds, tillStaff, unitPrice, weeklyDemand, type ShelfPiece } from '../../sim/merchandise';
@@ -166,7 +168,7 @@ function ItemRow({ game, item }: { game: GameState; item: MerchItem }) {
         <span className="merch-label">Item</span>
         <input type="text" value={name} maxLength={MERCH_NAME_MAX} aria-label="Item name" onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
         <span className="muted">{kindLabel(item.kind, year, show)}</span>
-        {item.units <= 0 && <button className="link danger" onClick={() => run((s) => deleteItem(s, item.id))}>Delete</button>}
+        {item.units <= 0 && !hasGoodsOnTheWay(game, item) && <button className="link danger" onClick={() => run((s) => deleteItem(s, item.id))}>Delete</button>}
       </div>
       <div className="merch-line">
         <span className="merch-label">Shelf</span>
@@ -191,7 +193,7 @@ function ItemRow({ game, item }: { game: GameState; item: MerchItem }) {
       </div>
       <div className="merch-line">
         <span className="merch-label">Stock</span>
-        <span>{Math.round(onShow(game, item))} on show · {Math.round(item.units - onShow(game, item))} in storage</span>
+        <span>{Math.round(onShow(game, item))} on show · {Math.round(item.units - onShow(game, item))} in storage{onTheWay(game, item.id) > 0 && ` · ${Math.round(onTheWay(game, item.id))} on the way`}</span>
       </div>
       <div className="merch-line">
         <span className="merch-label">Sales</span>
@@ -292,8 +294,19 @@ function MerchandisePanel({ game, desked }: { game: GameState; desked: Desks }) 
   const tills = tillStaff(game, desked).length;
   const packers = orderPackers(game, desked).length;
   const blocker = ordersBlocker(game);
+  const [view, setView] = useState<'items' | 'deliveries'>('items');
+  const stuck = deliveriesStuck(game);
   return (
     <Panel title="Merchandise" help="money">
+      {isUnlocked(game, 'merchandise') && shop && (
+        <div className="segmented" role="tablist" aria-label="Merchandise view">
+          <button type="button" role="tab" aria-selected={view === 'items'} className={view === 'items' ? 'active' : ''} onClick={() => setView('items')}>Items</button>
+          <button type="button" role="tab" aria-selected={view === 'deliveries'} className={view === 'deliveries' ? 'active' : ''} onClick={() => setView('deliveries')}>
+            Deliveries{stuck && <span className="dot" title="Goods wait in the post room, or the parcel pile is full" />}
+          </button>
+        </div>
+      )}
+      {view === 'deliveries' && isUnlocked(game, 'merchandise') && shop ? <DeliveriesPanel game={game} /> : <>
       <p className="muted small">
         What the shows of your own sell depends on the genre: mixtapes and CDs, season tapes and box sets, clothing, posters, toys and board games. Each channel sells a mug, and a host above fame {SHIRT_FAME} a T-shirt. News sells nothing of its own. You make an item, give it a name and buy it in boxes of {MERCH.box} up front; what sells follows the fans and the hype, so a cult show can outsell a big one nobody cares about. Goods left when a show, channel or host goes clear at {formatPercent(MERCH.clearance)} of what they cost.
       </p>
@@ -321,6 +334,7 @@ function MerchandisePanel({ game, desked }: { game: GameState; desked: Desks }) 
           {shows.length === 0 && game.channels.length === 0 && hosts.length === 0 && <Empty>No show of your own yet.</Empty>}
         </>
       )}
+      </>}
     </Panel>
   );
 }

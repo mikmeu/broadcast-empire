@@ -48,6 +48,7 @@ import { refreshOffers, showListeners, trackContracts, workOnRelations } from '.
 import { departmentPower, finishTraining, gainExperience } from './staff';
 import { decadeBlocker, nextDecade, researchable, techMultiplier } from './tech';
 import { openRivalServices, runStreaming } from './streaming';
+import { afternoonVan, morningVan, sortGoods } from './deliveries';
 import { growFans, sellMerchandise } from './merchandise';
 import { postCoverage, runFans, runUpkeep } from './upkeep';
 import { isUnlocked } from './unlocks';
@@ -78,7 +79,11 @@ export function tick(state: GameState): GameState {
   payTrips(draft, result, desked, eventContext(draft));
   payFlight(draft, result);
   growFans(draft, result);
+  // Deliveries (0.24.0, #523): the morning van and the sorting come before the shop sells; the afternoon van after it.
+  morningVan(draft, result);
+  sortGoods(draft, result, desked);
   sellMerchandise(draft, result, desked);
+  afternoonVan(draft, result);
   trackContracts(draft, result);
   settleBreakIns(draft, result);
   workOnRelations(draft, desked);

@@ -67,6 +67,7 @@ import {
   REVAMP_COST,
   FORMAT,
   RECORDS,
+  DELIVERY,
   MERCH,
   MERCH_ERAS,
   MERCH_KINDS,
@@ -855,7 +856,7 @@ export const GAME_ARTICLES = {
                 ['Technician', 'Repairs worn equipment ([[upkeep]]).', `${euro(SALARY.technician.min)}–${euro(SALARY.technician.max)}`, String(CANDIDATE_POOL.technician)],
                 ['Maintenance', 'Fixes the lighting and the heating ([[upkeep]]).', `${euro(SALARY.maintenance.min)}–${euro(SALARY.maintenance.max)}`, String(CANDIDATE_POOL.maintenance)],
                 ['Cook', 'Cooks hot meals in the canteen ([[morale]]).', `${euro(SALARY.cook.min)}–${euro(SALARY.cook.max)}`, String(COOK_CANDIDATES)],
-                ['Post room clerk', 'Sorts the post ([[morale]]).', `${euro(SALARY.clerk.min)}–${euro(SALARY.clerk.max)}`, String(CLERK_CANDIDATES)],
+                ['Post room clerk', 'Sorts the post ([[morale]]) and, with the time left, the goods of the gift shop ([[money]]).', `${euro(SALARY.clerk.min)}–${euro(SALARY.clerk.max)}`, String(CLERK_CANDIDATES)],
                 ['Guard', 'Keeps the fans away from the famous hosts ([[hosts]]).', `${euro(SALARY.guard.min)}–${euro(SALARY.guard.max)}`, String(GUARD_CANDIDATES)],
                 ['Talent manager', 'Gives courses in the workshop and runs the talent programme (below).', `${euro(SALARY.talentManager.min)}–${euro(SALARY.talentManager.max)}`, String(TALENT_MANAGER_CANDIDATES)],
                 ['Recruiter', 'Brings better people into the pool, and finds a host in the place of one who leaves.', `${euro(SALARY.recruiter.min)}–${euro(SALARY.recruiter.max)}`, String(RECRUITER_CANDIDATES)],
@@ -1239,7 +1240,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'The post',
         body: [
-          `Letters come in every day: for the staff, from listeners, and fan mail for the hosts. In a **post room** a clerk at a sorting case (${euro(FURNITURE.sortingCase.cost)}) sorts them: a clerk of average skill sorts the post of ${POST.staffEach} people. Everyone whose post is sorted gains ${POST.morale} morale, and while a clerk is at work the fan mail reaches the [[hosts]], whose fame grows ${POST.fameGrowth} times as fast.`,
+          `Letters come in every day: for the staff, from listeners, and fan mail for the hosts. In a **post room** a clerk at a sorting case (${euro(FURNITURE.sortingCase.cost)}) sorts them: a clerk of average skill sorts the post of ${POST.staffEach} people. Everyone whose post is sorted gains ${POST.morale} morale, and while a clerk is at work the fan mail reaches the [[hosts]], whose fame grows ${POST.fameGrowth} times as fast. The clerks also sort the goods of the gift shop, with the time the letters leave over: the boxes the delivery van brings, and the parcels of orders ([[money]]).`,
           'The bought titles come by post too: a [[content-market|library]] can’t be built, and no titles bought, without a post room with its sorting case, until a library has a server rack. That needs no clerk.',
         ],
       },
@@ -1455,7 +1456,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Mail orders',
         body: [
-          `Agents who have no call-ins or votes left take orders for your shows’ merchandise ([[money]]). For every ${CALLS.each} calls of spare time, the people packing orders in the storage room next to the gift shop can handle ${percent(MAIL.lift)} more orders, up to ${percent(MAIL.max)}. It only matters once the gift shop takes orders, and a salesperson is on orders.`,
+          `Agents who have no call-ins or votes left take orders for your shows’ merchandise ([[money]]). For every ${CALLS.each} calls of spare time, the people packing orders in the storage room next to the gift shop can handle ${percent(MAIL.lift)} more orders, up to ${percent(MAIL.max)}. It only matters once the gift shop takes orders, and a salesperson is on orders. The parcels they pack go through the post room and out on the afternoon van ([[money]]).`,
           { tip: 'Start with a few agents and watch the Calls line of the room: if votes go unanswered, hire more before the authority hears of it.' },
         ],
       },
@@ -2245,6 +2246,8 @@ export const GAME_ARTICLES = {
           `**Hype** is how much a show is the talk of the day. A new show starts at ${percent(MERCH.hype.start)}; it fades every day (${percent(MERCH.hype.fade)} on the air, ${percent(MERCH.hype.fadeOffAir)} off it), and grows while the show is better than its fans expect, with an award (${percent(MERCH.hype.award.nomination)} for a nomination, ${percent(MERCH.hype.award.win)} for a win, [[awards]]) and a running marketing campaign. The **fans** build the longer the show is on the air and fade slowly when it is off. Stock is a risk: buy for a show whose hype is fading and you are left with boxes. When a show is cancelled, a channel closed or a host leaves, the goods left clear at ${percent(MERCH.clearance)} of what they cost.`,
           `**Tapes by era.** TV shows have no tapes before 1978. Then VHS is dear and rare (${euro(MERCH_ERAS[1]!.tv!.price)}), gets cheaper and sells more through the eighties and nineties (${euro(MERCH_ERAS[3]!.tv!.price)} in ${MERCH_ERAS[3]!.from}), DVDs take over in ${MERCH_ERAS[4]!.from} and fade again after ${MERCH_ERAS[5]!.from}. Mixtapes are cassettes, and CDs (${euro(MIXTAPE_ERAS[3]!.price)}) from ${MIXTAPE_ERAS[3]!.from}, which sell less after ${MIXTAPE_ERAS[4]!.from} and hardly at all from ${MIXTAPE_ERAS[5]!.from}. You pay half of what a tape sells for.`,
           `**The till and orders.** A salesperson on the **till** sells ${MERCH.tillUnits} units a day at a grade of 100, less at a lower grade (the grade is skill and morale together, as on the Team tab). One person to a till. A salesperson on **orders** packs the orders at a hand truck in a storage room that shares a wall with the gift shop: ${ORDERS.bands.map((b) => `${b.perWeek} a week from a grade of ${b.from}${b.refund > 0 ? ` (${percent(b.refund)} refunded)` : ' (no refunds)'}`).join(', ')}. Orders open with Phone-in lines and a post room, and with the Internet and a working server rack they double. About ${percent(MERCH.walkIn)} of the demand walks in and the rest orders; each block of audience seating in the show’s studio adds ${percent(MERCH.seatingWalkIn)} walking in, up to ${percent(MERCH.maxSeating * MERCH.seatingWalkIn)}.`,
+          `**Deliveries.** Boxes you buy come on the **delivery van** the next day: a morning van and an afternoon van every day, each with up to ${DELIVERY.vanBoxes} boxes (${DELIVERY.vanBoxes * MERCH.box} units); the rest waits for the next van. In the **post room** the clerks sort the goods into storage with the time their letters leave over: the staff’s post comes first, and each person’s worth of spare time sorts ${DELIVERY.unitsPerPerson} units. A clerk of average skill with no letters to sort sorts ${DELIVERY.unitsPerPerson * POST.staffEach} units a day. Without a clerk at a sorting case nothing is sorted, and goods wait at the post room’s door. What the morning van brings is sorted that day, what the afternoon van brings the next. Goods on their way count against the room in storage, so it cannot overfill, and an item with goods on their way cannot be deleted. The **Deliveries** view of the Merchandise tab shows the flow, where it is stuck, and how many packers and clerks a number of units a week needs. The tab’s dot shows when goods wait in the post room for more than ${DELIVERY.stuckDays} days.`,
+          `**Orders out.** The packers make **parcels** of the orders, and the post room sorts them before it sorts any goods coming in. The afternoon van takes the sorted parcels away, and the money for them comes then, at the price of the day they were packed, less the refunds. A parcel pile holds ${DELIVERY.pile} units; when it is full the packers stop. If a show is cancelled, its parcels still go out and pay. The van is seen in the town at ${DELIVERY.morning}:00 and ${DELIVERY.afternoon}:00 on the office clock, which shows a whole month as one day: so it is seen twice a month, while the game brings two vans every day.`,
           `Games from before the gift shop keep the old daily share of a slot’s earnings for ${MERCH.graceDays} days, to give you time to build one.`,
         ],
       },
