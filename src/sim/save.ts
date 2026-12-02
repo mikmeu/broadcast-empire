@@ -27,7 +27,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 95;
+export const SAVE_VERSION = 96;
 
 export interface SaveFile {
   version: number;
@@ -1041,6 +1041,35 @@ const MIGRATIONS: Record<number, Migration> = {
       delete show.stock;
     }
     s.merch = { items };
+    return s;
+  },
+  // Shelves and prices (0.24.0, #522): each piece of the gift shop holds one item you pick, and an item has a price you set and a week of sales.
+  // The pieces are filled as the shop was: per shelf group, each piece takes the item of its group with the most units not yet on a shelf, up to what
+  // the pieces before it held. Nobody has set a price, so everything sells at the fair price as before. Goods left with no shelf are said in a message.
+  // The groups, the capacities and the kinds are frozen here.
+  95: (old) => {
+    const s = structuredClone(old) as any;
+    const groupOfKind: Record<string, string> = { mixtape: 'tapes', seasonTape: 'tapes', boxSet: 'tapes', clothing: 'clothes', shirt: 'clothes', poster: 'posters', toy: 'toys', boardGame: 'toys', mug: 'mugs' };
+    const pieces: Record<string, { group: string; units: number }> = {
+      clothingRack: { group: 'clothes', units: 50 }, clothingTable: { group: 'clothes', units: 100 }, mugShelf: { group: 'mugs', units: 100 },
+      posterStand: { group: 'posters', units: 50 }, toyShelf: { group: 'toys', units: 50 }, tapeShelf: { group: 'tapes', units: 100 },
+    };
+    for (const item of s.merch.items) item.sold = [];
+    const unplaced = new Map<string, number>(s.merch.items.map((i: any) => [i.id, i.units]));
+    for (const room of s.rooms.filter((r: any) => r.type === 'giftShop')) {
+      for (const piece of room.furniture) {
+        const holds = pieces[piece.type];
+        if (!holds) continue;
+        const best = s.merch.items.filter((i: any) => groupOfKind[i.kind] === holds.group && (unplaced.get(i.id) ?? 0) > 0).sort((a: any, b: any) => unplaced.get(b.id)! - unplaced.get(a.id)!)[0];
+        if (!best) continue;
+        piece.goods = best.id;
+        unplaced.set(best.id, Math.max(0, unplaced.get(best.id)! - holds.units));
+      }
+    }
+    const off = s.merch.items.filter((i: any) => i.units > 0 && !s.rooms.some((r: any) => r.type === 'giftShop' && r.furniture.some((f: any) => f.goods === i.id)));
+    if (off.length > 0) {
+      addMessage(s, 'warning', `Each piece of the gift shop now holds one item you pick. These stand on no shelf and sell only by order: ${off.map((i: any) => i.name).join(', ')}. Put them on a shelf in the Merchandise tab.`, undefined, undefined, undefined, 'salesReports');
+    }
     return s;
   },
 };

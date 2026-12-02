@@ -223,6 +223,7 @@ export function storeFurniture(state: GameState, roomId: string, furnitureId: Id
     if (letError) return fail(letError);
     room.furniture = room.furniture.filter((f) => f !== item);
     for (const employee of draft.employees) if (employee.desk === item.id) employee.desk = null;
+    delete item.goods; // A piece put away forgets its item (0.24.0, #522).
     draft.storage.push(item);
   });
 }

@@ -47,9 +47,13 @@ async function scene(game: InPage): Promise<void> {
       s.employees = [...s.employees, seller('till-1', 'Rosa Marsh', 'till'), seller('orders-1', 'Ivan Pell', 'orders')];
       s.shows[0].daysAired = 400;
       s.channels = [{ id: 'ch1', name: 'Channel One', logo: { shape: 'circle', color: '#c0392b', initials: 'C1' }, medium: 'tv', managerId: null, schedule: [], reputation: { capital: 0.6 }, lastEvent: null, social: null, adMinutes: 0 }];
+      const shelf = { seasonTape: 'tapeShelf', toy: 'toyShelf', mug: 'mugShelf' } as const;
       for (const [kind, id, season, name] of [['seasonTape', 'kids', 1, 'Captain Cathode: season 1'], ['toy', 'kids', 1, 'Captain Cathode plush'], ['mug', 'ch1', 1, 'Channel One mug']] as const) {
         const made = must(merch.createItem(s, id, kind, season, name));
-        s = must(merch.buyBoxes(made.state, made.id, 2)).state;
+        // Each item stands on a piece of its own (#522), then boxes are bought for it.
+        const piece = s.rooms.find((r: { roomId: string }) => r.roomId === built.id).furniture.find((f: { type: string }) => f.type === shelf[kind]);
+        s = must(merch.placeItem(made.state, made.id, piece.id)).state;
+        s = must(merch.buyBoxes(s, made.id, 2)).state;
       }
       s.lastDay = { day: s.day, channels: [], merchandise: 1_200, merchUnits: { toy: 400 } };
       return s;

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MERCH, MERCH_BY_GENRE, MERCH_NAME_MAX, ORDERS, SEASON, SHIRT_FAME, type MerchKind } from '../config/balance';
 import type { FurnitureType } from '../config/office';
-import { buyBoxes, closeChannel, createItem, deleteItem, deleteShow, renameItem, setSalesJob } from './actions';
+import { buyBoxes, clearShelf, closeChannel, createItem, deleteItem, deleteShow, moveFurniture, placeItem, renameItem, rotateFurniture, setItemPrice, setSalesJob, storeFurniture } from './actions';
 import { toDay } from './calendar';
 import { findItem } from './commands/merch';
 import {
-  demandFor, growFans, inStorage, kindBlocker, kindDemand, kindTerms, kindsOfShow, onShow, orderPackers, ordersBand, ordersBlocker, ordersDoubled, roomLeft, sellMerchandise, shopHolds, storageNextToShop, tapeEra, tillCapacity,
+  demandFor, fairUnitPrice, groupHolds, growFans, inStorage, kindBlocker, kindDemand, kindTerms, kindsOfShow, merchPriceFactor, merchandiseStuck, onShow, orderPackers, ordersBand, ordersBlocker, ordersDoubled, roomLeft, sellMerchandise, shelfPieces, shopHolds, soldThisWeek, storageNextToShop, tapeEra, tillCapacity, unitPrice,
 } from './merchandise';
 import { DAY_BEATS, peopleOnFloor } from '../office/layout';
 import { createInitialState } from './newGame';
@@ -33,7 +33,8 @@ function shopGame(): GameState {
   ];
   s.channels = [{ id: 'ch1', name: 'Test', logo: { shape: 'circle', color: '#000000', initials: 'T' }, medium: 'tv', managerId: null, schedule: [], reputation: {}, lastEvent: null, social: null, adMinutes: 0 } as unknown as GameState['channels'][number]];
   s.shows = [show('kids', 'kids')];
-  s.merch.items = [{ id: 'toy', kind: 'toy', subject: 'kids', season: 1, name: 'Kids: toy', units: 0, paid: 0 }];
+  s.merch.items = [{ id: 'toy', kind: 'toy', subject: 'kids', season: 1, name: 'Kids: toy', units: 0, paid: 0, sold: [] }];
+  for (const f of s.rooms[0]!.furniture.filter((f) => f.type === 'toyShelf')) f.goods = 'toy';
   const seller = { ...structuredClone(s.employees[0]!), id: 'seller', role: 'sales' as const, salesJob: 'till' as const, skill: 100, morale: 100 };
   s.employees = [seller];
   return s;
@@ -41,7 +42,7 @@ function shopGame(): GameState {
 
 /** Puts an item in the state without the gates (the gates have their own tests). */
 function addItem(s: GameState, kind: MerchKind, subject: string, season = 1, units = 0): MerchItem {
-  const item: MerchItem = { id: `${kind}-${subject}-${season}`, kind, subject, season, name: `${kind} ${subject}`, units, paid: units * 2 };
+  const item: MerchItem = { id: `${kind}-${subject}-${season}`, kind, subject, season, name: `${kind} ${subject}`, units, paid: units * 2, sold: [] };
   s.merch.items.push(item);
   return item;
 }
@@ -56,6 +57,11 @@ function dayOf(state: GameState, showId: string, listeners = 20_000): DayResult 
 
 const buy = (s: GameState, id: string, count: number) => {
   const r = buyBoxes(s, id, count);
+  if (!r.ok) throw new Error(r.error);
+  return r.state;
+};
+
+const ok = (r: ReturnType<typeof placeItem>) => {
   if (!r.ok) throw new Error(r.error);
   return r.state;
 };
@@ -99,13 +105,16 @@ describe('the gift shop (0.21.0, #362)', () => {
 
   it('each piece holds its fixed amount of its group, and a broken one holds nothing', () => {
     const s = shopGame();
-    expect(shopHolds(s, 'clothes')).toBe(100);
-    expect(shopHolds(s, 'toys')).toBe(100);
-    expect(shopHolds(s, 'tapes')).toBe(100);
-    expect(shopHolds(s, 'mugs')).toBe(100);
-    expect(shopHolds(s, 'posters')).toBe(0);
+    expect(groupHolds(s, 'clothes')).toBe(100);
+    expect(groupHolds(s, 'toys')).toBe(100);
+    expect(groupHolds(s, 'tapes')).toBe(100);
+    expect(groupHolds(s, 'mugs')).toBe(100);
+    expect(groupHolds(s, 'posters')).toBe(0);
+    expect(shopHolds(s, s.merch.items[0]!)).toBe(100);
     s.rooms[0]!.furniture.find((f) => f.id === 'table')!.condition = 0;
-    expect(shopHolds(s, 'clothes')).toBe(0);
+    expect(groupHolds(s, 'clothes')).toBe(0);
+    s.rooms[0]!.furniture.find((f) => f.id === 'toys1')!.condition = 0;
+    expect(shopHolds(s, s.merch.items[0]!)).toBe(50);
   });
 
   it('buys boxes of an item, one or many, with the reasons it cannot', () => {
@@ -137,9 +146,10 @@ describe('the gift shop (0.21.0, #362)', () => {
 
   it('the goods beyond the pieces wait in storage', () => {
     const s = buy(shopGame(), 'toy', 3);
-    expect(onShow(s, 'toys')).toBe(100);
+    const toy = s.merch.items[0]!;
+    expect(onShow(s, toy)).toBe(100);
     expect(inStorage(s)).toBe(50);
-    expect(roomLeft(s, 'toys')).toBe(200);
+    expect(roomLeft(s, toy)).toBe(200);
   });
 
   it('follows the era: no TV tapes in 1970, VHS dear in 1980, DVDs in 2000, cheap again in 2015; CDs from 1988', () => {
@@ -248,7 +258,7 @@ describe('items per kind of show (0.24.0, #521)', () => {
     if (!made.ok) throw new Error(made.error);
     const item = made.state.merch.items[made.state.merch.items.length - 1]!;
     expect(item.name).toBe('Summer Hits');
-    const stocked = buy(made.state, item.id, 1);
+    const stocked = buy(ok(placeItem(made.state, item.id, 'tapes')), item.id, 1);
     // The engineer leaves: no more boxes, but what is there still sells.
     stocked.employees = stocked.employees.filter((e) => e.id !== 'eng');
     expect(buyBoxes(stocked, item.id, 1).ok).toBe(false);
@@ -366,6 +376,174 @@ describe('items per kind of show (0.24.0, #521)', () => {
   });
 });
 
+describe('shelves and prices (0.24.0, #522)', () => {  const piecesOf = (s: GameState, id: string) => shelfPieces(s).filter((p) => p.piece.goods === id).map((p) => p.piece.id);
+
+  it('places an item on a piece of its group; a piece holds one item and an item can stand on several', () => {
+    const s = shopGame();
+    const game = addItem(s, 'boardGame', 'quiz', 1, 0);
+    s.shows.push(show('quiz', 'gameShow'));
+    expect(piecesOf(s, 'toy')).toEqual(['toys1', 'toys2']);
+    const placed = ok(placeItem(s, game.id, 'toys1'));
+    expect(piecesOf(placed, game.id)).toEqual(['toys1']);
+    // What stood on the piece is replaced, and stays on the other one.
+    expect(piecesOf(placed, 'toy')).toEqual(['toys2']);
+    expect(ok(placeItem(placed, game.id, 'toys2')).rooms[0]!.furniture.filter((f) => f.goods === game.id)).toHaveLength(2);
+    expect(ok(clearShelf(placed, 'toys1')).rooms[0]!.furniture.find((f) => f.id === 'toys1')!.goods).toBeUndefined();
+  });
+
+  it('refuses a piece of another group, a piece outside a gift shop, and an item that is not there', () => {
+    const s = shopGame();
+    const tape = addItem(s, 'seasonTape', 'kids', 1, 0);
+    const wrong = placeItem(s, tape.id, 'toys1');
+    expect(wrong.ok ? '' : wrong.error).toMatch(/Toy and game shelf 1 holds toys and games, not tapes/);
+    expect(placeItem(s, tape.id, 'tapes').ok).toBe(true);
+    expect(placeItem(s, tape.id, 'ws').ok).toBe(false);
+    expect(placeItem(s, 'nothing', 'tapes').ok).toBe(false);
+    expect(clearShelf(s, 'ws').ok).toBe(false);
+  });
+
+  it('numbers the pieces by their type, in the order of the shop', () => {
+    expect(shelfPieces(shopGame()).map((p) => p.label)).toEqual(['Tape shelf 1', 'Clothing table 1', 'Toy and game shelf 1', 'Toy and game shelf 2', 'Mug shelf 1']);
+  });
+
+  it('a piece forgets its item when it is put away, but keeps it moved, turned or sent to another gift shop', () => {
+    const s = shopGame();
+    s.rooms.push(room('shop2', 'giftShop', 20, 6, []));
+    const there = ok(moveFurniture(s, 'shop', 'toys1', { roomId: 'shop2', x: 0, y: 2 }));
+    expect(there.rooms.find((r) => r.roomId === 'shop2')!.furniture[0]!.goods).toBe('toy');
+    const stored = ok(storeFurniture(s, 'shop', 'toys2'));
+    expect(stored.storage[0]!.goods).toBeUndefined();
+    expect(ok(rotateFurniture(s, 'shop', 'toys1')).rooms[0]!.furniture.find((f) => f.id === 'toys1')!.goods).toBe('toy');
+  });
+
+  it('a deleted item and a cleared subject leave their pieces empty', () => {
+    const s = shopGame();
+    expect(piecesOf(ok(deleteItem(s, 'toy')), 'toy')).toEqual([]);
+    expect(ok(deleteItem(s, 'toy')).rooms[0]!.furniture.some((f) => f.goods)).toBe(false);
+    const gone = buy(s, 'toy', 1);
+    expect(ok(deleteShow(gone, 'kids')).rooms[0]!.furniture.some((f) => f.goods)).toBe(false);
+  });
+
+  it('shows each item what its own pieces hold, and what does not fit waits in storage', () => {
+    const s = buy(shopGame(), 'toy', 2);
+    const toy = s.merch.items[0]!;
+    const off = ok(clearShelf(ok(clearShelf(s, 'toys1')), 'toys2'));
+    expect(onShow(off, off.merch.items[0]!)).toBe(0);
+    expect(inStorage(off)).toBe(100);
+    expect(onShow(s, toy)).toBe(100);
+    const wrong = buyBoxes(off, 'toy', 8);
+    expect(wrong.ok ? '' : wrong.error).toMatch(/no shelf|room/);
+  });
+
+  it('an item on no shelf says to put it on one when the storage is full', () => {
+    const s = shopGame();
+    s.rooms = s.rooms.filter((r) => r.type !== 'storageRoom');
+    const off = ok(clearShelf(ok(clearShelf(s, 'toys1')), 'toys2'));
+    const r = buyBoxes(off, 'toy', 1);
+    expect(r.ok ? '' : r.error).toMatch(/put it on a shelf/);
+  });
+
+  it('an item on no shelf sells nothing at the till, but still sells by order', () => {
+    const s = buy(shopGame(), 'toy', 2);
+    const off = ok(clearShelf(ok(clearShelf(s, 'toys1')), 'toys2'));
+    const result = dayOf(off, 'kids', 100_000);
+    sellMerchandise(off, result, employeesWithDesk(off));
+    expect(result.merchandise).toBeUndefined();
+    // With packers (Phone-in lines, a post room, a person on orders) the same goods sell.
+    off.techs = [...off.techs, 'phoneIns'];
+    off.rooms.push(room('post', 'postRoom', 10, 3, [['case', 'sortingCase']]));
+    off.employees.push({ ...structuredClone(off.employees[0]!), id: 'packer', salesJob: 'orders', skill: 100, morale: 100 });
+    const ordered = dayOf(off, 'kids', 100_000);
+    sellMerchandise(off, ordered, employeesWithDesk(off));
+    expect(ordered.merchandise).toBeGreaterThan(0);
+  });
+
+  it('cuts every item by the same share when the till cannot ring up everything', () => {
+    const s = shopGame();
+    s.shows.push(show('quiz', 'gameShow', 0.9, 0.9));
+    const game = addItem(s, 'boardGame', 'quiz', 1, 500);
+    s.rooms[0]!.furniture.push(piece('bg', 'toyShelf', 3, 3));
+    s.rooms[0]!.furniture.find((f) => f.id === 'bg')!.goods = game.id;
+    s.merch.items[0]!.units = 100;
+    s.employees[0]!.skill = 5;
+    const result: DayResult = { day: s.day, channels: [{ ...dayOf(s, 'kids', 200_000).channels[0]!, slots: [{ showId: 'kids', titleId: null, programName: 'T', quality: 0.9, listeners: 200_000, share: 0.1, revenue: 1 }, { showId: 'quiz', titleId: null, programName: 'T', quality: 0.9, listeners: 200_000, share: 0.1, revenue: 1 }] }] };
+    const wanted = (item: MerchItem) => Math.min(demandFor(s, item, 1995, 200_000) * MERCH.walkIn, onShow(s, item) * MERCH.turnover);
+    const before = s.merch.items.map((i) => ({ i, want: wanted(i) }));
+    expect(tillCapacity(s, employeesWithDesk(s))).toBeLessThan(before[0]!.want + before[1]!.want);
+    sellMerchandise(s, result, employeesWithDesk(s));
+    const shares = before.map(({ i, want }) => result.merchUnits![i.id]! / want);
+    expect(shares[0]).toBeGreaterThan(0);
+    expect(shares[0]).toBeCloseTo(shares[1]!, 6);
+  });
+
+  it('keeps the units sold on each of the last 7 days', () => {
+    const s = buy(shopGame(), 'toy', 2);
+    for (let day = 0; day < 9; day++) sellMerchandise(s, dayOf(s, 'kids', 100_000), employeesWithDesk(s));
+    expect(s.merch.items[0]!.sold).toHaveLength(7);
+    const week = soldThisWeek(s.merch.items[0]!);
+    expect(week).toBeGreaterThan(0);
+    expect(week).toBeLessThanOrEqual(100 - s.merch.items[0]!.units + 1e-9);
+  });
+
+  it('the price keeps the whole demand at the fair price and none at half as much again, above or below', () => {
+    expect(merchPriceFactor(10, 10)).toBe(1);
+    expect(merchPriceFactor(12.5, 10)).toBeCloseTo(0.5);
+    expect(merchPriceFactor(7.5, 10)).toBeCloseTo(0.5);
+    expect(merchPriceFactor(15, 10)).toBe(0);
+    expect(merchPriceFactor(5, 10)).toBe(0);
+    expect(merchPriceFactor(30, 10)).toBe(0);
+  });
+
+  it('sets a price in steps of 50 cent up to three times the fair price, and null goes back to the fair one', () => {
+    const s = shopGame();
+    const toy = s.merch.items[0]!;
+    expect(fairUnitPrice(s, toy)).toBe(10);
+    expect(unitPrice(s, toy)).toBe(10);
+    const set = ok(setItemPrice(s, 'toy', 12.5));
+    expect(unitPrice(set, set.merch.items[0]!)).toBe(12.5);
+    expect(setItemPrice(s, 'toy', 12.3).ok).toBe(false);
+    expect(setItemPrice(s, 'toy', 0).ok).toBe(false);
+    expect(setItemPrice(s, 'toy', 30.5).ok).toBe(false);
+    expect(setItemPrice(s, 'toy', 30).ok).toBe(true);
+    const back = ok(setItemPrice(set, 'toy', null));
+    expect(back.merch.items[0]!.price).toBeUndefined();
+    // A saved price stays when the fair price drops with the era.
+    set.day = toDay(2015, 3, 1);
+    expect(unitPrice(set, set.merch.items[0]!)).toBe(12.5);
+  });
+
+  it('a price off the fair one cuts what is wanted, at the till and by order', () => {
+    const s = shopGame();
+    const toy = s.merch.items[0]!;
+    const fair = demandFor(s, toy, 1995, 50_000);
+    toy.price = 12.5;
+    expect(demandFor(s, toy, 1995, 50_000)).toBeCloseTo(fair * 0.5);
+    toy.price = 15;
+    expect(demandFor(s, toy, 1995, 50_000)).toBe(0);
+  });
+
+  it('profit peaks at the fair price for every kind, with normal demand', () => {
+    const kinds: [MerchKind, Show['genre']][] = [['mixtape', 'top40'], ['seasonTape', 'kids'], ['boxSet', 'kids'], ['clothing', 'sitcom'], ['poster', 'sitcom'], ['toy', 'kids'], ['boardGame', 'gameShow'], ['mug', 'kids'], ['shirt', 'kids']];
+    for (const [kind, genre] of kinds) {
+      for (const year of [1980, 1995, 2005, 2015]) {
+        const terms = kindTerms(kind, year, { genre });
+        if (!terms) continue;
+        const profit = (price: number) => (price - terms.pay) * merchPriceFactor(price, terms.price);
+        for (let price = MERCH.price.min; price <= terms.price * MERCH.price.maxTimes; price += MERCH.price.step) expect(profit(terms.price)).toBeGreaterThanOrEqual(profit(price) - 1e-9);
+      }
+    }
+  });
+
+  it('the tab’s dot shows for goods on no shelf, and for a price nobody will pay', () => {
+    const s = buy(shopGame(), 'toy', 1);
+    expect(merchandiseStuck(s, employeesWithDesk(s))).toBe(false);
+    const off = ok(clearShelf(ok(clearShelf(s, 'toys1')), 'toys2'));
+    expect(merchandiseStuck(off, employeesWithDesk(off))).toBe(true);
+    s.merch.items[0]!.price = 15;
+    expect(merchandiseStuck(s, employeesWithDesk(s))).toBe(true);
+  });
+});
+
 describe('orders (0.21.0, #362)', () => {
   it('handle 100, 200, 300 or 500 a week by grade, and refund 10, 5, 1 or 0 per cent', () => {
     expect(ORDERS.bands.map((b) => [b.perWeek, b.refund])).toEqual([[100, 0.1], [200, 0.05], [300, 0.01], [500, 0]]);
@@ -464,6 +642,17 @@ describe('seating by person (0.21.0, #362)', () => {
 });
 
 describe('shoppers (0.21.0, #362)', () => {
+  /** Goods on every piece that holds some, so the shoppers have the whole shop to walk in. */
+  function stocked(): GameState {
+    const s = shopGame();
+    s.merch.items[0]!.units = 100;
+    for (const [kind, id] of [['seasonTape', 'tapes'], ['clothing', 'table'], ['mug', 'mugs']] as const) {
+      const item = addItem(s, kind, kind === 'mug' ? 'ch1' : 'kids', 1, 50);
+      s.rooms[0]!.furniture.find((f) => f.id === id)!.goods = item.id;
+    }
+    return s;
+  }
+
   const shoppers = (state: GameState) => {
     const found = new Set<string>();
     for (let beat = 0; beat < DAY_BEATS; beat++) for (const p of peopleOnFloor(state, 1, beat)) if (p.id.startsWith('visitor-shopper-')) found.add(p.id);
@@ -473,16 +662,20 @@ describe('shoppers (0.21.0, #362)', () => {
   it('stand at the shelves in shop hours, as yesterday’s sales call for, while someone is on the till', () => {
     // (The layout keeps what it worked out for a state, so each question gets a state of its own.)
     expect(shoppers(shopGame()).size).toBe(0);
-    const s = shopGame();
+    const s = stocked();
     s.lastDay = { day: s.day, channels: [], merchandise: 500, merchUnits: { toy: MERCH.shoppers.unitsPerShopper * 3 } };
     expect(shoppers(structuredClone(s)).size).toBe(3);
+    // Nothing stands on the pieces: nobody comes to look at them (0.24.0, #522).
+    const bare = structuredClone(s);
+    for (const item of bare.merch.items) item.units = 0;
+    expect(shoppers(bare).size).toBe(0);
     // Nobody on the till: nobody comes.
     s.employees[0]!.salesJob = 'deals';
     expect(shoppers(structuredClone(s)).size).toBe(0);
   });
 
   it('are at most two to a piece', () => {
-    const s = shopGame();
+    const s = stocked();
     s.lastDay = { day: s.day, channels: [], merchandise: 5_000, merchUnits: { toy: 100_000 } };
     expect(shoppers(s).size).toBeLessThanOrEqual(5 * MERCH.shoppers.perPiece);
     expect(shoppers(s).size).toBeGreaterThan(3);

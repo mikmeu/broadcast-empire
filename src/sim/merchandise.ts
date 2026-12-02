@@ -4,7 +4,7 @@
 // follows a show's devoted fans and its hype, not just its listeners. The numbers are in MERCH, MERCH_KINDS, MERCH_ERAS,
 // MIXTAPE_ERAS and ORDERS in config/balance.ts.
 
-import { MERCH, MERCH_BY_GENRE, MERCH_ERAS, MERCH_GROUPS, MERCH_KINDS, MIXTAPE_ERAS, ORDERS, SEASON, SHIRT_FAME, TAPE_PAY, type MerchGroup, type MerchKind } from '../config/balance';
+import { MERCH, MERCH_BY_GENRE, MERCH_ERAS, MERCH_KINDS, MIXTAPE_ERAS, ORDERS, SEASON, SHIRT_FAME, TAPE_PAY, type MerchGroup, type MerchKind } from '../config/balance';
 import { furnitureSpec } from '../config/office';
 import { getGenre } from '../config/genres';
 import { toCalendarDate } from './calendar';
@@ -14,7 +14,7 @@ import { employeesWithDesk, findRoom, isBroken, isFurnished, sharesWall, type De
 import { onOrders, onTill, salesGrade } from './staff';
 import { ownsTech } from './tech';
 import { isUnlocked } from './unlocks';
-import { addMessage, type Channel, type DayResult, type Employee, type GameState, type Id, type MerchItem, type Show } from './state';
+import { addMessage, type Channel, type DayResult, type Employee, type Furniture, type GameState, type Id, type MerchItem, type RentedRoom, type Show } from './state';
 
 // --- The era, the prices and what a subject can sell ---
 
@@ -127,20 +127,65 @@ export function boxPrice(state: GameState, item: Pick<MerchItem, 'kind' | 'subje
   return terms ? terms.pay * MERCH.box : null;
 }
 
-/** What an item sells for a unit now, or null if it cannot. */
-export const unitPrice = (state: GameState, item: Pick<MerchItem, 'kind' | 'subject'>): number | null =>
+/** The fair price of a unit now, or null if the item cannot sell (no tapes yet): what it sells for when you set no price. */
+export const fairUnitPrice = (state: GameState, item: Pick<MerchItem, 'kind' | 'subject'>): number | null =>
   kindTerms(item.kind, toCalendarDate(state.day).year, showOfItem(state, item))?.price ?? null;
+
+/** What an item sells for a unit now: the price you set, else the fair price; null if it cannot sell. */
+export function unitPrice(state: GameState, item: Pick<MerchItem, 'kind' | 'subject' | 'price'>): number | null {
+  const fair = fairUnitPrice(state, item);
+  return fair === null ? null : item.price ?? fair;
+}
+
+/** How much of the demand a price keeps: 1 at the fair price, falling in a straight line to 0 at MERCH.price.spread above and below it. */
+export const merchPriceFactor = (price: number, fair: number): number => (fair <= 0 ? 0 : Math.max(0, 1 - Math.abs(price / fair - 1) / MERCH.price.spread));
+
+/** Whether a price is far enough off the fair one to tell the player: too dear or too cheap. */
+export const priceVerdict = (price: number, fair: number): 'dear' | 'cheap' | null =>
+  fair <= 0 ? null : price / fair - 1 >= MERCH.price.warn ? 'dear' : 1 - price / fair >= MERCH.price.warn ? 'cheap' : null;
+
+/** The price you can set at most: MERCH.price.maxTimes the fair price, in steps. */
+export const highestPrice = (fair: number): number => Math.floor((fair * MERCH.price.maxTimes) / MERCH.price.step) * MERCH.price.step;
+
+/** The part of an item's demand its price keeps now. */
+function priceKept(state: GameState, item: Pick<MerchItem, 'kind' | 'subject' | 'price'>): number {
+  const fair = fairUnitPrice(state, item);
+  return fair === null ? 0 : merchPriceFactor(item.price ?? fair, fair);
+}
 
 // --- The shop: what it holds, and who works in it ---
 
 /** The gift shops with everything on their checklist. */
 export const shops = (state: GameState) => state.rooms.filter((r) => r.type === 'giftShop' && isFurnished(r));
 
-/** Units of a shelf group the pieces of the shops can hold on show; pieces that are broken hold nothing. */
-export function shopHolds(state: GameState, group: MerchGroup): number {
+/** A piece of a gift shop that holds goods, with its place in the list the player picks from: "Tape shelf 2". */
+export interface ShelfPiece { piece: Furniture; room: RentedRoom; group: MerchGroup; units: number; number: number; label: string }
+
+/** The pieces that hold goods in the gift shops, in the order of the rooms and then the furniture, each numbered among the pieces of its type. */
+export function shelfPieces(state: GameState): ShelfPiece[] {
+  const counts = new Map<string, number>();
+  return state.rooms.filter((r) => r.type === 'giftShop').flatMap((room) => room.furniture.flatMap((piece) => {
+    const spec = furnitureSpec(piece.type);
+    if (!spec.holds || spec.holds.group === 'any') return [];
+    const number = (counts.get(piece.type) ?? 0) + 1;
+    counts.set(piece.type, number);
+    return [{ piece, room, group: spec.holds.group, units: spec.holds.units, number, label: `${spec.name} ${number}` }];
+  }));
+}
+
+/** Units of a shelf group the pieces of the shops can hold on show, whatever stands on them; pieces that are broken hold nothing. */
+export function groupHolds(state: GameState, group: MerchGroup): number {
   return shops(state).reduce((sum, r) => sum + r.furniture.reduce((n, f) => {
     const holds = furnitureSpec(f.type).holds;
     return holds && holds.group === group && !isBroken(f) ? n + holds.units : n;
+  }, 0), 0);
+}
+
+/** Units the pieces of the shops that hold an item can show of it; pieces that are broken hold nothing. */
+export function shopHolds(state: GameState, item: Pick<MerchItem, 'id' | 'kind'>): number {
+  return shops(state).reduce((sum, r) => sum + r.furniture.reduce((n, f) => {
+    const holds = furnitureSpec(f.type).holds;
+    return f.goods === item.id && holds && holds.group === GROUP_OF(item.kind) && !isBroken(f) ? n + holds.units : n;
   }, 0), 0);
 }
 
@@ -152,28 +197,37 @@ export function storageHolds(state: GameState): number {
   }, 0), 0);
 }
 
-/** Units of a shelf group in stock, for all the items. */
-export const stockOf = (state: GameState, group: MerchGroup) => state.merch.items.reduce((sum, i) => (GROUP_OF(i.kind) === group ? sum + i.units : sum), 0);
+/** Units of an item on show: its stock, up to what its own pieces hold. The rest is in storage. */
+export const onShow = (state: GameState, item: MerchItem) => Math.min(item.units, shopHolds(state, item));
 
-/** Units of a group on show: the stock, up to what the pieces of the shop hold. The rest is in storage. */
-export const onShow = (state: GameState, group: MerchGroup) => Math.min(stockOf(state, group), shopHolds(state, group));
+/** Units of a shelf group on show, for all its items. */
+export const groupOnShow = (state: GameState, group: MerchGroup) => state.merch.items.reduce((sum, i) => (GROUP_OF(i.kind) === group ? sum + onShow(state, i) : sum), 0);
 
-/** Units in storage: the stock that does not fit on the pieces. */
-export const inStorage = (state: GameState) => MERCH_GROUPS.reduce((sum, group) => sum + Math.max(0, stockOf(state, group) - shopHolds(state, group)), 0);
+/** Units in storage: the stock that does not fit on the pieces of its item, or that stands on no piece. */
+export const inStorage = (state: GameState) => state.merch.items.reduce((sum, i) => sum + Math.max(0, i.units - shopHolds(state, i)), 0);
 
-/** How many units a group has room for on top of what it has: its pieces, and the storage that is left. */
-export function roomLeft(state: GameState, group: MerchGroup): number {
-  const shelf = Math.max(0, shopHolds(state, group) - stockOf(state, group));
+/** How many units an item has room for on top of what it has: its own pieces, and the storage that is left (if the shop has a piece for its group). */
+export function roomLeft(state: GameState, item: MerchItem): number {
+  const shelf = Math.max(0, shopHolds(state, item) - item.units);
   const spare = Math.max(0, storageHolds(state) - inStorage(state));
-  return shelf + (shopHolds(state, group) > 0 ? spare : 0);
+  return shelf + (groupHolds(state, GROUP_OF(item.kind)) > 0 ? spare : 0);
 }
+
+/** Units an item sold in the last 7 days. */
+export const soldThisWeek = (item: Pick<MerchItem, 'sold'>) => (item.sold ?? []).reduce((a, b) => a + b, 0);
 
 /** Salespeople on the till who have a place at a till of a shop that works. */
 export const tillStaff = (state: GameState, desked: Desks) => state.employees.filter((e) => onTill(e) && desked.has(e.id));
 
-/** Whether the shop has goods but cannot sell them: nobody is at a till, or nothing stands on the shop floor (the dot on the Merchandise tab). */
-export const merchandiseStuck = (state: GameState, desked: Desks) =>
-  isUnlocked(state, 'merchandise') && shops(state).length > 0 && state.merch.items.some((i) => i.units > 0) && (tillStaff(state, desked).length === 0 || MERCH_GROUPS.every((g) => onShow(state, g) === 0));
+/**
+ * Whether the shop has goods but cannot sell them well: nobody is at a till, goods stand on no shelf, or an item's price is so far off that
+ * nobody wants it (the dot on the Merchandise tab).
+ */
+export const merchandiseStuck = (state: GameState, desked: Desks) => {
+  if (!isUnlocked(state, 'merchandise') || shops(state).length === 0) return false;
+  const stocked = state.merch.items.filter((i) => i.units > 0);
+  return stocked.length > 0 && (tillStaff(state, desked).length === 0 || stocked.some((i) => shopHolds(state, i) === 0 || priceKept(state, i) === 0));
+};
 
 /** Why orders cannot be taken yet, or null: Phone-in lines, a post room, a gift shop. */
 export function ordersBlocker(state: GameState): string | null {
@@ -296,7 +350,7 @@ function seasonShare(state: GameState, item: MerchItem): number {
 
 /** Units a day the fans want of an item: from the listeners of a day. */
 export function demandFor(state: GameState, item: MerchItem, year: number, listeners: number): number {
-  return kindDemand(state, item.kind, item.subject, year, listeners) * seasonShare(state, item);
+  return kindDemand(state, item.kind, item.subject, year, listeners) * seasonShare(state, item) * priceKept(state, item);
 }
 
 /** Units a week the fans want of an item, for the tab: from yesterday's listeners. */
@@ -372,41 +426,42 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
   if (!isUnlocked(draft, 'merchandise') || shops(draft).length === 0) return;
   const year = toCalendarDate(draft.day).year;
   const sellingShows = new Set<string>();
-  let tillLeft = tillCapacity(draft, desked);
+  const tillLeft = tillCapacity(draft, desked);
   const packers = orderPackers(draft, desked);
-  let ordersLeft = packers.reduce((sum, p) => sum + p.units, 0);
+  const ordersLeft = packers.reduce((sum, p) => sum + p.units, 0);
   const refund = ordersLeft > 0 ? packers.reduce((sum, p) => sum + p.units * p.refund, 0) / ordersLeft : 0;
   let total = 0;
   const units: Record<string, number> = {};
-  for (const group of MERCH_GROUPS) {
-    const rows = draft.merch.items
-      .filter((i) => i.units > 0 && GROUP_OF(i.kind) === group)
-      .map((item) => {
-        const demand = demandFor(draft, item, year, subjectListeners(draft, result, item));
-        const walk = walkInShare(draft, showOfItem(draft, item));
-        return { item, walk: demand * walk, order: demand * (1 - walk) };
-      });
-    if (rows.length === 0) continue;
-    const walkDemand = rows.reduce((s, r) => s + r.walk, 0);
-    const floor = onShow(draft, group) * MERCH.turnover;
-    const walkSold = Math.min(walkDemand, floor, tillLeft);
-    tillLeft -= walkSold;
-    const orderDemand = rows.reduce((s, r) => s + r.order, 0);
-    const orderSold = ordersLeft > 0 ? Math.min(orderDemand, ordersLeft) : 0;
-    ordersLeft -= orderSold;
-    for (const r of rows) {
-      const price = unitPrice(draft, r.item);
-      if (price === null) continue;
-      const wanted = (walkDemand > 0 ? (walkSold * r.walk) / walkDemand : 0) + (orderDemand > 0 ? (orderSold * r.order) / orderDemand : 0);
-      const sold = Math.min(r.item.units, wanted);
-      if (sold <= 0) continue;
-      const orderPart = orderDemand > 0 ? Math.min(sold, (orderSold * r.order) / orderDemand) : 0;
-      const money = price * (sold - orderPart * refund);
-      takeFromStock(r.item, sold);
-      total += money;
-      units[r.item.id] = (units[r.item.id] ?? 0) + sold;
-      if (showOfItem(draft, r.item)) sellingShows.add(r.item.subject);
-    }
+  const rows = draft.merch.items
+    .filter((i) => i.units > 0)
+    .map((item) => {
+      const demand = demandFor(draft, item, year, subjectListeners(draft, result, item));
+      const walk = walkInShare(draft, showOfItem(draft, item));
+      // At the till an item sells from its own pieces only: at most MERCH.turnover of what is on show of it. Orders are packed from all the stock.
+      return { item, walk: Math.min(demand * walk, onShow(draft, item) * MERCH.turnover), order: demand * (1 - walk) };
+    });
+  // When the tills or the packers cannot take it all, every item is cut by the same share.
+  const walkDemand = rows.reduce((s, r) => s + r.walk, 0);
+  const walkShare = walkDemand > 0 ? Math.min(1, tillLeft / walkDemand) : 0;
+  const orderDemand = rows.reduce((s, r) => s + r.order, 0);
+  const orderShare = orderDemand > 0 ? Math.min(1, ordersLeft / orderDemand) : 0;
+  for (const r of rows) {
+    const price = unitPrice(draft, r.item);
+    if (price === null) continue;
+    const orderSold = r.order * orderShare;
+    const sold = Math.min(r.item.units, r.walk * walkShare + orderSold);
+    if (sold <= 0) continue;
+    const orderPart = Math.min(sold, orderSold);
+    const money = price * (sold - orderPart * refund);
+    takeFromStock(r.item, sold);
+    total += money;
+    units[r.item.id] = (units[r.item.id] ?? 0) + sold;
+    if (showOfItem(draft, r.item)) sellingShows.add(r.item.subject);
+  }
+  // An item that sold nothing all week keeps its empty list: touching every item every day makes the state copy slow.
+  for (const item of draft.merch.items) {
+    const today = units[item.id] ?? 0;
+    if (today > 0 || (item.sold ?? []).some((n) => n > 0)) item.sold = [...(item.sold ?? []), today].slice(-7);
   }
   if (total <= 0) return;
   draft.money += total;

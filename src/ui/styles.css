@@ -4160,6 +4160,44 @@ button.place-number {
   min-width: 0;
 }
 
+/* An item of the gift shop (0.24.0, #522): labelled lines that wrap, so a narrow window needs no sideways scroll. */
+.merch-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: var(--rule) solid var(--surface-sunk);
+}
+
+.merch-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.merch-line > .merch-label {
+  flex: none;
+  min-width: 4.5rem;
+  color: var(--text-muted, inherit);
+}
+
+.merch-line input[type='text'] {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.merch-line select {
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.merch-line .price-field {
+  margin: 0;
+}
+
 .terms {
   display: flex;
   flex-wrap: wrap;
