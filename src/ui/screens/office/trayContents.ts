@@ -1,6 +1,6 @@
 // What the build tray above the bottom bar lists (0.21.0, #301): the kinds of room by group, and the pieces for a kind.
 
-import { furnitureSpec, furnitureTypes, RENTABLE_ROOM_TYPES, ROOM_GROUP, ROOM_GROUP_NAMES, STUDIO_REQUIREMENTS, type FurnitureType, type RoomGroup, type RoomType } from '../../../config/office';
+import { furnitureSpec, furnitureTypes, CONTROL_ROOM_KIT, RENTABLE_ROOM_TYPES, ROOM_GROUP, ROOM_GROUP_NAMES, STUDIO_REQUIREMENTS, type FurnitureType, type RoomGroup, type RoomType } from '../../../config/office';
 import { findRoom, roomLayout } from '../../../sim/office';
 import type { GameState } from '../../../sim/state';
 
@@ -34,12 +34,14 @@ export function trayGroups(): { group: RoomGroup; name: string; kinds: RoomType[
 /**
  * The pieces for a kind of room. Required is what its checklist asks for, as far as it stands in the room itself
  * (a TV studio's control desk and mixer stand next door), with how many; an office has no checklist, but it is
- * no use without workstations, so they are its required piece, with no count. Improvements is the rest.
+ * no use without workstations, so they are its required piece, with no count; so are the control room's two desks.
+ * Improvements is the rest.
  */
 export function trayPieces(kind: RoomType): { required: { type: FurnitureType; need: number | null }[]; improvements: FurnitureType[] } {
   const here = piecesFor(kind);
   const listed = (Object.entries(STUDIO_REQUIREMENTS[kind] ?? {}) as [FurnitureType, number][]).filter(([type]) => here.includes(type));
   const required = listed.map(([type, need]) => ({ type, need: need as number | null }));
   if (kind === 'office' && here.includes('workstation')) required.push({ type: 'workstation', need: null });
+  if (kind === 'controlRoom') required.push(...CONTROL_ROOM_KIT.filter((type) => here.includes(type)).map((type) => ({ type, need: null as number | null })));
   return { required, improvements: here.filter((t) => !required.some((r) => r.type === t)) };
 }

@@ -563,7 +563,7 @@ export const GAME_ARTICLES = {
               rows: (Object.keys(ROOM_TYPE_NAMES) as RoomType[]).map((type) => [
                 ROOM_TYPE_NAMES[type],
                 ROOM_TYPE_NOTES[type],
-                type === 'office' ? 'A workstation per member of the office staff' : type === 'writersRoom' ? `${checklist(type)}, and a writer’s place per writer` : type in TV_KIT_ROOMS ? `${checklist(type)}; the control desk and the audio mixer in its control room next door` : checklist(type),
+                type === 'office' ? 'A workstation per member of the office staff' : type === 'writersRoom' ? 'A story board, and a writer’s place per writer' : type in TV_KIT_ROOMS ? `${checklist(type)}; the control desk and the audio mixer in its control room next door` : checklist(type),
               ]),
             },
           },
