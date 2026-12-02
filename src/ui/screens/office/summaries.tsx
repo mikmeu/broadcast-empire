@@ -9,8 +9,7 @@ import type { Employee, GameState, RentedRoom } from '../../../sim/state';
 import { formatDate } from '../../../sim/calendar';
 import { parcelsToSort, sortCapacity, unsortedUnits } from '../../../sim/deliveries';
 import { averageMorale, canteenStatus, guardedHosts, hotMeals, postSorted, targets, technicianTitle, upkeepLoad, type Workload } from '../../../sim/upkeep';
-import { engineeredShows, isEngineered, isMusicStation, scheduledChannels } from '../../../sim/broadcast';
-import { getGenre } from '../../../config/genres';
+import { isMusicStation, scheduledChannels } from '../../../sim/broadcast';
 import { channelTeamText } from '../../../sim/morale';
 import { TEAMS, TEAM_IDS, notWorking } from '../../../sim/teams';
 import { workshops } from '../../../sim/staff';
@@ -128,11 +127,12 @@ export function WorkshopCourses({ game, room }: { game: GameState; room: RentedR
   );
 }
 
-/** The radio shows the audio engineers look after (0.15.0). */
+/** The radio stations the audio engineers work for (0.15.0, by station since 0.24.0). */
 export function engineeringText(game: GameState): string {
-  const radio = game.shows.filter((s) => isEngineered(getGenre(s.genre)) && game.channels.some((c) => c.schedule.includes(s.id))).length;
-  const looked = engineeredShows(game, employeesWithDesk(game)).size;
-  return `${looked} of ${plural(radio, 'radio show')} on the air. Each engineer looks after ${ENGINEERS.showsEach}; a show they look after loses up to ${Math.round(ENGINEERS.slower * 100)}% less of its freshness.`;
+  const radio = game.channels.filter((c) => c.medium === 'radio');
+  const desked = employeesWithDesk(game);
+  const worked = radio.filter((c) => c.engineerId && desked.has(c.engineerId) && game.employees.some((e) => e.id === c.engineerId && e.role === 'engineer')).length;
+  return `${worked} of ${plural(radio.length, 'radio station')} ${worked === 1 ? 'has' : 'have'} a working audio engineer. Every produced show on such a station loses up to ${Math.round(ENGINEERS.slower * 100)}% less of its freshness.`;
 }
 
 /** The music stations the music schedulers look after (0.18.0). */

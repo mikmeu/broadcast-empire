@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MEETINGS } from '../config/balance';
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType, SEATS_PER_MEETING_TABLE } from '../config/office';
-import { buildRoom, buyLicense, callChannelMeeting, callMeeting, createChannel, hire, setChannelManager, setMonthlyChannelMeeting, setMonthlyMeeting, type ActionResult } from './actions';
+import { buildRoom, buyLicense, callChannelMeeting, callMeeting, createChannel, hire, setChannelEngineer, setChannelManager, setMonthlyChannelMeeting, setMonthlyMeeting, type ActionResult } from './actions';
 import { growthBot, sensibleBot } from './bots';
 import { engineeredShows, showQuality } from './broadcast';
 import { addMissingEquipment, autoPlaceFurniture, withoutRecordRooms } from './fixtures';
@@ -144,15 +144,25 @@ describe('version 0.17.0', () => {
       expect(crewOf(unmanaged, who())).toBe(first);
     });
 
-    it('the audio engineer who looks after a show is on its channel’s production team', () => {
+    it('the audio engineer put on a station is on its production team, with or without a produced show (#512)', () => {
       let s = room(station(), 'audioRoom');
       s = hirePerson(s, { role: 'engineer', skill: 60 });
       const engineer = s.lastId!;
+      const who = () => s.employees.find((e) => e.id === engineer)!;
+      // On no station, they meet with Production.
+      expect(crewOf(s, who())).toBeNull();
+      const channel = s.channels[0]!;
+      s = ok(setChannelEngineer(s, channel.id, engineer));
       s = tick(s);
-      const looked = [...engineeredShows(s, employeesWithDesk(s))].find(([, x]) => x.engineerId === engineer);
-      expect(looked).toBeDefined();
-      const channel = s.channels.find((c) => c.schedule.includes(looked![0]))!;
-      expect(crewOf(s, s.employees.find((e) => e.id === engineer)!)).toBe(channel.id);
+      expect(crewOf(s, who())).toBe(channel.id);
+      // Without a produced show on the station too.
+      const bare = structuredClone(s);
+      bare.channels[0]!.schedule = bare.channels[0]!.schedule.map(() => null);
+      expect(crewOf(bare, bare.employees.find((e) => e.id === engineer)!)).toBe(channel.id);
+      // Not when the station has no working manager.
+      const unmanaged = structuredClone(s);
+      unmanaged.channels[0]!.managerId = null;
+      expect(crewOf(unmanaged, unmanaged.employees.find((e) => e.id === engineer)!)).toBeNull();
     });
 
     it('a channel’s meeting lifts its people and costs them half a day; the others are not in it', () => {

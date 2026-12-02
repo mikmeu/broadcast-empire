@@ -56,7 +56,7 @@ import { equipmentLevel, techMultiplier } from './tech';
 import { borrowedDesks, controlRoomOf, employeesWithDesk, findRoom, isBroken, isFurnished, isStudioReady, isTvStudio, studioKit, type Desks } from './office';
 import { crewing, headquartersProblem, masterControlProblem } from './control';
 import { airtimeChannels, effectiveSkill, skillAtWork } from './staff';
-import { onAirIds, soldIn } from './deals';
+import { soldIn } from './deals';
 import { presenterOf } from './backup';
 import { PLAYER, type Channel, type ChannelDay, type DayResult, type Employee, type GameState, type Id, type RivalShow, type Role, type Show, type ShowSale, type SlotFactors, type Title } from './state';
 import { cleanlinessFactor, moraleFactor } from './upkeep';
@@ -179,9 +179,9 @@ export const isEngineered = (genre: Genre) => genre.medium === 'radio' && genre.
 /**
  * The audio engineer who looks after each produced radio show, by the show's
  * id, with how much more slowly the show loses its freshness for it (0.15.0):
- * ENGINEERS.slower for the best engineering. Each engineer at an audio desk
- * looks after ENGINEERS.showsEach shows on the air, the best engineers taking
- * the shows with the most listeners yesterday. A meeting does not change who
+ * ENGINEERS.slower for the best engineering. The engineer you put on a radio
+ * station, if at an audio desk, looks after every produced show on its schedule
+ * (0.24.0, #512). A meeting does not change who
  * looks after what (see `engineerRota`), only how well that day.
  */
 export function engineeredShows(state: GameState, desked: Desks): Map<Id, { engineerId: Id; slower: number; booth: number }> {
@@ -195,29 +195,29 @@ export function engineeredShows(state: GameState, desked: Desks): Map<Id, { engi
 /**
  * Which engineer looks after each produced radio show on the air, by the
  * show's id, with their effective skill and whether they have a recording
- * booth: the best engineers take the shows with the most listeners yesterday.
+ * booth: the engineer of the station it is on, the better one if on two.
  * It leaves meetings out, because who meets with whom goes by it (0.17.0).
  */
 export function engineerRota(state: GameState, desked: Desks): Map<Id, { engineer: Employee; skill: number; booth: number }> {
-  const scheduled = onAirIds(state);
-  const listened = new Map<Id, number>();
-  for (const slot of (state.lastDay?.channels ?? []).filter((c) => c.isPlayer).flatMap((c) => c.slots)) {
-    if (slot.showId) listened.set(slot.showId, Math.max(listened.get(slot.showId) ?? 0, slot.listeners));
-  }
-  const shows = state.shows
-    .filter((s) => scheduled.has(s.id) && isEngineered(getGenre(s.genre)))
-    .sort((a, b) => (listened.get(b.id) ?? 0) - (listened.get(a.id) ?? 0));
+  const produced = new Map(state.shows.filter((s) => isEngineered(getGenre(s.genre))).map((s) => [s.id, s]));
   // An engineer with a recording booth in their audio room records jingles and promos for their shows too (0.16.0).
   const booth = (id: Id) => {
     const room = findRoom(state, desked.get(id)?.roomId ?? '');
     return room ? roomBoostAmount(room, 'recorded') : 0;
   };
-  const engineers = state.employees
-    .filter((e) => e.role === 'engineer' && desked.has(e.id))
-    .map((e) => ({ engineer: e, skill: effectiveSkill(state, e, desked), booth: booth(e.id) }))
-    .sort((a, b) => Math.min(1, b.skill / 100) - Math.min(1, a.skill / 100));
   const rota = new Map<Id, { engineer: Employee; skill: number; booth: number }>();
-  shows.slice(0, engineers.length * ENGINEERS.showsEach).forEach((show, i) => rota.set(show.id, engineers[Math.floor(i / ENGINEERS.showsEach)]!));
+  for (const channel of state.channels) {
+    if (channel.medium !== 'radio' || !channel.engineerId || !desked.has(channel.engineerId)) continue;
+    const engineer = state.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer');
+    if (!engineer) continue;
+    const mine = { engineer, skill: effectiveSkill(state, engineer, desked), booth: booth(engineer.id) };
+    for (const showId of new Set(channel.schedule)) {
+      if (!showId || !produced.has(showId)) continue;
+      // A show on two stations gets the better engineer, the first station on a tie.
+      const had = rota.get(showId);
+      if (!had || Math.min(1, mine.skill / 100) > Math.min(1, had.skill / 100)) rota.set(showId, mine);
+    }
+  }
   return rota;
 }
 

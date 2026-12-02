@@ -27,7 +27,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 97;
+export const SAVE_VERSION = 98;
 
 export interface SaveFile {
   version: number;
@@ -1079,6 +1079,22 @@ const MIGRATIONS: Record<number, Migration> = {
     s.merch.deliveries = { ordered: [], unsorted: [], parcels: [] };
     if (s.rooms.some((r: any) => r.type === 'giftShop')) {
       addMessage(s, 'warning', 'Boxes you buy now come on a delivery van the next day, and the clerks of the post room sort them into storage with the time their letters leave over: a post room with a clerk is needed. Orders go out through the post room and the afternoon van. The Deliveries tab in Merchandise shows the flow and where it is stuck.', undefined, undefined, undefined, 'salesReports');
+    }
+    return s;
+  },
+  // One audio engineer per radio station (0.24.0, #512): the engineers were set over shows by listeners. Now each is put on a station, once, here: the
+  // most skilled on the station with the most listeners on the last day, then the next; the stations go in their own order without a last day.
+  97: (old) => {
+    const s = structuredClone(old) as any;
+    const heard = (c: any) => (s.lastDay?.channels ?? []).filter((d: any) => d.isPlayer && d.channelId === c.id).reduce((sum: number, d: any) => sum + d.slots.reduce((x: number, slot: any) => x + (slot.listeners ?? 0), 0), 0);
+    const stations = s.channels.filter((c: any) => c.medium === 'radio').map((c: any, i: number) => ({ c, i, heard: heard(c) }));
+    stations.sort((a: any, b: any) => b.heard - a.heard || a.i - b.i);
+    const engineers = s.employees.filter((e: any) => e.role === 'engineer').sort((a: any, b: any) => (b.skill ?? 0) - (a.skill ?? 0));
+    stations.forEach(({ c }: any, i: number) => {
+      if (engineers[i]) c.engineerId = engineers[i].id;
+    });
+    if (engineers.length > stations.length) {
+      addMessage(s, 'warning', 'An audio engineer now works for one radio station, which you choose in its channel screen. Some of your engineers have no station and do nothing until you give them one.');
     }
     return s;
   },
