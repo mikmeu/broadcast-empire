@@ -311,11 +311,30 @@ export const aTechnician = (state: GameState) => (ownsTech(state, 'personalCompu
  * until their day is used up. `work` does up to `points` of work on a job and
  * returns how much it used; a job is done when it uses less than it was given.
  */
-function assign<T>(workers: Employee[], perDay: number, jobs: T[], roomOf: (job: T) => RentedRoom, work: (job: T, points: number) => number): void {
+function assign<T>(
+  workers: Employee[],
+  perDay: number,
+  jobs: T[],
+  roomOf: (job: T) => RentedRoom,
+  work: (job: T, points: number) => number,
+  /** Workers already placed (at a desk) and how many stand in each room (#513). */
+  placed: { ids: Set<string>; occupied: Map<string, number> } = { ids: new Set(), occupied: new Map() },
+): void {
+  // Where workers are shown is spread out: each takes the room on the list, worst
+  // first, with the fewest of their role. The work itself keeps its order.
+  const rooms = [...new Set(jobs.map((job) => roomOf(job).roomId))];
+  const occupied = placed.occupied;
   let next = 0;
   for (const worker of workers) {
     let points = workRate(worker) * perDay;
-    worker.location = next < jobs.length ? roomOf(jobs[next]!).roomId : null;
+    if (!placed.ids.has(worker.id)) {
+      if (next < jobs.length) {
+        let best = rooms[0]!;
+        for (const id of rooms) if ((occupied.get(id) ?? 0) < (occupied.get(best) ?? 0)) best = id;
+        occupied.set(best, (occupied.get(best) ?? 0) + 1);
+        worker.location = best;
+      } else worker.location = null;
+    }
     while (next < jobs.length && points > 0) {
       const used = work(jobs[next]!, points);
       if (used < points) next += 1;
@@ -338,17 +357,21 @@ function repair(draft: GameState): void {
     .filter(({ item }) => item.condition < 100)
     .sort((a, b) => a.item.condition - b.item.condition);
   const crew = crewing(draft);
+  // A technician who works a desk is in its room (0.16.0), placed first and counted there (#513).
+  const posts = new Map(crewPosts(draft).map((post) => [post.key, post.roomId]));
+  const placed = { ids: new Set<string>(), occupied: new Map<string, number>() };
+  for (const [key, id] of crew.posts) {
+    const technician = draft.employees.find((e) => e.id === id);
+    if (!technician) continue;
+    technician.location = posts.get(key) ?? technician.location;
+    placed.ids.add(id);
+    if (technician.location) placed.occupied.set(technician.location, (placed.occupied.get(technician.location) ?? 0) + 1);
+  }
   assign(staffIn(draft, 'technician'), WEAR.technicianPerDay * (1 - crew.used), worn, (job) => job.room, ({ item }, points) => {
     const used = Math.min(points, 100 - item.condition);
     item.condition += used;
     return used;
-  });
-  // A technician who works a desk is in its room (0.16.0).
-  const posts = new Map(crewPosts(draft).map((post) => [post.key, post.roomId]));
-  for (const [key, id] of crew.posts) {
-    const technician = draft.employees.find((e) => e.id === id);
-    if (technician) technician.location = posts.get(key) ?? technician.location;
-  }
+  }, placed);
 }
 
 function maintain(draft: GameState): void {
