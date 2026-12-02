@@ -42,5 +42,7 @@ describe('Phase 4c acceptance', () => {
       expect(texts).toMatch(/hits the economy/);
       expect(texts).toMatch(new RegExp(`New in ${String(decade).slice(0, 3)}\\d:`));
     }
-  }, slow(300_000));
+  // 420 s, from 300 s (#521): the bot now makes and stocks every open item (about 4 ms of the 71 ms it takes a day in 1985),
+  // and sixty years of a big company ran past 900 s on GitHub.
+  }, slow(420_000));
 });
