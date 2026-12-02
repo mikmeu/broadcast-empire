@@ -47,7 +47,5 @@ describe('Phase 4c acceptance', () => {
     }
   // 420 s, from 300 s (#521): the bot now makes and stocks every open item (about 4 ms of the 71 ms it takes a day in 1985),
   // and sixty years of a big company ran past 900 s on GitHub.
-  // 600 s, from 420 s (#512): the run took over 1,400 s on a slow GitHub machine (the bots hire no audio engineers, so the
-  // new rule adds almost nothing); the old limit of 1,260 s sat too close to it.
-  }, slow(600_000));
+  }, slow(420_000));
 });
