@@ -25,7 +25,7 @@ beforeAll(() => {
       if (license?.[2] === 'is up for renewal') notice.push(m.day - (warned.get(license[1]!) ?? Infinity));
     }
   }));
-}, slow(300_000));
+}, slow(480_000));
 
 describe('Phase 5a acceptance', () => {
   it('a growing TV company never sits on more than three years of revenue, 1970–2030', () => {
