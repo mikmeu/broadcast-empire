@@ -25,6 +25,18 @@ describe('the build tray', () => {
     expect(trayPieces('office').required).toEqual([{ type: 'workstation', need: null }]);
   });
 
+  it('requires a writers’ room’s story board and writer’s place (#514)', () => {
+    const { required, improvements } = trayPieces('writersRoom');
+    expect(required).toEqual([{ type: 'storyBoard', need: 1 }, { type: 'writingDesk', need: 1 }]);
+    expect(improvements).not.toContain('writingDesk');
+  });
+
+  it('requires a control room’s two desks, with no count (#514)', () => {
+    const { required, improvements } = trayPieces('controlRoom');
+    expect(required).toEqual(CONTROL_ROOM_KIT.map((type) => ({ type, need: null })));
+    for (const type of CONTROL_ROOM_KIT) expect(improvements).not.toContain(type);
+  });
+
   it('leaves a TV studio’s control room kit out of Required', () => {
     for (const type of CONTROL_ROOM_KIT) expect(trayPieces('tvTalkStudio').required.map((r) => r.type)).not.toContain(type);
   });

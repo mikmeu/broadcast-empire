@@ -428,7 +428,7 @@ export const STUDIO_REQUIREMENTS: Partial<Record<RoomType, Partial<Record<Furnit
   tvSitcomStudio: { camera: 3, studioLights: 3, sitcomSet: 1, controlDesk: 1, audioMixer: 1 },
   tvKidsStudio: { camera: 2, studioLights: 2, kidsSet: 1, controlDesk: 1, audioMixer: 1 },
   tvRealityStudio: { camera: 3, studioLights: 2, realitySet: 1, confessionBooth: 1, controlDesk: 1, audioMixer: 1 },
-  writersRoom: { storyBoard: 1 },
+  writersRoom: { storyBoard: 1, writingDesk: 1 },
   editingRoom: { editingDesk: 1 },
   dressingRoom: { makeupTable: 1, clothesRail: 1 },
   audioRoom: { audioDesk: 1 },

@@ -48,7 +48,8 @@ function room(state: GameState, type: RoomType, ...extra: FurnitureType[]): Game
 
 /** A writers' room with places for `n` writers, and `n` writers of this skill at them. Their ids are `writers`. */
 function writers(state: GameState, n: number, skill = 80): GameState & { writers: string[] } {
-  let s = room(state, 'writersRoom', ...Array<FurnitureType>(n).fill('writingDesk'));
+  // The checklist already places the first place.
+  let s = room(state, 'writersRoom', ...Array<FurnitureType>(Math.max(0, n - 1)).fill('writingDesk'));
   const ids: string[] = [];
   for (let i = 0; i < n; i++) {
     s = hirePerson(s, { role: 'writer', skill });
