@@ -7,6 +7,7 @@
 import { MERCH, MERCH_BY_GENRE, MERCH_ERAS, MERCH_KINDS, MIXTAPE_ERAS, ORDERS, SEASON, SHIRT_FAME, TAPE_PAY, type MerchGroup, type MerchKind } from '../config/balance';
 import { furnitureSpec } from '../config/office';
 import { getGenre } from '../config/genres';
+import { orderFactor, walkInFactor, weekChristmasFactor } from './busySpells';
 import { toCalendarDate } from './calendar';
 import { mailLift } from './calls';
 import { hasPostRoom, isLicensed } from './content';
@@ -361,9 +362,9 @@ export function demandFor(state: GameState, item: MerchItem, year: number, liste
   return kindDemand(state, item.kind, item.subject, year, listeners) * seasonShare(state, item) * priceKept(state, item);
 }
 
-/** Units a week the fans want of an item, for the tab: from yesterday's listeners. */
+/** Units a week the fans want of an item, for the tab: from yesterday's listeners, with the Christmas spell of the coming 7 days (events are too short to count). */
 export function weeklyDemand(state: GameState, item: MerchItem): number {
-  return 7 * demandFor(state, item, toCalendarDate(state.day).year, subjectListeners(state, state.lastDay, item));
+  return 7 * weekChristmasFactor(state.day) * demandFor(state, item, toCalendarDate(state.day).year, subjectListeners(state, state.lastDay, item));
 }
 
 /** The slots of the player's channels that aired a show of their own today. */
@@ -440,6 +441,8 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
   // The packers stop when the post room's parcel pile is full.
   const ordersLeft = Math.min(packersCan, pileLeft(draft));
   const refund = packersCan > 0 ? packers.reduce((sum, p) => sum + p.units * p.refund, 0) / packersCan : 0;
+  const walkBusy = walkInFactor(draft);
+  const orderBusy = orderFactor(draft);
   let total = 0;
   const units: Record<string, number> = {};
   const rows = draft.merch.items
@@ -448,7 +451,8 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
       const demand = demandFor(draft, item, year, subjectListeners(draft, result, item));
       const walk = walkInShare(draft, showOfItem(draft, item));
       // At the till an item sells from its own pieces only: at most MERCH.turnover of what is on show of it. Orders are packed from all the stock.
-      return { item, walk: Math.min(demand * walk, onShow(draft, item) * MERCH.turnover), order: demand * (1 - walk) };
+      // A busy spell (Christmas, an event in your own hall) multiplies the demand before these limits.
+      return { item, walk: Math.min(demand * walk * walkBusy, onShow(draft, item) * MERCH.turnover), order: demand * (1 - walk) * orderBusy };
     });
   // When the tills or the packers cannot take it all, every item is cut by the same share.
   const walkDemand = rows.reduce((s, r) => s + r.walk, 0);

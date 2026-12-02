@@ -11,6 +11,7 @@ import {
   POST,
   REPUTATION_RATE,
   COMPANY_XP,
+  BUSY,
 } from '../config/balance';
 import { levelOf } from '../config/levels';
 import { addXp } from './levels';
@@ -49,7 +50,8 @@ import { departmentPower, finishTraining, gainExperience } from './staff';
 import { decadeBlocker, nextDecade, researchable, techMultiplier } from './tech';
 import { openRivalServices, runStreaming } from './streaming';
 import { afternoonVan, morningVan, sortGoods } from './deliveries';
-import { growFans, sellMerchandise } from './merchandise';
+import { blackFriday } from './busySpells';
+import { growFans, sellMerchandise, shops } from './merchandise';
 import { postCoverage, runFans, runUpkeep } from './upkeep';
 import { isUnlocked } from './unlocks';
 import type { TechId } from '../config/tech';
@@ -155,6 +157,7 @@ export function tick(state: GameState): GameState {
     monthInTheBlack(draft);
   }
 
+  announceBusySpell(draft);
   checkMilestones(draft);
   unlockFloors(draft);
   announceResearch(draft, inReach, decadeWasReady);
@@ -170,6 +173,24 @@ export function advance(state: GameState, days: number): GameState {
   let next = state;
   for (let i = 0; i < days; i++) next = tick(next);
   return next;
+}
+
+/** A mail a week before Black Friday and one on the day (0.24.0, #524), with Merchandise unlocked and a gift shop that works. */
+function announceBusySpell(draft: GameState): void {
+  const ahead = blackFriday(toCalendarDate(draft.day).year) - draft.day;
+  if (ahead !== BUSY.warnDays && ahead !== 0) return;
+  if (!isUnlocked(draft, 'merchandise') || shops(draft).length === 0) return;
+  addMessage(
+    draft,
+    'info',
+    ahead === 0
+      ? 'It is Black Friday. Until Christmas Day fans want about twice as much from the gift shop.'
+      : 'Black Friday is in a week. Until Christmas Day fans will want about twice as much from the gift shop. Boxes you buy take a day or more to reach the shelves.',
+    'routine',
+    undefined,
+    'sales',
+    'salesReports',
+  );
 }
 
 /** The next decade can be opened today, in time and in points. */

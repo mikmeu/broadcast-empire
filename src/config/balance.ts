@@ -959,6 +959,13 @@ export const MERCH = {
 };
 
 /**
+ * Busy spells of the gift shop (0.24.0, #524). From Black Friday to Christmas Day the fans want `christmas` times as much, till and orders
+ * alike. On the day of an event in your own event hall and the day after, the walk-ins want `event` times as much (orders by post do not
+ * change). The two do not add up: the higher factor counts. The mail ahead goes out `warnDays` days before Black Friday.
+ */
+export const BUSY = { christmas: 2, event: 1.5, eventDays: 2, warnDays: 7 };
+
+/**
  * Deliveries (0.24.0, #523). Boxes you buy come on the vans of the next day: a morning van and an afternoon van, each with at most
  * `vanBoxes` boxes. The clerks of the post room sort them into storage with the time their letters leave over (each person's worth of
  * spare letter time sorts `unitsPerPerson` units), the parcels of orders first. A parcel pile holds `pile` units; the afternoon van takes

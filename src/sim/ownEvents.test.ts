@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EVENT_COSTS, OWN_EVENTS, OWN_EVENT_LIMITS } from '../config/balance';
 import { HINTS } from '../config/guide';
-import { ROOM_TYPE_NAMES, STUDIO_REQUIREMENTS, SET_TYPES, furnitureSpec, isStudioType } from '../config/office';
+import { ROOM_TYPE_NAMES, STUDIO_REQUIREMENTS, SET_TYPES, furnitureSpec, isStudioType, type FurnitureType } from '../config/office';
 import { TO_RECORD } from '../config/voiceOver';
 import { VENUES, hallSize, venueFits } from '../config/venues';
 import { buildRoom, stageEvent, type ActionResult } from './actions';
@@ -177,6 +177,22 @@ describe('venues and the event hall (#404)', () => {
     expect(hallBlocker(noTech, noTech.rooms.find((r) => r.roomId === hall)!)).toMatch(/needs a technician/);
     const let_ = { ...s, studioLets: [{ id: 'l1', roomId: hall, tenant: 'X', rent: 1, startDay: s.day, endDay: s.day + 90 }] } as unknown as GameState;
     expect(error(stageEvent(let_, channel.id, 'concert', hall, host.id))).toMatch(/let out/);
+  });
+
+  it('the success mail says the gift shop is busier for an event in your own hall with a shop that works (#524), and not otherwise', () => {
+    const { s, hall } = withHall(withTechnician(station()));
+    const channel = s.channels[0]!;
+    const shop = (id: string, type: FurnitureType) => ({ id, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+    const withShop: GameState = {
+      ...s,
+      unlocked: [...s.unlocked, 'merchandise'],
+      rooms: [...s.rooms, { roomId: 'shop', name: 'shop', floor: 1, x: 20, y: 0, w: 6, h: 5, door: { x: 21.5, z: 0 }, type: 'giftShop', cleanliness: 100, issue: null,
+        furniture: [shop('t', 'till'), shop('b', 'shoppingBasket'), shop('a', 'tapeShelf'), shop('c', 'clothingTable'), shop('d', 'posterStand'), shop('e', 'toyShelf'), shop('f', 'mugShelf')] }],
+    };
+    const text = (state: GameState) => state.messages.at(-1)!.text;
+    expect(text(ok(stageEvent(withShop, channel.id, 'concert', hall, null)))).toContain('The gift shop is busier today and tomorrow.');
+    expect(text(ok(stageEvent(withShop, channel.id, 'concert', 'small', null)))).not.toContain('gift shop');
+    expect(text(ok(stageEvent(s, channel.id, 'concert', hall, null)))).not.toContain('gift shop');
   });
 
   it('the host who is picked gets the fame, and nobody does when there is no host', () => {

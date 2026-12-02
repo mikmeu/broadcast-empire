@@ -11,6 +11,7 @@ import { DeliveriesPanel } from './DeliveriesPanel';
 import { buyBlocker, createBlocker, findItem, kindsFor, priceBlocker } from '../../sim/commands/merch';
 import { toCalendarDate } from '../../sim/calendar';
 import { boxPrice, fairUnitPrice, groupHolds, groupOnShow, highestPrice, inStorage, kindLabel, kindsOfShow, onShow, orderPackers, ordersBlocker, packingBlocker, priceVerdict, shelfPieces, shops, showHype, showOfItem, soldThisWeek, storageHolds, tillStaff, unitPrice, weeklyDemand, type ShelfPiece } from '../../sim/merchandise';
+import { busyLine } from '../../sim/busySpells';
 import { isUnlocked, lockedReason } from '../../sim/unlocks';
 import { employeesWithDesk, type Desks } from '../../sim/office';
 import { activeBrands, brandHolder, hasFreeShow, pointsForLevel, refusedShows, relationOf, renegotiatedMinimum, renegotiationBlocker, showForOffer, showListeners, showsForOffer, sponsorRate, unworkedBrands, workableBrands } from '../../sim/sales';
@@ -296,6 +297,7 @@ function MerchandisePanel({ game, desked }: { game: GameState; desked: Desks }) 
   const blocker = ordersBlocker(game);
   const [view, setView] = useState<'items' | 'deliveries'>('items');
   const stuck = deliveriesStuck(game);
+  const busy = busyLine(game);
   return (
     <Panel title="Merchandise" help="money">
       {isUnlocked(game, 'merchandise') && shop && (
@@ -322,6 +324,7 @@ function MerchandisePanel({ game, desked }: { game: GameState; desked: Desks }) 
           <div className="small">
             {tills === 0 ? <Tag tone="warning">Nobody is on the till</Tag> : `${tills} on the till`} · {packers > 0 ? `${packers} on orders` : (blocker ?? 'Nobody is on orders')}
           </div>
+          {busy && <div className="small">{busy}</div>}
         </>
       )}
       {isUnlocked(game, 'merchandise') && (
