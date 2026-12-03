@@ -141,8 +141,16 @@ export const STEPS: readonly Line[] = [
     wiki: 'headquarters',
     speaker: 'penny',
     title: 'Master control',
-    say: 'A studio makes the programme. It still has to reach the antenna on the roof, and every channel goes out through a master control room: a long desk and a wall of monitors. Build one. A narrow room is enough. There is nothing to lay: the cables lay themselves. Cables, in the menu, shows them, and a red one is a channel that cannot go out.',
-    how: ['Press “Room” at the bottom left and choose “Master control room”.', 'Press “Build”.', 'In the Furnishing tray that opens, pick the master control desk and the wall of monitors, and click a free spot for each.', 'To see the cables, press “Cables” in the menu on the left. Green carries a channel on the air, red one that can’t go out, grey nothing.'],
+    say: 'A studio makes the programme. It still has to reach the antenna on the roof, and every channel goes out through a master control room: a long desk and a wall of monitors. Build one. A narrow room is enough. Then it has to be connected, and that is yours to do.',
+    how: ['Press “Room” at the bottom left and choose “Master control room”.', 'Press “Build”.', 'In the Furnishing tray that opens, pick the master control desk and the wall of monitors, and click a free spot for each.'],
+  },
+  {
+    id: 'cables',
+    wiki: 'headquarters',
+    speaker: 'penny',
+    title: 'Cables',
+    say: 'Open Cables, in the menu. Draw a line from the studio to master control, and from there to the antenna. Nothing travels on good intentions.',
+    how: ['Press “Cables” in the menu on the left.', 'Drag from the radio studio to the master control room, and from there to the antenna. Or click one, then the other.', 'A line that is drawn turns green once a channel goes out on it. A grey one carries nothing yet. A red one cannot go out.', 'Later, a TV studio needs a line from each camera to its video mixer, and from both mixers to master control. A line you draw by mistake is taken away with “Remove”.'],
   },
   {
     id: 'office',
@@ -467,6 +475,14 @@ export const HINTS: readonly Line[] = [
     title: 'Master control',
     say: 'Your channel is off the air before it has begun. Everything you broadcast goes out through a master control room: a long desk and a wall of monitors, and a technician to sit at it. Build one, and your channel reaches the antenna.',
     to: 'floor',
+  },
+  {
+    id: 'cable-loose',
+    wiki: 'headquarters',
+    speaker: 'penny',
+    when: 'The first time a cable is left to draw after a show has been on the air before: new equipment starts unconnected.',
+    title: 'Something is not plugged in',
+    say: 'Something is not plugged in. Look at Cables: whatever has no line is talking to itself.',
   },
   {
     id: 'audiences',

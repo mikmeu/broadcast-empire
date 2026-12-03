@@ -10,6 +10,7 @@ import { addMissingEquipment, autoPlaceFurniture, setUpPostRoom } from './fixtur
 import { RECEPTION, type RoomType } from '../config/office';
 import { proposeRoom } from './rooms';
 import { hostSkill, showLoad } from './broadcast';
+import { withEveryCable } from './control';
 import { runningResult } from './economy';
 import { DUE, GUIDE_TEAM, HINT_NEEDS, HINT_PAUSE, acknowledge, guideFinished, guideView, setGuide, skipWelcome, stepDone } from './guide';
 import { createInitialState } from './newGame';
@@ -66,8 +67,11 @@ function follow(state: GameState, stepId: string): GameState {
     // Every channel goes out through a master control room, and a technician works its desk (0.16.0).
     case 'mcr': {
       const room = built('masterControl');
-      return done(state, addMissingEquipment(room.state, room.id!));
+      // The fixture draws the cables too; the player draws them on the next step (#516).
+      return { ...done(state, addMissingEquipment(room.state, room.id!)), wires: [] };
     }
+    case 'cables':
+      return withEveryCable(state);
     // The cheapest, as her steps say.
     case 'technician-hire':
       return done(state, hire(state, [...state.candidates.filter((c) => c.role === 'technician')].sort((a, b) => a.salary - b.salary)[0]!.id));
@@ -231,14 +235,14 @@ describe('Penny’s first weeks', () => {
     expect(guideView(state)).toMatchObject({ kind: 'step', line: { id: 'ceo-office' } });
     state = follow(follow(state, 'ceo-office'), 'reception');
     expect(guideView(state)).toMatchObject({ kind: 'step', line: { id: 'studio' } });
-    for (const id of ['studio', 'equipment', 'mcr', 'office', 'management']) state = follow(state, id);
+    for (const id of ['studio', 'equipment', 'mcr', 'cables', 'office', 'management']) state = follow(state, id);
     // The manager is hired and the channel exists: Penny goes on to the hosts.
     expect(guideView(state)).toMatchObject({ kind: 'step', line: { id: 'hosts' }, progress: { have: 0, need: GUIDE_TEAM.hosts } });
   });
 
   it('counts along on the steps that take several clicks', () => {
     let state = started();
-    for (const id of ['look-around', 'ceo-office', 'reception', 'studio', 'equipment', 'mcr', 'office', 'management', 'manager', 'hosts']) state = follow(state, id);
+    for (const id of ['look-around', 'ceo-office', 'reception', 'studio', 'equipment', 'mcr', 'cables', 'office', 'management', 'manager', 'hosts']) state = follow(state, id);
     expect(guideView(state)).toMatchObject({ kind: 'step', line: { id: 'hosts' }, progress: { have: 1, need: GUIDE_TEAM.hosts, of: 'hosts hired' } });
   });
 
