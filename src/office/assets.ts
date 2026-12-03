@@ -1626,6 +1626,59 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       ...[0.6, 1.5, 2.4].map((x): Spot => ({ at: [x, 0.3], turn: 2, activity: 'sit', up: 0.6 })),
     ],
   },
+  // The event hall's bar (#538): a long wooden counter with a dark top, three taps on a rail, bottles and
+  // glasses on it, and a back shelf of bottles on the wall side. The audience queues at the +z side; the
+  // barman stands behind it (the way the till has it), facing the front.
+  eventBar: {
+    parts: [
+      { box: [2.9, 0.8, 0.4], tone: 'wood', at: [1.5, 0, 0.72] },
+      { box: [2.96, 0.05, 0.48], tone: 'woodDark', at: [1.5, 0.8, 0.72] },
+      { box: [2.7, 0.14, 0.02], tone: 'woodDark', at: [1.5, 0.3, 0.93] },
+      { box: [2.7, 0.04, 0.08], tone: 'metal', at: [1.5, 0.1, 0.98] },
+      // Three taps on a rail, with drip tray.
+      { box: [0.8, 0.04, 0.2], tone: 'metalDark', at: [0.8, 0.85, 0.8] },
+      { box: [0.7, 0.05, 0.05], tone: 'metal', at: [0.8, 1.05, 0.72] },
+      ...[0.55, 0.8, 1.05].flatMap((x): Part[] => [
+        { box: [0.04, 0.16, 0.04], tone: 'metal', at: [x, 0.9, 0.72] },
+        { box: [0.03, 0.12, 0.03], tone: 'accent', at: [x, 1.07, 0.72] },
+      ]),
+      // Glasses in a row, and bottles at the other end.
+      ...[1.5, 1.65, 1.8, 1.95, 2.1].map((x): Part => ({ cylinder: [0.05, 0.12], tone: 'glass', at: [x, 0.85, 0.85] })),
+      ...[2.4, 2.55, 2.7].map((x, i): Part => ({ cylinder: [0.04, 0.26], tone: i === 1 ? 'plant' : 'onAir', at: [x, 0.85, 0.75] })),
+      // The back shelf: two uprights, two boards, bottles.
+      ...[0.06, 2.94].map((x): Part => ({ box: [0.06, 1.7, 0.14], tone: 'woodDark', at: [x, 0, 0.1] })),
+      ...[1.0, 1.4].map((y): Part => ({ box: [2.9, 0.04, 0.14], tone: 'woodDark', at: [1.5, y, 0.1] })),
+      ...[0.35, 0.6, 0.85, 1.1, 1.35, 1.6, 1.85, 2.1, 2.35, 2.6].flatMap((x, i): Part[] => [
+        { cylinder: [0.04, 0.24], tone: (['plant', 'onAir', 'lamp', 'glass', 'accent'] as const)[i % 5]!, at: [x, 1.04, 0.1] },
+        { cylinder: [0.04, 0.24], tone: (['glass', 'lamp', 'accent', 'onAir', 'plant'] as const)[i % 5]!, at: [x + 0.05, 1.44, 0.1] },
+      ]),
+    ],
+    spots: [{ at: [1.5, 0.4], turn: 2, activity: 'work' }],
+  },
+  // The event hall's food stall (#538): a small wooden stall with a red and white striped awning on two
+  // posts, a hot plate with a pan, and food on the counter. The cook stands behind it, facing the front (+z).
+  foodStall: {
+    parts: [
+      { box: [1.9, 0.78, 0.4], tone: 'wood', at: [1, 0, 0.72] },
+      { box: [1.96, 0.05, 0.48], tone: 'woodDark', at: [1, 0.78, 0.72] },
+      // The awning: posts at the front corners, and stripes sloping down towards the audience.
+      ...[0.06, 1.94].map((x): Part => ({ box: [0.06, 1.6, 0.06], tone: 'metalDark', at: [x, 0, 0.98] })),
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map((i): Part => ({ box: [0.25, 0.04, 0.6], tone: i % 2 ? 'white' : 'onAir', tilt: 15, at: [0.125 + i * 0.25, 1.6, 0.7] })),
+      { box: [1.96, 0.1, 0.04], tone: 'trim', at: [1, 1.48, 1.02] },
+      // The hot plate with a pan and steam-grey lid.
+      { box: [0.6, 0.06, 0.34], tone: 'metalDark', at: [0.5, 0.83, 0.72] },
+      { cylinder: [0.14, 0.07], tone: 'metalMid', at: [0.45, 0.89, 0.72] },
+      { box: [0.16, 0.03, 0.03], tone: 'metalMid', at: [0.68, 0.92, 0.72] },
+      { box: [0.06, 0.02, 0.02], tone: 'lamp', at: [0.5, 0.85, 0.9] },
+      // Food on the counter: a plate of buns, a hot dog tray and a pot.
+      { cylinder: [0.13, 0.02], tone: 'white', at: [1.15, 0.83, 0.82] },
+      ...[1.08, 1.2].map((x): Part => ({ cylinder: [0.05, 0.05], tone: 'lamp', at: [x, 0.85, 0.82] })),
+      { box: [0.4, 0.03, 0.16], tone: 'metal', at: [1.6, 0.83, 0.78] },
+      ...[1.5, 1.6, 1.7].map((x): Part => ({ box: [0.09, 0.05, 0.05], tone: 'accent', at: [x, 0.86, 0.78] })),
+      { cylinder: [0.1, 0.16], tone: 'metalMid', at: [1.35, 0.83, 0.62] },
+    ],
+    spots: [{ at: [1, 0.3], turn: 2, activity: 'work' }],
+  },
   // After the designer's photos of server racks. Tier 1: a beige computer cabinet with
   // drawers beside a dark rack of panels under a red header. Tier 2: two black cabinets with
   // rows of silver servers behind glass doors.
