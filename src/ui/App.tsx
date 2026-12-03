@@ -20,6 +20,7 @@ import { useInbox } from './inbox';
 import { firstParagraph, unreadCount } from '../sim/inbox';
 import { LicensesScreen } from './screens/LicensesScreen';
 import { OfficeOverview, OfficeStage } from './screens/OfficeScreen';
+import { EventsScreen } from './screens/EventsScreen';
 import { MarketingScreen } from './screens/MarketingScreen';
 import { MilestonesScreen } from './screens/MilestonesScreen';
 import { ResearchScreen } from './screens/ResearchScreen';
@@ -68,6 +69,7 @@ const WINDOWS = {
   licenses: { label: 'Licenses', icon: 'policy', Screen: LicensesScreen },
   sales: { label: 'Sales', icon: 'contract', Screen: SalesScreen },
   marketing: { label: 'Marketing', icon: 'marketing', Screen: MarketingScreen },
+  events: { label: 'Events', icon: 'events', Screen: EventsScreen },
   research: { label: 'Research', icon: 'research', Screen: ResearchScreen },
   finance: { label: 'Finance', icon: 'finance', Screen: FinanceScreen },
   milestones: { label: 'Milestones', icon: 'milestones', Screen: MilestonesScreen, narrow: true },
@@ -80,7 +82,7 @@ export type WindowId = keyof typeof WINDOWS;
 export type Destination = WindowId | `broadcast:${BroadcastSection}` | 'floor';
 
 /** The windows a new company cannot open yet, and what has to be open first. */
-const LOCKS: Partial<Record<WindowId, Feature>> = { sales: 'sales', marketing: 'marketing', research: 'research' };
+const LOCKS: Partial<Record<WindowId, Feature>> = { sales: 'sales', marketing: 'marketing', events: 'events', research: 'research' };
 
 /** Why a window is not open to the company yet, or null. Most follow a feature; the Garage opens with the research of the news van, or with the level of the helicopter. */
 function lockOf(id: WindowId, game: GameState): string | null {

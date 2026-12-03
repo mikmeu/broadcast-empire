@@ -6354,6 +6354,7 @@ button.home-item.active:hover:not(:disabled) {
 .planner-week.awards { background: color-mix(in srgb, var(--negative) 25%, var(--surface)); }
 .planner-swatch.mine { background: var(--accent); }
 .planner-swatch.rival { background: var(--surface); border: 2px dashed var(--negative); }
+.planner-swatch.event { background: var(--surface); box-shadow: inset 0 -5px 0 var(--accent-deep); }
 
 .planner {
   display: flex;
@@ -6386,6 +6387,7 @@ button.home-item.active:hover:not(:disabled) {
 }
 
 .planner-week.rival { border: 2px dashed var(--negative); }
+.planner-week.event { box-shadow: inset 0 -5px 0 var(--accent-deep); }
 .planner-week.active { outline: 2px solid var(--accent-deep); outline-offset: 1px; }
 .planner-week.past { opacity: 0.5; }
 
