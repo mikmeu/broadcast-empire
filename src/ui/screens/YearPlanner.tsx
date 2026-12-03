@@ -62,7 +62,8 @@ function Planner({ game, channel }: { game: GameState; channel: Channel }) {
   const announced = rivalWeeksBetween(game, first, first + 7 * WEEKS).filter((w) => w.startDay <= game.day + THEME_WEEK_LIMITS.noticeDays);
   const radio = channel.medium === 'radio';
   const mine = game.themeWeeks.filter((w) => w.channelId === channel.id);
-  const events = game.ownEvents.filter((e) => e.channelId === channel.id && e.status !== 'calledOff');
+  // Its own events, and the ones another channel of yours broadcasts on it (#536).
+  const events = game.ownEvents.filter((e) => (e.channelId === channel.id || e.broadcastOn === channel.id) && e.status !== 'calledOff');
   const [picked, setPicked] = useState<number | null>(null);
   const [kind, setKind] = useState<ThemeWeekKind>('hitList');
   const left = (year: number) => THEME_WEEK_LIMITS.perYear - themeWeeksIn(game, channel.id, year).length;
@@ -106,7 +107,7 @@ function Planner({ game, channel }: { game: GameState; channel: Channel }) {
                   marks.campaign && 'election campaign',
                   marks.sport,
                   marks.awards && 'awards night',
-                  ...held.map((e) => `event: ${e.name} (${formatDate(e.day)})`),
+                  ...held.map((e) => `event: ${e.name} (${formatDate(e.day)})${e.channelId === channel.id ? '' : `, broadcast from ${e.channelName}`}`),
                   own && `your ${THEME_WEEKS[own.kind].name.toLowerCase()} week`,
                   ...rival.map((w) => `${w.channelName}: ${THEME_WEEKS[w.kind].name.toLowerCase()}`),
                 ].filter((n): n is string => Boolean(n));

@@ -1053,7 +1053,7 @@ export interface Ledger {
   loanPayments: number;
   /** Money borrowed this month; not counted as revenue. */
   loanProceeds: number;
-  /** The player's own concerts, galas and telethons. */
+  /** The player's own concerts, galas and other events. */
   events: number;
   /** Licenses kept or taken over in renewal rounds. */
   renewals: number;

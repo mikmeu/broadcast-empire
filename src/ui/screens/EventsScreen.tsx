@@ -4,7 +4,8 @@ import { AUDIENCE_PER_SEATING } from '../../config/office';
 import { VENUES, VENUE_SIZES } from '../../config/venues';
 import { cancelEvent, planEvent } from '../../sim/actions';
 import { formatDate, toCalendarDate, toDay } from '../../sim/calendar';
-import { eventHalls, eventHosts, firstEventDay, hallLabel, hallSeating, hostFee, isOutside, lastEventDay, ownEventBlocker, ownEventCost, ownEventPrestige, ownEventsIn, plannedEvents } from '../../sim/ownEvents';
+import { channelSpecialization } from '../../sim/broadcast';
+import { broadcastChoices, debateWindow, eventHalls, eventHosts, eventKindsFor, firstEventDay, hallLabel, hallSeating, hostFee, isOutside, kindsLine, lastEventDay, ownEventBlocker, ownEventCost, ownEventPrestige, ownEventsIn, plannedEvents } from '../../sim/ownEvents';
 import { shops } from '../../sim/merchandise';
 import { isUnlocked } from '../../sim/unlocks';
 import type { GameState, OwnEvent } from '../../sim/state';
@@ -14,7 +15,7 @@ import { useGame, useGameStore } from '../store';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** The Events window: plan a concert, gala or telethon for a date, see what is planned, and what was held. */
+/** The Events window: plan an event for a date, see what is planned, and what was held. */
 export function EventsScreen() {
   const game = useGame();
   if (!isUnlocked(game, 'events')) {
@@ -44,7 +45,8 @@ function PlanEvent({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const first = toCalendarDate(firstEventDay(game));
   const [chosen, setChannelId] = useState(game.channels[0]?.id ?? '');
-  const [kind, setKind] = useState<OwnEventKind>('concert');
+  const [chosenKind, setKind] = useState<OwnEventKind>('concert');
+  const [chosenSecond, setSecond] = useState<string>('');
   const [chosenHost, setHostId] = useState<string>('');
   const [chosenVenue, setVenue] = useState<string>('small');
   const [typed, setName] = useState<string | null>(null);
@@ -64,11 +66,20 @@ function PlanEvent({ game }: { game: GameState }) {
   const host = hosts.find((h) => h.id === chosenHost) ?? hosts[0];
   const halls = eventHalls(game);
   const venue = isOutside(chosenVenue) || halls.some((h) => h.roomId === chosenVenue) ? chosenVenue : 'small';
+  // What the channel can hold decides the kinds; a kind it can no longer hold, after changing channel, is the first it can (#536).
+  const kinds = eventKindsFor(game, channel);
+  const kind = kinds.includes(chosenKind) ? chosenKind : kinds[0]!;
+  const group = channelSpecialization(game, channel);
+  const mayBroadcast = group === 'Music' || group === 'News & Talk';
+  const seconds = broadcastChoices(game, channel);
+  const second = seconds.find((c) => c.id === chosenSecond) ?? null;
   const name = typed ?? `${channel.name} ${OWN_EVENTS[kind].name}`;
   const day = toDay(year, month, Math.min(dayOfMonth, daysIn(year, month)));
   const hostId = host?.id ?? null;
-  const blocker = ownEventBlocker(game, channel, kind, venue, hostId, day);
-  const cost = ownEventCost(game, channel, kind, venue, hostId);
+  const blocker = ownEventBlocker(game, channel, kind, venue, hostId, day, second?.id ?? null);
+  const cost = ownEventCost(game, channel, kind, venue, hostId, second);
+  const campaign = debateWindow(game);
+  const campaignNear = campaign.start <= lastEventDay(game);
   const spec = OWN_EVENTS[kind];
   const years = [...new Set([first.year, toCalendarDate(lastEventDay(game)).year])];
   const thisYear = toCalendarDate(day).year;
@@ -84,7 +95,7 @@ function PlanEvent({ game }: { game: GameState }) {
         className="stack-sm"
         onSubmit={(e) => {
           e.preventDefault();
-          run((s) => planEvent(s, { channelId: channel.id, name, kind, venue, hostId, day }));
+          run((s) => planEvent(s, { channelId: channel.id, name, kind, venue, hostId, day, broadcastOn: second?.id ?? null }));
         }}
       >
         <label>
@@ -100,9 +111,13 @@ function PlanEvent({ game }: { game: GameState }) {
         <label>
           Kind
           <select value={kind} onChange={(e) => setKind(e.target.value as OwnEventKind)}>
-            {(Object.keys(OWN_EVENTS) as OwnEventKind[]).map((k) => <option key={k} value={k}>{OWN_EVENTS[k].name} ({formatMoney(ownEventCost(game, channel, k, venue, hostId).total)})</option>)}
+            {kinds.map((k) => <option key={k} value={k}>{OWN_EVENTS[k].name} ({formatMoney(ownEventCost(game, channel, k, venue, hostId).total)})</option>)}
           </select>
         </label>
+        <p className="muted small">
+          {kindsLine(game, channel)}.
+          {kind === 'debate' && (campaignNear ? ` The election campaign is from ${formatDate(campaign.start)} to ${formatDate(campaign.end - 1)}; polling day is ${formatDate(campaign.end)}.` : ' No election campaign is near: a political debate can be held only in the month before polling day, up to a year ahead.')}
+        </p>
         <label>
           Venue
           <select value={venue} onChange={(e) => setVenue(e.target.value)}>
@@ -117,6 +132,15 @@ function PlanEvent({ game }: { game: GameState }) {
             {hosts.map((h) => <option key={h.id} value={h.id}>{h.name} (fame {Math.round(h.fame)}, fee {formatMoney(hostFee(h))})</option>)}
           </select>
         </label>
+        {mayBroadcast && (
+          <label>
+            Broadcast on
+            <select value={second?.id ?? ''} onChange={(e) => setSecond(e.target.value)} disabled={seconds.length === 0}>
+              <option value="">{seconds.length === 0 ? (group === 'Music' ? 'You have no other TV channel' : `You have no ${channel.medium === 'radio' ? 'TV' : 'radio'} channel`) : 'Not broadcast'}</option>
+              {seconds.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.medium === 'tv' ? 'TV' : 'radio'}, fee {formatMoney(ownEventCost(game, channel, kind, venue, hostId, c).broadcast)})</option>)}
+            </select>
+          </label>
+        )}
         <fieldset className="row">
           <legend className="muted small">Date</legend>
           <select aria-label="Day" value={Math.min(dayOfMonth, daysIn(year, month))} onChange={(e) => setDayOfMonth(Number(e.target.value))}>
@@ -141,7 +165,7 @@ function PlanEvent({ game }: { game: GameState }) {
             <span>{formatMoney(cost.total)}</span>
           </header>
           <div className="row muted small">
-            <span>Rent {formatMoney(cost.rent)}</span>·<span>Catering {formatMoney(cost.catering)}</span>·<span>Host {formatMoney(cost.host)}</span>
+            <span>Rent {formatMoney(cost.rent)}</span>·<span>Catering {formatMoney(cost.catering)}</span>·<span>Host {formatMoney(cost.host)}</span>{mayBroadcast && <>·<span>Broadcast {formatMoney(cost.broadcast)}</span></>}
           </div>
           <div className="row muted small">
             <span>Reputation +{Math.round(spec.reputation * 100)}</span>·<span>Host fame +{spec.fame}</span>·
@@ -158,7 +182,7 @@ function PlanEvent({ game }: { game: GameState }) {
 }
 
 function where(event: OwnEvent) {
-  return `${event.channelName} · ${OWN_EVENTS[event.kind].name} at ${event.venueName}`;
+  return `${event.channelName} · ${OWN_EVENTS[event.kind].name} at ${event.venueName}${event.broadcastName ? `, broadcast on ${event.broadcastName}` : ''}`;
 }
 
 function Planned({ game }: { game: GameState }) {
