@@ -155,6 +155,7 @@ function PlanEvent({ game }: { game: GameState }) {
         </fieldset>
         <p className="muted small">
           {isOutside(venue) ? VENUES[venue].about : 'Your own hall: no rent to pay.'}
+          {!isOutside(venue) && ' You see it in the hall all that month.'}
           {!isOutside(venue) && isUnlocked(game, 'merchandise') && shops(game).length > 0 && ' The gift shop will be busier for two days.'}
           {host ? '' : ' No host on this channel’s schedule, so nobody gains fame and there is no fee.'}
           {` ${channel.name} has ${Math.max(0, OWN_EVENT_LIMITS.perYear - ownEventsIn(game, channel.id, thisYear).length)} of ${OWN_EVENT_LIMITS.perYear} events left in ${thisYear}.`}
