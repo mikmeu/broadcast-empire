@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MARKETING, SOCIAL } from '../../config/balance';
 import { AUDIENCES } from '../../config/world';
 import { closeSocialAccount, extendCampaign, openSocialAccount, setCampaignRepeat, startCampaign, stopCampaign } from '../../sim/actions';
+import { automationWaiting } from '../../sim/automation';
 import { busyMarketers, campaignStrength, campaignTargetName } from '../../sim/marketing';
 import { hasPrinter, weeklyCost } from '../../sim/economy';
 import { employeesWithDesk } from '../../sim/office';
@@ -95,6 +96,7 @@ function NewCampaign({ game }: { game: GameState }) {
   const free = marketers.filter((e) => desked.has(e.id) && !busy.has(e.id)).sort((a, b) => b.skill - a.skill);
   const marketer = free[0];
   const strength = marketer ? campaignStrength(game, marketer, weeklyBudget, audience, desked) : 0;
+  const waiting = automationWaiting(game, 'marketing', desked);
 
   return (
     <Panel title="New campaign" help="marketing" actions={<span className="muted small">{free.length} of {marketers.length} marketers free</span>}>
@@ -109,7 +111,7 @@ function NewCampaign({ game }: { game: GameState }) {
           className="stack-sm"
           onSubmit={(e) => {
             e.preventDefault();
-            run((s) => startCampaign(s, { targetId, audience, weeklyBudget, weeks, repeat }));
+            run((s) => startCampaign(s, { targetId, audience, weeklyBudget, weeks, repeat: repeat && !waiting }));
           }}
         >
           <label>
@@ -145,10 +147,10 @@ function NewCampaign({ game }: { game: GameState }) {
             </label>
           </div>
           <label className="settings-row">
-            <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+            <input type="checkbox" checked={repeat && !waiting} disabled={!!waiting} onChange={(e) => setRepeat(e.target.checked)} />
             <span>
               Start again when it ends
-              <span className="muted small"> · until you stop it, as long as the money is there</span>
+              <span className="muted small"> · {waiting ? `your Marketing manager does this. ${waiting}` : 'until you stop it, as long as the money is there'}</span>
             </span>
           </label>
           <div className="preview">
@@ -176,6 +178,7 @@ function CampaignRow({ game, campaignId }: { game: GameState; campaignId: string
   const run = useGameStore((s) => s.run);
   const campaign = game.campaigns.find((c) => c.id === campaignId)!;
   const marketer = game.employees.find((e) => e.id === campaign.marketerId);
+  const waiting = automationWaiting(game, 'marketing');
   return (
     <article className="deal-card">
       <header>
@@ -187,10 +190,10 @@ function CampaignRow({ game, campaignId }: { game: GameState; campaignId: string
         <span>run by {marketer?.name ?? 'nobody'}</span>
       </div>
       <label className="settings-row">
-        <input type="checkbox" checked={campaign.repeat} onChange={(e) => run((s) => setCampaignRepeat(s, campaign.id, e.target.checked))} />
+        <input type="checkbox" checked={campaign.repeat} disabled={!campaign.repeat && !!waiting} onChange={(e) => run((s) => setCampaignRepeat(s, campaign.id, e.target.checked))} />
         <span>
           Start again when it ends
-          <span className="muted small"> · {campaign.weeks} weeks at a time</span>
+          <span className="muted small"> · {campaign.weeks} weeks at a time{waiting && !campaign.keepsRepeating ? `. ${waiting}` : ''}</span>
         </span>
       </label>
       <div className="row">

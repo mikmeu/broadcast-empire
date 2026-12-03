@@ -7,12 +7,12 @@ import { formatDate } from './calendar';
 import { channelRegions } from './broadcast';
 import { prestigePull, salaryFor } from './economy';
 import { personName, rivalStrength } from './generate';
-import { birthAt } from './life';
+import { birthAt, lifeRng } from './life';
 import { chargeRival } from './rivalMoney';
 import { canAfford, rivalStance } from './rivals';
 import type { Rng } from './rng';
-import { removeEmployee } from './staff';
-import { addHeadline, addMessage, newId, type GameState, type Id, type PoachOffer, type Rival, type RivalChannel, type RivalShow } from './state';
+import { DEPARTMENT_NAMES, removeEmployee } from './staff';
+import { addHeadline, addMessage, newId, type Employee, type GameState, type Id, type PoachOffer, type Rival, type RivalChannel, type RivalShow } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 const round50 = (n: number) => Math.round(n / 50) * 50;
@@ -109,6 +109,48 @@ export function rivalPoachAttempt(draft: GameState, rng: Rng): void {
   );
 }
 
+// --- Rivals poaching the player's managers (0.24.0, #511) ---
+
+/** Whether someone is a manager a rival can poach: a channel manager or the head of a department. Talent managers have a different job and are left alone. */
+export const isPoachableManager = (e: Pick<Employee, 'role'>) => e.role === 'channelManager' || e.role === 'manager';
+
+/** What a manager is called in a message: "channel manager", "head of Sales". */
+const jobOf = (e: Pick<Employee, 'role' | 'department'>) => (e.role === 'manager' && e.department ? `head of ${DEPARTMENT_NAMES[e.department]}` : 'channel manager');
+
+const listOf = (names: string[]) => (names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** The channels a channel manager runs, by name. */
+const channelsRunBy = (draft: GameState, e: Pick<Employee, 'id' | 'role'>) => (e.role === 'channelManager' ? draft.channels.filter((c) => c.managerId === e.id).map((c) => c.name) : []);
+
+/**
+ * Monthly, after the hosts' attempt: a rival may offer one of your managers more money, with the same premium, answer time, notice and rest as for a host. Channel
+ * managers and heads of departments of skill above POACH.managerSkill are the ones they want. One offer at a time, hosts and managers together. The numbers come
+ * from a stream of chance of its own, so the game's main stream does not move.
+ */
+export function rivalManagerOffer(draft: GameState): void {
+  const rng = lifeRng(draft, 'managers', 'poach');
+  const roll = rng.next();
+  const cut = 1 - PRESTIGE.poachCut * prestigePull(draft);
+  if (draft.poachOffers.length > 0 || roll >= POACH.monthlyChance * cut || draft.rivals.length === 0) return;
+  const targets = draft.employees.filter((e) => isPoachableManager(e) && e.skill > POACH.managerSkill && !e.leaving && (e.courtedOn == null || e.courtedOn + POACH.restDays <= draft.day));
+  if (targets.length === 0) return;
+  const manager = rng.pick(targets);
+  const rival = rng.pick(draft.rivals);
+  const premium = POACH.premium.min + rng.next() * (POACH.premium.max - POACH.premium.min);
+  const salary = round50(salaryFor(manager.role, manager.skill, manager.fame, draft) * premium);
+  if (salary < manager.salary * (1 + POACH.minRaise)) return;
+  draft.poachOffers.push({ id: newId(draft, 'po'), hostId: manager.id, rivalId: rival.id, salary, expiresOn: draft.day + POACH.answerDays });
+  addHeadline(draft, `Rumour has it that ${rival.name} is courting ${manager.name}.`);
+  const off = channelsRunBy(draft, manager);
+  addMessage(
+    draft,
+    'danger',
+    `${rival.name} has offered ${manager.name}, your ${jobOf(manager)}, ${formatEuro(salary)} a month. Match it on the Staff screen within ${POACH.answerDays} days, or they leave.${off.length > 0 ? ` ${listOf(off)} goes off the air without them.` : ''}`,
+    undefined,
+    'staff',
+  );
+}
+
 /**
  * The host takes the rival's offer and works out their notice (0.14.0): they
  * present their shows as before until POACH.noticeDays have gone by, which
@@ -122,9 +164,20 @@ export function hostGivesNotice(draft: GameState, offer: PoachOffer): void {
   host.leaving = { on: draft.day + POACH.noticeDays, rivalId: rival.id };
   // An aimed offer carries a signing fee, which the rival pays from its own money.
   if (offer.fee) rival.money = Math.max(0, rival.money - offer.fee);
-  const shows = draft.shows.filter((s) => s.hostId === host.id).map((s) => `“${s.name}”`);
   const until = formatDate(host.leaving.on - 1);
   addHeadline(draft, `${host.name} signs with ${rival.name}.`);
+  if (isPoachableManager(host)) {
+    const off = channelsRunBy(draft, host);
+    addMessage(
+      draft,
+      'danger',
+      `${host.name}, your ${jobOf(host)}, has signed with ${rival.name} and works out the month: they are with you until ${until}. Hire someone in their place before then.${off.length > 0 ? ` ${listOf(off)} goes off the air without a channel manager.` : ''}`,
+      undefined,
+      'staff',
+    );
+    return;
+  }
+  const shows = draft.shows.filter((s) => s.hostId === host.id).map((s) => `“${s.name}”`);
   addMessage(
     draft,
     'danger',
@@ -151,7 +204,14 @@ export function hostLeaves(draft: GameState, hostId: string): void {
   const host = draft.employees.find((e) => e.id === hostId);
   const rival = host?.leaving ? draft.rivals.find((r) => r.id === host.leaving!.rivalId) : undefined;
   if (!host) return;
+  // A channel manager's channels go off the air with them (0.24.0, #511).
+  const off = isPoachableManager(host) ? channelsRunBy(draft, host) : [];
   removeEmployee(draft, host.id);
+  if (isPoachableManager(host)) {
+    // A rival gains no show from a manager.
+    addMessage(draft, 'danger', `${host.name} has left for ${rival?.name ?? 'a rival'}.${off.length > 0 ? ` ${listOf(off)} is off the air until you have a new channel manager.` : ` Your ${jobOf(host)} is missing.`}`, undefined, undefined, 'staff');
+    return;
+  }
   if (!rival) return;
   const show = joinRival(rival, host.name, host.fame, hostMedium(host.specialties));
   addMessage(draft, 'danger', `${host.name} has left for ${rival.name}${show ? ` and now presents “${show.name}”` : ''}.${draft.shows.some((s) => s.hostId === null && hasHost(getGenre(s.genre))) ? ' A show of yours has no host now.' : ''}`, undefined, undefined, 'staff');

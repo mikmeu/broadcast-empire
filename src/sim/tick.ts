@@ -33,13 +33,14 @@ import { fileLawsuits, hearLawsuits } from './legal';
 import { adReputation, unsoldShare } from './adMinutes';
 import { checkRules, checkVotes, decideComplaints } from './regulator';
 import { generateCandidates } from './generate';
+import { runAutomation } from './automation';
 import { runCampaigns } from './marketing';
 import { checkMilestones, hasMilestone } from './milestones';
 import { buildingOf, employeesWithDesk, type Desks } from './office';
 import { runMeetings, runUnrest } from './morale';
 import { conductEvents } from './conduct';
 import { lifeEvents } from './life';
-import { resolvePoachOffers, resolvePoolOffers, rivalPoachAttempt, rivalPoolOffer } from './poaching';
+import { resolvePoachOffers, resolvePoolOffers, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import { findReplacements, recruitedCandidates } from './recruiting';
 import { runDeals } from './deals';
 import { presenterOf } from './backup';
@@ -136,6 +137,8 @@ export function tick(state: GameState): GameState {
     if (draft.streaming) draft.streaming.weekAgo = draft.streaming.subscribers;
     refreshOffers(draft, rng, desked);
   }
+  // The managers who automate work after the day has turned and the Monday offers are in (0.24.0, #511).
+  runAutomation(draft);
   if (isFirstOfMonth(draft.day)) {
     settleMonth(draft, dueBeforeBills);
     const { year, month } = toCalendarDate(draft.day);
@@ -153,6 +156,7 @@ export function tick(state: GameState): GameState {
     updateRivalry(draft);
     if (month % 3 === 2) planRivalMoves(draft);
     rivalPoachAttempt(draft, rng);
+    rivalManagerOffer(draft);
     rivalPoolOffer(draft);
     runAwards(draft, rng);
     openRivalServices(draft);

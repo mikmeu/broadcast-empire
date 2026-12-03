@@ -1,10 +1,11 @@
 import { Fragment, useState } from 'react';
 import { AWARDS, CALLS, EDITORS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
-import { poachCooldown, poachTargets } from '../../sim/poaching';
+import { isPoachableManager, poachCooldown, poachTargets } from '../../sim/poaching';
+import { automationWaiting } from '../../sim/automation';
 import { engineeredShows, hostSkill, scheduledChannels, showLoad } from '../../sim/broadcast';
 import { sameSlot, standInFor } from '../../sim/backup';
 import { SHIFT_NAMES, vanCrews } from '../../sim/newsVans';
@@ -67,7 +68,7 @@ const ROLE_HELP: Record<Role, string> = {
   engineer: 'Look after the sound of one radio station, which you choose in its channel screen: every produced show on it goes stale more slowly. Each needs an audio desk in an audio room.',
   scheduler: `Look after one radio station that specialises in music, so that its music shows are more appealing, up to ${Math.round(SCHEDULERS.bonus * 100)}% for the best. Each needs a scheduling desk in a music scheduling office.`,
   channelManager: 'Every channel needs one to broadcast.',
-  manager: 'Boost the skill of up to 8 people in their department.',
+  manager: 'Boost the skill of up to 8 people in their department. With a skill above 50, the heads of Sales, Marketing and HR also take work off your hands, once their level is open.',
   sales: 'Bring in sponsor offers every Monday.',
   marketing: 'Each runs one marketing campaign at a time.',
   researcher: 'Earn research points every day for the tech tree.',
@@ -109,6 +110,7 @@ export function StaffScreen() {
       <Unrest game={game} onTeams={() => view.setTop('teams')} />
       <PoachOffers game={game} />
       <AwardRaises game={game} />
+      <HrSwitch game={game} />
       <div className="segmented top-tabs" role="tablist" aria-label="Staff window">
         {tops.map((t) => (
           <button key={t.id} role="tab" data-guide={`staff-tab-${t.id}`} aria-selected={t.id === top} className={t.id === top ? 'active' : undefined} onClick={() => view.setTop(t.id)}>
@@ -555,7 +557,8 @@ function PoachOffers({ game }: { game: GameState }) {
     return (
       <div key={offer.id} className="banner warning poach-offer" role="alert">
         <span>
-          <strong>{rival.name}</strong> has offered <strong>{host.name}</strong> {formatMoney(offer.salary)}/mo
+          <strong>{rival.name}</strong> has offered <strong>{host.name}</strong>
+          {isPoachableManager(host) ? (host.role === 'channelManager' ? ', your channel manager,' : `, your ${DEPARTMENT_NAMES[host.department ?? 'production']} manager,`) : ''} {formatMoney(offer.salary)}/mo
           {offer.fee ? ` and a ${formatMoney(offer.fee)} signing fee from them` : ''} (now {formatMoney(host.salary)}).{offer.reason ? ` ${offer.reason}` : ''} Unless you match it by {formatDate(offer.expiresOn).slice(4)}, they sign, work out a month and go.
         </span>
         <button className="primary" onClick={() => run((s) => matchPoachOffer(s, offer.id))}>Match {formatMoney(offer.salary)}/mo</button>
@@ -563,6 +566,26 @@ function PoachOffers({ game }: { game: GameState }) {
       </div>
     );
   });
+}
+
+/** The HR manager's switch (0.24.0, #511): once the level is open, an agency temp for everyone who is away with nobody in their place. */
+function HrSwitch({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  if (!isUnlocked(game, 'hrManager')) return null;
+  const waiting = automationWaiting(game, 'hr');
+  return (
+    <label className="settings-row">
+      <input type="checkbox" checked={game.automation.temps} onChange={(e) => run((s) => setAutomation(s, 'temps', e.target.checked))} />
+      <span>
+        Hire temps by themselves
+        <span className="muted small">
+          {' '}
+          · your HR manager takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place. Not for a host whose back-up stands in, nor where you sent a temp away.
+          {waiting ? ` ${waiting}` : ''}
+        </span>
+      </span>
+    </label>
+  );
 }
 
 /** Hosts who won an award and ask for the going rate at their new fame: pay it, or their morale drops. */

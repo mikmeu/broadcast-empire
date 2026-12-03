@@ -13,7 +13,7 @@ import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
 import { DEPARTMENT_NAMES, brandLimit, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
-import { addHeadline, addMessage, newId, type FlexFocus, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
+import { addHeadline, addMessage, newId, type Automation, type Employee, type FlexFocus, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
 import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, payStrikeBonus } from '../morale';
 import { TEAMS } from '../teams';
 import { type ActionResult, act, fail, formatEuro } from './core';
@@ -76,9 +76,23 @@ export function hireTemp(state: GameState, employeeId: Id): ActionResult {
   return act(state, (draft) => {
     const employee = draft.employees.find((e) => e.id === employeeId);
     if (!employee) return fail('That person doesn’t work here.');
-    const blocked = tempBlocker(draft, employee);
+    const blocked = engageTemp(draft, employee);
     if (blocked) return fail(blocked);
-    employee.away!.temp = { name: personName(lifeRng(draft, employee.id, 'temp')), salary: tempPrice(employee) };
+  });
+}
+
+/** Puts an agency temp on someone who is away (0.24.0, #511: the HR manager does it through this too). Returns why not, or null. */
+export function engageTemp(draft: GameState, employee: Employee): string | null {
+  const blocked = tempBlocker(draft, employee);
+  if (blocked) return blocked;
+  employee.away!.temp = { name: personName(lifeRng(draft, employee.id, 'temp')), salary: tempPrice(employee) };
+  return null;
+}
+
+/** Sets what the managers do by themselves (0.24.0, #511). The switch keeps its setting while its manager is missing. */
+export function setAutomation(state: GameState, which: keyof Automation, on: boolean): ActionResult {
+  return act(state, (draft) => {
+    draft.automation[which] = on;
   });
 }
 

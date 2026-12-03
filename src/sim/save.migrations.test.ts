@@ -8,6 +8,7 @@ import type { GameState, Person, Show } from './state';
 import { tick, advance } from './tick';
 import { DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
+import { xpForLevel } from '../config/levels';
 import { toDay } from './calendar';
 import { withoutRecordRooms, addMissingEquipment, autoPlaceFurniture } from './fixtures';
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
@@ -732,5 +733,39 @@ describe('saves from before bars, food stalls and toilets for events (#538)', ()
     s.ownEvents = [old(s, 'e1', 'D', 'held'), old(s, 'e2', 'small', 'planned')] as never;
     const loaded = fromSaveFile({ version: 100, savedAt: 1, state: s as never });
     expect(loaded.state.messages.some((m) => /A new rule for events in your own hall/.test(m.text))).toBe(false);
+  });
+});
+
+// Version 102 (0.24.0, #511).
+describe('saves from before the managers who take work over (#511)', () => {
+  const older = (xp: number) => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.automation;
+    s.xp = xp;
+    s.unlocked = ['sales', 'marketing', 'merchandise'];
+    s.merch.items = [{ id: 'mi1', kind: 'mug', subject: 'ch', season: 1, name: 'Mug', units: 3, paid: 6, sold: [] }];
+    s.campaigns = [
+      { id: 'm1', targetId: s.channels[0].id, audience: 'all', weeklyBudget: 1, marketerId: 'x', endDay: s.day + 20, weeks: 4, repeat: true },
+      { id: 'm2', targetId: s.channels[0].id, audience: 'all', weeklyBudget: 1, marketerId: 'y', endDay: s.day + 20, weeks: 4, repeat: false },
+    ];
+    return s;
+  };
+
+  it('switch the managers’ work off, restock nothing, and keep the campaigns that already repeat going', () => {
+    const loaded = fromSaveFile({ version: 101, savedAt: 1, state: older(0) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false });
+    expect(loaded.state.merch.items[0]!.restock).toBeUndefined();
+    expect(loaded.state.campaigns.map((c) => [c.repeat, c.keepsRepeating])).toEqual([[true, true], [false, undefined]]);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('open the heads of Marketing, Sales and HR by the company’s level, and no earlier', () => {
+    const at = (xp: number) => fromSaveFile({ version: 101, savedAt: 1, state: older(xp) as never }).state.unlocked.filter((f) => /Manager$/.test(f));
+    expect(at(0)).toEqual([]);
+    expect(at(xpForLevel(3))).toEqual([]);
+    expect(at(xpForLevel(4))).toEqual(['marketingManager']);
+    expect(at(xpForLevel(6))).toEqual(['marketingManager', 'salesManager']);
+    expect(at(xpForLevel(9))).toEqual(['marketingManager', 'salesManager', 'hrManager']);
   });
 });

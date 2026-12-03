@@ -184,8 +184,9 @@ describe('version 0.10.0', () => {
       ['red', (s: GameState): GameState => ({ ...s, negativeMonths: 1 })],
       ['bailout', (s: GameState): GameState => ({ ...s, bailedOut: true })],
       ['strike', (s: GameState): GameState => ({ ...s, unrest: { sales: { since: 0, warnedOn: s.day, strikeUntil: null } } })],
-      ['poaching', (s: GameState): GameState => ({ ...s, poachOffers: [{} as GameState['poachOffers'][number]] })],
-      ['notice', (s: GameState): GameState => ({ ...s, employees: s.employees.map((e, i) => (i === 0 ? { ...e, leaving: { on: s.day + 30, rivalId: s.rivals[0]!.id } } : e)) })],
+      ['poaching', (s: GameState): GameState => ({ ...s, poachOffers: [{ hostId: s.employees.find((e) => e.role === 'host')!.id } as GameState['poachOffers'][number]] })],
+      // (The hints say "hosts", so they come up for a host only: an offer for a manager does not set them off, #511.)
+      ['notice', (s: GameState): GameState => ({ ...s, employees: s.employees.map((e) => (e.id === s.employees.find((x) => x.role === 'host')!.id ? { ...e, leaving: { on: s.day + 30, rivalId: s.rivals[0]!.id } } : e)) })],
       ['maintenance', (s: GameState): GameState => ({ ...s, employees: s.employees.filter((e) => e.role !== 'maintenance'), rooms: s.rooms.map((r, i) => (i === 0 ? { ...r, issue: 'lighting' as never } : r)) })],
       ['renewal', (s: GameState): GameState => ({ ...s, auctions: [{ id: 'renewal', medium: 'radio', regionId: 'capital', reserve: 1, endsOn: s.day + 30, interested: 1, bid: null, holder: { ownerId: PLAYER, channelId: s.channels[0]!.id, value: 1 } }] })],
     ])('the chapter carries on after %s cuts in (#50)', (id, force) => {

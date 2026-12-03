@@ -1,9 +1,10 @@
 import { showEarnings } from '../../sim/insight';
 import { useState } from 'react';
-import { ADS, BRANDS, DAYS_PER_YEAR, GROUP_NAMES, MERCH, MERCH_GROUPS, MERCH_KINDS, MERCH_NAME_MAX, RELATIONS, SALES, SEASON, SHIRT_FAME, SPONSOR_TERMS, type MerchKind, type MerchSubject } from '../../config/balance';
+import { ADS, AUTOMATION, BRANDS, DAYS_PER_YEAR, GROUP_NAMES, MERCH, MERCH_GROUPS, MERCH_KINDS, MERCH_NAME_MAX, RELATIONS, SALES, SEASON, SHIRT_FAME, SPONSOR_TERMS, type MerchKind, type MerchSubject } from '../../config/balance';
 import { groupOf } from '../../config/names';
 import { AUDIENCES } from '../../config/world';
-import { acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, clearShelf, createItem, declineOffer, deleteItem, placeItem, renameItem, renegotiateContract, setBrands, setItemPrice, setSalesJob } from '../../sim/actions';
+import { acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, clearShelf, createItem, declineOffer, deleteItem, placeItem, renameItem, renegotiateContract, setAutomation, setBrands, setItemPrice, setRestock, setSalesJob } from '../../sim/actions';
+import { automationWaiting, needsRestock, restockBlocker } from '../../sim/automation';
 import { formatDate } from '../../sim/calendar';
 import { buyOutCost, channelName } from '../../sim/deals';
 import { deliveriesStuck, hasGoodsOnTheWay, onTheWay } from '../../sim/deliveries';
@@ -56,6 +57,7 @@ export function SalesScreen() {
             A sponsor pays a higher ad rate on one show. If the show’s average daily listeners over the contract fall
             below the minimum, you pay the penalty.
           </p>
+          {isUnlocked(game, 'salesManager') && <SponsorSwitch game={game} />}
           {salesStaff.length === 0 ? (
             <Empty>Hire sales staff on the Staff screen to receive sponsor offers.</Empty>
           ) : (
@@ -208,6 +210,28 @@ function ItemRow({ game, item }: { game: GameState; item: MerchItem }) {
         </button>
         <span className="muted">a box is {formatMoney(Math.round(boxPrice(game, item) ?? 0))}</span>
       </div>
+      {isUnlocked(game, 'salesManager') && <RestockLine game={game} item={item} />}
+    </div>
+  );
+}
+
+/** When the Sales manager buys boxes of an item again (0.24.0, #511): under a number of units, in the house and on the way together, a number of boxes. */
+function RestockLine({ game, item }: { game: GameState; item: MerchItem }) {
+  const run = useGameStore((s) => s.run);
+  const waiting = automationWaiting(game, 'sales') ?? (item.restock && needsRestock(game, item) ? restockBlocker(game, item) : null);
+  const set = (restock: { under: number; boxes: number } | null) => run((s) => setRestock(s, item.id, restock));
+  const whole = (value: string) => Math.max(1, Math.floor(Number(value) || 1));
+  return (
+    <div className="merch-line">
+      <span className="merch-label">Restock</span>
+      <label>
+        <input type="checkbox" checked={!!item.restock} aria-label={`Buy ${item.name} again by itself`} onChange={(e) => set(e.target.checked ? { under: AUTOMATION.restockUnder, boxes: AUTOMATION.restockBoxes } : null)} /> Buy again when under
+      </label>
+      <input type="number" min={1} step={1} disabled={!item.restock} value={item.restock?.under ?? AUTOMATION.restockUnder} aria-label="Units to buy again under" style={{ width: '4.5rem' }} onChange={(e) => item.restock && set({ ...item.restock, under: whole(e.target.value) })} />
+      <span className="muted">units, then</span>
+      <input type="number" min={1} step={1} disabled={!item.restock} value={item.restock?.boxes ?? AUTOMATION.restockBoxes} aria-label="Boxes to buy again" style={{ width: '4.5rem' }} onChange={(e) => item.restock && set({ ...item.restock, boxes: whole(e.target.value) })} />
+      <span className="muted">boxes</span>
+      {item.restock && waiting && <span className="muted">· waiting: {waiting}</span>}
     </div>
   );
 }
@@ -515,6 +539,25 @@ function Terms({ offer }: { offer: SponsorOffer | SponsorContract }) {
         <dd>{formatMoney(offer.penalty)}</dd>
       </div>
     </dl>
+  );
+}
+
+/** The Sales manager signs offers by themselves (0.24.0, #511). */
+function SponsorSwitch({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const waiting = automationWaiting(game, 'sales');
+  return (
+    <label className="settings-row">
+      <input type="checkbox" checked={game.automation.sponsors} onChange={(e) => run((s) => setAutomation(s, 'sponsors', e.target.checked))} />
+      <span>
+        Sign offers by themselves
+        <span className="muted small">
+          {' '}
+          · your Sales manager signs each offer a show can take that had at least the minimum yesterday, best rate first, on the show with the most listeners. That includes exclusive offers and offers with strings: strings cost the show appeal and its host morale.
+          {waiting ? ` ${waiting}` : ''}
+        </span>
+      </span>
+    </label>
   );
 }
 

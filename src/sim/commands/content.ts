@@ -19,21 +19,28 @@ import { type ActionResult, act, fail, formatEuro } from './core';
 /** Attaches a sponsor offer to a show. One contract per show. */
 export function acceptOffer(state: GameState, offerId: Id, showId: Id): ActionResult {
   return act(state, (draft) => {
-    const offer = draft.offers.find((o) => o.id === offerId);
-    if (!offer || offer.expiresOn < draft.day) return fail('That offer is no longer available.');
-    const show = draft.shows.find((s) => s.id === showId);
-    if (!show) return fail('That show doesn’t exist.');
-    const refusal = sponsorRefusal(draft, offer, show);
-    if (refusal) return fail(refusal);
-    draft.offers = draft.offers.filter((o) => o !== offer);
-    const { expiresOn: _expired, ...terms } = offer;
-    const signedListeners = Math.round((draft.lastDay ? showListeners(draft.lastDay).get(showId) : 0) ?? 0);
-    draft.contracts.push({ ...terms, showId, startDay: draft.day, endDay: draft.day + offer.weeks * 7, listenerSum: 0, daysRun: 0, signedListeners });
-    // From today the sales staff have a sponsor to look after.
-    draft.relations[offer.sponsor] ??= { level: 1, points: 0 };
-    // A first contract is a milestone, and it opens Marketing: at once, not with tomorrow's news.
-    checkMilestones(draft);
+    const refused = signOffer(draft, offerId, showId);
+    if (refused) return fail(refused);
   });
+}
+
+/** Signs an offer with a show, with the checks of the button (0.24.0, #511: the Sales manager signs through it too). Returns why it was not signed, or null. */
+export function signOffer(draft: GameState, offerId: Id, showId: Id): string | null {
+  const offer = draft.offers.find((o) => o.id === offerId);
+  if (!offer || offer.expiresOn < draft.day) return 'That offer is no longer available.';
+  const show = draft.shows.find((s) => s.id === showId);
+  if (!show) return 'That show doesn’t exist.';
+  const refusal = sponsorRefusal(draft, offer, show);
+  if (refusal) return refusal;
+  draft.offers = draft.offers.filter((o) => o !== offer);
+  const { expiresOn: _expired, ...terms } = offer;
+  const signedListeners = Math.round((draft.lastDay ? showListeners(draft.lastDay).get(showId) : 0) ?? 0);
+  draft.contracts.push({ ...terms, showId, startDay: draft.day, endDay: draft.day + offer.weeks * 7, listenerSum: 0, daysRun: 0, signedListeners });
+  // From today the sales staff have a sponsor to look after.
+  draft.relations[offer.sponsor] ??= { level: 1, points: 0 };
+  // A first contract is a milestone, and it opens Marketing: at once, not with tomorrow's news.
+  checkMilestones(draft);
+  return null;
 }
 
 /** Ends a sponsor contract early; the penalty is always charged. */

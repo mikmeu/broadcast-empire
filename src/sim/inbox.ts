@@ -88,10 +88,10 @@ const JOB_TITLES: Record<Role, string> = {
 };
 
 /** The heads of the departments, by the department (DEPARTMENT_NAMES in staff.ts, which cannot be imported here). */
-const HEAD_OF: Record<Department, string> = { production: 'Head of Production', sales: 'Head of Sales', marketing: 'Head of Marketing', research: 'Head of R&D' };
+const HEAD_OF: Record<Department, string> = { production: 'Head of Production', sales: 'Head of Sales', marketing: 'Head of Marketing', research: 'Head of R&D', hr: 'Head of HR' };
 
 /** Who writes for a department when it has no head: its own people. Production has the channel managers, who lead it. */
-const DEPARTMENT_STAFF: Record<Exclude<Department, 'production'>, Role> = { sales: 'sales', marketing: 'marketing', research: 'researcher' };
+const DEPARTMENT_STAFF: Record<Exclude<Department, 'production' | 'hr'>, Role> = { sales: 'sales', marketing: 'marketing', research: 'researcher' };
 
 /**
  * The desk a message comes from when the code that sent it named none: a

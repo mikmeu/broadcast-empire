@@ -2,9 +2,11 @@
 
 import { MARKETING, SOCIAL } from '../config/balance';
 import { AUDIENCES, type AudienceId } from '../config/world';
+import { automatingManager } from './automation';
 import { spend, weeklyCost } from './economy';
 import type { Desks } from './office';
 import { effectiveSkill } from './staff';
+import { isUnlocked } from './unlocks';
 import { techMultiplier } from './tech';
 import { workFactor } from './upkeep';
 import { addMessage, type Campaign, type CampaignAudience, type Employee, type GameState, type Id } from './state';
@@ -117,19 +119,24 @@ export function runCampaigns(draft: GameState, desked: Desks): void {
     if (Object.keys(levels).length === 0) delete draft.promotion[id];
   }
 
+  // Repeating needs a Marketing manager at work (0.24.0, #511); a campaign that repeated before there was one goes on until it is stopped.
+  const manager = automatingManager(draft, 'marketing', desked);
   for (const campaign of draft.campaigns) {
     const name = campaignTargetName(draft, campaign.targetId);
     const left = campaign.endDay - (draft.day + 1);
-    if (left === CAMPAIGN_NOTICE_DAYS && !campaign.repeat) {
-      addMessage(draft, 'info', `The campaign for “${name}” ends in a week. In Marketing it can be extended, or set to start again by itself.`, undefined, 'marketing');
+    const repeats = campaign.repeat && (!!manager || !!campaign.keepsRepeating);
+    if (left === CAMPAIGN_NOTICE_DAYS && !repeats) {
+      const why = campaign.repeat ? ' It is set to start again, but no Marketing manager is at work to do it.' : isUnlocked(draft, 'marketingManager') ? ' In Marketing it can be extended, or, with a Marketing manager at work, set to start again by itself.' : ' In Marketing it can be extended.';
+      addMessage(draft, 'info', `The campaign for “${name}” ends in a week.${why}`, undefined, 'marketing');
     }
     if (left > 0) continue;
     // A campaign that repeats starts again at once, as long as the money is there for its first week.
-    if (campaign.repeat && draft.money >= weeklyCost(draft, campaign.weeklyBudget)) {
+    if (repeats && draft.money >= weeklyCost(draft, campaign.weeklyBudget)) {
       campaign.endDay += campaign.weeks * 7;
       continue;
     }
-    addMessage(draft, 'info', `The campaign for “${name}” has ended${campaign.repeat ? ': there was not the money to start it again' : ''}; its effect will slowly fade.`, undefined, 'marketing');
+    const stopped = campaign.repeat ? (repeats ? ': there was not the money to start it again' : ': no Marketing manager was at work to start it again') : '';
+    addMessage(draft, 'info', `The campaign for “${name}” has ended${stopped}; its effect will slowly fade.`, undefined, 'marketing');
   }
   draft.campaigns = draft.campaigns.filter((c) => draft.day + 1 < c.endDay);
 }

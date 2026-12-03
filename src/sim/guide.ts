@@ -224,8 +224,9 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   },
   auction: (s) => s.auctions.some((a) => a.holder === null && s.channels.some((c) => c.medium === a.medium)),
   renewal: (s) => s.auctions.some((a) => a.holder?.ownerId === PLAYER),
-  poaching: (s) => s.poachOffers.length > 0,
-  notice: (s) => s.employees.some((e) => e.leaving),
+  // Penny's lines say "hosts", so a rival's offer for a manager (0.24.0, #511) does not set them off.
+  poaching: (s) => s.poachOffers.some((o) => s.employees.find((e) => e.id === o.hostId)?.role === 'host'),
+  notice: (s) => s.employees.some((e) => e.leaving && e.role === 'host'),
   away: (s) => s.employees.some((e) => e.away),
   writers: (s) =>
     count(s, 'writer') === 0 &&

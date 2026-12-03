@@ -6,7 +6,8 @@ import { sensibleBot } from './bots';
 import { toDay } from './calendar';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
-import { hostGivesNotice, poachCooldown, poachTargets, resolvePoolOffers, rivalHostSkill, rivalPoachAttempt, rivalPoolOffer } from './poaching';
+import { DUE } from './guide';
+import { hostGivesNotice, poachCooldown, poachTargets, resolvePoachOffers, resolvePoolOffers, rivalHostSkill, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import type { GameState } from './state';
 import { advance, tick } from './tick';
 import { withoutRecordRooms } from './fixtures';
@@ -340,4 +341,109 @@ describe('a rival’s offer in the hiring pool (#415)', () => {
     rivalPoolOffer(a);
     expect(a.rngState).toBe(before);
   });
+});
+
+describe('rivals poach managers (#511)', () => {
+  /** A station whose channel manager has the given skill, and with a head of Sales of the given skill if there is one (a head needs no desk to be courted). */
+  function managed(skill: number, headSkill = 0): GameState {
+    const s = station();
+    for (const e of s.employees) if (e.role === 'channelManager') e.skill = skill;
+    if (headSkill > 0) {
+      s.employees.push({ ...structuredClone(s.employees[0]!), id: 'head', name: 'Head', role: 'manager', department: 'sales', skill: headSkill, desk: null, away: null, trainingUntil: null, leaving: null });
+    }
+    for (const e of s.employees) e.salary = 100;
+    return s;
+  }
+
+  /** Runs the monthly attempt on each day of a few years until it makes an offer. */
+  function until(s: GameState, days = 1_500): GameState {
+    for (let i = 0; i < days && s.poachOffers.length === 0; i++) {
+      s.day += 1;
+      rivalManagerOffer(s);
+    }
+    return s;
+  }
+
+  it('offers a channel manager above skill 70 more money, with the same answer time as for a host', () => {
+    const s = until(managed(90));
+    const offer = s.poachOffers[0]!;
+    const manager = s.employees.find((e) => e.id === offer.hostId)!;
+    expect(manager.role).toBe('channelManager');
+    expect(offer.salary).toBeGreaterThan(manager.salary);
+    expect(offer.expiresOn).toBe(s.day + POACH.answerDays);
+    const channel = s.channels.find((c) => c.managerId === manager.id)!;
+    expect(s.messages.at(-1)!.text).toContain(`${manager.name}, your channel manager`);
+    expect(s.messages.at(-1)!.text).toContain(`${channel.name} goes off the air without them`);
+  });
+
+  it('also offers a head of a department, but never anyone at skill 70 or less, nor a talent manager', () => {
+    expect(until(managed(70), 3_000).poachOffers).toEqual([]);
+    const head = until(managed(60, 95));
+    expect(head.employees.find((e) => e.id === head.poachOffers[0]!.hostId)!.department).toBe('sales');
+    const talent = managed(60);
+    talent.employees.push({ ...structuredClone(talent.employees[0]!), id: 'talent', role: 'talentManager', skill: 99, salary: 100, away: null, leaving: null });
+    expect(until(talent, 3_000).poachOffers).toEqual([]);
+  });
+
+  it('makes one offer at a time, and leaves one you matched alone for a while', () => {
+    const s = managed(90);
+    s.poachOffers.push({ id: 'po-x', hostId: 'nobody', rivalId: s.rivals[0]!.id, salary: 1, expiresOn: s.day + 99 });
+    until(s, 1_500);
+    expect(s.poachOffers).toHaveLength(1);
+    const matched = managed(90);
+    for (const e of matched.employees) if (e.role === 'channelManager') e.courtedOn = matched.day + 5_000;
+    expect(until(matched, 1_500).poachOffers).toEqual([]);
+  });
+
+  it('draws no random numbers from the game’s own stream, and the same day gives the same answer', () => {
+    const a = managed(90);
+    const before = a.rngState;
+    until(a);
+    expect(a.rngState).toBe(before);
+    expect(until(managed(90)).poachOffers).toEqual(a.poachOffers);
+  });
+
+  it('a manager whose offer you let go works out the notice, then leaves: the channel is off the air, the rival gains no show', () => {
+    const s = until(managed(90));
+    const offer = s.poachOffers[0]!;
+    const manager = s.employees.find((e) => e.id === offer.hostId)!;
+    const channel = s.channels.find((c) => c.managerId === manager.id)!;
+    const shows = JSON.stringify(s.rivals.find((r) => r.id === offer.rivalId)!.channels.map((c) => c.schedule));
+    const signed = ok(declinePoachOffer(s, offer.id));
+    expect(signed.employees.find((e) => e.id === manager.id)!.leaving).toEqual({ on: signed.day + POACH.noticeDays, rivalId: offer.rivalId });
+    expect(signed.messages.at(-1)!.text).toContain(`${manager.name}, your channel manager, has signed with`);
+    expect(signed.messages.at(-1)!.text).toContain(`${channel.name} goes off the air`);
+    signed.day += POACH.noticeDays;
+    resolvePoachOffers(signed);
+    expect(signed.employees.some((e) => e.id === manager.id)).toBe(false);
+    expect(signed.channels.find((c) => c.id === channel.id)!.managerId).toBeNull();
+    expect(signed.messages.at(-1)!.text).toContain(`${channel.name} is off the air`);
+    expect(JSON.stringify(signed.rivals.find((r) => r.id === offer.rivalId)!.channels.map((c) => c.schedule))).toBe(shows);
+  });
+
+  it('matching the offer keeps them on the new salary', () => {
+    const s = until(managed(90));
+    const offer = s.poachOffers[0]!;
+    const kept = ok(matchPoachOffer(s, offer.id));
+    expect(kept.employees.find((e) => e.id === offer.hostId)!.salary).toBe(offer.salary);
+    expect(kept.employees.find((e) => e.id === offer.hostId)!.courtedOn).toBe(kept.day);
+  });
+
+  it('Penny’s hints about hosts do not fire for a manager, and still do for a host', () => {
+    const s = until(managed(90));
+    expect(DUE.poaching!(s)).toBe(false);
+    const signed = ok(declinePoachOffer(s, s.poachOffers[0]!.id));
+    expect(DUE.notice!(signed)).toBe(false);
+    const host = withHostOffer();
+    expect(DUE.poaching!(host)).toBe(true);
+    expect(DUE.notice!(ok(declinePoachOffer(host, host.poachOffers[0]!.id)))).toBe(true);
+  });
+
+  /** A host with an offer from a rival, made by hand. */
+  function withHostOffer(): GameState {
+    const s = station();
+    const star = s.employees.find((e) => e.role === 'host')!;
+    s.poachOffers.push({ id: 'po-h', hostId: star.id, rivalId: s.rivals[0]!.id, salary: star.salary * 2, expiresOn: s.day + POACH.answerDays });
+    return s;
+  }
 });

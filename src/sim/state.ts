@@ -120,7 +120,7 @@ export interface Unrest {
 }
 
 /** Departments that can have a manager. */
-export type Department = 'production' | 'sales' | 'marketing' | 'research';
+export type Department = 'production' | 'sales' | 'marketing' | 'research' | 'hr';
 
 export interface Person {
   id: Id;
@@ -370,6 +370,8 @@ export interface MerchItem {
   price?: number;
   /** Units sold on each of the last 7 days, the newest last. */
   sold: number[];
+  /** The Sales manager buys boxes again (0.24.0, #511): when what is in the house and on its way is under `under` units, `boxes` of them. Missing: off. */
+  restock?: { under: number; boxes: number };
 }
 
 /** Boxes bought and not yet at the door (0.24.0, #523): they come on the vans of a later day than `day`. Merged per item and day. */
@@ -656,6 +658,8 @@ export interface Campaign {
   weeks: number;
   /** Starts again by itself when it ends (0.13.0). */
   repeat: boolean;
+  /** A campaign that repeated before there was a Marketing manager (0.24.0, #511): it goes on repeating until it is stopped, with or without one. */
+  keepsRepeating?: true;
 }
 
 export interface Loan {
@@ -1339,6 +1343,16 @@ export interface GameState {
   merchGraceUntil?: number;
   /** The items of merchandise the company sells (0.24.0, #521). See sim/merchandise.ts. */
   merch: Merchandise;
+  /** What the managers do by themselves (0.24.0, #511): the Sales manager signs sponsor offers, the HR manager takes on temps. See sim/automation.ts. */
+  automation: Automation;
+}
+
+/** The switches the player sets for the managers. A switch keeps its setting while its manager is missing; the work waits. */
+export interface Automation {
+  /** The Sales manager signs the sponsor offers a show can take. */
+  sponsors: boolean;
+  /** The HR manager takes on an agency temp for everyone who is away with nobody in their place. */
+  temps: boolean;
 }
 
 /** A streaming service of the player's: every show and title on demand, for a monthly price (0.18.0). */

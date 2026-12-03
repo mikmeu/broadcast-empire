@@ -37,7 +37,7 @@ export function addDividendXp(draft: GameState, dividend: number): void {
 /** What a level opens, in words. */
 export function opensText(level: number): string {
   const { features, floor } = opensAtLevel(level);
-  const parts = [...features.map((f) => UNLOCKS[f].name.toLowerCase()), ...(floor !== null ? [`floor ${floor} of the office`] : [])];
+  const parts = [...features.map((f) => UNLOCKS[f].name.toLowerCase().replace(/\bhr\b/, 'HR')), ...(floor !== null ? [`floor ${floor} of the office`] : [])];
   return parts.length === 0 ? '' : parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 

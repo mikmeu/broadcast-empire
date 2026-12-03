@@ -33,6 +33,7 @@ import {
   FAME_APPEAL,
   FAME_HALF_LISTENERS,
   FLOOR_LEVEL,
+  AUTOMATION,
   COMPANY_XP,
   FRESHNESS_DECAY,
   FRESHNESS_MIN,
@@ -968,7 +969,7 @@ export const GAME_ARTICLES = {
               `**Death.** Rare, and more likely with age. A famous host makes the news.`,
             ],
           },
-          `While someone is away, nobody does their work: a show whose host is away goes out in reruns, and an away producer, editor or engineer is missed like one on strike ([[morale]]). You have two ways out. **Hire a temp** with the button beside them in the Staff window: a temp does ${percent(TRAINING.standIn)} of the skill of the one they stand in for, at their desk, and the agency charges ${percent(LIFE.temp.agency)} of their salary while they are there. A temp host brings no fame. The temp goes when the person is back. Or **hire someone else** for good, and give them the work: the only way when someone retires or dies. Or **take on a flex worker** at the top of the Staff window, ${euro(LIFE.flex.salary)} a month whether anyone is away or not: they stand in by themselves, at the same ${percent(TRAINING.standIn)} of the skill, for channel managers first, then production, then whoever is paid most. They take over from an agency temp too, and the agency stops charging you. A flex worker does not stand in for a host, and you can have as many as you like. You can also choose for them. Under "Stands in for", or with "Put … on it" in the strip of those who are away, you pick whom a flex worker stands in for today; whoever they stood in for loses them, and when that person is back the game places them again. Under "Covers by themselves" you pick who they stand in for from now on: anyone but a host, only channel managers, or only the production team.`,
+          `While someone is away, nobody does their work: a show whose host is away goes out in reruns, and an away producer, editor or engineer is missed like one on strike ([[morale]]). You have two ways out. **Hire a temp** with the button beside them in the Staff window: a temp does ${percent(TRAINING.standIn)} of the skill of the one they stand in for, at their desk, and the agency charges ${percent(LIFE.temp.agency)} of their salary while they are there. A temp host brings no fame. The temp goes when the person is back. Or **hire someone else** for good, and give them the work: the only way when someone retires or dies. Or **take on a flex worker** at the top of the Staff window, ${euro(LIFE.flex.salary)} a month whether anyone is away or not: they stand in by themselves, at the same ${percent(TRAINING.standIn)} of the skill, for channel managers first, then production, then whoever is paid most. They take over from an agency temp too, and the agency stops charging you. A flex worker does not stand in for a host, and you can have as many as you like. You can also choose for them. Under "Stands in for", or with "Put … on it" in the strip of those who are away, you pick whom a flex worker stands in for today; whoever they stood in for loses them, and when that person is back the game places them again. Under "Covers by themselves" you pick who they stand in for from now on: anyone but a host, only channel managers, or only the production team. From level ${UNLOCKS.hrManager.level} a **head of HR** can take on the temps for you ([[managers]]): switch on "Hire temps by themselves" in the Staff window, and everyone who is away with nobody in their place gets an agency temp at the usual price, apart from a host whose back-up stands in and anyone whose temp you sent away.`,
           `**A back-up host.** Every host can have a back-up, chosen with "Back-up host" beside them in the Staff window. When the host falls ill, the back-up presents their shows as well as their own, at their own skill and fame, for the first ${LIFE.backup.maxDays} days of the spell. It is the one time a host does two shows in a day. The back-up gets tired of it: ${LIFE.backup.morale} morale for each day. It does not work when the back-up is away, on a course or in the talent programme, when they are on the air in the same slot, or for parental leave. A temp you hire comes first. One back-up covers one host a day: the one who fell ill first.`,
         ],
       },
@@ -1127,6 +1128,23 @@ export const GAME_ARTICLES = {
         body: [
           `There can be one manager each for Production, Sales, Marketing and R&D. A manager adds up to ${percent(MANAGER.maxBonus)} to the skill of up to ${MANAGER.teamSize} people in their department; how much depends on the manager’s own skill. With a bigger department, the ${MANAGER.teamSize} best are helped.`,
           'You can also make someone from the department its head (since 0.17.0), with the button by their name on the Staff window: writers, video editors and audio engineers count as Production. They leave their shows, their campaign and their desk, and are paid at least a manager’s salary for their skill. There is no way back down; firing is the way out, as for any manager.',
+        ],
+      },
+      {
+        heading: 'Managers who take work over',
+        body: [
+          `Some of the work you do by hand a manager can do for you (since 0.24.0). Their level has to be open to hire them: Marketing managers at level ${UNLOCKS.marketingManager.level}, Sales managers at level ${UNLOCKS.salesManager.level}, and a new kind, the head of **HR**, at level ${UNLOCKS.hrManager.level}. They have no team to help: HR has none at all, so no meetings and no boost. And they work for you only with a desk, at work (a stand-in’s skill counts if they are away), and with a skill above ${AUTOMATION.skillAbove}.`,
+          `**Sales:** for each item of the gift shop you can say “buy again when under so many units”, and how many boxes ([[money|gift shop]]). What is in the house and on its way together is counted, so nothing is ordered twice while a van is coming. The boxes cost what they cost you, and come by the same van. Nothing is bought if it would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank. A switch in the Sales window also has them sign sponsor offers by themselves ([[sponsors]]): the best rate first, each on the show with the most listeners that can take it, if it had the minimum yesterday. Exclusive offers and offers with strings are signed too. Strings cost the show appeal and its host morale, so read the mail they send each day.`,
+          'The Sales manager sends one mail a day of what was bought and signed.',
+          '**Marketing:** a campaign starts again by itself when it ends only with a Marketing manager at work ([[marketing]]). Without one it ends, and the news says why. A campaign that already repeated before 0.24.0 goes on until you stop it.',
+          '**HR:** a switch in the Staff window takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place ([[staff]]). Not for someone whose temp you sent away, nor for a host whose back-up stands in.',
+          'A switch keeps its setting while its manager is missing. The window says why the work waits.',
+        ],
+      },
+      {
+        heading: 'Rivals want them too',
+        body: [
+          `A channel manager or the head of a department with a skill above ${POACH.managerSkill} can get an offer from a rival, as a host does ([[poaching]]): you match it or let them go. A channel manager who leaves takes the channel off the air until you have a new one. Talent managers are left alone.`,
         ],
       },
       {
@@ -2247,6 +2265,7 @@ export const GAME_ARTICLES = {
           `**What sells.** Each piece in the shop holds a fixed number of units of its group: tapes (a tape shelf ${FURNITURE.tapeShelf.holds!.units}), clothes (a clothing table ${FURNITURE.clothingTable.holds!.units}, a clothing rack ${FURNITURE.clothingRack.holds!.units}), posters (a poster stand ${FURNITURE.posterStand.holds!.units}), toys and games (a toy and game shelf ${FURNITURE.toyShelf.holds!.units}) and mugs (a mug shelf ${FURNITURE.mugShelf.holds!.units}). A stack of boxes in storage keeps ${FURNITURE.boxStack.holds!.units}. The goods on the pieces are on show; the rest of the stock waits in the boxes of a **storage room** next door. At the most ${percent(MERCH.turnover)} of what is on show of an item sells in a day, so more goods on show sell more. What a show sells follows its **fans** and its **hype**, not just its listeners: a cult show with devoted fans outsells a big morning show nobody cares about. The listeners count as a square root: ten times the listeners is about three times the buyers. A kids show is the most devoted (${MERCH.devotion.kids}), a sitcom, a soap and rock follow (${MERCH.devotion.sitcom}), and news the least (${MERCH.devotion.news}). Kids shows sell toys best.`,
           `**Shelves.** You pick the piece an item stands on, on the Merchandise tab or in the room’s panel: a piece holds one item, and an item can stand on several pieces of its group (a toy does not go on a tape shelf). The goods on its own pieces are on show; the rest wait in storage. An item on no shelf sells nothing at the till, but still sells by order. When the till cannot ring up everything, every item sells the same share of what it could. A piece put away forgets its item; moving or turning it does not.`,
           `**Prices.** Each item sells for a fair price of its era unless you set one, in steps of ${euro(MERCH.price.step)}, up to ${MERCH.price.maxTimes} times the fair price. At the fair price all the demand is there. It falls in a straight line the further the price is from it, and at ${percent(MERCH.price.spread)} above or below nobody buys. The tab tells you when a price is too dear or too cheap, and a button goes back to the fair price. With normal demand the fair price earns the most. When the shelf, the till or the packers hold sales back, a higher price earns more.`,
+          `**Buying again.** From level ${UNLOCKS.salesManager.level}, with a head of Sales at work ([[managers]]), each item can say “buy again when under so many units”, and how many boxes. The units in the house and on their way count together, so no order is placed twice while a van is coming. The boxes cost the same and come by the same van. Nothing is bought if it would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank. New items buy nothing until you switch it on, then at under ${AUTOMATION.restockUnder} units, ${AUTOMATION.restockBoxes} box.`,
           `**Hype** is how much a show is the talk of the day. A new show starts at ${percent(MERCH.hype.start)}; it fades every day (${percent(MERCH.hype.fade)} on the air, ${percent(MERCH.hype.fadeOffAir)} off it), and grows while the show is better than its fans expect, with an award (${percent(MERCH.hype.award.nomination)} for a nomination, ${percent(MERCH.hype.award.win)} for a win, [[awards]]) and a running marketing campaign. The **fans** build the longer the show is on the air and fade slowly when it is off. Stock is a risk: buy for a show whose hype is fading and you are left with boxes. When a show is cancelled, a channel closed or a host leaves, the goods left clear at ${percent(MERCH.clearance)} of what they cost.`,
           `**Tapes by era.** TV shows have no tapes before 1978. Then VHS is dear and rare (${euro(MERCH_ERAS[1]!.tv!.price)}), gets cheaper and sells more through the eighties and nineties (${euro(MERCH_ERAS[3]!.tv!.price)} in ${MERCH_ERAS[3]!.from}), DVDs take over in ${MERCH_ERAS[4]!.from} and fade again after ${MERCH_ERAS[5]!.from}. Mixtapes are cassettes, and CDs (${euro(MIXTAPE_ERAS[3]!.price)}) from ${MIXTAPE_ERAS[3]!.from}, which sell less after ${MIXTAPE_ERAS[4]!.from} and hardly at all from ${MIXTAPE_ERAS[5]!.from}. You pay half of what a tape sells for.`,
           `**The till and orders.** A salesperson on the **till** sells ${MERCH.tillUnits} units a day at a grade of 100, less at a lower grade (the grade is skill and morale together, as on the Team tab). One person to a till. A salesperson on **orders** packs the orders at a hand truck in a storage room that shares a wall with the gift shop: ${ORDERS.bands.map((b) => `${b.perWeek} a week from a grade of ${b.from}${b.refund > 0 ? ` (${percent(b.refund)} refunded)` : ' (no refunds)'}`).join(', ')}. Orders open with Phone-in lines and a post room, and with the Internet and a working server rack they double. About ${percent(MERCH.walkIn)} of the demand walks in and the rest orders; each block of audience seating in the show’s studio adds ${percent(MERCH.seatingWalkIn)} walking in, up to ${percent(MERCH.maxSeating * MERCH.seatingWalkIn)}.`,
@@ -2418,7 +2437,7 @@ export const GAME_ARTICLES = {
           lockLine('marketing'),
           'A campaign promotes one channel or one show to one audience, or to all of them. While it runs, what it promotes becomes more appealing to that audience ([[ratings]]); afterwards the effect fades over a few weeks.',
           `Each **marketer** runs one campaign at a time, and needs a desk. A campaign costs ${list(MARKETING.budgets.map((b) => euro(b)))} a week, for ${list(MARKETING.durations.map(String))} weeks, paid day by day.`,
-          'A running campaign can be made longer in the Marketing window, or set to start again by itself when it ends, for as long as the money is there for its first week. A week before a campaign ends the news says so, unless it starts again.',
+          'A running campaign can be made longer in the Marketing window. Setting it to start again by itself when it ends is the work of a Marketing manager ([[managers]]): it goes on for as long as the money is there for its first week, and ends, with the news saying why, if no Marketing manager is at work. A week before a campaign ends the news says so, unless it starts again.',
         ],
       },
       {
@@ -2795,9 +2814,9 @@ export const GAME_ARTICLES = {
   },
 
   poaching: {
-    title: 'Poaching hosts',
+    title: 'Poaching hosts and managers',
     category: 'world',
-    summary: 'Rivals want your famous hosts, and you can take theirs.',
+    summary: 'Rivals want your famous hosts and your best managers, and you can take their hosts.',
     sections: [
       {
         heading: 'They come for yours',
@@ -2812,6 +2831,12 @@ export const GAME_ARTICLES = {
           `A rival that watches you ([[rivals]]) goes after the host who hurts it most: the one whose shows take the most of its listeners where you meet it. It offers the top of the usual premium and pays the host a signing fee of ${POACH.rivalFeeMonths} months of that salary out of its own money, so a rival that is short of money makes no such offer. It tries up to twice as often, the more closely it watches you. You match the salary only; the fee is the rival’s cost.`,
           `A host whose offer you matched is left alone by every rival for ${POACH.restDays} days. And a rival host with fame ${POACH.starFame} or more stays on the air when the rival replaces their show at the start of a season.`,
           `A rival that fights you also goes after the best-known host in your hiring pool (fame ${POACH.poolFame} or more), once a month at most. The host stays in the pool, asking ${POACH.poolRaise} times their salary, and signs with the rival on the ${POACH.poolDay}th if you haven’t hired them. The pool shows who has an offer. Hire them first and you pay the higher salary, and the rival gets nothing.`,
+        ],
+      },
+      {
+        heading: 'They come for your managers',
+        body: [
+          `Once a month a rival may also make an offer to a channel manager or the head of a department whose skill is above ${POACH.managerSkill} (since 0.24.0). The offer, the ${POACH.answerDays} days to match it, the ${POACH.noticeDays} days of notice and the ${POACH.restDays} days of rest after you matched are as for a host, and so is the chance, which prestige cuts. One offer is open at a time, for a host or a manager. When they go, the rival gains no show from it. A channel manager’s channels are off the air until you hire another; the mail names them. Talent managers are left alone.`,
         ],
       },
       {

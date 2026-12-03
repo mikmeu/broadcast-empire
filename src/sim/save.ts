@@ -28,7 +28,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 101;
+export const SAVE_VERSION = 102;
 
 export interface SaveFile {
   version: number;
@@ -1139,6 +1139,18 @@ const MIGRATIONS: Record<number, Migration> = {
     const own = (s.ownEvents ?? []).filter((e: any) => e.status === 'planned' && !['small', 'medium', 'large'].includes(e.venue));
     if (own.length > 0) {
       addMessage(s, 'warning', `A new rule for events in your own hall: its audience needs bars, food stalls and toilets on the hall’s floor, one bar for every 20 seats, one stall for every 30 and one toilet for every 10. Without them the review is worse, and the event brings less reputation, fame and prestige. It counts for ${own.length === 1 ? 'the event you have planned' : 'the events you have planned'} there too. The Events window shows what each hall has; cancelling is still refunded in full.`, undefined, undefined, 'marketing');
+    }
+    return s;
+  },
+  // Managers who take work over (0.24.0, #511): the switches start off, no item restocks, and a campaign that repeats keeps repeating until it is stopped, with or
+  // without a Marketing manager. The heads of Marketing, Sales and HR open by the company's level; managers already hired stay.
+  101: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { sponsors: false, temps: false };
+    for (const c of s.campaigns ?? []) if (c.repeat) c.keepsRepeating = true;
+    const level = levelOf(s.xp ?? 0);
+    for (const feature of ['marketingManager', 'salesManager', 'hrManager'] as const) {
+      if (level >= UNLOCKS[feature].level && !s.unlocked.includes(feature)) s.unlocked.push(feature);
     }
     return s;
   },
