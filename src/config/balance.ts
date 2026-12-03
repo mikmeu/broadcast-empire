@@ -1054,6 +1054,20 @@ export const COMFORT = {
   toilets: 2,
 };
 
+/**
+ * A bare room (0.24.0, #515): a workroom should have `comfort` comfort points and a bin. Each one missing
+ * costs `perMissing` morale, so a room with none of the three costs 3 × `perMissing`. Nothing before the
+ * company has `from` staff, so a first station is left alone.
+ */
+export const BARE = { from: 10, comfort: 2, perMissing: 2 };
+
+/**
+ * A team scattered over rooms (0.24.0, #515): someone at a workstation who has fewer than `mates` of their
+ * team in the room (or fewer than all of them, when the team has fewer at workstations) loses `penalty` morale.
+ * Nothing before the company has `from` staff.
+ */
+export const TOGETHER = { from: 10, mates: 3, penalty: 3 };
+
 export const MORALE = {
   /** Morale in a clean office without a canteen; at this level work is unaffected. */
   neutral: 60,

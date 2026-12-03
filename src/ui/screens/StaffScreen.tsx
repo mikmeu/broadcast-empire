@@ -774,7 +774,7 @@ function BackupSelect({ game, host }: { game: GameState; host: Employee }) {
 function EmployeeRow({ game, employee, context }: { game: GameState; employee: Employee; context: ThoughtContext }) {
   const run = useGameStore((s) => s.run);
   const thought = thoughtsOf(game, employee, context)[0];
-  const breakdown = `Morale target: ${describeMorale(moraleParts(game, employee, context.desked, context.shared, context.guarded))}`;
+  const breakdown = `Morale target: ${describeMorale(moraleParts(game, employee, context.desked, context.shared, context.guarded, context.apart))}`;
   const load = showLoad(game, employee.id);
   const desk = employeesWithDesk(game).get(employee.id);
   const hasDesk = desk !== undefined;

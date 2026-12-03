@@ -18,7 +18,7 @@ import { PersonDetails } from '../StaffScreen';
 export function PersonPanel({ game, person, beat, onClose }: { game: GameState; person: Employee; beat: number; onClose: () => void }) {
   const context = thoughtContext(game);
   const thoughts = thoughtsOf(game, person, context);
-  const breakdown = `Morale target: ${describeMorale(moraleParts(game, person, context.desked, context.shared, context.guarded))}`;
+  const breakdown = `Morale target: ${describeMorale(moraleParts(game, person, context.desked, context.shared, context.guarded, context.apart))}`;
 
   return (
     <Panel
