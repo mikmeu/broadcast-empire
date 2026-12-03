@@ -549,7 +549,7 @@ describe('the office day of an event in your own hall (#537)', () => {
   function twoHalls() {
     const s = station();
     const channel = s.channels[0]!;
-    const tech = (id: string, hiredOn: number): Employee => ({ ...structuredClone(s.employees[0]!), id, name: id, role: 'technician', hiredOn, location: null, deskId: undefined });
+    const tech = (id: string, hiredOn: number): Employee => ({ ...structuredClone(s.employees[0]!), id, name: id, role: 'technician', hiredOn, location: null });
     const halls = ['H1', 'H2'].map((roomId) => ({ ...structuredClone(s.rooms[0]!), roomId, type: 'eventHall' as const, furniture: [] }));
     const hosts = eventHosts(s, channel);
     const events = halls.map((h, n) => ownEventFixture({ id: `e${n}`, name: `Show ${n}`, status: 'planned', day: s.day, channelId: channel.id, venue: h.roomId, hostId: hosts[n % hosts.length]?.id ?? null }));
