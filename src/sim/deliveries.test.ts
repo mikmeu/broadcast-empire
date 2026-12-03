@@ -27,7 +27,7 @@ function game(clerks = 1): GameState {
     room('store', 'storageRoom', 6, 3, [['truck', 'handTruck'], ['boxes', 'boxStack'], ['boxes2', 'boxStack', 1, 0]]),
     room('post', 'postRoom', 10, 4, Array.from({ length: clerks }, (_, i) => [`case${i}`, 'sortingCase', i, 0] as [string, FurnitureType, number, number])),
   ];
-  s.channels = [{ id: 'ch1', name: 'Test', logo: { shape: 'circle', color: '#000000', initials: 'T' }, medium: 'tv', managerId: null, schedule: [], reputation: {}, lastEvent: null, social: null, adMinutes: 0 } as unknown as GameState['channels'][number]];
+  s.channels = [{ id: 'ch1', name: 'Test', logo: { shape: 'circle', color: '#000000', initials: 'T' }, medium: 'tv', managerId: null, schedule: [], reputation: {}, social: null, adMinutes: 0 } as unknown as GameState['channels'][number]];
   s.shows = [{ ...kids }];
   s.merch.items = [{ id: 'toy', kind: 'toy', subject: 'kids', season: 1, name: 'Kids: toy', units: 0, paid: 0, sold: [] }];
   for (const f of s.rooms[0]!.furniture.filter((f) => f.type === 'toyShelf')) f.goods = 'toy';

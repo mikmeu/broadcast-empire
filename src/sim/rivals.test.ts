@@ -293,7 +293,7 @@ describe('counter-programming (#411)', () => {
   function setUp(year = 1980, month = 2) {
     const s = structuredClone(unlockAll(createInitialState(1)));
     s.day = toDay(year, month, 1);
-    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: ['a', 'b', 'c', 'd', 'e'], reputation: {}, lastEvent: null, social: null, adMinutes: 10 } as never];
+    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: ['a', 'b', 'c', 'd', 'e'], reputation: {}, social: null, adMinutes: 10 } as never];
     s.shows = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: `Show ${id}`, genre: 'top40', hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, quality: 0.8 }) as never);
     s.licenses = [{ id: 'l', regionId: 'north', medium: 'radio', channelId: 'me', price: 0, expiresOn: 99999 } as never];
     for (const rival of s.rivals) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVE_REGIONS } from '../config/balance';
 import { FEATURES, UNLOCKS } from '../config/unlocks';
-import { buyLicense, createChannel, hire, placeRightsBid, research, stageEvent, startCampaign, type ActionResult } from './actions';
+import { buyLicense, createChannel, hire, placeRightsBid, planEvent, research, startCampaign, type ActionResult } from './actions';
 import { growthBot, sensibleBot } from './bots';
 import { runCheat } from './cheats';
 import { createInitialState } from './newGame';
@@ -84,7 +84,7 @@ describe('what a new company can do (Phase 12e)', () => {
     const channel = s.channels[0]!;
     expect(error(research(s, 'stereoBroadcast' as never))).toBe(lockedReason('research'));
     expect(error(startCampaign(s, { targetId: channel.id, audience: 'all', weeklyBudget: 2_500, weeks: 8 }))).toBe(lockedReason('marketing'));
-    expect(error(stageEvent(s, channel.id, 'concert', 'small', null))).toBe(lockedReason('events'));
+    expect(error(planEvent(s, { channelId: channel.id, name: 'Gig', kind: 'concert', venue: 'small', hostId: null, day: s.day + 30 }))).toBe(lockedReason('events'));
     expect(error(placeRightsBid(s, 'none', 1))).toBe(lockedReason('content'));
     // With everything open the same moves get past the lock, to whatever else stands in their way.
     const open = unlockAll(s);

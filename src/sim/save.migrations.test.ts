@@ -355,19 +355,20 @@ describe('version 0.14.0', () => {
 
 // Version 84 (0.22.0, #404).
 describe('saves from before the event hall (#404)', () => {
-  it('turn the day of the last event into a concert at a small venue with no host picked, or into nothing', () => {
+  it('turn the day of the last event into a held concert at a small venue with no host picked, or into nothing', () => {
     const s = structuredClone(advance(station(), 3)) as unknown as GameState;
     const old = structuredClone(s) as unknown as { channels: Record<string, unknown>[] };
     old.channels[0]!.lastEventDay = 123;
     delete old.channels[0]!.lastEvent;
     const withEvent = fromSaveFile({ version: 83, savedAt: 1, state: old as never });
     expect(withEvent.version).toBe(SAVE_VERSION);
-    expect(withEvent.state.channels[0]!.lastEvent).toEqual({ day: 123, kind: 'concert', venue: 'small', hostId: null });
+    expect(withEvent.state.ownEvents).toHaveLength(1);
+    expect(withEvent.state.ownEvents[0]).toMatchObject({ day: 123, kind: 'concert', venue: 'small', hostId: null, status: 'held' });
     expect('lastEventDay' in withEvent.state.channels[0]!).toBe(false);
 
     old.channels[0]!.lastEventDay = null;
     const without = fromSaveFile({ version: 83, savedAt: 1, state: old as never });
-    expect(without.state.channels[0]!.lastEvent).toBeNull();
+    expect(without.state.ownEvents).toEqual([]);
     expect(tick(without.state).day).toBe(without.state.day + 1);
   });
 });
@@ -659,5 +660,30 @@ describe('saves from before an audio engineer to a station (#512)', () => {
     expect(loaded.state.channels.find((c) => c.id === 'c-second')!.engineerId).toBe('eng-1');
     expect(loaded.state.messages.some((m) => /no station/.test(m.text))).toBe(true);
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 99 (0.24.0, #535).
+describe('saves from before the events list (#535)', () => {
+  it('turn the last event of each channel into a held event named after its kind, with nothing paid, and drop the field', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState & { channels: Record<string, unknown>[] };
+    delete (s as unknown as Record<string, unknown>).ownEvents;
+    s.channels[0]!.lastEvent = { day: 40, kind: 'gala', venue: 'medium', hostId: 'h1' };
+    const loaded = fromSaveFile({ version: 98, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect('lastEvent' in loaded.state.channels[0]!).toBe(false);
+    expect(loaded.state.ownEvents).toHaveLength(1);
+    expect(loaded.state.ownEvents[0]).toMatchObject({
+      name: `${loaded.state.channels[0]!.name} Gala`, kind: 'gala', channelId: loaded.state.channels[0]!.id, venue: 'medium', day: 40, hostId: 'h1',
+      status: 'held', cost: { rent: 0, catering: 0, host: 0, total: 0 },
+    });
+    expect(loaded.state.ownEvents[0]!.regions.length).toBeGreaterThan(0);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('a channel that never held one gives nothing', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState & { channels: Record<string, unknown>[] };
+    for (const c of s.channels) c.lastEvent = null;
+    expect(fromSaveFile({ version: 98, savedAt: 1, state: s as never }).state.ownEvents).toEqual([]);
   });
 });
