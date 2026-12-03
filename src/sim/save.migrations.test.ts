@@ -706,3 +706,31 @@ describe('saves from before kinds by channel (#536)', () => {
     expect(loaded.state.ownEvents[0]!.status).toBe('planned');
   });
 });
+
+// Version 101 (0.24.0, #538).
+describe('saves from before bars, food stalls and toilets for events (#538)', () => {
+  const old = (s: GameState, id: string, venue: string, status: 'planned' | 'held') => ({
+    id, name: id, kind: 'concert', channelId: s.channels[0]!.id, channelName: s.channels[0]!.name, venue, venueName: venue, hostId: null, broadcastOn: null, broadcastName: null, day: 400,
+    regions: ['capital'], cost: { rent: 0, catering: 2, host: 0, broadcast: 0, total: 2 }, status, result: null,
+  });
+
+  it('give every event no review, and say once that events planned in your own hall count under the new rule', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    s.ownEvents = [old(s, 'e1', 'D', 'planned'), old(s, 'e2', 'D', 'held'), old(s, 'e3', 'small', 'planned')] as never;
+    const before = s.messages.length;
+    const loaded = fromSaveFile({ version: 100, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ownEvents.map((e) => e.review)).toEqual([null, null, null]);
+    const mails = loaded.state.messages.slice(before).filter((m) => /A new rule for events in your own hall/.test(m.text));
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.text).toMatch(/the event you have planned/);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('say nothing when no event is planned in your own hall', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    s.ownEvents = [old(s, 'e1', 'D', 'held'), old(s, 'e2', 'small', 'planned')] as never;
+    const loaded = fromSaveFile({ version: 100, savedAt: 1, state: s as never });
+    expect(loaded.state.messages.some((m) => /A new rule for events in your own hall/.test(m.text))).toBe(false);
+  });
+});

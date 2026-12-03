@@ -33,13 +33,14 @@ async function scene(game: InPage, staged: boolean): Promise<void> {
       const built = must(office.buildRoom(s, { ...plan, type: 'eventHall' }));
       s = must(fixtures.addMissingEquipment(built.state, built.id)).state;
       s = must(fixtures.autoPlaceFurniture(s, built.id, 'audienceSeating')).state;
+      s = fixtures.stockHall(s, built.id, { bars: 1, stalls: 1, toilets: 2 });
       const technician = { ...structuredClone(s.employees[0]), id: 'tech-1', name: 'Tess Nician', role: 'technician', location: null };
       const host = { ...structuredClone(s.employees[0]), id: 'host-1', name: 'Hugo Hostmann', role: 'host', fame: 40 };
       s.employees = [...s.employees, technician, host];
       if (staged) {
         // A bare channel is enough: the hall reads only the event of the month in the list.
         s.channels = [{ id: 'tv1', name: 'Lovelace TV', logo: { shape: 'circle', color: '#000', initials: 'LT' }, medium: 'tv', managerId: null, schedule: [], reputation: {}, social: null, adMinutes: 5 }];
-        s.ownEvents = [{ id: 'ev1', name: 'Spring Concert', kind: 'concert', channelId: 'tv1', channelName: 'Lovelace TV', venue: built.id, venueName: 'the event hall', hostId: host.id, broadcastOn: null, broadcastName: null, day: s.day, regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'planned', result: null }];
+        s.ownEvents = [{ id: 'ev1', name: 'Spring Concert', kind: 'concert', channelId: 'tv1', channelName: 'Lovelace TV', venue: built.id, venueName: 'the event hall', hostId: host.id, broadcastOn: null, broadcastName: null, day: s.day, regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'planned', result: null, review: null }];
       }
       return s;
     });

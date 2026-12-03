@@ -824,6 +824,20 @@ export interface OwnEvent {
   status: 'planned' | 'held' | 'calledOff';
   /** Once held: what it brought; once called off: why. Null while planned. */
   result: string | null;
+  /** Once held in your own hall (#538): how the event was reviewed, by what the hall had against what its seats called for. Null while planned, outside and for an event held before the rule. */
+  review: EventReview | null;
+}
+
+/** What a hall had and what its seats called for, of each of the three needs of an event. */
+export interface EventNeed {
+  have: number;
+  need: number;
+}
+
+/** The review of an event in your own hall: a score from 0 to 1 and the needs it was worked out from. */
+export interface EventReview {
+  score: number;
+  needs: { bars: EventNeed; stalls: EventNeed; toilets: EventNeed };
 }
 
 /** A rival's offer to one of the player's hosts; the host leaves unless the player matches it in time. */

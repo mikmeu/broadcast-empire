@@ -5,7 +5,9 @@ import { CLEANLINESS, FURNITURE_WORTH, GROUP_NAMES, MERCH_GROUPS, MERCH_KINDS } 
 import { groupHolds, groupOnShow, ordersBlocker, shelfPieces, storageNextToShop } from '../../../sim/merchandise';
 import { furnitureSpec, CONTROL_ROOM_KIT, REMOTE_DESKS, ROOM_TYPE_NAMES, inText, isStudioType, type FurnitureType, type RoomType } from '../../../config/office';
 import { NAME_LENGTH } from '../../../sim/newGame';
-import { COMFORT, CONTROL_ROOM, WEATHER } from '../../../config/balance';
+import { COMFORT, CONTROL_ROOM, EVENT_NEEDS, WEATHER } from '../../../config/balance';
+import { reviewOf } from '../../../sim/eventReview';
+import { ReviewLine } from '../../EventNeeds';
 import { studioServed, weatherRate, weatherStudioOf } from '../../../sim/weather';
 import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
 import { joinPlan } from '../../../sim/rooms';
@@ -477,6 +479,13 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
             })}
           </ul>
           {missing.length === 0 && <Tag tone="good">{room.type === 'eventHall' ? (game.techs.includes('talentShowFormat') ? 'Ready for events and talent shows' : 'Ready for events') : room.type && isStudioType(room.type) ? 'Ready to broadcast' : 'Ready to use'}</Tag>}
+          {room.type === 'eventHall' && (
+            <div>
+              <h3>For its audience</h3>
+              <p className="muted small">Not on the checklist, but the review of an event here depends on it: one bar for every {EVENT_NEEDS.seatsPerBar} seats, one food stall for every {EVENT_NEEDS.seatsPerStall} and one working toilet on this floor for every {EVENT_NEEDS.seatsPerToilet}.</p>
+              <ReviewLine review={reviewOf(game, room)} expect={false} />
+            </div>
+          )}
           {room.type === 'radioTalkStudio' && !requirements.some(([type]) => type === 'talkTable') && (
             <p className="muted small">The mixing desk here seats the guests, so this studio needs no talk table.</p>
           )}

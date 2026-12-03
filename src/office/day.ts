@@ -15,7 +15,7 @@ import { rushShows } from '../sim/helicopter';
 import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
 import { shiftOf as vanShiftOf, vanCovers, vanCrews } from '../sim/newsVans';
-import { buildingOf, employeesWithDesk } from '../sim/office';
+import { buildingOf, employeesWithDesk, isBroken } from '../sim/office';
 import { DELIVERY, type OwnEventKind } from '../config/balance';
 import { notWorking } from '../sim/teams';
 import { shops } from '../sim/merchandise';
@@ -91,6 +91,9 @@ export const EVENT_DAY = {
   leaveEvery: 0.25,
 } as const;
 
+/** The pieces of an event hall where someone serves, and the audience queues in the breaks. */
+export const SERVED: readonly string[] = ['eventBar', 'foodStall'];
+
 /** Where the programme of an event stands at an hour: before the first act, in an act, in a break, or over. */
 export type EventPhase = 'before' | 'act' | 'break' | 'over';
 
@@ -111,6 +114,15 @@ export function eventSeat(n: number, busWalk: number): { in: number; away: [from
     return [[start, start + breakFor]];
   });
   return { in: buses[n % buses.length]! + busWalk, away, leave, out: leave + DAY.wayOut };
+}
+
+/**
+ * The hours the one who serves behind a bar or a food stall of an event hall (0.24.0, #538) is in the building: they come on the second bus,
+ * stay for the whole programme, and take the bus home when the last act is over. The hours of the bus stop; a walk comes after it.
+ */
+export function eventServer(busWalk: number): { in: number; leave: number; out: number } {
+  const leave = EVENT_DAY.acts[EVENT_DAY.acts.length - 1]![1];
+  return { in: EVENT_DAY.buses[1]! + busWalk, leave, out: leave + DAY.wayOut };
 }
 
 /** An event being played out in a hall today, with the two people it needs at work: the host and a technician for the control desk (null for either if there is none). */
@@ -329,6 +341,9 @@ export const audienceName = (showId: string, seat: number): string => madeUpName
 /** The key the audience of an event in an event hall is named by: the same in the office and on the bus. */
 export const eventAudience = (hallId: string): string => `event:${hallId}`;
 
+/** The name of the one who serves at a bar or a food stall of an event hall (#538): made up, and the same in the office and on the bus. */
+export const serverName = (hallId: string, pieceId: string): string => madeUpName(`event:${hallId}:server:${pieceId}`);
+
 /** The receptionist's name (0.17.0): the same in every game, since #155 a fixed one (config/names.ts). */
 export const receptionistName = (): string => RECEPTIONIST_NAME;
 
@@ -397,6 +412,17 @@ export function tripsOf(state: GameState, day: number, audiences: { studioId: st
         trips.push({ key: `${day}:${id}:in`, id, name, way: 'in', travel: 'bus', at: seat.in });
         if (seat.out < OFFICE_DAY.to) trips.push({ key: `${day}:${id}:out`, id, name, way: 'out', travel: 'bus', at: seat.out });
       }
+    }
+  }
+  // One person serves behind each bar and food stall of a hall with an event: they come on a morning bus and go home when the programme is over. Not staff, and they cost nothing.
+  const server = eventServer(busWalk);
+  for (const room of state.rooms) {
+    if (room.type !== 'eventHall' || !eventAt(state, room.roomId)) continue;
+    for (const piece of room.furniture.filter((f) => SERVED.includes(f.type) && !isBroken(f))) {
+      const id = `server-${room.roomId}-${piece.id}`;
+      const name = serverName(room.roomId, piece.id);
+      trips.push({ key: `${day}:${id}:in`, id, name, way: 'in', travel: 'bus', at: server.in });
+      if (server.out < OFFICE_DAY.to) trips.push({ key: `${day}:${id}:out`, id, name, way: 'out', travel: 'bus', at: server.out });
     }
   }
   for (const studioId of guests) {

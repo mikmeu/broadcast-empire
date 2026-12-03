@@ -189,5 +189,27 @@ export function setUpPostRoom(state: GameState): ActionResult {
 /** An event of the player's, held by default, for a test to put in `state.ownEvents` (#535). */
 export const ownEventFixture = (over: Partial<OwnEvent> = {}): OwnEvent => ({
   id: 'ev-test', name: 'Test Concert', kind: 'concert', channelId: 'ch1', channelName: 'Test', venue: 'small', venueName: 'a small venue', hostId: null, broadcastOn: null, broadcastName: null, day: 0,
-  regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'held', result: null, ...over,
+  regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'held', result: null, review: null, ...over,
 });
+
+/**
+ * What an event hall needs for its audience (#538), put in for a test: `bars` and `stalls` in the hall, and a toilet room on its floor with `toilets`
+ * toilets (two come with the room's checklist). The toilets are built only when there are any to build.
+ */
+export function stockHall(state: GameState, hallId: string, { bars = 0, stalls = 0, toilets = 0 }: { bars?: number; stalls?: number; toilets?: number }): GameState {
+  const need = (result: ActionResult): GameState => {
+    if (!result.ok) throw new Error(result.error);
+    return result.state;
+  };
+  let next = state;
+  for (let n = 0; n < bars; n++) next = need(autoPlaceFurniture(next, hallId, 'eventBar'));
+  for (let n = 0; n < stalls; n++) next = need(autoPlaceFurniture(next, hallId, 'foodStall'));
+  if (toilets > 0) {
+    const floor = findRoom(next, hallId)!.floor;
+    const built = buildRoom(next, { ...proposeRoom(next, floor, 'toilets')!, type: 'toilets' });
+    if (!built.ok) throw new Error(built.error);
+    next = need(addMissingEquipment(built.state, built.id!));
+    for (let n = 2; n < toilets; n++) next = need(autoPlaceFurniture(next, built.id!, 'toilet'));
+  }
+  return next;
+}

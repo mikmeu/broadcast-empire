@@ -1,13 +1,13 @@
 // Where everyone is in the 3D office. Pure: it only reads the game state and
 // the asset registry, so the view just draws what this returns.
 
-import { MERCH } from '../config/balance';
+import { EVENT_NEEDS, MERCH } from '../config/balance';
 import { onTill } from '../sim/staff';
 import { furnitureSpec, AUDIENCE_PER_SEATING, BUILDINGS, CORE, FLOOR, RECEPTION, ROOM_TYPE_NAMES, coreFrame, coreOf, inText, largestPart, partsOf, serviceRoomsOf, type Building, type FurnitureType, type RoomLayout, type RoomShape } from '../config/office';
 import { OFFICE_DAY, SLOTS, SLOT_HOURS } from '../config/world';
-import { CEO_ID, CEO_SHIFT, DAY, airtimes, atWork, audienceName, busWalkFor, castName, ceoOf, chance, contestantName, doorTime, eventAudience, eventPhase, eventPlays, eventSeat, guestId, guestName, guestStays, mealPlan, receptionistName, shiftOf, travelFor, travelOf, type Meal, type Shift, type Travel } from './day';
+import { CEO_ID, CEO_SHIFT, DAY, airtimes, atWork, audienceName, busWalkFor, castName, ceoOf, chance, contestantName, doorTime, eventAudience, eventPhase, eventPlays, eventSeat, eventServer, SERVED, serverName, guestId, guestName, guestStays, mealPlan, receptionistName, shiftOf, travelFor, travelOf, type Meal, type Shift, type Travel } from './day';
 import { formatDate, formatHour, hourAt, monthNumber } from '../sim/calendar';
-import { SUPPORT_ROLES, buildingOf, doorways, tvControlRooms, borrowedDesks, deskOf, deskRoomOf, employeesWithDesk, findRoom, floorPlan, footprint, inOrder, isFurnished, isManager, needsDesk, roomName, type BorrowedDesk } from '../sim/office';
+import { SUPPORT_ROLES, buildingOf, doorways, tvControlRooms, borrowedDesks, deskOf, deskRoomOf, employeesWithDesk, findRoom, floorPlan, footprint, inOrder, isBroken, isFurnished, isManager, needsDesk, roomName, type BorrowedDesk } from '../sim/office';
 import { presenterOf } from '../sim/backup';
 import { onJury } from '../sim/broadcast';
 import { eventAt } from '../sim/ownEvents';
@@ -42,6 +42,8 @@ export interface Person {
   show?: string;
   /** `show` is an event of your own hall (0.24.0, #537): the host on its stage, the technician at its desk, a visitor in its audience. */
   event?: boolean;
+  /** In the queue at a bar or a food stall of an event hall in a break (#538). */
+  stand?: 'bar' | 'stall';
   /** Out of sight once they get there: through a door, into a lift or out of the building. */
   away?: boolean;
   /** Where they come from when they turn up on a floor: the lift or the entrance. */
@@ -233,7 +235,7 @@ export function showsOnAir(state: GameState, slot: number): Show[] {
 }
 
 
-type Place = Pick<Person, 'x' | 'z' | 'y' | 'turn' | 'activity' | 'roomId' | 'status' | 'floor' | 'show' | 'event'>;
+type Place = Pick<Person, 'x' | 'z' | 'y' | 'turn' | 'activity' | 'roomId' | 'status' | 'floor' | 'show' | 'event' | 'stand'>;
 
 /** How long someone who leaves a floor is still seen on their way to the lift or the door, in beats. */
 const LEAVING_BEATS = 4;
@@ -383,10 +385,12 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
   };
   /** The toilets on each floor that can be used, with the places in them. */
   const toilets = new Map<number, { room: RentedRoom; free: Place[] }>();
+  // Every complete toilet room of a floor is used (0.24.0, #538), not only the first: `room` is the first, where someone waits when every place is taken.
   for (const room of state.rooms.filter((r) => r.type === 'toilets' && isFurnished(r))) {
-    if (toilets.has(room.floor)) continue;
-    const free = room.furniture.flatMap((item) => spotsOn(room, item)).map((spot): Place => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'away' }));
-    toilets.set(room.floor, { room, free });
+    const places = room.furniture.flatMap((item) => spotsOn(room, item)).map((spot): Place => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'away' }));
+    const there = toilets.get(room.floor);
+    if (there) there.free.push(...places);
+    else toilets.set(room.floor, { room, free: places });
   }
   /** Where someone is while they are away for a moment: on a toilet, waiting at the sinks, or gone down the stairs. */
   const away = (floor: number): Place & { away?: boolean } => {
@@ -733,6 +737,30 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
     const event = room.type === 'eventHall' ? eventAt(state, room.roomId) : null;
     const playing = event ? live.find((s) => s.studioId === room.roomId) : undefined;
     const free = event ? new RoomTiles(state, room) : null;
+    // The queues at the bars and the food stalls are claimed first, so that nobody who needs a free tile stands in one (0.24.0, #538).
+    const lines = free ? eventQueues(room, free) : [];
+    const served = (kind: 'bar' | 'stall') => lines.filter((q) => q.kind === kind);
+    // Where someone who gets up goes: the bars, the stalls and the toilets share the audience by seat number, and when the one that is theirs is full they try the others.
+    const goTo = (n: number): Place | undefined => {
+      const groups = [served('bar'), served('stall'), null] as const;
+      for (let k = 0; k < groups.length; k++) {
+        const group = groups[(n + k) % groups.length]!;
+        if (!group) {
+          const toilet = toilets.get(room.floor)?.free.shift();
+          if (toilet) return toilet;
+          continue;
+        }
+        for (let p = 0; p < group.length; p++) {
+          const line = group[(Math.floor(n / groups.length) + p) % group.length]!;
+          const place = line.places[line.used];
+          if (place) {
+            line.used++;
+            return place;
+          }
+        }
+      }
+      return free!.take();
+    };
     // Seats are counted across the blocks, as for the bus (day.ts), so a second block brings people of its own.
     blocks.forEach((block, b) => {
       spotsOn(room, block).slice(0, AUDIENCE_PER_SEATING).forEach((spot, i) => {
@@ -742,9 +770,9 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
         if (event && seat && hour >= seat.in && hour < seat.leave) {
           const name = audienceName(eventAudience(room.roomId), n);
           const shown = playing?.name ?? event.name;
-          // In a break part of the audience gets up (not while a talent show is on): to a toilet nobody else is at, else to a free tile in the hall, else they stay seated.
+          // In a break part of the audience gets up (not while a talent show is on): to a bar, a food stall or a toilet, else to a free tile in the hall, else they stay seated.
           const up = playing ? undefined : seat.away.find(([from, to]) => hour >= from && hour < to);
-          const there = up ? toilets.get(room.floor)?.free.shift() ?? free!.take() : undefined;
+          const there = up ? goTo(n) : undefined;
           if (there) guests.push(visitor(id, name, { ...there, status: 'away', show: shown, event: true }));
           else guests.push(visitor(id, name, { ...spot, roomId: room.roomId, floor: room.floor, status: 'visiting', show: shown, event: true }));
         } else if (show) {
@@ -752,6 +780,16 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
         }
       });
     });
+    // One person serves behind each bar and food stall while the programme runs, from their bus until the last act is over.
+    if (event) {
+      const serving = eventServer(busWalk);
+      if (hour >= serving.in && hour < serving.leave) {
+        for (const piece of room.furniture.filter((f) => SERVED.includes(f.type) && !isBroken(f))) {
+          const spot = spotOn(room, piece, 0);
+          if (spot) guests.push(visitor(`visitor-server-${piece.id}`, serverName(room.roomId, piece.id), { ...spot, roomId: room.roomId, floor: room.floor, status: 'visiting', show: playing?.name ?? event.name, event: true, stand: piece.type === 'eventBar' ? 'bar' : 'stall' }));
+        }
+      }
+    }
   }
 
   // Shoppers in the gift shop (0.21.0, #362): during shop hours, while someone is on the till, as many as yesterday's sales
@@ -783,6 +821,33 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
   return guests;
 }
 
+/** A queue at a bar or a food stall of an event hall: the places in it, front to back, and how many are taken. */
+interface Line {
+  kind: 'bar' | 'stall';
+  places: Place[];
+  used: number;
+}
+
+/**
+ * The queues of an event hall (0.24.0, #538): straight out from the front of each bar and food stall that works, at most `EVENT_NEEDS.queuePerPiece` long.
+ * The tiles are claimed through `tiles`, so no one else stands on them; a queue ends where a tile is a wall, a door or in use.
+ */
+function eventQueues(room: RentedRoom, tiles: RoomTiles): Line[] {
+  return room.furniture.filter((f) => SERVED.includes(f.type) && !isBroken(f)).map((piece): Line => {
+    const spec = furnitureSpec(piece.type);
+    const places: Place[] = [];
+    for (let k = 0; k < EVENT_NEEDS.queuePerPiece; k++) {
+      // The front is the side the server faces away from: the unturned piece's far edge, from the middle of it.
+      const [x, z] = turned(piece.type, piece.turn, Math.floor(spec.w / 2) + 0.5, spec.h + 0.5 + k);
+      const tx = Math.floor(piece.x + x);
+      const ty = Math.floor(piece.y + z);
+      if (!tiles.claim(tx, ty)) break;
+      places.push({ x: room.x + tx + 0.5, z: room.y + ty + 0.5, turn: piece.turn, activity: 'idle', roomId: room.roomId, floor: room.floor, status: 'away', stand: piece.type === 'eventBar' ? 'bar' : 'stall' });
+    }
+    return { kind: piece.type === 'eventBar' ? 'bar' : 'stall', places, used: 0 };
+  });
+}
+
 /** The rooms on a floor, with the reception on the ground floor. */
 export const roomsOnFloor = (state: GameState, floor: number): RoomLayout[] => floorPlan(state).filter((r) => r.floor === floor);
 
@@ -810,6 +875,8 @@ export function whereabouts(state: GameState, person: Person): string {
   if (person.status === 'passing') return person.roomId === 'lifts' ? 'On the way up in the lift.' : 'On the way out.';
   if (person.status === 'leaving') return person.roomId === 'entrance' ? 'On the way out.' : 'On the way to the lift.';
   if (person.role === 'visitor' && person.id.startsWith('visitor-cast-')) return `On the air in ${room}, in the cast of “${person.show}”.`;
+  if (person.role === 'visitor' && person.id.startsWith('visitor-server-')) return `Serving at the ${person.stand === 'bar' ? 'bar' : 'food stall'} in ${room}, for “${person.show}”.`;
+  if (person.role === 'visitor' && person.id.startsWith('visitor-audience-') && person.stand) return `Queuing at the ${person.stand === 'bar' ? 'bar' : 'food stall'} in ${room}, in a break from “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-audience-')) return person.status === 'away' ? `Taking a break from “${person.show}”.` : `In the audience of “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-shopper-')) return `Looking at the shelves in ${room}.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-guest-')) return `A guest on “${person.show}”, in ${room}.`;
