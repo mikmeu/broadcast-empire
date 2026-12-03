@@ -2547,7 +2547,7 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-sunk);
-  cursor: grab;
+  cursor: var(--cursor-grab);
   overscroll-behavior: contain;
 }
 
@@ -2584,7 +2584,7 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
 }
 
 .cable-point {
-  cursor: crosshair;
+  cursor: var(--cursor-pointer);
   outline: none;
 }
 
@@ -2598,7 +2598,7 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
 }
 
 .cable-line {
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   outline: none;
 }
 
@@ -2608,7 +2608,7 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
 }
 
 .cable-connect {
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   outline: none;
 }
 
