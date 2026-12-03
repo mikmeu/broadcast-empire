@@ -8,6 +8,7 @@ import { formatDate } from '../calendar';
 import { barredUntil, freeLicenses, licensePrice, licenseTermDays, MEDIUM_NAMES, playerLicensePrice, startReputation } from '../licenses';
 import { clearItemsOf } from '../merchClear';
 import { checkMilestones } from '../milestones';
+import { callOffEvent } from '../ownEventBooking';
 import { rivalHostEmployee } from '../poaching';
 import { findRivalChannel, keptRegions, takeoverBlocker, takeoverPrice, takeoverSince, wholeTakeoverBlocker, wholeTakeoverHosts, wholeTakeoverPrice } from '../takeovers';
 import { transmitterBlocker, transmitterPrice, transmitterTier } from '../transmitters';
@@ -194,7 +195,7 @@ export function takeOverRival(state: GameState, rivalId: Id, keep: Id[]): Action
         });
         reputation[regionId] = Math.max(startReputation(draft, regionId), theirs.reputation[regionId] ?? 0);
       }
-      draft.channels.push({ id: channelId, name: theirs.name, logo: { ...theirs.logo }, medium: theirs.medium, managerId: null, schedule, reputation, lastEvent: null, social: null, adMinutes: ADS.neutral });
+      draft.channels.push({ id: channelId, name: theirs.name, logo: { ...theirs.logo }, medium: theirs.medium, managerId: null, schedule, reputation, social: null, adMinutes: ADS.neutral });
       kept++;
     }
 
@@ -260,7 +261,6 @@ export function createChannel(state: GameState, input: ChannelInput & { medium?:
       managerId: null,
       schedule: SLOTS.map(() => null),
       reputation: {},
-      lastEvent: null,
       social: null,
       adMinutes: ADS.neutral,
     });
@@ -268,11 +268,12 @@ export function createChannel(state: GameState, input: ChannelInput & { medium?:
   });
 }
 
-/** Closes a channel: its licenses are given back and its campaigns and social media account stop. Its shows stay. */
+/** Closes a channel: its licenses are given back and its campaigns and social media account stop; the events planned on it are called off and refunded. Its shows stay. */
 export function closeChannel(state: GameState, channelId: Id): ActionResult {
   return act(state, (draft) => {
     const channel = draft.channels.find((c) => c.id === channelId);
     if (!channel) return fail('That channel doesn’t exist.');
+    for (const event of draft.ownEvents.filter((e) => e.channelId === channelId && e.status === 'planned')) callOffEvent(draft, event, `${channel.name} was closed.`);
     clearItemsOf(draft, channelId, `the mugs of ${channel.name}`);
     draft.channels = draft.channels.filter((c) => c.id !== channelId);
     draft.licenses = draft.licenses.filter((l) => l.channelId !== channelId);

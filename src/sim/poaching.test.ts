@@ -114,7 +114,7 @@ describe('rivals poach on purpose (#413)', () => {
     const second = { ...structuredClone(first), id: 'host-b', name: 'Bea Big' };
     s.employees.push(second);
     for (const h of [first, second]) Object.assign(h, { fame: 90, salary: 100, leaving: null, courtedOn: null });
-    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: ['a', 'b', null, null, null], reputation: {}, lastEvent: null, social: null, adMinutes: 10 } as never];
+    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: ['a', 'b', null, null, null], reputation: {}, social: null, adMinutes: 10 } as never];
     s.shows = [
       { id: 'a', name: 'Quiet Hour', genre: 'top40', hostId: first.id, staffIds: [], writerIds: [], editorIds: [], studioId: null, quality: 0.8 },
       { id: 'b', name: 'Big Show', genre: 'top40', hostId: second.id, staffIds: [], writerIds: [], editorIds: [], studioId: null, quality: 0.8 },
@@ -245,7 +245,7 @@ describe('a rival’s offer in the hiring pool (#415)', () => {
     const base = s.employees.find((e) => e.role === 'host')!;
     const person = (id: string, fame: number) => ({ ...structuredClone(base), id, name: `Host ${id}`, fame, skill: 60, salary: 1000, foundFor: null, rivalOffer: null }) as never as GameState['candidates'][number];
     s.candidates = [person('c1', 22), person('c2', 25)];
-    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: [null, null, null, null, null], reputation: {}, lastEvent: null, social: null, adMinutes: 10 } as never];
+    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: [null, null, null, null, null], reputation: {}, social: null, adMinutes: 10 } as never];
     s.licenses = [{ id: 'l', regionId: 'north', medium: 'radio', channelId: 'me', price: 0, expiresOn: 99999 } as never];
     for (const r of s.rivals) {
       r.rivalry = 0;

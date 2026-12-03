@@ -3,11 +3,11 @@ import { AUDIENCE_PER_SEATING, RECEPTION, type FurnitureType, type RoomType } fr
 import { CHARACTERS, characterFor } from './assets';
 import { DAY, airtimes, receptionistName, tripsOf } from './day';
 import { DAY_BEATS, audienceBlocks, serviceOf, beatOfHour, hourOfBeat, peopleAt, showsOnAir, slotAt, whereabouts } from './layout';
-import { buildRoom, setRoomType, stageEvent, type ActionResult } from '../sim/actions';
+import { buildRoom, setRoomType, type ActionResult } from '../sim/actions';
 import { eventHosts } from '../sim/ownEvents';
 import { proposeRoom } from '../sim/rooms';
 import { unlockAll } from '../sim/unlocks';
-import { addMissingEquipment, autoPlaceFurniture, rentRoom } from '../sim/fixtures';
+import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, rentRoom } from '../sim/fixtures';
 import { sensibleBot } from '../sim/bots';
 import { createInitialState } from '../sim/newGame';
 import { buildingOf } from '../sim/office';
@@ -135,7 +135,8 @@ describe('who is in the office besides the staff', () => {
     s = ok(addMissingEquipment(built.state, hall));
     const channel = s.channels[0]!;
     const host = eventHosts(s, channel)[0]!;
-    const held = ok(stageEvent(s, channel.id, 'concert', hall, host.id));
+    // An event held today, as the day's run leaves it (#535).
+    const held: GameState = { ...s, ownEvents: [ownEventFixture({ day: s.day, channelId: channel.id, venue: hall, venueName: 'the hall', hostId: host.id })] };
     const seated = (state: GameState, hour: number) => everyone(state, beatOfHour(hour)).filter((p) => p.id.startsWith('visitor-audience') && p.roomId === hall);
 
     // Nobody comes on an ordinary day, or in the morning of the event.

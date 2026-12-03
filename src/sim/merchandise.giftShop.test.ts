@@ -4,6 +4,7 @@ import type { FurnitureType } from '../config/office';
 import { buyBoxes, clearShelf, closeChannel, createItem, deleteItem, deleteShow, moveFurniture, placeItem, renameItem, rotateFurniture, setItemPrice, setSalesJob, storeFurniture } from './actions';
 import { blackFriday } from './busySpells';
 import { toDay } from './calendar';
+import { ownEventFixture } from './fixtures';
 import { tick } from './tick';
 import { findItem } from './commands/merch';
 import {
@@ -743,7 +744,7 @@ describe('busy spells in the gift shop (#524)', () => {
   };
   const withHallEvent = (s: GameState, eventDay: number) => {
     s.rooms.push(room('hall', 'eventHall', 12, 4, []));
-    s.channels[0]!.lastEvent = { day: eventDay, kind: 'concert', venue: 'hall', hostId: null };
+    s.ownEvents = [ownEventFixture({ day: eventDay, venue: 'hall', channelId: s.channels[0]!.id })];
     return s;
   };
   const normalDay = toDay(1995, 3, 1);
@@ -765,7 +766,7 @@ describe('busy spells in the gift shop (#524)', () => {
 
   it('an event at an outside venue changes nothing', () => {
     const s = buy(shopGame(), 'toy', 2);
-    s.channels[0]!.lastEvent = { day: normalDay, kind: 'concert', venue: 'large', hostId: null };
+    s.ownEvents = [ownEventFixture({ day: normalDay, venue: 'large', channelId: s.channels[0]!.id })];
     expect(sellOn(s, normalDay)).toBeCloseTo(sellOn(buy(shopGame(), 'toy', 2), normalDay), 6);
   });
 

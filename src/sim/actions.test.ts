@@ -48,7 +48,7 @@ function twoChannels(): GameState {
     medium: 'radio',
     managerId: null,
     schedule: [null, null, null, null, null],
-    reputation: {}, lastEvent: null, social: null, adMinutes: 5
+    reputation: {}, social: null, adMinutes: 5
   });
   return s;
 }

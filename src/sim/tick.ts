@@ -27,6 +27,7 @@ import { eventContext, runEvents } from './events';
 import { payTrips } from './newsVans';
 import { payFlight } from './helicopter';
 import { settleBreakIns } from './breakingNews';
+import { runOwnEvents } from './ownEventBooking';
 import { runThemeWeeks } from './themeWeekBooking';
 import { fileLawsuits, hearLawsuits } from './legal';
 import { adReputation, unsoldShare } from './adMinutes';
@@ -118,6 +119,7 @@ export function tick(state: GameState): GameState {
   openRenewals(draft);
   runEvents(draft, rng);
   runThemeWeeks(draft);
+  runOwnEvents(draft);
   hearLawsuits(draft, desked);
   decideComplaints(draft, desked);
   resolvePoachOffers(draft);

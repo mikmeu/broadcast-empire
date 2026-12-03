@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BUSY } from '../config/balance';
 import { blackFriday, busyLine, christmasDay, christmasSpell, hallEvent, hallEventAge, orderFactor, walkInFactor, weekChristmasFactor } from './busySpells';
 import { toCalendarDate, toDay } from './calendar';
+import { ownEventFixture } from './fixtures';
 import { createInitialState } from './newGame';
 import type { GameState, RentedRoom } from './state';
 
@@ -14,7 +15,7 @@ const date = (day: number) => {
 function withEvent(day: number, eventDay: number, venue: string, hall?: string): GameState {
   const s = createInitialState(1);
   s.day = day;
-  s.channels = [{ id: 'ch1', name: 'Test', lastEvent: { day: eventDay, kind: 'concert', venue, hostId: null } } as unknown as GameState['channels'][number]];
+  s.ownEvents = [ownEventFixture({ day: eventDay, venue })];
   if (hall) s.rooms = [...s.rooms, { roomId: hall, name: 'Hall', type: 'eventHall', furniture: [] } as unknown as RentedRoom];
   return s;
 }

@@ -2432,7 +2432,7 @@ export const GAME_ARTICLES = {
           `An account and a campaign add up, but never beyond the ${percent(MARKETING.maxPromotion)} that a campaign alone can reach. A campaign is a quick boost you pay for while it runs; an account is slow, cheap and lasting.`,
         ],
       },
-      { heading: 'Events', body: ['Concerts, galas and telethons are on the same window; see [[prestige]].'] },
+      { heading: 'Events', body: ['Concerts, galas and telethons have a window of their own, Events; see [[prestige]].'] },
     ],
     seeAlso: ['ratings', 'prestige', 'audiences', 'research'],
   },
@@ -2542,7 +2542,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('events'),
-          'A channel can stage an event of its own, from the Marketing window. An event lifts the channel’s [[reputation]] in every region it broadcasts in and makes the [[hosts|host]] you pick more famous. Both fade again over the following months. What stays is **prestige**, the company’s second score.',
+          'A channel can hold an event of its own, planned in the Events window: you name it, pick the channel, kind, venue, host and a date, and pay then. An event lifts the channel’s [[reputation]] in every region it broadcasts in and makes the [[hosts|host]] you pick more famous. Both fade again over the following months. What stays is **prestige**, the company’s second score.',
           {
             table: {
               head: ['Event', 'Rent per region', 'Catering per region', 'Reputation', 'Host fame', 'Prestige per region', 'Smallest venue'],
@@ -2553,7 +2553,7 @@ export const GAME_ARTICLES = {
               }),
             },
           },
-          `A channel can stage one event every ${OWN_EVENT_LIMITS.cooldownDays} days. The rent, the catering and the prestige count once for each region the channel is in. On top comes the **host’s fee**, one month of their salary, paid once. Without a host on the channel there is no fee and nobody gains fame.`,
+          `A channel can hold ${OWN_EVENT_LIMITS.perYear} events in a calendar year, planned ${OWN_EVENT_LIMITS.noticeDays} days to ${OWN_EVENT_LIMITS.monthsAhead} months ahead, one a day. You pay when you plan it and cancel for the whole price back until the day before. The rewards come on the day. If the channel has gone off the air by then, or the hall is not ready, let out or without a technician, the event is called off and refunded, and you are told a week before what would stop it. If the host cannot come, it goes ahead without one and the fee is back. Your own hall holds one event a month. The rent, the catering and the prestige count once for each region the channel is in. On top comes the **host’s fee**, one month of their salary, paid once. Without a host on the channel there is no fee and nobody gains fame.`,
           'Events cost more than they earn back in profit. They are for prestige and the score, and for a short lift in reputation and host fame. Prestige makes rivals poach your hosts less, and hosts ask for less.',
           `Prestige also comes with the radio and TV [[awards]]: ${AWARDS.prestige.nomination} for each nomination, and ${AWARDS.prestige.win} more for each win.`,
         ],

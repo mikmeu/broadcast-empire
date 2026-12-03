@@ -310,8 +310,6 @@ export interface Channel {
   schedule: (Id | null)[];
   /** 0–1 per region. */
   reputation: Partial<Record<RegionId, number>>;
-  /** The last event this channel staged (0.22.0, #404): the day, the kind, where it was held ('small', 'medium', 'large' or the room id of the event hall) and its host. Null if it never did. */
-  lastEvent: { day: number; kind: OwnEventKind; venue: string; hostId: Id | null } | null;
   /** The social media account (0.18.0): its marketer and its following, 0–1. Null while there is none. */
   social: { marketerId: Id | null; following: number } | null;
   /** Minutes of ads an hour (0.21.0): the dial, ADS.min to ADS.max. See sim/adMinutes.ts. */
@@ -788,6 +786,40 @@ export interface ThemeWeek {
   paid: number;
 }
 
+/** What an event cost, in its parts, as paid when it was planned. */
+export interface OwnEventCost {
+  rent: number;
+  catering: number;
+  host: number;
+  total: number;
+}
+
+/**
+ * An event the player planned (0.24.0, #535): paid when it is planned, held on its day, when the rewards come. Cancelled before the day, it is
+ * refunded and gone; called off on the day (the channel, the hall or the technician failed), it stays in the list, refunded, with the reason.
+ */
+export interface OwnEvent {
+  id: Id;
+  /** The name the player gave it. */
+  name: string;
+  kind: OwnEventKind;
+  channelId: Id;
+  /** The channel's name when it was planned, for the list if the channel is closed. */
+  channelName: string;
+  /** 'small', 'medium', 'large' or the room id of the event hall. */
+  venue: string;
+  venueName: string;
+  hostId: Id | null;
+  /** The game day it is held on. */
+  day: number;
+  /** The regions that were paid for: the rewards count in those the channel still has. */
+  regions: RegionId[];
+  cost: OwnEventCost;
+  status: 'planned' | 'held' | 'calledOff';
+  /** Once held: what it brought; once called off: why. Null while planned. */
+  result: string | null;
+}
+
 /** A rival's offer to one of the player's hosts; the host leaves unless the player matches it in time. */
 export interface PoachOffer {
   id: Id;
@@ -1190,6 +1222,8 @@ export interface GameState {
   eventRights: EventRights[];
   /** Theme weeks the player booked on radio channels: those of this and last calendar year are kept, for the count of two a year (0.20.0). */
   themeWeeks: ThemeWeek[];
+  /** The events the player planned and held, in the order they were planned (0.24.0, #535); those of the last ten years are kept. Replaces `Channel.lastEvent`. */
+  ownEvents: OwnEvent[];
   /** The news vans the company owns (0.20.0), in the order they were bought: journalists at their desks crew them in that order. */
   vans: NewsVan[];
   /** The traffic helicopter the company owns, if it has bought one (0.22.0). */

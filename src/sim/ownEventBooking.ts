@@ -1,0 +1,65 @@
+// Planning and holding the player's own events (0.24.0, #535), as theme weeks are in themeWeekBooking.ts: the player pays when the event is
+// planned, and the rewards come on its day, when the channel, the hall and the host are looked at again. The rules are in ownEvents.ts.
+
+import { OWN_EVENTS, OWN_EVENT_LIMITS } from '../config/balance';
+import { formatDate, toCalendarDate } from './calendar';
+import { channelRegions } from './broadcast';
+import { spend } from './economy';
+import { shops } from './merchandise';
+import { eventHostFor, eventStopper, isOutside } from './ownEvents';
+import { isUnlocked } from './unlocks';
+import { addHeadline, addMessage, type GameState, type OwnEvent } from './state';
+
+/** Gives back what was paid for an event, whole, and takes it off the list of the planned. A mail says why. */
+export function callOffEvent(draft: GameState, event: OwnEvent, reason: string): void {
+  spend(draft, -event.cost.total, 'events');
+  event.status = 'calledOff';
+  event.result = reason;
+  addMessage(draft, 'warning', `“${event.name}” on ${formatDate(event.day)} is called off: ${reason} What you paid, €${event.cost.total.toLocaleString('en-IE')}, is back in the bank.`, undefined, undefined, 'marketing');
+}
+
+/** The rewards of an event that goes ahead on its day: reputation, the host's fame and prestige. */
+function holdEvent(draft: GameState, event: OwnEvent): void {
+  const channel = draft.channels.find((c) => c.id === event.channelId)!;
+  const spec = OWN_EVENTS[event.kind];
+  const now = channelRegions(draft, channel.id);
+  const regions = event.regions.filter((r) => now.includes(r));
+  for (const regionId of regions) {
+    channel.reputation[regionId] = Math.min(OWN_EVENT_LIMITS.maxReputation, (channel.reputation[regionId] ?? 0) + spec.reputation);
+  }
+  const host = eventHostFor(draft, event);
+  let noHost = '';
+  if (host) {
+    host.fame = Math.min(100, host.fame + spec.fame);
+  } else if (event.hostId !== null) {
+    // The host left, is away or lost the show: it goes on without one, and the fee comes back.
+    spend(draft, -event.cost.host, 'events');
+    event.cost = { ...event.cost, total: event.cost.total - event.cost.host, host: 0 };
+    noHost = ' Your host could not come, so it went ahead without one and the host’s fee is back in the bank.';
+  }
+  const prestige = spec.prestigePerRegion * regions.length;
+  draft.prestige += prestige;
+  event.status = 'held';
+  event.result = `Reputation up${host ? `, ${host.name} more famous` : ''}, ${prestige} prestige.`;
+  addHeadline(draft, `${channel.name} holds “${event.name}”, a ${spec.name.toLowerCase()} at ${event.venueName}${host ? `, presented by ${host.name}` : ''}.`);
+  const shopBusy = !isOutside(event.venue) && isUnlocked(draft, 'merchandise') && shops(draft).length > 0 ? ' The gift shop is busier today and tomorrow.' : '';
+  addMessage(draft, 'good', `“${event.name}” at ${event.venueName} was a success: ${channel.name}’s reputation is up${host ? `, ${host.name} is more famous` : ''}, and you earned ${prestige} prestige.${noHost}${shopBusy}`, undefined, undefined, 'marketing');
+}
+
+/** Daily, on the new day: holds the events of today (or calls them off), warns a week ahead of what would stop one, and drops the old ones. */
+export function runOwnEvents(draft: GameState): void {
+  for (const event of draft.ownEvents) {
+    if (event.status !== 'planned') continue;
+    if (event.day <= draft.day) {
+      const stopper = eventStopper(draft, event);
+      if (stopper) callOffEvent(draft, event, stopper);
+      else holdEvent(draft, event);
+    } else if (event.day === draft.day + OWN_EVENT_LIMITS.warnDays) {
+      const stopper = eventStopper(draft, event);
+      if (stopper) addMessage(draft, 'warning', `“${event.name}” is a week away (${formatDate(event.day)}), but ${stopper.charAt(0).toLowerCase()}${stopper.slice(1)} Put it right in time, or the event is called off and refunded.`, undefined, undefined, 'marketing');
+      else if (event.hostId !== null && !eventHostFor(draft, event)) addMessage(draft, 'warning', `“${event.name}” is a week away (${formatDate(event.day)}), but its host can’t come now. It will go ahead without a host, and the host’s fee is refunded.`, undefined, undefined, 'marketing');
+    }
+  }
+  const oldest = toCalendarDate(draft.day).year - OWN_EVENT_LIMITS.keepYears;
+  draft.ownEvents = draft.ownEvents.filter((e) => e.status === 'planned' || toCalendarDate(e.day).year >= oldest);
+}

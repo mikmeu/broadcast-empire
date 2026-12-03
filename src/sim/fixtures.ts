@@ -7,7 +7,7 @@ import { buildRoom, placeFurniture, type ActionResult } from './actions';
 import { spend } from './economy';
 import { buildingOf, controlRoomOf, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
 import { buildCost, proposeBeside, proposeRoom, roomError } from './rooms';
-import type { GameState } from './state';
+import type { GameState, OwnEvent } from './state';
 
 const fail = (error: string): ActionResult => ({ ok: false, error });
 
@@ -185,3 +185,9 @@ export function setUpPostRoom(state: GameState): ActionResult {
   const equipped = addMissingEquipment(built.state, built.id!);
   return equipped.ok ? { ...equipped, id: built.id } : equipped;
 }
+
+/** An event of the player's, held by default, for a test to put in `state.ownEvents` (#535). */
+export const ownEventFixture = (over: Partial<OwnEvent> = {}): OwnEvent => ({
+  id: 'ev-test', name: 'Test Concert', kind: 'concert', channelId: 'ch1', channelName: 'Test', venue: 'small', venueName: 'a small venue', hostId: null, day: 0,
+  regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, total: 0 }, status: 'held', result: null, ...over,
+});

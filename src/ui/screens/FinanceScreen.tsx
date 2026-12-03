@@ -353,7 +353,7 @@ function DividendPanel({ game }: { game: GameState }) {
       <p className="muted small">A dividend is money taken out of the company. It is your score, not a cost.</p>
       {isUnlocked(game, 'events') && (
         <p className="muted small">
-          Your other score is <strong>{game.prestige} prestige</strong>, earned by staging events on the Marketing screen. It makes hosts want to work for you.
+          Your other score is <strong>{game.prestige} prestige</strong>, earned by holding events planned in the Events window. It makes hosts want to work for you.
         </p>
       )}
     </Panel>
