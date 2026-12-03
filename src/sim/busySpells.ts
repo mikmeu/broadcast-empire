@@ -1,5 +1,5 @@
 // Busy spells of the gift shop (0.24.0, #524): the days when fans want more. From Black Friday to Christmas Day, and on the day of an event
-// in your own event hall and the day after. All of it is worked out from the date and the saved `Channel.lastEvent`: nothing is saved.
+// in your own event hall and the day after. All of it is worked out from the date and the saved events (`GameState.ownEvents`): nothing is saved.
 // This file reads the state directly and does not import ownEvents.ts (which imports broadcast.ts and deals.ts): that would be a cycle.
 
 import { BUSY } from '../config/balance';
@@ -22,14 +22,13 @@ export function christmasSpell(day: number): boolean {
   return month >= 11 && day >= blackFriday(year) && day <= christmasDay(year);
 }
 
-/** Days since the latest event in one of your event halls if it was today (0) or yesterday (1), else null (an outside venue, or a hall you no longer have, does not count). */
+/** Days since the latest held event in one of your event halls if it was today (0) or yesterday (1), else null (an outside venue, or a hall you no longer have, does not count). */
 export function hallEventAge(state: GameState): number | null {
   let age: number | null = null;
-  for (const c of state.channels) {
-    const last = c.lastEvent;
-    if (!last || last.day > state.day || last.day <= state.day - BUSY.eventDays) continue;
-    if (!state.rooms.some((r) => r.type === 'eventHall' && r.roomId === last.venue)) continue;
-    age = age === null ? state.day - last.day : Math.min(age, state.day - last.day);
+  for (const e of state.ownEvents) {
+    if (e.status !== 'held' || e.day > state.day || e.day <= state.day - BUSY.eventDays) continue;
+    if (!state.rooms.some((r) => r.type === 'eventHall' && r.roomId === e.venue)) continue;
+    age = age === null ? state.day - e.day : Math.min(age, state.day - e.day);
   }
   return age;
 }

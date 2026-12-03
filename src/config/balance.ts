@@ -1406,8 +1406,12 @@ export const OWN_EVENTS: Record<OwnEventKind, { name: string; costPerRegion: num
  */
 export const EVENT_COSTS = { rentShare: 0.4, homeCatering: 0.6, hostMonths: 1 };
 
-/** A channel can stage one event per this many days, and an event can't lift reputation above the cap. */
-export const OWN_EVENT_LIMITS = { cooldownDays: 365, maxReputation: 1.5 };
+/**
+ * A channel can plan `perYear` events in a calendar year (#535), from `noticeDays` days to `monthsAhead` months ahead;
+ * a name is up to `nameLength` letters, a past event is kept `keepYears` years, and an e-mail a week before
+ * (`warnDays`) says what would stop an event. An event can't lift reputation above the cap.
+ */
+export const OWN_EVENT_LIMITS = { perYear: 2, noticeDays: 7, monthsAhead: 12, nameLength: 40, keepYears: 10, warnDays: 7, maxReputation: 1.5 };
 
 // --- Theme weeks (0.20.0) ---
 

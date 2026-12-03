@@ -1,15 +1,14 @@
-// Marketing campaigns and the events the player stages.
+// Marketing campaigns, theme weeks and the events the player plans.
 
-import { MARKETING, OWN_EVENTS, SOCIAL, OWN_EVENT_LIMITS, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
+import { MARKETING, SOCIAL, OWN_EVENT_LIMITS, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
 import { themeWeekBlocker, themeWeekCost } from '../themeWeekBooking';
 import { channelRegions } from '../broadcast';
 import { spend, weeklyCost } from '../economy';
-import { shops } from '../merchandise';
-import { isOutside, ownEventBlocker, ownEventCost, ownEventPrestige, venueName, type EventVenue } from '../ownEvents';
+import { ownEventBlocker, ownEventCost, venueName, type EventVenue } from '../ownEvents';
 import { freeMarketer } from '../marketing';
 import { employeesWithDesk } from '../office';
 import { isUnlocked, lockedReason } from '../unlocks';
-import { addHeadline, addMessage, newId, type CampaignAudience, type GameState, type Id } from '../state';
+import { newId, type CampaignAudience, type GameState, type Id } from '../state';
 import { type ActionResult, act, fail } from './core';
 
 export interface CampaignInput {
@@ -113,27 +112,35 @@ export function cancelThemeWeek(state: GameState, weekId: Id): ActionResult {
   });
 }
 
-/** Stages a concert, gala or telethon on a channel at a venue, with a host who gets the fame: reputation, fame for the host, and prestige. */
-export function stageEvent(state: GameState, channelId: Id, kind: OwnEventKind, venue: EventVenue, hostId: Id | null): ActionResult {
+/** Plans an event on a channel for a day, at a venue, with a host who gets the fame (0.24.0, #535). It is paid now; the rewards come on the day. */
+export function planEvent(state: GameState, input: { channelId: Id; name: string; kind: OwnEventKind; venue: EventVenue; hostId: Id | null; day: number }): ActionResult {
   return act(state, (draft) => {
     if (!isUnlocked(draft, 'events')) return fail(lockedReason('events'));
-    const channel = draft.channels.find((c) => c.id === channelId);
+    const channel = draft.channels.find((c) => c.id === input.channelId);
     if (!channel) return fail('That channel doesn’t exist.');
-    const blocker = ownEventBlocker(draft, channel, kind, venue, hostId);
+    const name = input.name.trim();
+    if (!name) return fail('Give the event a name.');
+    if (name.length > OWN_EVENT_LIMITS.nameLength) return fail(`A name can be up to ${OWN_EVENT_LIMITS.nameLength} letters.`);
+    const blocker = ownEventBlocker(draft, channel, input.kind, input.venue, input.hostId, input.day);
     if (blocker) return fail(blocker);
-    const spec = OWN_EVENTS[kind];
-    spend(draft, ownEventCost(draft, channel, kind, venue, hostId).total, 'events');
-    for (const regionId of channelRegions(draft, channel.id)) {
-      channel.reputation[regionId] = Math.min(OWN_EVENT_LIMITS.maxReputation, (channel.reputation[regionId] ?? 0) + spec.reputation);
-    }
-    const host = draft.employees.find((e) => e.id === hostId);
-    if (host) host.fame = Math.min(100, host.fame + spec.fame);
-    const prestige = ownEventPrestige(draft, channel, kind);
-    draft.prestige += prestige;
-    channel.lastEvent = { day: draft.day, kind, venue, hostId: host?.id ?? null };
-    const where = venueName(draft, venue);
-    addHeadline(draft, `${channel.name} stages a ${spec.name.toLowerCase()} at ${where}${host ? `, presented by ${host.name}` : ''}.`);
-    const shopBusy = !isOutside(venue) && isUnlocked(draft, 'merchandise') && shops(draft).length > 0 ? ' The gift shop is busier today and tomorrow.' : '';
-    addMessage(draft, 'good', `The ${spec.name.toLowerCase()} at ${where} was a success: ${channel.name}’s reputation is up${host ? `, ${host.name} is more famous` : ''}, and you earned ${prestige} prestige.${shopBusy}`, undefined, undefined, 'marketing');
+    const cost = ownEventCost(draft, channel, input.kind, input.venue, input.hostId);
+    spend(draft, cost.total, 'events');
+    const id = newId(draft, 'ev');
+    draft.ownEvents.push({
+      id, name, kind: input.kind, channelId: channel.id, channelName: channel.name, venue: input.venue, venueName: venueName(draft, input.venue),
+      hostId: input.hostId, day: input.day, regions: channelRegions(draft, channel.id), cost, status: 'planned', result: null,
+    });
+    return id;
+  });
+}
+
+/** Cancels a planned event up to the day before it: what was paid is given back in full, and it leaves the list. */
+export function cancelEvent(state: GameState, eventId: Id): ActionResult {
+  return act(state, (draft) => {
+    const event = draft.ownEvents.find((e) => e.id === eventId);
+    if (!event || event.status !== 'planned') return fail('That event isn’t planned.');
+    if (event.day <= draft.day) return fail('That event is today; it can’t be cancelled.');
+    spend(draft, -event.cost.total, 'events');
+    draft.ownEvents = draft.ownEvents.filter((e) => e !== event);
   });
 }

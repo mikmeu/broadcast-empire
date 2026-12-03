@@ -9,7 +9,7 @@ export const FEATURES = ['regions', 'sales', 'marketing', 'research', 'events', 
 export type Feature = (typeof FEATURES)[number];
 
 /** A window of the game, or one of the sections of the broadcasting window: where news about something is to be found. */
-export type WindowRef = 'finance' | 'sales' | 'marketing' | 'research' | 'licenses' | 'staff' | 'milestones' | 'garage' | 'broadcast:content' | 'broadcast:channels' | 'broadcast:staffing' | 'broadcast:streaming';
+export type WindowRef = 'finance' | 'sales' | 'marketing' | 'events' | 'research' | 'licenses' | 'staff' | 'milestones' | 'garage' | 'broadcast:content' | 'broadcast:channels' | 'broadcast:staffing' | 'broadcast:streaming';
 
 export interface Unlock {
   /** The company level that opens it. */
@@ -32,7 +32,7 @@ export const UNLOCKS: Record<Feature, Unlock> = {
   marketing: { level: 2, name: 'Marketing', opens: 'marketing staff and campaigns', window: 'marketing' },
   research: { level: 3, name: 'Research', opens: 'researchers and the tech tree', window: 'research' },
   content: { level: 4, milestone: 'tvLicense', name: 'The content market', opens: 'bought titles for television', window: 'broadcast:content' },
-  events: { level: 5, name: 'Events of your own', plural: true, opens: 'concerts, galas and telethons, and the prestige they earn', window: 'marketing' },
+  events: { level: 5, name: 'Events of your own', plural: true, opens: 'planning concerts, galas and telethons, and the prestige they earn', window: 'events' },
   sportsRights: { level: 5, name: 'Sports rights', plural: true, opens: 'bidding for sports rights and the rights to big events', window: 'broadcast:content' },
   brainstorms: { level: 6, name: 'Brainstorms', plural: true, opens: 'a consultant-led brainstorm that makes every show of a channel fresh at once', window: 'broadcast:channels' },
   merchandise: { level: 9, name: 'Merchandise', opens: 'a gift shop, with stock of your own shows', window: 'sales' },

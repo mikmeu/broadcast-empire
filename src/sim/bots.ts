@@ -1,7 +1,7 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, CALLS, COOKS, EVENTS, HELICOPTER, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, TITLES_PER_SHELF, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
@@ -55,7 +55,7 @@ import {
   rewriteShow,
   scheduleShow,
   settleCase,
-  stageEvent,
+  planEvent,
   bookThemeWeek,
   setChannelManager,
   setMonthlyChannelMeeting,
@@ -96,7 +96,7 @@ import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { repayLoan, takeLoan } from './commands/money';
 import { addMissingEquipment, autoPlaceFurniture } from './fixtures';
 import { EVENT_SIZE } from '../config/venues';
-import { eventHosts, ownEventBlocker, ownEventCost } from './ownEvents';
+import { eventHosts, firstEventDay, ownEventBlocker, ownEventCost } from './ownEvents';
 import { TECHS, type TechId } from '../config/tech';
 import { decadeBlocker, nextDecade, outdatedItems, researchBlocker } from './tech';
 import { freeLicenses, licensePrice, playerLicenseMonthly, playerLicensePrice } from './licenses';
@@ -743,7 +743,7 @@ function keepHosts(state: GameState): GameState {
 const EVENT_SPARE_MULTIPLE = 10;
 
 /**
- * Once a year per channel, stages a concert when the cash above its dividend
+ * Once a year per channel, plans a concert for the first date that can be booked (a week ahead) when the cash above its dividend
  * reserve is ten times its cost. Events pay in prestige, not profit (#434):
  * the biggest ones cost €82 to €124 million a game and earned next to nothing,
  * so the test players only take the cheap prestige.
@@ -757,7 +757,10 @@ function stageEvents(state: GameState): GameState {
     // They hold it at the outside venue that fits the kind, with their most famous host (0.22.0, #404).
     const hostId = eventHosts(s, channel)[0]?.id ?? null;
     const cost = ownEventCost(s, channel, kind, EVENT_SIZE[kind], hostId).total;
-    if (OWN_EVENTS[kind] && cost * EVENT_SPARE_MULTIPLE <= spare && !ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId)) s = attempt(s, (x) => stageEvent(x, channel.id, kind, EVENT_SIZE[kind], hostId));
+    const day = firstEventDay(s);
+    // At most one a year, as before the limit was two: none planned or held in the last 365 days.
+    if (s.ownEvents.some((e) => e.channelId === channel.id && e.status !== 'calledOff' && e.day > s.day - DAYS_PER_YEAR)) continue;
+    if (OWN_EVENTS[kind] && cost * EVENT_SPARE_MULTIPLE <= spare && !ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId, day)) s = attempt(s, (x) => planEvent(x, { channelId: channel.id, name: `${channel.name} Concert`, kind, venue: EVENT_SIZE[kind], hostId, day }));
   }
   return s;
 }

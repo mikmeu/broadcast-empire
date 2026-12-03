@@ -1,5 +1,6 @@
 import { FEATURES, UNLOCKS } from '../config/unlocks';
 import { levelOf } from '../config/levels';
+import { VENUES } from '../config/venues';
 import { MILESTONE_LIST } from '../config/milestones';
 import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './content';
 import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres';
@@ -27,7 +28,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 98;
+export const SAVE_VERSION = 99;
 
 export interface SaveFile {
   version: number;
@@ -1096,6 +1097,26 @@ const MIGRATIONS: Record<number, Migration> = {
     if (engineers.length > stations.length) {
       addMessage(s, 'warning', 'An audio engineer now works for one radio station, which you choose in its channel screen. Some of your engineers have no station and do nothing until you give them one.');
     }
+    return s;
+  },
+  // Events get a list of their own (0.24.0, #535): `Channel.lastEvent` becomes a held event named after its kind, with nothing paid, and is deleted.
+  98: (old) => {
+    const s = structuredClone(old) as any;
+    const kinds: Record<string, string> = { concert: 'Concert', gala: 'Gala', telethon: 'Telethon' };
+    s.ownEvents = [];
+    for (const c of s.channels) {
+      const last = c.lastEvent;
+      delete c.lastEvent;
+      if (!last) continue;
+      const room = s.rooms.find((r: any) => r.roomId === last.venue);
+      s.ownEvents.push({
+        id: `ev${s.nextId++}`, name: `${c.name} ${kinds[last.kind] ?? 'Event'}`, kind: last.kind, channelId: c.id, channelName: c.name, venue: last.venue,
+        venueName: room?.name ?? (VENUES as Record<string, { name: string }>)[last.venue]?.name ?? 'an event hall', hostId: last.hostId ?? null, day: last.day,
+        regions: s.licenses.filter((l: any) => l.channelId === c.id).map((l: any) => l.regionId).filter((r: string, i: number, all: string[]) => all.indexOf(r) === i),
+        cost: { rent: 0, catering: 0, host: 0, total: 0 }, status: 'held', result: null,
+      });
+    }
+    s.ownEvents.sort((a: any, b: any) => a.day - b.day);
     return s;
   },
 };

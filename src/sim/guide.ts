@@ -25,7 +25,7 @@ import { freeLicenses, licensePrice, playerLicensePrice } from './licenses';
 import { buildingOf, employeesWithDesk, isFurnished, isManager, isStudioReady, needsDesk, wearsOut } from './office';
 import { getGenre, hasFormat } from '../config/genres';
 import { channelOffAirReason, channelRegions, talksOnly } from './broadcast';
-import { eventHosts, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
+import { eventHosts, firstEventDay, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
 import { titleSupply, TITLES_LOW_DAYS } from './insight';
 import { canteenCoverage, guardCapacity, targets } from './upkeep';
 import { PLAYER, type GameState, type Role } from './state';
@@ -237,10 +237,10 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   'own-event': (s) =>
     s.channels.some((c) => {
       const host = eventHosts(s, c)[0]?.id ?? null;
-      return !ownEventBlocker(s, c, 'concert', 'small', host) && spare(s) >= ownEventCost(s, c, 'concert', 'small', host).total;
+      return !ownEventBlocker(s, c, 'concert', 'small', host, firstEventDay(s)) && spare(s) >= ownEventCost(s, c, 'concert', 'small', host).total;
     }),
-  // A channel's last event was held outside, and there is no hall to hold the next at home (0.22.0, #404).
-  'event-hall': (s) => !s.rooms.some((r) => r.type === 'eventHall') && s.channels.some((c) => c.lastEvent !== null && isOutside(c.lastEvent.venue)),
+  // An event was held outside, and there is no hall to hold the next at home (0.22.0, #404).
+  'event-hall': (s) => !s.rooms.some((r) => r.type === 'eventHall') && s.ownEvents.some((e) => e.status === 'held' && isOutside(e.venue)),
   // Talent shows are researched and no event hall has a jury table (0.23.0, #405).
   'talent-show': (s) => s.techs.includes('talentShowFormat') && !s.rooms.some((r) => r.type === 'eventHall' && r.furniture.some((f) => f.type === 'juryTable')),
   'theme-week': (s) => s.monthlyReports.length >= 12 && s.channels.some((c) => c.medium === 'radio' && channelOffAirReason(s, c) === null) && !s.themeWeeks.some((w) => w.startDay + 7 > s.day),
