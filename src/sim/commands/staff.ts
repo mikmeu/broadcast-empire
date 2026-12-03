@@ -9,6 +9,7 @@ import { salaryFor, spend } from '../economy';
 import { refuseRaise } from '../awards';
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
+import { seatingPlan, splitTeams } from '../seating';
 import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
@@ -354,6 +355,22 @@ export function seatGroup(state: GameState, roomId: string, role: Role): ActionR
     // The newest desks first, as when nobody chooses.
     places.sort((a, b) => b.tier - a.tier);
     people.slice(0, places.length).forEach((employee, n) => (employee.desk = places[n]!.id));
+  });
+}
+
+/**
+ * Seats the departments together (0.24.0, #515): everyone at a workstation who has no place of their own gets one,
+ * each team in as few offices as there are places for. Places you gave yourself stay.
+ */
+export function seatTeams(state: GameState): ActionResult {
+  return act(state, (draft) => {
+    if (splitTeams(draft, employeesWithDesk(draft)).length === 0) return fail('Your teams sit together already.');
+    const plan = seatingPlan(draft);
+    if (plan.size === 0) return fail('There are no free workstations to move anyone to.');
+    for (const e of draft.employees) {
+      const desk = plan.get(e.id);
+      if (desk) e.desk = desk;
+    }
   });
 }
 

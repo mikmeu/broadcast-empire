@@ -5,7 +5,7 @@ import { CLEANLINESS, FURNITURE_WORTH, GROUP_NAMES, MERCH_GROUPS, MERCH_KINDS } 
 import { groupHolds, groupOnShow, ordersBlocker, shelfPieces, storageNextToShop } from '../../../sim/merchandise';
 import { furnitureSpec, CONTROL_ROOM_KIT, REMOTE_DESKS, ROOM_TYPE_NAMES, inText, isStudioType, type FurnitureType, type RoomType } from '../../../config/office';
 import { NAME_LENGTH } from '../../../sim/newGame';
-import { COMFORT, CONTROL_ROOM, EVENT_NEEDS, WEATHER } from '../../../config/balance';
+import { BARE, COMFORT, CONTROL_ROOM, EVENT_NEEDS, WEATHER } from '../../../config/balance';
 import { reviewOf } from '../../../sim/eventReview';
 import { ReviewLine } from '../../EventNeeds';
 import { studioServed, weatherRate, weatherStudioOf } from '../../../sim/weather';
@@ -18,7 +18,7 @@ import { adjacentRooms, borrowedDesks, controlRoomOf, countOf, isTvStudio, tvCon
 import type { Furniture, GameState, Id, RentedRoom } from '../../../sim/state';
 import { formatDate, toCalendarDate } from '../../../sim/calendar';
 import { equipmentLevel, outdatedItems, resaleValue, saleBlocker, worthAt } from '../../../sim/tech';
-import { canteenSeats, hasToilets, roomComfort } from '../../../sim/upkeep';
+import { bareCost, bareness, canteenSeats, hasToilets, roomComfort, workplaces } from '../../../sim/upkeep';
 import { meetingSeats } from '../../../sim/morale';
 import { Avatar } from '../../Avatar';
 import { Meter, Panel, Tag } from '../../components';
@@ -343,6 +343,18 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
   /** What the checklist still asks for. */
   const missing = requirements.filter(([type, count]) => countOf(kit, type) < count);
   const comfort = roomComfort(room);
+  /** What a bare room lacks, if people work here and the company is big enough for it to count (0.24.0, #515). */
+  const bare = bareness(room);
+  const lackingCost = bareCost(room);
+  const desked = lackingCost > 0 ? employeesWithDesk(game) : null;
+  const lacking =
+    desked && game.employees.length >= BARE.from && game.employees.some((e) => workplaces(game, e, desked).some((r) => r.roomId === roomId))
+      ? {
+          ...bare,
+          cost: lackingCost,
+          what: [bare.comfort > 0 && `${bare.comfort === 1 ? 'one comfort point' : `${bare.comfort} comfort points`} (a plant)`, bare.bin && 'a bin'].filter(Boolean).join(' and '),
+        }
+      : null;
   /** A TV studio's own control room (0.16.0), and whether a piece is one that stands there. */
   const control = isTvStudio(room.type) ? controlRoomOf(game, roomId) : undefined;
   const tvKit = (type: FurnitureType) => isTvStudio(room.type) && CONTROL_ROOM_KIT.includes(type);
@@ -607,6 +619,12 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         <p className="muted small">
           Comfort +{comfort} morale{room.type === 'canteen' ? ' for everyone the canteen has a seat for' : room.type === 'reception' ? ': none, nobody works here' : ' for the people who work here'}
           {room.type !== 'reception' && ` (${COMFORT.maxPieces} pieces count at most).`}
+        </p>
+      )}
+
+      {lacking && (
+        <p className="small">
+          <Tag tone={lacking.comfort >= BARE.comfort && lacking.bin ? 'danger' : 'warning'}>{lacking.comfort >= BARE.comfort && lacking.bin ? 'Dreadful' : 'Bare'}</Tag> It lacks {lacking.what}: −{lacking.cost} morale for the people who work here.
         </p>
       )}
 

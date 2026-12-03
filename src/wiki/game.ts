@@ -18,6 +18,8 @@ import {
   BOOSTS,
   MODS,
   CLEANLINESS,
+  BARE,
+  TOGETHER,
   COMFORT,
   CONTENT,
   CONTROL_ROOM,
@@ -679,6 +681,7 @@ export const GAME_ARTICLES = {
         heading: 'Comfort',
         body: [
           `Planters, couches, TV screens, radios, filing cabinets and dressers make a room nicer. Each adds ${COMFORT.perPiece} to the [[morale]] of the people who work there; an aquarium counts as ${FURNITURE.aquarium.comfort} of them. The best ${COMFORT.maxPieces} pieces of a room count.`,
+          `From ${BARE.from} staff a workroom should have ${BARE.comfort} comfort points and a bin (an aquarium covers both points). Each one missing costs the people there ${BARE.perMissing} [[morale]], and they say so. The Recommendations in the Office window list what each room lacks, with the price and who it helps, and a piece for a job where those people sit, such as a sales chart or a production calendar.`,
         ],
       },
       {
@@ -887,6 +890,7 @@ export const GAME_ARTICLES = {
           'The panel of an office, a management office, a writers’ room, an editing room, an audio room, a music scheduling office, a post room or a workshop, and of a canteen with a stove, lists its **workplaces**: how many are taken, and who works at each desk. The same count stands under the room’s name in the office.',
           'As long as you decide nothing, people take whatever desk is free. The newest desks go first: to production, then to the others in the order they were hired; channel managers come before department managers. They may be moved when someone is hired or leaves.',
           'You can give someone a place of their **own**: press “Give to…” beside a workplace and pick who gets it. From then on that desk is theirs. With the buttons under the list, every place of a room that is nobody’s own goes to one job at once, such as Marketing. That is how a department gets an office to itself, with its manager at a desk in a management office next door.',
+          `From ${TOGETHER.from} staff a team should sit together: someone at a workstation with fewer than ${TOGETHER.mates} of their team in the room (all of them, in a smaller team) loses ${TOGETHER.penalty} [[morale]]. When a team is split, “Seat teams together” in the Office window gives everyone without a place of their own a workstation, each team in as few offices as it can, the largest first. Places you gave yourself stay. People you hire later take what is left, and may sit apart until you press it again.`,
           'Where someone works matters: the version of their desk, the cleanliness of the room, its comfort pieces and the toilets on its floor are those of the room they sit in ([[morale]], [[upkeep]]). If someone’s own desk breaks, they take a free one until it is repaired. A desk that is sold is nobody’s any more; one that is moved stays whose it was.',
         ],
       },
@@ -1229,6 +1233,8 @@ export const GAME_ARTICLES = {
                 ['Comfort pieces in the room, or in the canteen', `+${COMFORT.perPiece} each (an aquarium ${FURNITURE.aquarium.comfort}), the best ${COMFORT.maxPieces} of a room`],
                 ['Complete toilets on the floor', `+${COMFORT.toilets}`],
                 ['A dirty room', `up to −${MORALE.dirtPenalty}`],
+                ['A bare workroom, from ' + `${BARE.from} staff`, `−${BARE.perMissing} for each of ${BARE.comfort} comfort points and a bin it lacks, up to −${BARE.perMissing * (BARE.comfort + 1)}; the worst of someone’s rooms counts`],
+                ['A team scattered over offices, from ' + `${TOGETHER.from} staff`, `−${TOGETHER.penalty} for someone at a workstation with fewer than ${TOGETHER.mates} of their team in the room (all of them, in a smaller team)`],
                 ['Lighting or heating out of order', `−${MORALE.issuePenalty}`],
                 ['A host who is unsafe to work with (hosts and production team; half while coached)', `−${PSYCHOLOGY.moralePenalty}`],
               ],

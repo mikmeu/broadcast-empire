@@ -1,7 +1,7 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, BARE, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, TITLES_PER_SHELF, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
@@ -66,8 +66,10 @@ import {
   setShowTone,
   setAdMinutes,
   breakIn,
+  seatTeams,
   type ActionResult,
 } from './actions';
+import { roomAdvice } from './roomAdvice';
 import { callInSlots, channelSpecialization, hasCapacity, hostSkill } from './broadcast';
 import { takesVotes, votesWanted, votingOpen } from './calls';
 import { buyOut, letStudio, sellShow } from './commands/deals';
@@ -2109,13 +2111,33 @@ function letUnsafeHostGo(state: GameState): GameState {
   return unsafe ? attempt(state, (x) => fire(x, unsafe.id)) : state;
 }
 
+/**
+ * Furnishes the rooms people work in (0.24.0, #515), once a week and from `BARE.from` staff, with money in hand:
+ * a bin and the plants a room lacks, where there is a free spot, and the teams seated together. A planter
+ * never takes the last free workstation spot of an office. The neglectful bot and the one without support leave it out.
+ */
+function furnishRooms(state: GameState): GameState {
+  if (state.day % 7 !== 0 || state.employees.length < BARE.from || state.money < 100_000) return state;
+  let s = state;
+  for (const row of roomAdvice(s).rows) {
+    if ((row.kind !== 'bin' && row.kind !== 'comfort') || row.noSpot || !row.piece) continue;
+    const room = s.rooms.find((r) => r.roomId === row.roomId);
+    let next = s;
+    for (let n = 0; n < row.count; n++) next = attempt(next, (x) => autoPlaceFurniture(x, row.roomId, row.piece!));
+    const after = next.rooms.find((r) => r.roomId === row.roomId);
+    if (room?.type === 'office' && after && !findFreeSpot(next, after, 'workstation')) continue;
+    s = next;
+  }
+  return attempt(s, seatTeams);
+}
+
 // The test players, as the game and the tests know them.
-export const sensibleBot: Bot = (state) => played(runGiftShop(sensibleBotMoves(letUnsafeHostGo(state))));
-export const capitalBot: Bot = (state) => played(runGiftShop(capitalBotMoves(letUnsafeHostGo(state))));
+export const sensibleBot: Bot = (state) => played(furnishRooms(runGiftShop(sensibleBotMoves(letUnsafeHostGo(state)))));
+export const capitalBot: Bot = (state) => played(furnishRooms(runGiftShop(capitalBotMoves(letUnsafeHostGo(state)))));
 export const neglectfulBot: Bot = (state) => played(neglectfulBotMoves(state));
-export const growthBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(growthBotMoves(coachUnsafeHost(state)))));
-export const networkBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(networkBotMoves(coachUnsafeHost(state)))));
+export const growthBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(growthBotMoves(coachUnsafeHost(state))))));
+export const networkBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(networkBotMoves(coachUnsafeHost(state))))));
 export const noSupportBot: Bot = (state) => played(noSupportBotMoves(state));
-export const researchBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(researchBotMoves(coachUnsafeHost(state)))));
-export const tvBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(tvBotMoves(coachUnsafeHost(state)))));
-export const streamBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(streamBotMoves(coachUnsafeHost(state)))));
+export const researchBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(researchBotMoves(coachUnsafeHost(state))))));
+export const tvBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(tvBotMoves(coachUnsafeHost(state))))));
+export const streamBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(streamBotMoves(coachUnsafeHost(state))))));

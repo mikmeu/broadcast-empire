@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { FURNITURE, RENTABLE_ROOM_TYPES, ROOM_SIZES, STUDIO_REQUIREMENTS, furnitureSpec, ONE_DESK_ROOMS, RECEPTION, type FurnitureType, type RoomType } from '../config/office';
 import { deskSeats, peopleOnFloor } from '../office/layout';
-import { assignDesk, buildRoom, moveFurniture, seatGroup, sellFurniture, setRoomType, type ActionResult, buyLicense, createChannel, hire, placeFurniture, setChannelManager } from './actions';
+import { assignDesk, buildRoom, moveFurniture, seatGroup, seatTeams, sellFurniture, setRoomType, type ActionResult, buyLicense, createChannel, hire, placeFurniture, setChannelManager } from './actions';
 import { autoPlaceFurniture, setUpPostRoom, addMissingEquipment } from './fixtures';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
 import { deskFor, deskHolders, deskRoomFor, employeesWithDesk, findRoom, isStudioReady, needsDesk, ownDesk, ownerOf, workplacesIn, findFreeSpot } from './office';
 import { kindError, proposeRoom } from './rooms';
+import { splitTeams } from './seating';
 import { SAVE_VERSION, fromSaveFile, toSaveFile } from './save';
 import type { Employee, GameState, Role, Person } from './state';
 import { tick, advance } from './tick';
@@ -89,6 +90,24 @@ describe('who sits where (Phase 13f)', () => {
     expect(employeesWithDesk(free)).toEqual(employeesWithDesk(before));
     // It costs nothing.
     expect(s.money).toBe(before.money);
+  });
+
+  it('seats the teams together, keeping the places somebody was given (#515)', () => {
+    const { s: before, second } = company();
+    // Five salespeople, one of them given a place in the second office, and a third office for those the others have no place for.
+    const third = buildRoom(before, { floor: 3, x: 0, y: 0, w: 8, h: 5, door: { x: 4.5, z: 5 }, type: 'office' });
+    let withThird = ok(third);
+    for (let n = 0; n < 4; n++) withThird = ok(autoPlaceFurniture(withThird, String(third.ok && third.id), 'workstation'));
+    const s = add(withThird, 'sales', 5);
+    const team = staff(s, 'sales');
+    const mine = workplacesIn(findRoom(s, second)!)[0]!;
+    const given = ok(assignDesk(s, team[0]!.id, mine.id));
+    expect(splitTeams(given, employeesWithDesk(given)).map((t) => t.team)).toEqual(['sales']);
+    const seated = ok(seatTeams(given));
+    expect(person(seated, team[0]!.id).desk).toBe(mine.id);
+    // Everyone at a workstation has a place of their own now, and the same people sit there tomorrow.
+    for (const e of staff(seated, 'sales')) expect(employeesWithDesk(seated).has(e.id)).toBe(true);
+    expect(error(seatTeams(ok(seatTeams(given))))).toMatch(/sit together already|no free workstations/);
   });
 
   it('gives a workplace to those who work at one only, and each kind of desk to its own kind of staff', () => {
