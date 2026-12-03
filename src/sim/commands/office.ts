@@ -3,6 +3,7 @@
 import { getGenre } from '../../config/genres';
 import { RENTABLE_ROOM_TYPES, furnitureSpec, tileCount, type FurnitureType, type RoomType } from '../../config/office';
 import { furnitureAsset } from '../../office/assets';
+import { pruneWires } from '../control';
 import { cleanName } from '../newGame';
 import { letRefusal } from '../deals';
 import { findRoom, placementError } from '../office';
@@ -10,6 +11,19 @@ import { buildCost, hasOwnKindOfName, joinPlan, kindError, reshapeCost, roomErro
 import { furniturePrice, outdatedItems, purchaseTier, resaleValue, saleBlocker } from '../tech';
 import { newId, type BuildingIssue, type GameState, type Id, type RentedRoom } from '../state';
 import { type ActionResult, act, fail, pay } from './core';
+
+/**
+ * Like `act`, and the cables drawn to what is gone or no longer goes there are taken away (0.24.0, #516): a piece sold or
+ * stored, a room released, joined or changed in kind, a piece moved to another room, a control room paired another way.
+ * Upgrading, turning or moving a piece within its room keeps its cable.
+ */
+function actOffice(state: GameState, fn: Parameters<typeof act>[1]): ActionResult {
+  return act(state, (draft) => {
+    const out = fn(draft);
+    if (typeof out !== 'object') pruneWires(draft);
+    return out;
+  });
+}
 
 /**
  * A room of the draft to change. A room that comes with the building gets its
@@ -28,7 +42,7 @@ function ownRoom(draft: GameState, roomId: string): RentedRoom | undefined {
  * room comes back with the result.
  */
 export function buildRoom(state: GameState, plan: RoomPlan & { type: RoomType }): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     if (!RENTABLE_ROOM_TYPES.includes(plan.type)) return fail('The reception is at the entrance; there is only the one.');
     if (!plan.door) return fail('Give the room a door.');
     const error = kindError(draft, plan.type, undefined, plan.floor) ?? roomError(draft, plan);
@@ -49,7 +63,7 @@ export function buildRoom(state: GameState, plan: RoomPlan & { type: RoomType })
  * nothing back.
  */
 export function reshapeRoom(state: GameState, roomId: string, shape: Omit<RoomPlan, 'floor'>): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const room = draft.rooms.find((r) => r.roomId === roomId);
     if (!room) return fail('You don’t have this room.');
     if (room.fixed) return fail('This room comes with the building.');
@@ -75,7 +89,7 @@ export function reshapeRoom(state: GameState, roomId: string, shape: Omit<RoomPl
  * nothing: the floor is built and paid for.
  */
 export function joinRooms(state: GameState, keepId: string, otherId: string): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const letError = letRefusal(draft, keepId) ?? letRefusal(draft, otherId);
     if (letError) return fail(letError);
     const joined = joinPlan(draft, keepId, otherId);
@@ -98,7 +112,7 @@ export function joinRooms(state: GameState, keepId: string, otherId: string): Ac
 
 /** Takes a room away: its walls go, and its floor is corridor again. Nothing of what it cost to build comes back. */
 export function releaseRoom(state: GameState, roomId: string): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const room = findRoom(draft, roomId);
     if (!room) return fail('You don’t have this room.');
     if (room.fixed) return fail('This room comes with the building.');
@@ -111,7 +125,7 @@ export function releaseRoom(state: GameState, roomId: string): ActionResult {
 }
 
 export function setRoomType(state: GameState, roomId: string, type: RoomType): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const room = findRoom(draft, roomId);
     if (!room) return fail('You don’t have this room.');
     if (room.fixed || !RENTABLE_ROOM_TYPES.includes(type)) return fail('The reception is at the entrance; it can’t be moved.');
@@ -129,7 +143,7 @@ export function setRoomType(state: GameState, roomId: string, type: RoomType): A
 
 /** Gives a room a name of the player's own. No two rooms go by the same name. */
 export function renameRoom(state: GameState, roomId: string, name: string): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const room = findRoom(draft, roomId);
     if (!room) return fail('You don’t have this room.');
     if (room.fixed) return fail('The reception keeps its name.');
@@ -143,7 +157,7 @@ export function renameRoom(state: GameState, roomId: string, name: string): Acti
 
 /** `turn` is in quarter turns, counter-clockwise seen from above. */
 export function placeFurniture(state: GameState, roomId: string, type: FurnitureType, x: number, y: number, turn = 0): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const room = ownRoom(draft, roomId);
     if (!room) return fail('You don’t have this room.');
     const blocked = saleBlocker(draft, type);
@@ -161,7 +175,7 @@ export function placeFurniture(state: GameState, roomId: string, type: Furniture
 
 /** Turns a piece of furniture a quarter turn where it stands. Free, but it has to fit. */
 export function rotateFurniture(state: GameState, roomId: string, furnitureId: Id): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const room = findRoom(draft, roomId);
     const item = room?.furniture.find((f) => f.id === furnitureId);
     if (!room || !item) return fail('That furniture isn’t here.');
@@ -178,7 +192,7 @@ export function rotateFurniture(state: GameState, roomId: string, furnitureId: I
  * and as worn as before.
  */
 export function moveFurniture(state: GameState, roomId: string, furnitureId: Id, to: { roomId: string; x: number; y: number; turn?: number }): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const from = findRoom(draft, roomId);
     const item = from?.furniture.find((f) => f.id === furnitureId);
     if (!from || !item) return fail('That furniture isn’t here.');
@@ -198,7 +212,7 @@ export function moveFurniture(state: GameState, roomId: string, furnitureId: Id,
 }
 
 export function sellFurniture(state: GameState, roomId: string, furnitureId: Id): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const room = findRoom(draft, roomId);
     const item = room?.furniture.find((f) => f.id === furnitureId);
     if (!room || !item) return fail('That furniture doesn’t exist.');
@@ -215,7 +229,7 @@ export function sellFurniture(state: GameState, roomId: string, furnitureId: Id)
 
 /** Puts a piece of furniture away. It costs nothing; it is no one's desk any more, and it keeps its tier, wear and age. */
 export function storeFurniture(state: GameState, roomId: string, furnitureId: Id): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const room = findRoom(draft, roomId);
     const item = room?.furniture.find((f) => f.id === furnitureId);
     if (!room || !item) return fail('That furniture isn’t here.');
@@ -230,7 +244,7 @@ export function storeFurniture(state: GameState, roomId: string, furnitureId: Id
 
 /** Takes a stored piece out and puts it in a room that takes it, on any floor. It costs nothing and it stays the piece it was. */
 export function placeStored(state: GameState, furnitureId: Id, roomId: string, x: number, y: number, turn = 0): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const item = draft.storage.find((f) => f.id === furnitureId);
     if (!item) return fail('That furniture isn’t in storage.');
     const room = ownRoom(draft, roomId);
@@ -245,7 +259,7 @@ export function placeStored(state: GameState, furnitureId: Id, roomId: string, x
 
 /** Sells a stored piece for what it is worth, as a piece in a room is sold. */
 export function sellStored(state: GameState, furnitureId: Id): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const item = draft.storage.find((f) => f.id === furnitureId);
     if (!item) return fail('That furniture isn’t in storage.');
     draft.storage = draft.storage.filter((f) => f !== item);
@@ -257,7 +271,7 @@ export function sellStored(state: GameState, furnitureId: Id): ActionResult {
 
 /** Replaces outdated equipment in a room with new items of the newest researched tier; the old items are sold at resale value. */
 export function upgradeEquipment(state: GameState, roomId: string): ActionResult {
-  return act(state, (draft) => {
+  return actOffice(state, (draft) => {
     const room = findRoom(draft, roomId);
     if (!room) return fail('You don’t have this room.');
     const items = outdatedItems(draft, room);

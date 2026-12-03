@@ -26,7 +26,7 @@ const rich = () => ({ ...unlockAll(createInitialState(1)), money: 1_000_000 });
 const station = () => unlockAll(sensibleBot(createInitialState(1)));
 const candidate = (s: GameState, role: string) => s.candidates.find((c) => c.role === role)!;
 /** The messages of a loaded game, less the one that tells a game in Coax City that its building has grown (0.20.0). */
-const told = (s: GameState) => s.messages.filter((m) => !/U around a courtyard/.test(m.text));
+const told = (s: GameState) => s.messages.filter((m) => !/U around a courtyard/.test(m.text) && m.about !== 'cables');
 
 describe('the management office (Phase 11c)', () => {
   it('is a kind of room that can be rented, and needs one manager’s desk', () => {

@@ -5,7 +5,7 @@ import { CONTROL_ROOM_KIT, STUDIO_REQUIREMENTS, type FurnitureType, type RoomTyp
 import { buildRoom, buyLicense, createChannel, createShow, hire, placeFurniture, scheduleShow, setChannelManager, type ActionResult } from './actions';
 import { growthBot, sensibleBot } from './bots';
 import { channelOffAirReason, crewFactor, studioLevel } from './broadcast';
-import { cables, crewing, crewPosts, masterControlRoom } from './control';
+import { cables, crewing, crewPosts, masterControlRoom, withEveryCable } from './control';
 import { addMissingEquipment, autoPlaceFurniture, setUpMasterControl } from './fixtures';
 import { createInitialState } from './newGame';
 import { controlRoomOf, findRoom, isStudioReady, tvControlRooms } from './office';
@@ -159,9 +159,9 @@ describe('version 0.16.0', () => {
     let s = station();
     const onAir = (x: GameState) => (channel: GameState['channels'][number]) => channelOffAirReason(x, channel) === null;
     const studios = s.rooms.filter((r) => r.type === 'radioStudio' || r.type === 'radioTalkStudio').map((r) => r.roomId);
-    // Without a master control room they would go straight to the antenna; the channel is off the air then, so they are cut.
+    // Without a master control room there is nothing to draw them to (#516).
     const bare = { ...s, rooms: s.rooms.filter((r) => r.type !== 'masterControl') };
-    expect(cables(bare, onAir(bare)).map((c) => [c.from, c.to, c.status])).toEqual(studios.map((id) => [id, 'antenna', 'cut']));
+    expect(cables(bare, onAir(bare))).toEqual([]);
     s = secondChannel(s);
     const mcr = masterControlRoom(s)!.roomId;
     const wired = cables(s, onAir(s));
@@ -170,6 +170,6 @@ describe('version 0.16.0', () => {
     // The studio of a show on the air is live; the dish comes with the satellite uplink.
     const live = s.shows.find((x) => s.channels[0]!.schedule.includes(x.id) && x.studioId)!.studioId!;
     expect(wired.find((c) => c.from === live)!.status).toBe('live');
-    expect(cables({ ...s, techs: [...s.techs, 'satelliteUplink'] }, onAir(s)).filter((c) => c.from === mcr).map((c) => c.to)).toEqual(['antenna', 'dish']);
+    expect(cables(withEveryCable({ ...s, techs: [...s.techs, 'satelliteUplink'] }), onAir(s)).filter((c) => c.from === mcr).map((c) => c.to)).toEqual(['antenna', 'dish']);
   });
 });

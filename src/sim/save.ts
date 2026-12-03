@@ -14,7 +14,7 @@ import { DEFAULT_SETUP, createInitialState } from './newGame';
 import { defaultLook, isLook } from '../config/looks';
 import { furnitureSpec, BUILDINGS, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, ROOM_TYPE_NAMES, inText, plotsOf, receptionOf, type FurnitureType, type RoomType } from '../config/office';
 import { buildingOf, findFreeSpot, fitError, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
-import { headquartersMissing, licensedChannels, masterControlRoom } from './control';
+import { headquartersMissing, licensedChannels, masterControlRoom, wireAll } from './control';
 import { itemValue, ownedTier } from './tech';
 import { BUILD_COST_PER_TILE, GRACE } from '../config/balance';
 import { TECHS, getTech, techFor, unlockingTech, type TechId } from '../config/tech';
@@ -28,7 +28,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 102;
+export const SAVE_VERSION = 103;
 
 export interface SaveFile {
   version: number;
@@ -1151,6 +1151,18 @@ const MIGRATIONS: Record<number, Migration> = {
     const level = levelOf(s.xp ?? 0);
     for (const feature of ['marketingManager', 'salesManager', 'hrManager'] as const) {
       if (level >= UNLOCKS[feature].level && !s.unlocked.includes(feature)) s.unlocked.push(feature);
+    }
+    return s;
+  },
+  // Cables you draw yourself (0.24.0, #516): every cable the building needs is drawn in an older game, so loading takes nobody off the air, and one mail says
+  // the cables are yours from now on. A company already at level 13 gets the button that connects a studio.
+  102: (old) => {
+    const s = structuredClone(old) as any;
+    s.wires = [];
+    wireAll(s);
+    if (levelOf(s.xp ?? 0) >= UNLOCKS.connectStudio.level && !s.unlocked.includes('connectStudio')) s.unlocked.push('connectStudio');
+    if (s.wires.length > 0) {
+      addMessage(s, 'info', 'Cables are yours to draw now. The Cables window is a drawing board: drag a line from every camera to its control room, from there to master control, and from there up to the antenna. A studio or a channel that is not connected cannot go out. The cables your building has are drawn already, so nothing changes today; new equipment starts unconnected.', undefined, 'cables');
     }
     return s;
   },

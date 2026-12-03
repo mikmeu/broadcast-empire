@@ -4,6 +4,7 @@
 import { furnitureSpec, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, plotsOf, type FurnitureType, type RoomType } from '../config/office';
 import type { TechId } from '../config/tech';
 import { buildRoom, placeFurniture, type ActionResult } from './actions';
+import { withEveryCable } from './control';
 import { spend } from './economy';
 import { buildingOf, controlRoomOf, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
 import { buildCost, proposeBeside, proposeRoom, roomError } from './rooms';
@@ -113,7 +114,8 @@ export function addMissingEquipment(state: GameState, roomId: string): ActionRes
     if (!result.ok) return result;
     next = result.state;
   }
-  return { ok: true, state: next };
+  // The cables are drawn too (0.24.0, #516): a test that is not about cables keeps its stations on the air.
+  return { ok: true, state: withEveryCable(next) };
 }
 
 /** The letters at which the companies of older games had their rooms, by kind, in the order they were taken. */
@@ -142,7 +144,9 @@ export function onLetteredPlan(state: GameState): GameState {
   }
   for (const show of s.shows) if (show.studioId) show.studioId = letters.get(show.studioId) ?? show.studioId;
   for (const employee of s.employees) if (employee.location) employee.location = letters.get(employee.location) ?? employee.location;
-  return s;
+  // The rooms have other ids now, so the cables are drawn again (0.24.0, #516).
+  s.wires = [];
+  return withEveryCable(s);
 }
 
 /**
@@ -168,7 +172,7 @@ export function setUpMasterControl(state: GameState): ActionResult {
     draft.employees.push({ id, name: 'Test Technician', role: 'technician', skill: 50, salary: 1_500, specialties: [], fame: 0, department: null, hiredOn: draft.day, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null });
     s = draft;
   }
-  return { ok: true, state: s };
+  return { ok: true, state: withEveryCable(s) };
 }
 
 /**

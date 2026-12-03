@@ -50,6 +50,12 @@ export interface BuildingIssue {
  * place in the building (its floor, its rectangle and its door), so a room is
  * where the game says it is, not where the building once had it.
  */
+/** One cable the player has drawn, between two points of the Cables window (0.24.0, #516). */
+export interface Wire {
+  from: string;
+  to: string;
+}
+
 export interface RentedRoom extends RoomShape {
   roomId: string;
   name: string;
@@ -1207,6 +1213,8 @@ export interface GameState {
   reputation: number;
 
   rooms: RentedRoom[];
+  /** The cables the player has drawn (0.24.0, #516), by the ids of the points of the Cables window (see `cableChain`). A line not drawn carries nothing. */
+  wires: Wire[];
   employees: Employee[];
   candidates: Candidate[];
   licenses: License[];

@@ -55,7 +55,7 @@ import { callCapacity, callInAppeal, callInShare, dayCalls, takesCallIns, takesV
 import { rivalStrength } from './generate';
 import { equipmentLevel, techMultiplier } from './tech';
 import { borrowedDesks, controlRoomOf, employeesWithDesk, findRoom, isBroken, isFurnished, isStudioReady, isTvStudio, studioKit, type Desks } from './office';
-import { crewing, headquartersProblem, masterControlProblem } from './control';
+import { crewing, headquartersProblem, masterControlProblem, studioConnected } from './control';
 import { airtimeChannels, effectiveSkill, skillAtWork } from './staff';
 import { soldIn } from './deals';
 import { presenterOf } from './backup';
@@ -286,9 +286,17 @@ export function missingSet(state: GameState, show: Show): FurnitureType | null {
 export function studioLevel(state: GameState, show: Show): number {
   const room = show.studioId ? findRoom(state, show.studioId) : undefined;
   if (!room || room.type !== getGenre(show.genre).studio || !isStudioReady(state, room) || missingSet(state, show)) return 0;
+  // A studio whose cables to master control are not drawn makes nothing that can go out (0.24.0, #516).
+  if (!studioConnected(state, room)) return 0;
   const broken = studioKit(state, room).some(isBroken) ? WEAR.brokenStudioLevel : 1;
   const apart = borrowedDesks(state).has(room.roomId) ? CONTROL_ROOM.studioLevel : 1;
   return equipmentLevel(state, room, toCalendarDate(state.day).year) * broken * apart * crewFactor(state, room.roomId);
+}
+
+/** Whether a show's studio has all its equipment and still makes nothing, because its cables are not drawn (0.24.0, #516). */
+function studioUnplugged(state: GameState, show: Show): boolean {
+  const room = show.studioId ? findRoom(state, show.studioId) : undefined;
+  return !!room && room.type === getGenre(show.genre).studio && isStudioReady(state, room) && !studioConnected(state, room);
 }
 
 /** What the crew in its control room does for a TV studio (0.16.0): 1 while a technician works it, or while it has no control room yet in a game that waits for the rule. */
@@ -413,7 +421,7 @@ export function showQuality(state: GameState, show: Show, desked = employeesWith
   else if (breakdown.production === 0) problems.push('Production staff have no workstation');
   if (!show.studioId) problems.push('No studio');
   else if (missingSet(state, show)) problems.push(`Its studio has no ${furnitureSpec(missingSet(state, show)!).name.toLowerCase()}`);
-  else if (breakdown.studio === 0) problems.push('Studio is missing equipment');
+  else if (breakdown.studio === 0) problems.push(studioUnplugged(state, show) ? 'Its studio is not connected to master control: draw the cables in Cables' : 'Studio is missing equipment');
   // A music show plays records: without that genre's collection in the library it has nothing to play (0.18.0).
   if (playsRecords(show.genre) && !hasRecords(state, show.genre)) problems.push(`No ${genre.name} records in the library`);
 

@@ -105,7 +105,7 @@ import { freeLicenses, licensePrice, playerLicenseMonthly, playerLicensePrice } 
 import { transmitterBlocker, transmitterGain, transmitterPrice } from './transmitters';
 import { channelRegionRevenue, keptRegions, takeoversForSale, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findFreeSpot, needsDesk, wearsOut } from './office';
-import { masterControlRoom } from './control';
+import { masterControlRoom, withEveryCable } from './control';
 import { candidatePlans, proposeBeside, proposeRoom, roomError } from './rooms';
 import { lossChance, settlement } from './legal';
 import { isCoached, unsafeHost } from './conduct';
@@ -2100,8 +2100,10 @@ function runGiftShop(state: GameState): GameState {
 
 /** What a bot hands back to the game: the state it played, without the id of what it built last, which is the bot's own business. */
 function played(state: GameState): GameState {
-  if (!('lastId' in state)) return state;
-  const { lastId: _, ...game } = state as GameState & { lastId?: Id };
+  // The test players draw every cable the building needs, as soon as there is one to draw (0.24.0, #516).
+  const wired = withEveryCable(state);
+  if (!('lastId' in wired)) return wired;
+  const { lastId: _, ...game } = wired as GameState & { lastId?: Id };
   return game;
 }
 
