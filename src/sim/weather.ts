@@ -6,7 +6,7 @@
 
 import { WEATHER } from '../config/balance';
 import type { RoomType } from '../config/office';
-import { inOrder, isFurnished, sharesWall, type Desks } from './office';
+import { controlRoomOf, inOrder, isFurnished, sharesWall, type Desks } from './office';
 import { helperRate } from './upkeep';
 import type { GameState, Id, RentedRoom, Show } from './state';
 
@@ -57,5 +57,8 @@ export function weatherAppeal(state: GameState, desked: Desks, show: Pick<Show, 
   if (!show.studioId || !(WEATHER.newsGenres as readonly string[]).includes(show.genre)) return 1;
   const room = pairs.get(show.studioId);
   if (!room) return 1;
+  // The camera of the weather studio has to be wired to the video mixer of the news studio (0.24.0, #516); without one nothing is lifted.
+  const control = controlRoomOf(state, show.studioId);
+  if (control && state.rooms.some((r) => r.type === 'masterControl') && !room.furniture.some((f) => f.type === 'camera' && (state.wires ?? []).some((w) => w.from === `camera:${f.id}` && w.to === `video:${control.roomId}`))) return 1;
   return 1 + (WEATHER.lift - 1) * weatherRate(state, desked, room.roomId);
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sensibleBot } from './bots';
+import { channelOffAirReason } from './broadcast';
+import { cablesToDraw } from './control';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { buildingOf, findRoom } from './office';
@@ -767,5 +769,32 @@ describe('saves from before the managers who take work over (#511)', () => {
     expect(at(xpForLevel(4))).toEqual(['marketingManager']);
     expect(at(xpForLevel(6))).toEqual(['marketingManager', 'salesManager']);
     expect(at(xpForLevel(9))).toEqual(['marketingManager', 'salesManager', 'hrManager']);
+  });
+});
+
+// Version 103 (0.24.0, #516).
+describe('saves from before the cables you draw yourself (#516)', () => {
+  const older = (xp: number) => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.wires;
+    s.xp = xp;
+    s.unlocked = ['sales'];
+    return s;
+  };
+
+  it('load with every cable the building needs drawn, so nobody goes off the air, and say so once', () => {
+    const loaded = fromSaveFile({ version: 102, savedAt: 1, state: older(0) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(cablesToDraw(loaded.state)).toBe(0);
+    expect(loaded.state.wires.length).toBeGreaterThan(0);
+    expect(loaded.state.channels.every((c) => channelOffAirReason(loaded.state, c) === null)).toBe(true);
+    expect(loaded.state.messages.filter((m) => m.about === 'cables')).toHaveLength(1);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('open the button that connects a studio at level 13, and not before', () => {
+    const at = (xp: number) => fromSaveFile({ version: 102, savedAt: 1, state: older(xp) as never }).state.unlocked.includes('connectStudio');
+    expect(at(xpForLevel(12))).toBe(false);
+    expect(at(xpForLevel(13))).toBe(true);
   });
 });

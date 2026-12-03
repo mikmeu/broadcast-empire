@@ -214,7 +214,7 @@ describe('rooms in the save (Phase 13a)', () => {
       licenses: s.licenses.map(({ record: _record, ...l }) => l),
       money: Math.round(s.money * 100),
       monthlyReports: s.monthlyReports.map((r) => ({ ...r, balance: Math.round(r.balance * 100) })),
-      messages: s.messages.filter((m) => !/U around a courtyard|are bigger now/.test(m.text)).map((m) => ({ ...m, id: 0 })),
+      messages: s.messages.filter((m) => !/U around a courtyard|are bigger now|Cables are yours to draw/.test(m.text)).map((m) => ({ ...m, id: 0 })),
       nextMessageId: 0,
     });
     expect(rounded(after)).toEqual(rounded(expected));

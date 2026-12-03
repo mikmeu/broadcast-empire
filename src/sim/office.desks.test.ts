@@ -341,7 +341,7 @@ describe('version 0.16.0', () => {
       // Paid at the full price of the desk, not at what it is worth.
       expect(state.money).toBeCloseTo(s.money + itemValue(office.furniture.find((f) => f.id === 'f-extra')!));
       expect(employeesWithDesk(state).has(channelManager.id)).toBe(true);
-      expect(state.messages.at(-1)!.text).toMatch(/One desk to a room now/);
+      expect(state.messages.filter((m) => m.about !== 'cables').at(-1)!.text).toMatch(/One desk to a room now/);
       expect(state.offAir).toEqual({});
       expect(state.grace).toEqual({});
     });

@@ -4,6 +4,7 @@
 export { type ActionResult } from './commands/core';
 export { renameCompany, setLook, readMessage, unreadMessage, readAllMessages, setMailGroup, addTodo, setTodoDone, removeTodo, clearDoneTodos, research, openDecade } from './commands/company';
 export { buildRoom, reshapeRoom, joinRooms, releaseRoom, setRoomType, renameRoom, placeFurniture, rotateFurniture, moveFurniture, sellFurniture, storeFurniture, placeStored, sellStored, upgradeEquipment, upgradeCost } from './commands/office';
+export { drawCable, removeCable, connectStudio } from './commands/cables';
 export { buyBoxes, createItem, renameItem, deleteItem, placeItem, clearShelf, setItemPrice, setRestock } from './commands/merch';
 export { hire,sendOnTraining, sendToTalentProgramme, promote, fire, callMeeting, setMonthlyMeeting, setMeetingMinutes, callChannelMeeting, setMonthlyChannelMeeting, setChannelMeetingMinutes, endStrike, assignDesk, seatGroup, seatTeams, matchPoachOffer, declinePoachOffer, grantRaise, declineRaise, poachHost, hireTemp, setAutomation, endTemp, coachHost, setBackupHost, setSalesJob, setBrands, hireFlexWorker, letFlexWorkerGo, placeFlexWorker, setFlexFocus } from './commands/staff';
 export { placeRightsBid, withdrawRightsBid, buyLicense, takeOverLicense, takeOverRival, upgradeTransmitter, dropLicense, type ChannelInput, createChannel, closeChannel, updateChannel, setChannelManager, setChannelEngineer, setAdMinutes } from './commands/channels';

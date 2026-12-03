@@ -2539,23 +2539,87 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
   gap: 4px;
 }
 
-/* The drawing above the list (0.22.0): the window's full width, and on a small screen it keeps its size and scrolls sideways. */
+/* The drawing board (0.22.0; drawn by hand since 0.24.0, #516): it keeps its size and scrolls, with plus, minus and fit to change the size. */
 .cable-diagram {
-  overflow-x: auto;
+  overflow: auto;
+  height: min(60vh, 560px);
   margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-sunk);
+  cursor: var(--cursor-grab);
+  overscroll-behavior: contain;
 }
 
 .cable-diagram svg {
   display: block;
   max-width: none;
-  width: 100%;
-  height: auto;
+  user-select: none;
+}
+
+.cable-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.cable-hint {
+  flex: 1 1 240px;
+}
+
+.cable-message {
+  min-height: 1.3em;
+  margin-bottom: 4px;
+}
+
+.cable-count {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+
+.cable-count.todo {
+  color: var(--warning-text);
+}
+
+.cable-point {
+  cursor: var(--cursor-pointer);
+  outline: none;
+}
+
+.cable-point.dim {
+  opacity: 0.35;
+}
+
+.cable-point:focus-visible rect {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+.cable-line {
+  cursor: var(--cursor-pointer);
+  outline: none;
+}
+
+.cable-line:focus-visible polyline:last-child,
+.cable-line:hover polyline:last-child {
+  stroke-width: 5;
+}
+
+.cable-connect {
+  cursor: var(--cursor-pointer);
+  outline: none;
+}
+
+.cable-connect:focus-visible rect {
+  stroke: var(--highlight-deep);
+  stroke-width: 3;
 }
 
 @media (max-width: 760px) {
-  .cable-diagram svg {
-    width: auto;
-    min-width: 520px;
+  .cable-diagram {
+    height: 60vh;
   }
 }
 
@@ -2581,6 +2645,13 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
 
 .cable-legend li.cable-cut::before {
   background: var(--negative);
+}
+
+/* A cable that is not drawn: dashed, and it stops what it should carry. */
+.cable-legend li.cable-loose::before {
+  height: 0;
+  background: none;
+  border-top: 3px dashed var(--highlight-deep);
 }
 
 .placing-banner {

@@ -99,7 +99,7 @@ describe('A post room before the library (0.17.0, #42)', () => {
     expect(version).toBe(SAVE_VERSION);
     expect(SAVE_VERSION).toBeGreaterThanOrEqual(35);
     expect(state.grace.postRoom).toBe(s.day + GRACE.days);
-    expect(state.messages.at(-1)!.text).toMatch(/^Titles come by post now\. Build a post room with a sorting case before .+ to keep buying titles\. Your library goes on airing what it has\.$/);
+    expect(state.messages.filter((m) => m.about !== 'cables').at(-1)!.text).toMatch(/^Titles come by post now\. Build a post room with a sorting case before .+ to keep buying titles\. Your library goes on airing what it has\.$/);
     expect(postRoomNeeded(state)).toBe(false);
     expect(ok(buyTitle(state, series(state))).library).toHaveLength(1);
     const later = { ...state, day: state.day + GRACE.days };
