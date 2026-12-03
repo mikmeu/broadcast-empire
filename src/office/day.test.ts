@@ -9,7 +9,7 @@ import { needsDesk, roomName } from '../sim/office';
 import type { Employee, GameState } from '../sim/state';
 import { tick } from '../sim/tick';
 import { furnitureAsset } from './assets';
-import { CEO_ID, DAY, EVENT_DAY, airtimes, atWork, busBefore, doorTime, eventPhase, eventPlays, eventSeat, guestName, guestStays, mealPlan, shiftOf, travelFor, travelOf, tripsOf } from './day';
+import { CEO_ID, DAY, EVENT_DAY, airtimes, eventServer, serverName, atWork, busBefore, doorTime, eventPhase, eventPlays, eventSeat, guestName, guestStays, mealPlan, shiftOf, travelFor, travelOf, tripsOf } from './day';
 import { DAY_BEATS, LIFT_QUEUE, ROUTINE, SERVICE, audienceBlocks, beatOfHour, hourOfBeat, liftQueue, peopleAt, peopleOnFloor, roomAt, showsOnAir, slotAt, talkGuests, whereabouts, whereaboutsOf } from './layout';
 
 function ok(result: ActionResult): GameState {
@@ -599,5 +599,16 @@ describe('the office day of an event in your own hall (#537)', () => {
     const trips = tripsOf(s, s.day).filter((t) => t.id === tech.id);
     expect(trips.map((t) => t.way)).toContain('in');
     expect(trips.find((t) => t.way === 'out')!.at).toBeGreaterThanOrEqual(EVENT_DAY.acts[2][1]);
+  });
+
+  it('the one who serves at a bar or a stall comes on the second bus and goes home when the last act is over (#538)', () => {
+    const server = eventServer(DAY.busWalk);
+    expect(server.in).toBe(EVENT_DAY.buses[1] + DAY.busWalk);
+    expect(server.leave).toBe(EVENT_DAY.acts[2][1]);
+    expect(server.out).toBe(server.leave + DAY.wayOut);
+    expect(server.out).toBeLessThan(OFFICE_DAY.to);
+    // A made-up name, the same every time, and not the same for two pieces.
+    expect(serverName('h1', 'f1')).toBe(serverName('h1', 'f1'));
+    expect(serverName('h1', 'f1')).not.toBe(serverName('h1', 'f2'));
   });
 });

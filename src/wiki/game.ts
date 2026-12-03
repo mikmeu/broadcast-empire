@@ -52,6 +52,7 @@ import {
   EVENT_BROADCAST,
   EVENT_COSTS,
   EVENT_KINDS,
+  EVENT_NEEDS,
   OWN_EVENTS,
   OWN_EVENT_LIMITS,
   type OwnEventKind,
@@ -2561,6 +2562,14 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'Bars, food stalls and toilets in your own hall',
+        body: [
+          `An audience wants something to drink and eat, and somewhere to go. For an event in your own hall you need one **bar** for every ${EVENT_NEEDS.seatsPerBar} seats, one **food stall** for every ${EVENT_NEEDS.seatsPerStall} and one working **toilet** for every ${EVENT_NEEDS.seatsPerToilet}, rounded up. Bars and stalls stand in the hall (they are sold for the event hall only, and are not on its checklist). The toilets are those of the complete toilet rooms on the hall’s floor ([[morale]]): a broken toilet does not count, and the hall’s staff share them without counting against you. A hall of 20 seats needs 1 bar, 1 stall and 2 toilets; 30 seats, 2, 1 and 3; 40 seats, 2, 2 and 4.`,
+          `The Media Times reviews the event on the day. A good review means nothing was short; a mixed one that at least half of what was needed was there; a poor one less. With nothing at all, the event brings ${Math.round(EVENT_NEEDS.floor * 100)}% of its reputation, host fame and prestige; with everything, all of it, and in between a share. Prestige is rounded, and an event that would have brought any brings at least 1. There is nothing extra for more than you need, and bars and stalls earn no money.`,
+          'The Events window shows what the hall has, the review to expect and what the rewards would be now, before you book; the hall’s room panel shows the same. It is read on the day itself, so you can still add a bar after booking. A week before, a mail tells you what is short. A shortage never calls an event off. Events outside are not reviewed.',
+        ],
+      },
+      {
         heading: 'Which events a channel can hold',
         body: [
           'What a channel specialises in ([[channels]]: three of its five slots in one group of genres) decides which events it can hold. The specialisation counts when you plan: if the schedule changes later, an event that is planned still goes ahead.',
@@ -2590,7 +2599,7 @@ export const GAME_ARTICLES = {
         body: [
           `An event is held at a venue, and you pick the host who fronts it from among the hosts with a show on the channel. There are three made-up venues in the country, which charge rent: **${VENUES.small.name}** (small), **${VENUES.medium.name}** (medium) and **${VENUES.large.name}** (large). A venue takes its own kind of event and every smaller one: a small one a concert or a Q&A, a medium one a gala, a symposium, a ceremony, a political debate or an award show, a large one a charity event.`,
           `Or hold it at home. An **event hall** is a room of its own, from the level that opens events, with a **stage** (${euro(FURNITURE.stage.cost)}), two TV cameras, two sets of studio lights, blocks of audience seating and a control room next door, like a TV studio ([[television]]). Its size is its seating: ${HALL_SEATING.small} blocks make it small, ${HALL_SEATING.medium} medium and ${HALL_SEATING.large} or more large. At home there is no rent, and the catering is ${percent(EVENT_COSTS.homeCatering)} of what it is outside. A **technician** must be on the staff to run the control room.`,
-          'An event held at home plays out in your hall for the whole office day, and the office day is the month of its date: you see it from the first day of that month to the last, even if the date is the 25th. The audience comes on three buses in the morning, sits through three acts and goes home in the evening. In the two breaks about half of them get up for a while, to a toilet nobody is using or to a free place in the hall. The host is on the stage and a technician at the control desk during the acts. It is there to look at: the rewards come on the date, and nothing in the figures changes. A hall holds one event a month, and a hall that is let out can’t hold one.',
+          'An event held at home plays out in your hall for the whole office day, and the office day is the month of its date: you see it from the first day of that month to the last, even if the date is the 25th. The audience comes on three buses in the morning, sits through three acts and goes home in the evening. In the two breaks about half of them get up for a while, to a toilet nobody is using or to a free place in the hall. The host is on the stage and a technician at the control desk during the acts. It is there to look at: the rewards come on the date, and the picture changes none of the figures (what the hall has for its audience does, see below). In a break the audience queues at your bars and food stalls, at most three at a piece, and one person serves behind each. A hall holds one event a month, and a hall that is let out can’t hold one.',
         ],
       },
       {

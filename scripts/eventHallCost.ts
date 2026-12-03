@@ -9,7 +9,7 @@ import { DAY_BEATS, beatOfHour, peopleAt, peopleOnFloor } from '../src/office/la
 import { buildRoom, type ActionResult } from '../src/sim/actions';
 import { toCalendarDate, toDay } from '../src/sim/calendar';
 import { sensibleBot } from '../src/sim/bots';
-import { addMissingEquipment, autoPlaceFurniture, ownEventFixture } from '../src/sim/fixtures';
+import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, stockHall } from '../src/sim/fixtures';
 import { createInitialState } from '../src/sim/newGame';
 import { eventHosts } from '../src/sim/ownEvents';
 import { proposeRoom } from '../src/sim/rooms';
@@ -32,6 +32,8 @@ function hall(blocks: number, withEvent: boolean): { s: GameState; id: string } 
   // A bigger hall than the building would let you rent, so that eight blocks fit: only the size of the crowd is measured.
   if (blocks > 4) s = { ...s, rooms: s.rooms.map((r) => (r.roomId === built.id ? { ...r, w: 24, h: 12 } : r)) };
   for (let n = 2; n < blocks; n++) s = ok(autoPlaceFurniture(s, built.id!, 'audienceSeating'));
+  // What the audience needs (#538): the bars and stalls with their queues and servers, and toilets to go to.
+  s = stockHall(s, built.id!, { bars: Math.ceil(blocks / 2), stalls: Math.ceil(blocks / 3), toilets: blocks > 4 ? 0 : blocks });
   const channel = s.channels[0]!;
   const { year, month } = toCalendarDate(s.day);
   const day = toDay(year, month, 1);
