@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVENT_COSTS, OWN_EVENTS, OWN_EVENT_LIMITS, STUDIO_LETS } from '../config/balance';
+import { EVENT_BROADCAST, EVENT_COSTS, EVENT_KINDS, OWN_EVENTS, OWN_EVENT_LIMITS, STUDIO_LETS } from '../config/balance';
 import { HINTS } from '../config/guide';
 import { ROOM_TYPE_NAMES, STUDIO_REQUIREMENTS, SET_TYPES, furnitureSpec, isStudioType, type FurnitureType } from '../config/office';
 import { TO_RECORD } from '../config/voiceOver';
@@ -16,7 +16,7 @@ import { growthBot, sensibleBot } from './bots';
 import { hasMilestone } from './milestones';
 import { createInitialState } from './newGame';
 import { lockedReason, unlockAll } from './unlocks';
-import { eventAt, eventHalls, eventHosts, firstEventDay, hallBlocker, lastEventDay, ownEventBlocker, ownEventCost, ownEventsIn, venueSize } from './ownEvents';
+import { broadcastChoices, debateWindow, eventAt, eventHalls, eventHosts, eventKindsFor, firstEventDay, hallBlocker, kindsLine, lastEventDay, ownEventBlocker, ownEventCost, ownEventsIn, venueSize } from './ownEvents';
 import type { GameState } from './state';
 import { advance, tick } from './tick';
 
@@ -33,13 +33,25 @@ function station(): GameState {
   return s;
 }
 
+/** The channel with shows of five groups, and on TV: it specialises in nothing, so it holds a concert, a gala or a charity event (#536). */
+function tvStation(): GameState {
+  const g = station();
+  const genres = ['top40', 'news', 'sportsCommentary', 'documentary', 'radioDrama'] as const;
+  g.channels[0]!.medium = 'tv';
+  g.channels[0]!.schedule.forEach((id, i) => {
+    const show = g.shows.find((x) => x.id === id);
+    if (show) show.genre = genres[i]!;
+  });
+  return g;
+}
+
 /** A concert at a small venue for a channel, a fortnight from now unless the day is given. */
 const concert = (s: GameState, over: Partial<Parameters<typeof planEvent>[1]> = {}): ActionResult =>
   planEvent(s, { channelId: s.channels[0]!.id, name: 'Test Concert', kind: 'concert', venue: 'small', hostId: null, day: s.day + 14, ...over });
 
 describe('planning your own events (#535)', () => {
   it('is paid when planned, and on the day the channel gets its reputation, the host his fame and the company its prestige', () => {
-    const s = station();
+    const s = tvStation();
     const channel = s.channels[0]!;
     const host = eventHosts(s, channel)[0]!;
     const regions = channelRegions(s, channel.id);
@@ -71,7 +83,7 @@ describe('planning your own events (#535)', () => {
   });
 
   it('needs a name, a date a week to a year ahead, and the money, and the channel on the air', () => {
-    const s = station();
+    const s = tvStation();
     expect(error(concert(s, { name: '   ' }))).toMatch(/name/);
     expect(error(concert(s, { name: 'x'.repeat(OWN_EVENT_LIMITS.nameLength + 1) }))).toMatch(/up to 40 letters/);
     expect(concert(s, { name: 'x'.repeat(OWN_EVENT_LIMITS.nameLength) }).ok).toBe(true);
@@ -79,7 +91,7 @@ describe('planning your own events (#535)', () => {
     expect(concert(s, { day: firstEventDay(s) }).ok).toBe(true);
     expect(concert(s, { day: lastEventDay(s) }).ok).toBe(true);
     expect(error(concert(s, { day: lastEventDay(s) + 1 }))).toMatch(/12 months ahead/);
-    expect(error(planEvent({ ...s, money: 1_000 }, { channelId: s.channels[0]!.id, name: 'Big', kind: 'telethon', venue: 'large', hostId: null, day: s.day + 14 }))).toMatch(/Not enough money/);
+    expect(error(planEvent({ ...s, money: 1_000 }, { channelId: s.channels[0]!.id, name: 'Big', kind: 'charity', venue: 'large', hostId: null, day: s.day + 14 }))).toMatch(/Not enough money/);
     expect(error(concert({ ...s, licenses: [] }))).toMatch(/off the air/);
     expect(error(concert(s, { channelId: 'nope' }))).toMatch(/doesn’t exist/);
   });
@@ -117,7 +129,7 @@ describe('planning your own events (#535)', () => {
   });
 
   it('can be cancelled for the whole price until the day before', () => {
-    const s = station();
+    const s = tvStation();
     const g = ok(concert(s, { venue: 'medium', kind: 'gala' }));
     const back = ok(cancelEvent(g, g.ownEvents[0]!.id));
     expect(back.money).toBe(s.money);
@@ -131,14 +143,14 @@ describe('planning your own events (#535)', () => {
   });
 
   it('the lift fades again, the prestige stays', () => {
-    const s = station();
+    const s = tvStation();
     const before = advance(s, 300).channels[0]!.reputation.capital!;
-    const planned = ok(planEvent(s, { channelId: s.channels[0]!.id, name: 'Marathon', kind: 'telethon', venue: 'large', hostId: null, day: s.day + 8 }));
+    const planned = ok(planEvent(s, { channelId: s.channels[0]!.id, name: 'Marathon', kind: 'charity', venue: 'large', hostId: null, day: s.day + 8 }));
     const held = advance(planned, 8);
     const after = advance(held, 300);
     expect(held.channels[0]!.reputation.capital!).toBeGreaterThan(advance(s, 8).channels[0]!.reputation.capital! + 0.15);
     expect(after.channels[0]!.reputation.capital! - before).toBeLessThan(0.04);
-    expect(after.prestige).toBe(OWN_EVENTS.telethon.prestigePerRegion);
+    expect(after.prestige).toBe(OWN_EVENTS.charity.prestigePerRegion);
   });
 
   it('is called off and refunded in full when the channel is off the air on the day, with a warning a week before', () => {
@@ -209,7 +221,9 @@ describe('the test players and events (#434, #535)', () => {
       for (const e of s.ownEvents) kinds.add(e.kind);
     }
     expect(kinds.size).toBeGreaterThan(0);
-    expect([...kinds].every((k) => k === 'concert')).toBe(true);
+    // The cheapest kind a channel can hold, never a debate (#536).
+    expect(kinds.has('debate')).toBe(false);
+    expect(kinds.has('concert')).toBe(true);
     for (const c of s.channels) {
       const days = s.ownEvents.filter((e) => e.channelId === c.id).map((e) => e.day).sort((a, b) => a - b);
       for (let i = 1; i < days.length; i++) expect(days[i]! - days[i - 1]!).toBeGreaterThan(300);
@@ -258,7 +272,7 @@ describe('venues and the event hall (#404)', () => {
   });
 
   it('a venue takes its own kind and every smaller one, and a hall is small, medium or large by its seating', () => {
-    expect([venueFits('small', 'concert'), venueFits('small', 'gala'), venueFits('medium', 'gala'), venueFits('medium', 'telethon'), venueFits('large', 'telethon'), venueFits('large', 'concert')]).toEqual([true, false, true, false, true, true]);
+    expect([venueFits('small', 'concert'), venueFits('small', 'gala'), venueFits('medium', 'gala'), venueFits('medium', 'charity'), venueFits('large', 'charity'), venueFits('large', 'concert')]).toEqual([true, false, true, false, true, true]);
     expect([hallSize(2), hallSize(3), hallSize(4), hallSize(6)]).toEqual(['small', 'medium', 'large', 'large']);
     expect(Object.values(VENUES).map((v) => v.id)).toEqual(['small', 'medium', 'large']);
     const { s, hall } = withHall(station());
@@ -270,41 +284,41 @@ describe('venues and the event hall (#404)', () => {
   });
 
   it('costs rent, catering and a month of the host’s salary outside, and only 60% catering and the fee at home', () => {
-    const { s, hall } = withHall(withTechnician(station()), 2);
+    const { s, hall } = withHall(withTechnician(tvStation()), 2);
     const channel = s.channels[0]!;
     const host = eventHosts(s, channel)[0]!;
-    const full = OWN_EVENTS.telethon.costPerRegion * channelRegions(s, channel.id).length;
-    const outside = ownEventCost(s, channel, 'telethon', 'large', host.id);
+    const full = OWN_EVENTS.charity.costPerRegion * channelRegions(s, channel.id).length;
+    const outside = ownEventCost(s, channel, 'charity', 'large', host.id);
     expect(outside.rent + outside.catering).toBe(full);
     expect(outside.rent).toBe(Math.round(full * EVENT_COSTS.rentShare));
     expect(outside.host).toBe(host.salary);
     expect(outside.total).toBe(full + host.salary);
-    const home = ownEventCost(s, channel, 'telethon', hall, host.id);
+    const home = ownEventCost(s, channel, 'charity', hall, host.id);
     expect(home).toMatchObject({ rent: 0, catering: Math.round(full * 0.6), host: host.salary });
     expect(full - home.catering).toBe(Math.round(full * 0.4));
     // Nobody to front it: no fee.
-    expect(ownEventCost(s, channel, 'telethon', hall, null).host).toBe(0);
+    expect(ownEventCost(s, channel, 'charity', hall, null).host).toBe(0);
 
     const day = s.day + 10;
-    const planned = ok(planEvent(s, { channelId: channel.id, name: 'Marathon', kind: 'telethon', venue: hall, hostId: host.id, day }));
+    const planned = ok(planEvent(s, { channelId: channel.id, name: 'Marathon', kind: 'charity', venue: hall, hostId: host.id, day }));
     expect(s.money - planned.money).toBe(home.total);
     expect(planned.ownEvents[0]).toMatchObject({ venue: hall, venueName: s.rooms.find((r) => r.roomId === hall)!.name, status: 'planned' });
     expect(eventAt(planned, hall)).toBeNull();
     const held = advance(planned, 10);
     expect(held.headlines.at(-1)!.text).toContain(s.rooms.find((r) => r.roomId === hall)!.name);
-    expect(eventAt(held, hall)).toMatchObject({ kind: 'telethon', hostId: host.id, name: 'Marathon' });
+    expect(eventAt(held, hall)).toMatchObject({ kind: 'charity', hostId: host.id, name: 'Marathon' });
     expect(eventAt({ ...held, day: held.day + 1 }, hall)).toBeNull();
     expect(eventAt({ ...held, day: held.day - 1 }, hall)).toBeNull();
   });
 
   it('is refused for a venue too small, a hall that is not ready, let out or without a technician, and a host of another channel', () => {
-    const base = withHall(withTechnician(station()));
+    const base = withHall(withTechnician(tvStation()));
     const { s, hall } = base;
     const channel = s.channels[0]!;
     const host = eventHosts(s, channel)[0]!;
     const day = firstEventDay(s);
     expect(ownEventBlocker(s, channel, 'gala', 'small', host.id, day)).toMatch(/too small for a gala/);
-    expect(ownEventBlocker(s, channel, 'telethon', hall, host.id, day)).toMatch(/too small for a telethon/);
+    expect(ownEventBlocker(s, channel, 'charity', hall, host.id, day)).toMatch(/too small for a charity event/);
     expect(ownEventBlocker(s, channel, 'concert', hall, host.id, day)).toBeNull();
     expect(ownEventBlocker(s, channel, 'concert', 'nowhere', host.id, day)).toMatch(/doesn’t exist/);
     expect(ownEventBlocker(s, channel, 'concert', 'small', 'nobody', day)).toMatch(/no show on/);
@@ -398,5 +412,202 @@ describe('venues and the event hall (#404)', () => {
     const s = station();
     expect(DUE['own-event']!(s)).toBe(true);
     expect(DUE['own-event']!({ ...s, licenses: [] })).toBe(false);
+  });
+});
+
+/** The station with the news and talk shows of a News & Talk channel: three of its five slots. */
+function newsStation(): GameState {
+  const g = station();
+  const genres = ['news', 'talk', 'podcastTalk', 'top40', 'rock'] as const;
+  g.channels[0]!.schedule.forEach((id, i) => {
+    const show = g.shows.find((x) => x.id === id);
+    if (show) show.genre = genres[i]!;
+  });
+  return g;
+}
+
+/** A second channel of the player's on the air, a copy of the first with a medium of its own. */
+function withSecond(s: GameState, medium: 'radio' | 'tv'): GameState {
+  const g = structuredClone(s);
+  const base = g.channels[0]!;
+  g.channels.push({ ...structuredClone(base), id: 'ch-second', name: 'Second Channel', medium });
+  g.licenses.push({ ...structuredClone(g.licenses.find((l) => l.channelId === base.id)!), id: 'lic-second', channelId: 'ch-second', medium });
+  return g;
+}
+
+/** The first election is on 1 June 1970 and the last was in 1966, so the campaign is May 1970. */
+function electionYear(s: GameState): GameState {
+  const history = [{ day: toDay(1966, 6, 1), president: 'A', vicePresident: 'B', snap: false }];
+  return { ...s, politics: { ...s.politics, nextElection: toDay(1970, 6, 1), snap: false, history } };
+}
+
+describe('events by kind of channel (#536)', () => {
+  it('a channel holds what its specialisation and medium say', () => {
+    const music = station();
+    expect(eventKindsFor(music, music.channels[0]!)).toEqual(['concert', 'awardShow']);
+    const news = newsStation();
+    expect(eventKindsFor(news, news.channels[0]!)).toEqual(['qa', 'symposium', 'debate']);
+    const tv = tvStation();
+    expect(eventKindsFor(tv, tv.channels[0]!)).toEqual(['concert', 'gala', 'charity']);
+    const radio = tvStation();
+    radio.channels[0]!.medium = 'radio';
+    expect(eventKindsFor(radio, radio.channels[0]!)).toEqual(['concert']);
+    expect(EVENT_KINDS.specialization.Entertainment).toEqual(['gala', 'awardShow']);
+    expect(EVENT_KINDS.specialization.Fiction).toEqual(['gala']);
+    expect(EVENT_KINDS.specialization.Factual).toEqual(['gala']);
+    expect(EVENT_KINDS.specialization.Sports).toEqual(['ceremony']);
+  });
+
+  it('refuses a kind the channel can’t hold and says what it can', () => {
+    const s = station();
+    const message = error(planEvent(s, { channelId: s.channels[0]!.id, name: 'Gala', kind: 'gala', venue: 'medium', hostId: null, day: s.day + 14 }));
+    expect(message).toMatch(/can’t hold a gala: Music channel: concert, award show\./);
+    const tv = tvStation();
+    expect(kindsLine(tv, tv.channels[0]!)).toBe('TV channel with no specialisation: concert, gala, charity event');
+  });
+
+  it('holds an event planned for a kind the schedule has since lost', () => {
+    const s = station();
+    const planned = ok(planEvent(s, { channelId: s.channels[0]!.id, name: 'Awards', kind: 'awardShow', venue: 'medium', hostId: null, day: s.day + 10 }));
+    const swapped = structuredClone(planned);
+    for (const id of swapped.channels[0]!.schedule) {
+      const show = swapped.shows.find((x) => x.id === id);
+      if (show) show.genre = 'news';
+    }
+    const held = advance(swapped, 10);
+    expect(held.ownEvents[0]!.status).toBe('held');
+    expect(held.prestige).toBe(OWN_EVENTS.awardShow.prestigePerRegion * channelRegions(s, s.channels[0]!.id).length);
+  });
+
+  describe('a political debate', () => {
+    const plan = (s: GameState, day: number) => planEvent(s, { channelId: s.channels[0]!.id, name: 'The Debate', kind: 'debate', venue: 'medium', hostId: null, day });
+
+    it('falls in the month before polling day, polling day itself left out', () => {
+      const s = electionYear(newsStation());
+      expect(plan(s, toDay(1970, 5, 1)).ok).toBe(true);
+      expect(plan(s, toDay(1970, 5, 31)).ok).toBe(true);
+      expect(error(plan(s, toDay(1970, 6, 1)))).toMatch(/election campaign: .* to /);
+      expect(error(plan(s, toDay(1970, 4, 30)))).toMatch(/election campaign/);
+      expect(debateWindow(s)).toEqual({ start: toDay(1970, 5, 1), end: toDay(1970, 6, 1) });
+    });
+
+    it('a snap election that is not announced yet is not given away, and counts once it is', () => {
+      const unannounced = electionYear(newsStation());
+      unannounced.politics = { ...unannounced.politics, snap: true, nextElection: toDay(1970, 9, 1) };
+      // The player knows of the regular election only: May.
+      expect(plan(unannounced, toDay(1970, 5, 15)).ok).toBe(true);
+      expect(error(plan(unannounced, toDay(1970, 8, 15)))).toMatch(/election campaign/);
+      const announced = { ...unannounced, day: toDay(1970, 7, 2) };
+      expect(plan(announced, toDay(1970, 8, 15)).ok).toBe(true);
+      expect(error(plan(announced, toDay(1970, 5, 15)))).toMatch(/election campaign|notice/);
+    });
+
+    it('is held in its campaign, and called off and refunded when a snap election moves polling day', () => {
+      const s = electionYear(newsStation());
+      const day = toDay(1970, 5, 20);
+      const planned = ok(plan(s, day));
+      const held = advance(planned, day - planned.day);
+      expect(held.ownEvents[0]).toMatchObject({ status: 'held', kind: 'debate' });
+      expect(held.prestige).toBe(OWN_EVENTS.debate.prestigePerRegion * channelRegions(s, s.channels[0]!.id).length);
+
+      // The government falls: polling day is now September. It is announced only on 1 July, so a week ahead nothing warns.
+      const moved = structuredClone(planned);
+      moved.politics = { ...moved.politics, snap: true, nextElection: toDay(1970, 9, 1) };
+      const week = advance(moved, day - 7 - moved.day);
+      expect(week.messages.some((m) => /“The Debate” is a week away/.test(m.text))).toBe(false);
+      const done = advance(week, 7);
+      expect(done.ownEvents[0]).toMatchObject({ status: 'calledOff' });
+      expect(done.ownEvents[0]!.result).toMatch(/polling day has moved/);
+      expect(done.prestige).toBe(0);
+      expect(done.messages.some((m) => /“The Debate” on .* is called off/.test(m.text))).toBe(true);
+      expect(done.money).toBeCloseTo(advance({ ...s, politics: moved.politics }, done.day - s.day).money, 2);
+    });
+  });
+
+  describe('broadcast on a second channel', () => {
+    const musicWithTv = () => withSecond(station(), 'tv');
+    const award = (s: GameState, over: Partial<Parameters<typeof planEvent>[1]> = {}) =>
+      planEvent(s, { channelId: s.channels[0]!.id, name: 'Awards', kind: 'awardShow', venue: 'medium', hostId: null, day: s.day + 14, broadcastOn: 'ch-second', ...over });
+
+    it('a Music channel picks another TV channel, a News & Talk channel one of the other medium, the rest none', () => {
+      const m = musicWithTv();
+      expect(broadcastChoices(m, m.channels[0]!).map((c) => c.id)).toEqual(['ch-second']);
+      const radioSecond = withSecond(station(), 'radio');
+      expect(broadcastChoices(radioSecond, radioSecond.channels[0]!)).toEqual([]);
+      const n = withSecond(newsStation(), 'tv');
+      expect(broadcastChoices(n, n.channels[0]!).map((c) => c.id)).toEqual(['ch-second']);
+      const sameMedium = withSecond(newsStation(), 'radio');
+      expect(broadcastChoices(sameMedium, sameMedium.channels[0]!)).toEqual([]);
+      const t = withSecond(tvStation(), 'radio');
+      expect(broadcastChoices(t, t.channels[0]!)).toEqual([]);
+      expect(error(planEvent(t, { channelId: t.channels[0]!.id, name: 'Gala', kind: 'gala', venue: 'medium', hostId: null, day: t.day + 14, broadcastOn: 'ch-second' }))).toMatch(/can’t broadcast an event on that channel/);
+    });
+
+    it('costs €5,000 a region of the second channel, and is named in the event', () => {
+      const s = musicWithTv();
+      const regions = channelRegions(s, 'ch-second').length;
+      const channel = s.channels[0]!;
+      const without = ownEventCost(s, channel, 'awardShow', 'medium', null);
+      const withIt = ownEventCost(s, channel, 'awardShow', 'medium', null, s.channels[1]!);
+      expect(withIt.broadcast).toBe(EVENT_BROADCAST.feePerRegion * regions);
+      expect(withIt.total - without.total).toBe(withIt.broadcast);
+      const planned = ok(award(s));
+      expect(s.money - planned.money).toBe(withIt.total);
+      expect(planned.ownEvents[0]).toMatchObject({ broadcastOn: 'ch-second', broadcastName: 'Second Channel' });
+      const held = advance(planned, 14);
+      expect(held.headlines.at(-1)!.text).toMatch(/broadcast on Second Channel/);
+      expect(held.ownEvents[0]!.result).toMatch(/Broadcast on Second Channel/);
+      // The second channel gets only the lift: the prestige is the main channel's alone.
+      expect(held.prestige).toBe(OWN_EVENTS.awardShow.prestigePerRegion * channelRegions(s, channel.id).length);
+    });
+
+    it('a channel carries one event a day, and can’t carry one on a day it holds one of its own, either way', () => {
+      const s = musicWithTv();
+      const day = s.day + 14;
+      const first = ok(award(s));
+      // The channel it is carried on can't hold an event of its own that day.
+      expect(error(planEvent(first, { channelId: 'ch-second', name: 'Own', kind: 'concert', venue: 'small', hostId: null, day }))).toMatch(/carries another channel’s event/);
+      // And a channel with an event of its own that day can't carry one.
+      const own = ok(planEvent(s, { channelId: 'ch-second', name: 'Own', kind: 'concert', venue: 'small', hostId: null, day }));
+      expect(error(award(own, { day }))).toMatch(/Second Channel has an event of its own/);
+      // Another event the same day on another channel can't use the same second channel.
+      const other = withSecond(first, 'tv');
+      other.channels[2]!.id = 'ch-third';
+      other.channels[2]!.name = 'Third Channel';
+      other.licenses[other.licenses.length - 1]!.channelId = 'ch-third';
+      other.licenses[other.licenses.length - 1]!.id = 'lic-third';
+      expect(other.channels.map((c) => c.id)).toEqual([s.channels[0]!.id, 'ch-second', 'ch-third']);
+      expect(error(planEvent(other, { channelId: 'ch-third', name: 'Third', kind: 'awardShow', venue: 'medium', hostId: null, day, broadcastOn: 'ch-second' }))).toMatch(/carries another event|carries another channel|can’t broadcast/);
+    });
+
+    it('goes ahead without the second channel when it is off the air, and the fee is back', () => {
+      const s = musicWithTv();
+      const planned = ok(award(s));
+      const fee = planned.ownEvents[0]!.cost.broadcast;
+      expect(fee).toBeGreaterThan(0);
+      const off = { ...planned, licenses: planned.licenses.filter((l) => l.channelId !== 'ch-second') };
+      const warned = advance(off, 7);
+      expect(warned.messages.some((m) => /“Awards” is a week away .* Second Channel is off the air/.test(m.text))).toBe(true);
+      const held = advance(warned, 7);
+      expect(held.ownEvents[0]).toMatchObject({ status: 'held', broadcastOn: null });
+      expect(held.ownEvents[0]!.cost.broadcast).toBe(0);
+      expect(held.ownEvents[0]!.result).toMatch(/Not broadcast on Second Channel/);
+      expect(held.messages.some((m) => /was a success/.test(m.text) && /It was not broadcast: Second Channel is off the air/.test(m.text))).toBe(true);
+      expect(held.ledger.events).toBe(s.ledger.events + planned.ownEvents[0]!.cost.total - fee);
+    });
+
+    it('closing the second channel drops it from a planned event and gives the fee back', () => {
+      const s = musicWithTv();
+      const planned = ok(award(s));
+      const fee = planned.ownEvents[0]!.cost.broadcast;
+      const closed = ok(closeChannel(planned, 'ch-second'));
+      expect(closed.ownEvents[0]).toMatchObject({ status: 'planned', broadcastOn: null });
+      expect(closed.ownEvents[0]!.cost.broadcast).toBe(0);
+      expect(closed.money).toBe(planned.money + fee);
+      expect(closed.messages.some((m) => /will not be broadcast on Second Channel/.test(m.text))).toBe(true);
+      // Called off, the whole price, the fee too, comes back.
+      const called = ok(closeChannel(planned, planned.channels[0]!.id));
+      expect(called.money).toBe(s.money);
+    });
   });
 });

@@ -791,6 +791,8 @@ export interface OwnEventCost {
   rent: number;
   catering: number;
   host: number;
+  /** The fee of the second channel it is broadcast on (#536); 0 without one. */
+  broadcast: number;
   total: number;
 }
 
@@ -810,6 +812,10 @@ export interface OwnEvent {
   venue: string;
   venueName: string;
   hostId: Id | null;
+  /** The second channel it is broadcast on (#536), or null. It is dropped, with its fee back, if that channel is closed or off the air on the day. */
+  broadcastOn: Id | null;
+  /** That channel's name when it was planned. */
+  broadcastName: string | null;
   /** The game day it is held on. */
   day: number;
   /** The regions that were paid for: the rewards count in those the channel still has. */
@@ -1047,7 +1053,7 @@ export interface Ledger {
   loanPayments: number;
   /** Money borrowed this month; not counted as revenue. */
   loanProceeds: number;
-  /** The player's own concerts, galas and telethons. */
+  /** The player's own concerts, galas and other events. */
   events: number;
   /** Licenses kept or taken over in renewal rounds. */
   renewals: number;

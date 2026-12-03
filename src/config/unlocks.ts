@@ -32,7 +32,7 @@ export const UNLOCKS: Record<Feature, Unlock> = {
   marketing: { level: 2, name: 'Marketing', opens: 'marketing staff and campaigns', window: 'marketing' },
   research: { level: 3, name: 'Research', opens: 'researchers and the tech tree', window: 'research' },
   content: { level: 4, milestone: 'tvLicense', name: 'The content market', opens: 'bought titles for television', window: 'broadcast:content' },
-  events: { level: 5, name: 'Events of your own', plural: true, opens: 'planning concerts, galas and telethons, and the prestige they earn', window: 'events' },
+  events: { level: 5, name: 'Events of your own', plural: true, opens: 'planning concerts, galas and other events, and the prestige they earn', window: 'events' },
   sportsRights: { level: 5, name: 'Sports rights', plural: true, opens: 'bidding for sports rights and the rights to big events', window: 'broadcast:content' },
   brainstorms: { level: 6, name: 'Brainstorms', plural: true, opens: 'a consultant-led brainstorm that makes every show of a channel fresh at once', window: 'broadcast:channels' },
   merchandise: { level: 9, name: 'Merchandise', opens: 'a gift shop, with stock of your own shows', window: 'sales' },

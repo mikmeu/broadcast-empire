@@ -687,3 +687,22 @@ describe('saves from before the events list (#535)', () => {
     expect(fromSaveFile({ version: 98, savedAt: 1, state: s as never }).state.ownEvents).toEqual([]);
   });
 });
+
+// Version 100 (0.24.0, #536).
+describe('saves from before kinds by channel (#536)', () => {
+  it('turn the telethon into a charity event, keep the names, and give every event no second channel and no broadcast fee', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const old = (kind: string, id: string, name: string, status: 'planned' | 'held') => ({
+      id, name, kind, channelId: s.channels[0]!.id, channelName: s.channels[0]!.name, venue: 'large', venueName: 'Skywave Arena', hostId: null, day: 400,
+      regions: ['capital'], cost: { rent: 1, catering: 2, host: 3, total: 6 }, status, result: null,
+    });
+    s.ownEvents = [old('telethon', 'e1', 'Big Telethon', 'planned'), old('gala', 'e2', 'My Gala', 'held'), old('concert', 'e3', 'Test Telethon', 'held')] as never;
+    const loaded = fromSaveFile({ version: 99, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ownEvents.map((e) => [e.kind, e.name, e.status])).toEqual([['charity', 'Big Telethon', 'planned'], ['gala', 'My Gala', 'held'], ['concert', 'Test Telethon', 'held']]);
+    for (const e of loaded.state.ownEvents) expect(e).toMatchObject({ broadcastOn: null, broadcastName: null, cost: { rent: 1, catering: 2, host: 3, broadcast: 0, total: 6 } });
+    // A planned charity event on a channel that can no longer hold one is kept, and goes ahead.
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+    expect(loaded.state.ownEvents[0]!.status).toBe('planned');
+  });
+});

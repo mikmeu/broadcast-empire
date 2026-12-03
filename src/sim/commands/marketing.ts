@@ -113,7 +113,7 @@ export function cancelThemeWeek(state: GameState, weekId: Id): ActionResult {
 }
 
 /** Plans an event on a channel for a day, at a venue, with a host who gets the fame (0.24.0, #535). It is paid now; the rewards come on the day. */
-export function planEvent(state: GameState, input: { channelId: Id; name: string; kind: OwnEventKind; venue: EventVenue; hostId: Id | null; day: number }): ActionResult {
+export function planEvent(state: GameState, input: { channelId: Id; name: string; kind: OwnEventKind; venue: EventVenue; hostId: Id | null; day: number; broadcastOn?: Id | null }): ActionResult {
   return act(state, (draft) => {
     if (!isUnlocked(draft, 'events')) return fail(lockedReason('events'));
     const channel = draft.channels.find((c) => c.id === input.channelId);
@@ -121,14 +121,16 @@ export function planEvent(state: GameState, input: { channelId: Id; name: string
     const name = input.name.trim();
     if (!name) return fail('Give the event a name.');
     if (name.length > OWN_EVENT_LIMITS.nameLength) return fail(`A name can be up to ${OWN_EVENT_LIMITS.nameLength} letters.`);
-    const blocker = ownEventBlocker(draft, channel, input.kind, input.venue, input.hostId, input.day);
+    const broadcastOn = input.broadcastOn ?? null;
+    const blocker = ownEventBlocker(draft, channel, input.kind, input.venue, input.hostId, input.day, broadcastOn);
     if (blocker) return fail(blocker);
-    const cost = ownEventCost(draft, channel, input.kind, input.venue, input.hostId);
+    const second = draft.channels.find((c) => c.id === broadcastOn) ?? null;
+    const cost = ownEventCost(draft, channel, input.kind, input.venue, input.hostId, second);
     spend(draft, cost.total, 'events');
     const id = newId(draft, 'ev');
     draft.ownEvents.push({
       id, name, kind: input.kind, channelId: channel.id, channelName: channel.name, venue: input.venue, venueName: venueName(draft, input.venue),
-      hostId: input.hostId, day: input.day, regions: channelRegions(draft, channel.id), cost, status: 'planned', result: null,
+      hostId: input.hostId, broadcastOn, broadcastName: second?.name ?? null, day: input.day, regions: channelRegions(draft, channel.id), cost, status: 'planned', result: null,
     });
     return id;
   });

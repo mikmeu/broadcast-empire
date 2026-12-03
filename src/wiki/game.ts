@@ -49,7 +49,9 @@ import {
   MORALE,
   MS_PER_DAY,
   OFF_SPECIALTY_SKILL,
+  EVENT_BROADCAST,
   EVENT_COSTS,
+  EVENT_KINDS,
   OWN_EVENTS,
   OWN_EVENT_LIMITS,
   type OwnEventKind,
@@ -2432,7 +2434,7 @@ export const GAME_ARTICLES = {
           `An account and a campaign add up, but never beyond the ${percent(MARKETING.maxPromotion)} that a campaign alone can reach. A campaign is a quick boost you pay for while it runs; an account is slow, cheap and lasting.`,
         ],
       },
-      { heading: 'Events', body: ['Concerts, galas and telethons have a window of their own, Events; see [[prestige]].'] },
+      { heading: 'Events', body: ['Concerts, galas and other events have a window of their own, Events; see [[prestige]].'] },
     ],
     seeAlso: ['ratings', 'prestige', 'audiences', 'research'],
   },
@@ -2537,7 +2539,7 @@ export const GAME_ARTICLES = {
   prestige: {
     title: 'Events and prestige',
     category: 'money',
-    summary: 'Concerts, galas and telethons, and what the prestige they earn is good for.',
+    summary: 'Events of your own, which kinds each channel can hold, and what the prestige they earn is good for.',
     sections: [
       {
         body: [
@@ -2559,9 +2561,34 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'Which events a channel can hold',
+        body: [
+          'What a channel specialises in ([[channels]]: three of its five slots in one group of genres) decides which events it can hold. The specialisation counts when you plan: if the schedule changes later, an event that is planned still goes ahead.',
+          {
+            table: {
+              head: ['Channel', 'Events'],
+              rows: [
+                ...(Object.entries(EVENT_KINDS.specialization) as [string, OwnEventKind[]][]).map(([group, kinds]) => [`${group}, radio or TV`, kinds.map((k) => OWN_EVENTS[k].name).join(', ')]),
+                ['TV with no specialisation', EVENT_KINDS.none.tv.map((k) => OWN_EVENTS[k].name).join(', ')],
+                ['Radio with no specialisation', EVENT_KINDS.none.radio.map((k) => OWN_EVENTS[k].name).join(', ')],
+              ],
+            },
+          },
+          'The award show is your own, and has nothing to do with the radio and TV [[awards]].',
+          'A **political debate** can be planned only in the election campaign, the month before polling day, and not on polling day itself ([[history]]). You can plan for the campaign you know of: a snap election counts once the news has announced it, and not before. If a snap election moves polling day, the debate is called off and refunded, and you are told a week before if you knew by then.',
+        ],
+      },
+      {
+        heading: 'Broadcast on a second channel',
+        body: [
+          `An event of a **Music** channel can be broadcast on another TV channel of yours, and an event of a **News & Talk** channel on a channel of the other medium, radio or TV. The second channel charges ${euro(EVENT_BROADCAST.feePerRegion)} for each region it broadcasts in, on top of the cost of the event. On the day its **evening** slot draws ${EVENT_BROADCAST.lift} times the appeal, if a real show is on there: a rerun or an empty slot is not lifted.`,
+          'The second channel gets nothing else: no reputation, fame or prestige, and it keeps both of its own events a year. A channel carries one event a day, and can’t carry one on a day it holds one of its own. If the second channel is closed or off the air on the day, the event goes ahead without it and the fee is back; you are told a week before.',
+        ],
+      },
+      {
         heading: 'Venues and your own hall',
         body: [
-          `An event is held at a venue, and you pick the host who fronts it from among the hosts with a show on the channel. There are three made-up venues in the country, which charge rent: **${VENUES.small.name}** (small), **${VENUES.medium.name}** (medium) and **${VENUES.large.name}** (large). A venue takes its own kind of event and every smaller one: a small one a concert, a medium one a gala, a large one a telethon.`,
+          `An event is held at a venue, and you pick the host who fronts it from among the hosts with a show on the channel. There are three made-up venues in the country, which charge rent: **${VENUES.small.name}** (small), **${VENUES.medium.name}** (medium) and **${VENUES.large.name}** (large). A venue takes its own kind of event and every smaller one: a small one a concert or a Q&A, a medium one a gala, a symposium, a ceremony, a political debate or an award show, a large one a charity event.`,
           `Or hold it at home. An **event hall** is a room of its own, from the level that opens events, with a **stage** (${euro(FURNITURE.stage.cost)}), two TV cameras, two sets of studio lights, blocks of audience seating and a control room next door, like a TV studio ([[television]]). Its size is its seating: ${HALL_SEATING.small} blocks make it small, ${HALL_SEATING.medium} medium and ${HALL_SEATING.large} or more large. At home there is no rent, and the catering is ${percent(EVENT_COSTS.homeCatering)} of what it is outside. A **technician** must be on the staff to run the control room.`,
           'On the evening of an event held at home every seat in the hall fills, the host stands on the stage and a technician sits at the control desk. It is there to look at: it changes nothing in the figures. A hall that is let out can’t hold an event.',
         ],

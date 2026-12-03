@@ -8,7 +8,7 @@ import { formatDate } from '../calendar';
 import { barredUntil, freeLicenses, licensePrice, licenseTermDays, MEDIUM_NAMES, playerLicensePrice, startReputation } from '../licenses';
 import { clearItemsOf } from '../merchClear';
 import { checkMilestones } from '../milestones';
-import { callOffEvent } from '../ownEventBooking';
+import { callOffEvent, dropBroadcast } from '../ownEventBooking';
 import { rivalHostEmployee } from '../poaching';
 import { findRivalChannel, keptRegions, takeoverBlocker, takeoverPrice, takeoverSince, wholeTakeoverBlocker, wholeTakeoverHosts, wholeTakeoverPrice } from '../takeovers';
 import { transmitterBlocker, transmitterPrice, transmitterTier } from '../transmitters';
@@ -274,6 +274,7 @@ export function closeChannel(state: GameState, channelId: Id): ActionResult {
     const channel = draft.channels.find((c) => c.id === channelId);
     if (!channel) return fail('That channel doesn’t exist.');
     for (const event of draft.ownEvents.filter((e) => e.channelId === channelId && e.status === 'planned')) callOffEvent(draft, event, `${channel.name} was closed.`);
+    for (const event of draft.ownEvents.filter((e) => e.broadcastOn === channelId && e.status === 'planned')) dropBroadcast(draft, event, `${channel.name} was closed.`);
     clearItemsOf(draft, channelId, `the mugs of ${channel.name}`);
     draft.channels = draft.channels.filter((c) => c.id !== channelId);
     draft.licenses = draft.licenses.filter((l) => l.channelId !== channelId);
