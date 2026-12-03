@@ -154,7 +154,7 @@ export function roomComfort(room: RentedRoom): number {
 }
 
 /** Whether a piece is a bin: a boost against dirt in any kind of room (0.16.0). Mod pieces count. */
-const isBin = (type: FurnitureType) => (furnitureSpec(type).boosts ?? []).some((b) => b.kind === 'dirt' && b.roomType === undefined);
+export const isBin = (type: FurnitureType) => (furnitureSpec(type).boosts ?? []).some((b) => b.kind === 'dirt' && b.roomType === undefined);
 
 /** Whether a piece that is for sale could stand in this kind of room and does what `match` asks. */
 const couldStand = (room: RentedRoom, match: (type: FurnitureType) => boolean) =>

@@ -1,6 +1,9 @@
 // What the office screen says about the desks, the upkeep and the load.
 
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
+import { seatTeams } from '../../../sim/actions';
+import { roomAdvice } from '../../../sim/roomAdvice';
+import { useGameStore } from '../../store';
 import { CLEANLINESS } from '../../../config/balance';
 import { furnitureSpec } from '../../../config/office';
 import { CALLS, COOKS, ENGINEERS, MEETINGS, POST, SCHEDULERS, SECURITY, TRAINING, WORKSHOP } from '../../../config/balance';
@@ -192,6 +195,48 @@ export function UpkeepSummary({ game }: { game: GameState }) {
         </dd>
       </div>
     </dl>
+  );
+}
+
+/** How many recommendations the Office window shows before “Show all”. */
+const ADVICE_SHOWN = 5;
+
+/** What to do about the rooms (0.24.0, #515): the worst first, a row each, and a button when a team sits apart. */
+export function AdviceList({ game, onOpen }: { game: GameState; onOpen: (roomId: string, type: RentedRoom['type']) => void }) {
+  const run = useGameStore((s) => s.run);
+  const [all, setAll] = useState(false);
+  const { rows, split } = roomAdvice(game);
+  if (rows.length === 0) return <p className="muted small">Your rooms are in good order.</p>;
+  const shown = all ? rows : rows.slice(0, ADVICE_SHOWN);
+  return (
+    <>
+      <ul className="advice">
+        {shown.map((row, n) => (
+          <li key={`${row.kind}-${row.roomId}-${row.piece ?? n}`}>
+            <button onClick={() => onOpen(row.roomId, game.rooms.find((r) => r.roomId === row.roomId)?.type ?? null)}>
+              <strong>{row.roomName}</strong>
+              <span className="small">{row.text}</span>
+              <span className="muted small">
+                {row.gives}
+                {row.noSpot && ' · No free spot there: rebuild the room or move something out.'}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {rows.length > ADVICE_SHOWN && (
+        <button className="link small" onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show all ${rows.length}`}
+        </button>
+      )}
+      {split.length > 0 && (
+        <div className="row">
+          <button onClick={() => run((s) => seatTeams(s))} title="Gives everyone without a place of their own a workstation, each team in as few offices as it can. Places you gave yourself stay.">
+            Seat teams together
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
