@@ -130,7 +130,7 @@ export function planEvent(state: GameState, input: { channelId: Id; name: string
     const id = newId(draft, 'ev');
     draft.ownEvents.push({
       id, name, kind: input.kind, channelId: channel.id, channelName: channel.name, venue: input.venue, venueName: venueName(draft, input.venue),
-      hostId: input.hostId, broadcastOn, broadcastName: second?.name ?? null, day: input.day, regions: channelRegions(draft, channel.id), cost, status: 'planned', result: null,
+      hostId: input.hostId, broadcastOn, broadcastName: second?.name ?? null, day: input.day, regions: channelRegions(draft, channel.id), cost, status: 'planned', result: null, review: null,
     });
     return id;
   });

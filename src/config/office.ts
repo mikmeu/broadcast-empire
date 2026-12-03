@@ -210,6 +210,8 @@ export type BuiltInFurniture =
   | 'makeupTable'
   | 'clothesRail'
   | 'audienceSeating'
+  | 'eventBar'
+  | 'foodStall'
   | 'serverRack'
   | 'sink'
   | 'toilet'
@@ -361,6 +363,8 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   clothesRail: { name: 'Clothes rail', about: 'A rail on wheels full of jackets, shirts and dresses for the hosts. A dressing room needs one.', cost: 800, w: 2, h: 1, rooms: ['dressingRoom'], durable: true },
   storyBoard: { name: 'Story board', about: 'A board on legs, full of cards with what happens in each episode. A writers’ room needs one.', cost: 600, w: 2, h: 1, rooms: ['writersRoom'], durable: true },
   audienceSeating: { name: 'Audience seating', about: `Rows of seats on steps. ${AUDIENCE_PER_SEATING} people come to watch while a show is on. A sitcom, a kids' show or a game show is 5% better for each block, up to two.`, cost: 3_000, w: 3, h: 2, rooms: STAGES, durable: true },
+  eventBar: { name: 'Bar', about: 'A long counter with taps, bottles and glasses, and a barman behind it. The audience of an event queues here in the breaks. An event hall needs one bar for every 20 seats, or the review is worse.', note: 'One for every 20 seats', cost: 6_000, w: 3, h: 1, rooms: ['eventHall'], durable: true },
+  foodStall: { name: 'Food stall', about: 'A little stall with a striped awning, a hot plate and a cook behind it. The audience of an event queues here in the breaks. An event hall needs one stall for every 30 seats, or the review is worse.', note: 'One for every 30 seats', cost: 4_000, w: 2, h: 1, rooms: ['eventHall'], durable: true },
   serverRack: { name: 'Server rack', about: 'Keeps titles on disks instead of on shelves, many more in the same space.', note: `Holds ${TITLES_PER_RACK[0]} titles, ${TITLES_PER_RACK[1]} at tier 2`, unlock: 'personalComputer', versions: ['cloudProduction'], cost: 9_000, w: 2, h: 1, rooms: ['library'] },
   sink: { name: 'Sink', about: 'For washing hands. Toilets need two.', cost: 300, w: 1, h: 1, rooms: ['toilets'] },
   toilet: { name: 'Toilet', about: 'A toilet in its own stall. Toilets need two.', cost: 400, w: 1, h: 1, rooms: ['toilets'] },

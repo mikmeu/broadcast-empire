@@ -115,6 +115,8 @@ export const PLACE_SOUND: Record<BuiltInFurniture, SoundId> = {
   makeupTable: 'woodMedium',
   clothesRail: 'metalLight',
   audienceSeating: 'woodHeavy',
+  eventBar: 'woodHeavy',
+  foodStall: 'woodMedium',
   serverRack: 'metalHeavy',
   sink: 'metalLight',
   toilet: 'metalMedium',

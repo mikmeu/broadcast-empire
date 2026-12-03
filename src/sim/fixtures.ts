@@ -189,5 +189,5 @@ export function setUpPostRoom(state: GameState): ActionResult {
 /** An event of the player's, held by default, for a test to put in `state.ownEvents` (#535). */
 export const ownEventFixture = (over: Partial<OwnEvent> = {}): OwnEvent => ({
   id: 'ev-test', name: 'Test Concert', kind: 'concert', channelId: 'ch1', channelName: 'Test', venue: 'small', venueName: 'a small venue', hostId: null, broadcastOn: null, broadcastName: null, day: 0,
-  regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'held', result: null, ...over,
+  regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'held', result: null, review: null, ...over,
 });

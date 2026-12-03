@@ -1442,6 +1442,13 @@ export const EVENT_COSTS = { rentShare: 0.4, homeCatering: 0.6, hostMonths: 1 };
  */
 export const OWN_EVENT_LIMITS = { perYear: 2, noticeDays: 7, monthsAhead: 12, nameLength: 40, keepYears: 10, warnDays: 7, maxReputation: 1.5 };
 
+/**
+ * What an event in your own hall needs (0.24.0, #538), by its seats: one bar for every `seatsPerBar` seats, one food stall for every
+ * `seatsPerStall` and one working toilet on the hall's floor for every `seatsPerToilet`, rounded up. With none of it the rewards are `floor`
+ * of the full ones; they rise with the share of the needs that are met. A review below `mixed` is poor, and nothing short is good.
+ */
+export const EVENT_NEEDS = { seatsPerBar: 20, seatsPerStall: 30, seatsPerToilet: 10, floor: 0.5, mixed: 0.5, queuePerPiece: 3 };
+
 // --- Theme weeks (0.20.0) ---
 
 export type ThemeWeekKind = 'hitList' | 'game' | 'special';
