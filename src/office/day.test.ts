@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { OFFICE_DAY, SLOTS, SLOT_HOURS } from '../config/world';
 import { setRoomType, type ActionResult } from '../sim/actions';
-import { addMissingEquipment, autoPlaceFurniture, rentRoom } from '../sim/fixtures';
+import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, rentRoom } from '../sim/fixtures';
+import { eventHosts } from '../sim/ownEvents';
 import { sensibleBot } from '../sim/bots';
 import { createInitialState } from '../sim/newGame';
 import { needsDesk, roomName } from '../sim/office';
 import type { Employee, GameState } from '../sim/state';
 import { tick } from '../sim/tick';
 import { furnitureAsset } from './assets';
-import { CEO_ID, DAY, airtimes, atWork, busBefore, doorTime, guestName, guestStays, mealPlan, shiftOf, travelFor, travelOf, tripsOf } from './day';
+import { CEO_ID, DAY, EVENT_DAY, airtimes, atWork, busBefore, doorTime, eventPhase, eventPlays, eventSeat, guestName, guestStays, mealPlan, shiftOf, travelFor, travelOf, tripsOf } from './day';
 import { DAY_BEATS, LIFT_QUEUE, ROUTINE, SERVICE, audienceBlocks, beatOfHour, hourOfBeat, liftQueue, peopleAt, peopleOnFloor, roomAt, showsOnAir, slotAt, talkGuests, whereabouts, whereaboutsOf } from './layout';
 
 function ok(result: ActionResult): GameState {
@@ -540,5 +541,63 @@ describe('coming in and going home (Phase 11e)', () => {
     expect(roomAt(s, 2, -2, 5)).toBeNull();
     expect(roomAt(s, 1, SERVICE.lifts.at.x, SERVICE.lifts.at.z)).toBe('lifts');
     expect(roomAt(s, 3, SERVICE.stairs.at.x, SERVICE.stairs.at.z)).toBe('stairs');
+  });
+});
+
+describe('the office day of an event in your own hall (#537)', () => {
+  /** The station with two event halls, each with an event this month, and two technicians. */
+  function twoHalls() {
+    const s = station();
+    const channel = s.channels[0]!;
+    const tech = (id: string, hiredOn: number): Employee => ({ ...structuredClone(s.employees[0]!), id, name: id, role: 'technician', hiredOn, location: null, deskId: undefined });
+    const halls = ['H1', 'H2'].map((roomId) => ({ ...structuredClone(s.rooms[0]!), roomId, type: 'eventHall' as const, furniture: [] }));
+    const hosts = eventHosts(s, channel);
+    const events = halls.map((h, n) => ownEventFixture({ id: `e${n}`, name: `Show ${n}`, status: 'planned', day: s.day, channelId: channel.id, venue: h.roomId, hostId: hosts[n % hosts.length]?.id ?? null }));
+    return { s: { ...s, rooms: [...s.rooms, ...halls], employees: [...s.employees.filter((e) => e.role !== 'technician'), tech('tech-b', 2), tech('tech-a', 1)], ownEvents: events } as GameState, channel };
+  }
+
+  it('the programme: before, in an act, in a break and over', () => {
+    expect([10, 11.25, 12.9, 13, 13.5, 14, 16.9, 17, 18, 20.4, 20.5, 21].map(eventPhase)).toEqual(['before', 'act', 'act', 'break', 'break', 'act', 'act', 'break', 'act', 'act', 'over', 'over']);
+    // Three buses, and the whole audience is out of the door before the 21:45 bus.
+    for (let n = 0; n < 60; n++) {
+      const seat = eventSeat(n, 0.4);
+      expect(seat.in).toBeGreaterThan(EVENT_DAY.buses[0]);
+      expect(seat.in).toBeLessThanOrEqual(EVENT_DAY.acts[0][0] + 0.25);
+      expect(seat.out).toBeLessThan(21.75);
+      for (const [from, to] of seat.away) expect(eventPhase(from) === 'break' && to - from === EVENT_DAY.breakFor && eventPhase(to - 0.01) === 'break').toBe(true);
+    }
+    // About half of them get up in each break.
+    const first = Array.from({ length: 40 }, (_, n) => eventSeat(n, 0.4).away.filter(([from]) => from < 14).length);
+    expect(first.reduce((a, b) => a + b, 0)).toBe(20);
+  });
+
+  it('every hall with an event takes its own technician, the one hired first for the first hall', () => {
+    const { s } = twoHalls();
+    expect(eventPlays(s).map((p) => [p.roomId, p.techId])).toEqual([['H1', 'tech-a'], ['H2', 'tech-b']]);
+    // With one technician the second hall has none.
+    const one = { ...s, employees: s.employees.filter((e) => e.id !== 'tech-b') };
+    expect(eventPlays(one).map((p) => p.techId)).toEqual(['tech-a', null]);
+    // A month with no event shows none.
+    expect(eventPlays({ ...s, day: s.day + 45 })).toEqual([]);
+  });
+
+  it('the host and the technician are at work from 10:30 until after the last act, and everyone else keeps their hours', () => {
+    const { s } = twoHalls();
+    const host = s.employees.find((e) => e.id === eventPlays(s)[0]!.hostId)!;
+    const tech = s.employees.find((e) => e.id === 'tech-a')!;
+    const plain = { ...s, ownEvents: [] } as GameState;
+    for (const person of [host, tech]) {
+      const shift = shiftOf(s, person)!;
+      expect(shift.from).toBeLessThanOrEqual(EVENT_DAY.staffFrom);
+      expect(shift.to).toBeGreaterThanOrEqual(EVENT_DAY.acts[2][1] + 0.25);
+      expect(shift.to).toBeLessThanOrEqual(OFFICE_DAY.to);
+    }
+    // Without the event they have the hours they had.
+    expect(shiftOf(plain, tech)).toEqual({ ...DAY.office, early: false });
+    for (const e of s.employees.filter((x) => x.role !== 'technician' && !eventPlays(s).some((p) => p.hostId === x.id))) expect(shiftOf(s, e)).toEqual(shiftOf(plain, e));
+    // They get to work and home like anyone, so the street sees them.
+    const trips = tripsOf(s, s.day).filter((t) => t.id === tech.id);
+    expect(trips.map((t) => t.way)).toContain('in');
+    expect(trips.find((t) => t.way === 'out')!.at).toBeGreaterThanOrEqual(EVENT_DAY.acts[2][1]);
   });
 });

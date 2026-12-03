@@ -303,12 +303,38 @@ describe('venues and the event hall (#404)', () => {
     const planned = ok(planEvent(s, { channelId: channel.id, name: 'Marathon', kind: 'charity', venue: hall, hostId: host.id, day }));
     expect(s.money - planned.money).toBe(home.total);
     expect(planned.ownEvents[0]).toMatchObject({ venue: hall, venueName: s.rooms.find((r) => r.roomId === hall)!.name, status: 'planned' });
-    expect(eventAt(planned, hall)).toBeNull();
     const held = advance(planned, 10);
     expect(held.headlines.at(-1)!.text).toContain(s.rooms.find((r) => r.roomId === hall)!.name);
     expect(eventAt(held, hall)).toMatchObject({ kind: 'charity', hostId: host.id, name: 'Marathon' });
-    expect(eventAt({ ...held, day: held.day + 1 }, hall)).toBeNull();
-    expect(eventAt({ ...held, day: held.day - 1 }, hall)).toBeNull();
+  });
+
+  it('the hall plays an event out in the whole calendar month of its date, planned or held (#537)', () => {
+    const { s, hall } = withHall(withTechnician(tvStation()), 2);
+    const channel = s.channels[0]!;
+    const host = eventHosts(s, channel)[0]!;
+    const { year, month } = toCalendarDate(s.day);
+    const first = toDay(year, month + 2, 1);
+    const day = first + 19;
+    const last = toDay(year, month + 3, 1) - 1;
+    const planned: GameState = { ...s, ownEvents: [ownEventFixture({ id: 'a', name: 'Marathon', kind: 'charity', status: 'planned', day, channelId: channel.id, venue: hall, hostId: host.id })] };
+    const at = (state: GameState, d: number) => eventAt({ ...state, day: d }, hall);
+    // From the first day of its month to the last, but not the day before or the day after.
+    for (const d of [first, first + 5, day, last]) expect(at(planned, d), `day ${d}`).toMatchObject({ kind: 'charity', hostId: host.id, name: 'Marathon' });
+    expect(at(planned, first - 1)).toBeNull();
+    expect(at(planned, last + 1)).toBeNull();
+    // Held is the same, and a channel that is closed since does not take it away: the host does not front it any more.
+    const held: GameState = { ...planned, ownEvents: planned.ownEvents.map((e) => ({ ...e, status: 'held' as const })) };
+    expect(at(held, first)).toMatchObject({ name: 'Marathon' });
+    expect(at({ ...held, channels: [] }, first)).toMatchObject({ name: 'Marathon', hostId: null });
+    // Called off, in another hall, and while the hall is let out: nothing. Let out only until the let ends.
+    expect(at({ ...planned, ownEvents: planned.ownEvents.map((e) => ({ ...e, status: 'calledOff' as const })) }, first)).toBeNull();
+    expect(eventAt({ ...planned, day: first }, 'another')).toBeNull();
+    const let_ = { id: 'l', roomId: hall, tenant: 'a podcaster', monthly: 1, startDay: first - 5, endDay: first + 4, earned: 0 };
+    expect(at({ ...planned, studioLets: [let_] }, first)).toBeNull();
+    expect(at({ ...planned, studioLets: [] }, first + 4)).toMatchObject({ name: 'Marathon' });
+    // An old save with two events in one hall in a month: the earlier counts.
+    const twice: GameState = { ...planned, ownEvents: [...planned.ownEvents, ownEventFixture({ id: 'b', name: 'Sooner', kind: 'concert', status: 'planned', day: first + 3, channelId: channel.id, venue: hall })] };
+    expect(at(twice, first)).toMatchObject({ name: 'Sooner' });
   });
 
   it('is refused for a venue too small, a hall that is not ready, let out or without a technician, and a host of another channel', () => {

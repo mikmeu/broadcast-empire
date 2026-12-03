@@ -219,11 +219,17 @@ export function eventHosts(state: GameState, channel: Channel): Employee[] {
   return state.employees.filter((e) => hostIds.includes(e.id)).sort((a, b) => b.fame - a.fame || a.id.localeCompare(b.id));
 }
 
-/** The event held in an event hall today, evening included: the channel, its kind, its name and its host. Null on any other day. */
-export function eventAt(state: GameState, roomId: string): { channel: Channel; kind: OwnEventKind; hostId: Id | null; name: string } | null {
-  const event = state.ownEvents.find((e) => e.status === 'held' && e.day === state.day && e.venue === roomId);
-  const channel = event && state.channels.find((c) => c.id === event.channelId);
-  return event && channel ? { channel, kind: event.kind, hostId: event.hostId, name: event.name } : null;
+/**
+ * The event the hall plays out in the calendar month of today (#537): planned or held, so one on the 20th is seen from the 1st, and not one
+ * that is called off. Its kind, its own name and its host, who is null if they have left, are away or have no show on the channel any more.
+ * Nothing while the hall is let out. A save with two events in a hall in a month shows the earlier.
+ */
+export function eventAt(state: GameState, roomId: string): { id: Id; kind: OwnEventKind; hostId: Id | null; name: string; day: number } | null {
+  if (letOf(state, roomId)) return null;
+  const month = monthOf(state.day);
+  let event: OwnEvent | null = null;
+  for (const e of state.ownEvents) if (e.status !== 'calledOff' && e.venue === roomId && monthOf(e.day) === month && (!event || e.day < event.day)) event = e;
+  return event ? { id: event.id, kind: event.kind, hostId: eventHostFor(state, event)?.id ?? null, name: event.name, day: event.day } : null;
 }
 
 /** What the window calls a hall: its name and its size. */
