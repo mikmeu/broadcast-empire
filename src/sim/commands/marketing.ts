@@ -5,6 +5,7 @@ import { themeWeekBlocker, themeWeekCost } from '../themeWeekBooking';
 import { channelRegions } from '../broadcast';
 import { spend, weeklyCost } from '../economy';
 import { ownEventBlocker, ownEventCost, venueName, type EventVenue } from '../ownEvents';
+import { automatingManager, automationWaiting } from '../automation';
 import { freeMarketer } from '../marketing';
 import { employeesWithDesk } from '../office';
 import { isUnlocked, lockedReason } from '../unlocks';
@@ -33,6 +34,8 @@ export function startCampaign(state: GameState, input: CampaignInput): ActionRes
     const desked = employeesWithDesk(draft);
     const marketer = freeMarketer(draft, desked);
     if (!marketer) return fail('Every marketer is busy, or none has a desk. Hire marketing staff to run more campaigns.');
+    // Starting again by itself is the Marketing manager's work (0.24.0, #511).
+    if (input.repeat && !automatingManager(draft, 'marketing', desked)) return fail(`A campaign starts again by itself only with a Marketing manager at work. ${automationWaiting(draft, 'marketing', desked) ?? ''}`.trim());
     const id = newId(draft, 'm');
     draft.campaigns.push({ id, ...input, repeat: input.repeat ?? false, marketerId: marketer.id, endDay: draft.day + input.weeks * 7 });
     return id;
@@ -54,7 +57,12 @@ export function setCampaignRepeat(state: GameState, campaignId: Id, repeat: bool
   return act(state, (draft) => {
     const campaign = draft.campaigns.find((c) => c.id === campaignId);
     if (!campaign) return fail('That campaign isn’t running.');
+    // Switching it off always works; on needs a Marketing manager at work, unless it repeated before there was one.
+    if (repeat && !campaign.keepsRepeating && !automatingManager(draft, 'marketing', employeesWithDesk(draft))) {
+      return fail(`A campaign starts again by itself only with a Marketing manager at work. ${automationWaiting(draft, 'marketing') ?? ''}`.trim());
+    }
     campaign.repeat = repeat;
+    if (!repeat) delete campaign.keepsRepeating;
   });
 }
 

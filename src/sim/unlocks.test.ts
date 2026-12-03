@@ -61,7 +61,29 @@ describe('what a new company can do (Phase 12e)', () => {
     expect(canHire(s, 'manager', 'production')).toBe(true);
     expect(canHire(s, 'manager', 'sales')).toBe(false);
     const manager = s.candidates.find((c) => c.role === 'manager' && c.department && c.department !== 'production');
-    if (manager) expect(error(hire(s, manager.id))).toMatch(/opens at level/);
+    if (manager) expect(error(hire(s, manager.id))).toMatch(/open at level/);
+  });
+
+  it('opens the heads of Marketing, Sales and HR at levels 4, 6 and 9 (#511): hiring and promotion follow them, Production and R&D stay as they were', () => {
+    expect(featureOfRole('manager', 'marketing')).toBe('marketingManager');
+    expect(featureOfRole('manager', 'sales')).toBe('salesManager');
+    expect(featureOfRole('manager', 'hr')).toBe('hrManager');
+    expect(featureOfRole('manager', 'production')).toBeNull();
+    expect(featureOfRole('manager', 'research')).toBe('research');
+    // The staff of a department open before its head.
+    expect(featureOfRole('sales')).toBe('sales');
+    expect([UNLOCKS.marketingManager.level, UNLOCKS.salesManager.level, UNLOCKS.hrManager.level]).toEqual([4, 6, 9]);
+    const s = station();
+    s.unlocked = ['sales', 'marketing', 'research'];
+    for (const department of ['marketing', 'sales', 'hr'] as const) {
+      expect(canHire(s, 'manager', department), department).toBe(false);
+      const candidate = s.candidates.find((c) => c.role === 'manager' && c.department === department);
+      if (candidate) expect(error(hire(s, candidate.id))).toBe(lockedReason(featureOfRole('manager', department)!));
+      s.unlocked.push(featureOfRole('manager', department)!);
+      expect(canHire(s, 'manager', department), department).toBe(true);
+    }
+    // HR is in the pool once a month, drawn after everyone else.
+    expect(station().candidates.filter((c) => c.department === 'hr')).toHaveLength(1);
   });
 
   it('sells the first license anywhere, and until more regions open no license outside that region', () => {

@@ -5,7 +5,7 @@
 
 import type { MilestoneId } from './milestones';
 
-export const FEATURES = ['regions', 'sales', 'marketing', 'research', 'events', 'content', 'sportsRights', 'merchandise', 'showSales', 'themeWeeks', 'secondTvLicense', 'brainstorms', 'weather', 'helicopter', 'takeovers', 'transmitters', 'wholeTakeover', 'thirdTvChannel'] as const;
+export const FEATURES = ['regions', 'sales', 'marketing', 'research', 'events', 'content', 'sportsRights', 'merchandise', 'showSales', 'themeWeeks', 'secondTvLicense', 'brainstorms', 'weather', 'helicopter', 'takeovers', 'transmitters', 'wholeTakeover', 'thirdTvChannel', 'marketingManager', 'salesManager', 'hrManager'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** A window of the game, or one of the sections of the broadcasting window: where news about something is to be found. */
@@ -45,4 +45,8 @@ export const UNLOCKS: Record<Feature, Unlock> = {
   secondTvLicense: { level: 7, name: 'A second TV channel', opens: 'more TV licenses, and a second TV channel', window: 'licenses' },
   thirdTvChannel: { level: 12, name: 'A third TV channel', opens: 'a third TV channel, for the TV licenses the authority issues late', window: 'licenses' },
   themeWeeks: { level: 8, name: 'Theme weeks', plural: true, opens: 'booking a theme week on a radio channel', window: 'marketing' },
+  // The managers who take work off your hands (0.24.0, #511): see sim/automation.ts.
+  marketingManager: { level: 4, name: 'Marketing managers', plural: true, opens: 'a head of Marketing, who starts campaigns again by themselves', window: 'marketing' },
+  salesManager: { level: 6, name: 'Sales managers', plural: true, opens: 'a head of Sales, who signs sponsors and buys merchandise again by themselves', window: 'sales' },
+  hrManager: { level: 9, name: 'HR managers', plural: true, opens: 'a head of HR, who takes on temps by themselves', window: 'staff' },
 };

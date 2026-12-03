@@ -61,6 +61,61 @@ describe('marketing', () => {
   });
 });
 
+describe('repeating campaigns need a Marketing manager (#511)', () => {
+  /** A marketer and a head of Marketing at work, and a campaign. `head` false: no head. */
+  function running(head: boolean): GameState {
+    let s = tick(station());
+    s = hireTest(s, { role: 'marketing', skill: 100 });
+    if (head) s = hireTest(s, { role: 'manager', department: 'marketing', skill: 80 });
+    return ok(startCampaign(s, { targetId: s.channels[0]!.id, audience: 'all', weeklyBudget: MARKETING.budgets[0]!, weeks: 4 }));
+  }
+
+  it('cannot be set to repeat without a head of Marketing at work, but can be switched off', () => {
+    let s = running(false);
+    const id = s.campaigns[0]!.id;
+    expect(error(setCampaignRepeat(s, id, true))).toMatch(/only with a Marketing manager at work.*hire one/);
+    const free = hireTest(tick(station()), { role: 'marketing', skill: 100 });
+    expect(error(startCampaign(free, { targetId: free.channels[0]!.id, audience: 'all', weeklyBudget: MARKETING.budgets[0]!, weeks: 4, repeat: true }))).toMatch(/Marketing manager/);
+    s = ok(setCampaignRepeat(s, id, false));
+    expect(s.campaigns[0]!.repeat).toBe(false);
+  });
+
+  it('starts again by itself with a head at work', () => {
+    let s = running(true);
+    const id = s.campaigns[0]!.id;
+    const end = s.campaigns[0]!.endDay;
+    s = ok(setCampaignRepeat(s, id, true));
+    s = advance(s, 4 * 7 + 1);
+    expect(s.campaigns[0]!.endDay).toBe(end + 28);
+  });
+
+  it('ends when the head goes, and says why; the setting is kept meanwhile', () => {
+    let s = running(true);
+    const id = s.campaigns[0]!.id;
+    s = ok(setCampaignRepeat(s, id, true));
+    s.employees = s.employees.filter((e) => e.role !== 'manager');
+    expect(s.campaigns[0]!.repeat).toBe(true);
+    s = advance(s, 4 * 7 + 1);
+    expect(s.campaigns).toEqual([]);
+    const texts = s.messages.map((m) => m.text);
+    expect(texts.some((t) => /no Marketing manager is at work to do it/.test(t))).toBe(true);
+    expect(texts.some((t) => /has ended: no Marketing manager was at work to start it again/.test(t))).toBe(true);
+  });
+
+  it('a campaign that repeated before keeps going without a head, until it is switched off', () => {
+    let s = running(false);
+    s.campaigns[0]!.repeat = true;
+    s.campaigns[0]!.keepsRepeating = true;
+    const end = s.campaigns[0]!.endDay;
+    expect(setCampaignRepeat(s, s.campaigns[0]!.id, true).ok).toBe(true);
+    s = advance(s, 4 * 7 + 1);
+    expect(s.campaigns[0]!.endDay).toBe(end + 28);
+    s = ok(setCampaignRepeat(s, s.campaigns[0]!.id, false));
+    expect(s.campaigns[0]!.keepsRepeating).toBeUndefined();
+    expect(error(setCampaignRepeat(s, s.campaigns[0]!.id, true))).toMatch(/Marketing manager/);
+  });
+});
+
 // From version013.
 {
   function ok(result: ActionResult): GameState & { lastId?: string } {
@@ -97,6 +152,9 @@ describe('marketing', () => {
         s = ok(extendCampaign(s, id, 4));
         expect(s.campaigns[0]!.endDay).toBe(end + 28);
         expect(extendCampaign(s, id, 3).ok).toBe(false);
+        // Starting again by itself is a Marketing manager's work (0.24.0, #511).
+        s.employees.push({ ...structuredClone(s.employees[0]!), id: 'head', name: 'Head', role: 'manager', department: 'marketing', skill: 80, desk: null, away: null, trainingUntil: null, leaving: null });
+        s = ok(autoPlaceFurniture(s, s.rooms.find((r) => r.type === deskRoomFor('manager'))?.roomId ?? s.rooms[0]!.roomId, deskFor('manager')));
         s = ok(setCampaignRepeat(s, id, true));
         s = advance(s, 8 * 7 + 1);
         expect(s.campaigns).toHaveLength(1);

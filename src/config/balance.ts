@@ -191,6 +191,8 @@ export const JOURNALIST_CANDIDATES = 2;
 export const METEOROLOGIST_CANDIDATES = 2;
 /** Psychologists in the hiring pool each month (0.22.0, #259), drawn after the meteorologists. */
 export const PSYCHOLOGIST_CANDIDATES = 1;
+/** The heads of HR in the hiring pool each month (0.24.0, #511). */
+export const HR_CANDIDATES = 1;
 /**
  * Psychologists and the host who is unsafe to work with (0.22.0, #259). A psychologist at a desk cuts the chance a reality
  * show is sued for an injury by `injuryCut` (the best one counts, less for a weak or unhappy one). Once in `everyYears`
@@ -1559,6 +1561,20 @@ export const POACH = {
   poolRaise: 1.15,
   /** …and signs with the rival on this day of the month if you haven't hired them (0.23.0, #415). */
   poolDay: 15,
+  /** Rivals go after a manager (a channel manager, or the head of a department but Talent) whose skill is above this (0.24.0, #511). */
+  managerSkill: 70,
+};
+
+// --- Managers who automate (0.24.0, #511) ---
+
+export const AUTOMATION = {
+  /** A manager automates their part of the work when their skill at work is above this. */
+  skillAbove: 50,
+  /** The Sales manager buys nothing if it would leave less cash than this many days of running costs. */
+  reserveDays: 7,
+  /** What an item restocks at, until the player says otherwise: under this many units, buy this many boxes. */
+  restockUnder: 25,
+  restockBoxes: 1,
 };
 
 // --- Milestones (the list is in config/milestones.ts) ---

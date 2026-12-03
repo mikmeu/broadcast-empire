@@ -137,20 +137,45 @@ export function buyBlocker(state: GameState, itemId: Id, count = 1): string | nu
 /** Buys boxes of an item: each holds MERCH.box units. They come on a van the next day, and the post room sorts them into storage. Any whole number of boxes from 1. */
 export function buyBoxes(state: GameState, itemId: Id, count: number): ActionResult {
   return act(state, (draft) => {
-    if (!Number.isInteger(count) || count < 1) return fail('Buy at least one box.');
-    const blocked = buyBlocker(draft, itemId, count);
-    if (blocked) return fail(blocked);
-    const item = draft.merch.items.find((i) => i.id === itemId)!;
-    const cost = boxPrice(draft, item)! * count;
-    const paid = pay(draft, cost, 'merchStock');
-    if (paid) return fail(`Not enough money (${formatEuro(cost)} needed).`);
-    // The boxes come on a van of the next day and the post room sorts them into storage (0.24.0, #523).
-    const lots = draft.merch.deliveries.ordered;
-    const same = lots.find((l) => l.item === itemId && l.day === draft.day);
-    if (same) {
-      same.units += count * MERCH.box;
-      same.paid += cost;
-    } else lots.push({ item: itemId, units: count * MERCH.box, paid: cost, day: draft.day });
+    const refused = orderBoxes(draft, itemId, count);
+    if (refused) return fail(refused);
+  });
+}
+
+/**
+ * Buys the boxes, with the checks, the price and the van of the button (0.24.0, #511: the Sales manager buys through it too). Returns what
+ * the order cost, or why it was not placed.
+ */
+export function orderBoxes(draft: GameState, itemId: Id, count: number): string | null {
+  if (!Number.isInteger(count) || count < 1) return 'Buy at least one box.';
+  const blocked = buyBlocker(draft, itemId, count);
+  if (blocked) return blocked;
+  const item = draft.merch.items.find((i) => i.id === itemId)!;
+  const cost = boxPrice(draft, item)! * count;
+  const paid = pay(draft, cost, 'merchStock');
+  if (paid) return `Not enough money (${formatEuro(cost)} needed).`;
+  // The boxes come on a van of the next day and the post room sorts them into storage (0.24.0, #523).
+  const lots = draft.merch.deliveries.ordered;
+  const same = lots.find((l) => l.item === itemId && l.day === draft.day);
+  if (same) {
+    same.units += count * MERCH.box;
+    same.paid += cost;
+  } else lots.push({ item: itemId, units: count * MERCH.box, paid: cost, day: draft.day });
+  return null;
+}
+
+/** Sets when the Sales manager buys boxes of an item again, or null to switch it off (0.24.0, #511). */
+export function setRestock(state: GameState, itemId: Id, restock: { under: number; boxes: number } | null): ActionResult {
+  return act(state, (draft) => {
+    const item = draft.merch.items.find((i) => i.id === itemId);
+    if (!item) return fail('That item doesn’t exist.');
+    if (restock === null) {
+      delete item.restock;
+      return;
+    }
+    if (!Number.isInteger(restock.under) || restock.under < 1) return fail('Buy again when there are at least 1 unit left.');
+    if (!Number.isInteger(restock.boxes) || restock.boxes < 1) return fail('Buy at least one box.');
+    item.restock = { under: restock.under, boxes: restock.boxes };
   });
 }
 

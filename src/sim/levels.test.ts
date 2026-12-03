@@ -113,9 +113,9 @@ describe('company levels (#205)', () => {
 
   it('describes what a level opens', () => {
     expect(opensText(2)).toBe('marketing');
-    expect(opensText(4)).toBe('the content market and floor 2 of the office');
+    expect(opensText(4)).toBe('the content market, marketing managers and floor 2 of the office');
     expect(opensText(7)).toBe('selling shows and a second tv channel');
-    expect(opensText(9)).toBe('merchandise and the weather studio');
+    expect(opensText(9)).toBe('merchandise, the weather studio and HR managers');
     expect(opensText(10)).toBe('the traffic helicopter and floor 5 of the office');
   });
 

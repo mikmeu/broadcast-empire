@@ -13,14 +13,15 @@ import { featureOfRole, isUnlocked, lockedReason } from './unlocks';
 import { workFactor } from './upkeep';
 import { addMessage, type Department, type Employee, type GameState, type Id, type RentedRoom, type Role } from './state';
 
-/** Roles a department manager leads. */
-const DEPARTMENT_ROLE: Record<Department, Role> = { production: 'production', sales: 'sales', marketing: 'marketing', research: 'researcher' };
+/** Roles a department manager leads. HR (0.24.0, #511) has no team: no skill boost, no meetings. */
+const DEPARTMENT_ROLE: Record<Exclude<Department, 'hr'>, Role> = { production: 'production', sales: 'sales', marketing: 'marketing', research: 'researcher' };
 
 export const DEPARTMENT_NAMES: Record<Department, string> = {
   production: 'Production',
   sales: 'Sales',
   marketing: 'Marketing',
   research: 'R&D',
+  hr: 'HR',
 };
 
 /** The manager leading a department, if they have a desk. */
@@ -190,7 +191,7 @@ export function finishTraining(draft: GameState, rng: Rng): void {
 }
 
 function managedSkill(state: GameState, employee: Employee, desked: Desks): number {
-  const department = (Object.keys(DEPARTMENT_ROLE) as Department[]).find((d) => DEPARTMENT_ROLE[d] === employee.role);
+  const department = (Object.keys(DEPARTMENT_ROLE) as Exclude<Department, 'hr'>[]).find((d) => DEPARTMENT_ROLE[d] === employee.role);
   const manager = department && managerOf(state, department, desked);
   if (!manager) return skillAtWork(employee);
   const team = state.employees
