@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MORALE, COOKS, POST, SUPPORT } from '../config/balance';
+import { BARE, MORALE, COOKS, POST, SUPPORT } from '../config/balance';
 import { setRoomType, type ActionResult, buildRoom, hire } from './actions';
 import { autoPlaceFurniture, rentRoom, addMissingEquipment, withoutRecordRooms } from './fixtures';
 import { sensibleBot } from './bots';
@@ -60,7 +60,8 @@ describe('playtest fixes (Phase 12a)', () => {
     for (const type of ['canteenTable', 'coffeeMachine', 'fridge', 'counter', 'counter'] as const) s = ok(autoPlaceFurniture(s, 'G', type));
     for (let day = 0; day < 21; day++) s = tick(s);
     // Most of the way to what the canteen gives within three weeks (since 0.15.0 the canteen alone gives less).
-    expect(average(s)).toBeGreaterThan(60 + 0.6 * MORALE.canteenBonus * canteenCoverage(s));
+    // The station has 11 staff and bare rooms (up to 3 × BARE.perMissing each, #515): the canteen's share is what is left over.
+    expect(average(s)).toBeGreaterThan(60 + 0.6 * (MORALE.canteenBonus * canteenCoverage(s) - 3 * BARE.perMissing));
   });
 });
 

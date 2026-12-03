@@ -5,7 +5,7 @@
 // kept in as few rooms as it can be (the command `seatTeams` uses it).
 
 import { TOGETHER } from '../config/balance';
-import { deskOf, isBroken, needsDesk, ownDesk, ownerOf, type Desks } from './office';
+import { deskOf, employeesWithDesk, isBroken, needsDesk, ownDesk, ownerOf, type Desks } from './office';
 import type { Employee, GameState, Id, TeamId } from './state';
 import { TEAMS, teamOf } from './teams';
 
@@ -71,6 +71,8 @@ export function splitTeams(state: GameState, desked: Desks): TeamRooms[] {
  * then to the room with the most places left. Workstations that are broken are left out. The newest come first.
  */
 export function seatingPlan(state: GameState): Map<Id, Id> {
+  // Only people who have a desk today are moved: whoever there is no desk for (see `employeesWithDesk`) stays without, so nobody loses theirs.
+  const desked = employeesWithDesk(state);
   const free = new Map<string, { itemId: Id; tier: number }[]>();
   for (const room of state.rooms) {
     if (room.type !== 'office') continue;
@@ -84,7 +86,7 @@ export function seatingPlan(state: GameState): Map<Id, Id> {
   }
 
   const teams = new Map<TeamId | 'other', Employee[]>();
-  for (const e of state.employees) if (atWorkstation(e)) teams.set(departmentOf(e) ?? 'other', [...(teams.get(departmentOf(e) ?? 'other') ?? []), e]);
+  for (const e of state.employees) if (atWorkstation(e) && desked.has(e.id)) teams.set(departmentOf(e) ?? 'other', [...(teams.get(departmentOf(e) ?? 'other') ?? []), e]);
 
   const plan = new Map<Id, Id>();
   const order = [...teams].sort(([, a], [, b]) => b.length - a.length);

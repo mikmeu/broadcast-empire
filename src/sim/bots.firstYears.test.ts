@@ -406,7 +406,8 @@ describe('the test players train, coach and promote (#455)', () => {
 
   it('has a psychologist coach an unsafe host instead of letting them go, and lets the psychologist go afterwards', () => {
     const start = prepared();
-    const host = onAir(start).map((x) => start.employees.find((e) => e.id === x.hostId)!)[0]!;
+    // The strongest host on the air: the bot swaps its weakest for a better candidate, and this test is about coaching, not that.
+    const host = onAir(start).map((x) => start.employees.find((e) => e.id === x.hostId)!).sort((a, b) => b.skill - a.skill)[0]!;
     const psychologist = { ...host, id: 'c-psy', name: 'Dr Psy', role: 'psychologist', specialties: [] } as unknown as GameState['candidates'][number];
     const unsafe = { ...start, candidates: [...start.candidates, psychologist], employees: start.employees.map((e) => (e.id === host.id ? { ...e, conduct: { since: start.day, coachedUntil: null } } : e)) };
     const coached = tick(growthBot(unsafe));
@@ -560,7 +561,10 @@ describe('the test players use social accounts, tone, the ad dial, breaking news
     const normal = { ...start, shows: start.shows.map((x) => ({ ...x, tone: 'normal' as const })) };
     const bold = growthBot({ ...normal, money: RICH });
     expect(sueable(bold).length).toBeGreaterThan(0);
-    expect(sueable(bold).every((x) => x.tone === 'bold')).toBe(true);
+    // A show with a case already pending stays normal, as below: how the game went decides whether there is one.
+    const free = (s: GameState) => sueable(s).filter((x) => !s.lawsuits.some((l) => l.showId === x.id));
+    expect(free(bold).length).toBeGreaterThan(0);
+    expect(free(bold).every((x) => x.tone === 'bold')).toBe(true);
     const target = sueable(bold)[0]!;
     const sued = { ...bold, lawsuits: [{ id: 'l1', showId: target.id, showName: target.name, source: 'libel' as const, claim: 1_000, filedOn: bold.day, courtOn: bold.day + 30, channelId: null }] };
     const back = growthBot({ ...sued, money: RICH });
