@@ -96,7 +96,7 @@ import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { repayLoan, takeLoan } from './commands/money';
 import { addMissingEquipment, autoPlaceFurniture } from './fixtures';
 import { EVENT_SIZE } from '../config/venues';
-import { eventHosts, firstEventDay, ownEventBlocker, ownEventCost } from './ownEvents';
+import { eventHosts, eventKindsFor, firstEventDay, ownEventBlocker, ownEventCost } from './ownEvents';
 import { TECHS, type TechId } from '../config/tech';
 import { decadeBlocker, nextDecade, outdatedItems, researchBlocker } from './tech';
 import { freeLicenses, licensePrice, playerLicenseMonthly, playerLicensePrice } from './licenses';
@@ -743,7 +743,7 @@ function keepHosts(state: GameState): GameState {
 const EVENT_SPARE_MULTIPLE = 10;
 
 /**
- * Once a year per channel, plans a concert for the first date that can be booked (a week ahead) when the cash above its dividend
+ * Once a year per channel, plans the cheapest event it can hold (a concert on most) for the first date that can be booked (a week ahead) when the cash above its dividend
  * reserve is ten times its cost. Events pay in prestige, not profit (#434):
  * the biggest ones cost €82 to €124 million a game and earned next to nothing,
  * so the test players only take the cheap prestige.
@@ -751,8 +751,10 @@ const EVENT_SPARE_MULTIPLE = 10;
 function stageEvents(state: GameState): GameState {
   if (leftOut('events')) return state;
   let s = state;
-  const kind: OwnEventKind = 'concert';
   for (const channel of s.channels) {
+    // The cheapest kind the channel can hold, never a debate (it needs a campaign); they don't broadcast on a second channel (#536).
+    const kind: OwnEventKind | undefined = eventKindsFor(s, channel).filter((k) => k !== 'debate').sort((a, b) => OWN_EVENTS[a].costPerRegion - OWN_EVENTS[b].costPerRegion)[0];
+    if (!kind) continue;
     const spare = s.money - dividendReserve(s);
     // They hold it at the outside venue that fits the kind, with their most famous host (0.22.0, #404).
     const hostId = eventHosts(s, channel)[0]?.id ?? null;
@@ -760,7 +762,7 @@ function stageEvents(state: GameState): GameState {
     const day = firstEventDay(s);
     // At most one a year, as before the limit was two: none planned or held in the last 365 days.
     if (s.ownEvents.some((e) => e.channelId === channel.id && e.status !== 'calledOff' && e.day > s.day - DAYS_PER_YEAR)) continue;
-    if (OWN_EVENTS[kind] && cost * EVENT_SPARE_MULTIPLE <= spare && !ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId, day)) s = attempt(s, (x) => planEvent(x, { channelId: channel.id, name: `${channel.name} Concert`, kind, venue: EVENT_SIZE[kind], hostId, day }));
+    if (cost * EVENT_SPARE_MULTIPLE <= spare && !ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId, day)) s = attempt(s, (x) => planEvent(x, { channelId: channel.id, name: `${channel.name} ${OWN_EVENTS[kind].name}`, kind, venue: EVENT_SIZE[kind], hostId, day }));
   }
   return s;
 }

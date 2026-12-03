@@ -6,7 +6,7 @@ import { formatDate, toCalendarDate } from './calendar';
 import { channelRegions } from './broadcast';
 import { spend } from './economy';
 import { shops } from './merchandise';
-import { eventHostFor, eventStopper, isOutside } from './ownEvents';
+import { broadcastStopper, eventHostFor, eventStopper, isOutside } from './ownEvents';
 import { isUnlocked } from './unlocks';
 import { addHeadline, addMessage, type GameState, type OwnEvent } from './state';
 
@@ -18,8 +18,26 @@ export function callOffEvent(draft: GameState, event: OwnEvent, reason: string):
   addMessage(draft, 'warning', `“${event.name}” on ${formatDate(event.day)} is called off: ${reason} What you paid, €${event.cost.total.toLocaleString('en-IE')}, is back in the bank.`, undefined, undefined, 'marketing');
 }
 
+/** Takes a second channel off a planned event, as it is closed: the event stays, and the fee comes back. */
+export function dropBroadcast(draft: GameState, event: OwnEvent, reason: string): void {
+  spend(draft, -event.cost.broadcast, 'events');
+  addMessage(draft, 'warning', `“${event.name}” on ${formatDate(event.day)} will not be broadcast on ${event.broadcastName}: ${reason} The fee, €${event.cost.broadcast.toLocaleString('en-IE')}, is back in the bank.`, undefined, undefined, 'marketing');
+  event.cost = { ...event.cost, total: event.cost.total - event.cost.broadcast, broadcast: 0 };
+  event.broadcastOn = null;
+}
+
 /** The rewards of an event that goes ahead on its day: reputation, the host's fame and prestige. */
 function holdEvent(draft: GameState, event: OwnEvent): void {
+  // The second channel can't carry it (closed or off the air): it goes on without it, and the fee comes back.
+  const dropped = broadcastStopper(draft, event);
+  let noSecond = '';
+  if (dropped) {
+    spend(draft, -event.cost.broadcast, 'events');
+    event.cost = { ...event.cost, total: event.cost.total - event.cost.broadcast, broadcast: 0 };
+    noSecond = ` It was not broadcast: ${event.broadcastName} ${dropped}. That fee is back in the bank.`;
+    event.broadcastOn = null;
+  }
+  const second = draft.channels.find((c) => c.id === event.broadcastOn);
   const channel = draft.channels.find((c) => c.id === event.channelId)!;
   const spec = OWN_EVENTS[event.kind];
   const now = channelRegions(draft, channel.id);
@@ -40,10 +58,10 @@ function holdEvent(draft: GameState, event: OwnEvent): void {
   const prestige = spec.prestigePerRegion * regions.length;
   draft.prestige += prestige;
   event.status = 'held';
-  event.result = `Reputation up${host ? `, ${host.name} more famous` : ''}, ${prestige} prestige.`;
-  addHeadline(draft, `${channel.name} holds “${event.name}”, a ${spec.name.toLowerCase()} at ${event.venueName}${host ? `, presented by ${host.name}` : ''}.`);
+  event.result = `Reputation up${host ? `, ${host.name} more famous` : ''}, ${prestige} prestige${second ? `. Broadcast on ${second.name}` : ''}${dropped ? `. Not broadcast on ${event.broadcastName}, which ${dropped}` : ''}.`;
+  addHeadline(draft, `${channel.name} holds “${event.name}”, a ${spec.name.toLowerCase()} at ${event.venueName}${host ? `, presented by ${host.name}` : ''}${second ? `, broadcast on ${second.name}` : ''}.`);
   const shopBusy = !isOutside(event.venue) && isUnlocked(draft, 'merchandise') && shops(draft).length > 0 ? ' The gift shop is busier today and tomorrow.' : '';
-  addMessage(draft, 'good', `“${event.name}” at ${event.venueName} was a success: ${channel.name}’s reputation is up${host ? `, ${host.name} is more famous` : ''}, and you earned ${prestige} prestige.${noHost}${shopBusy}`, undefined, undefined, 'marketing');
+  addMessage(draft, 'good', `“${event.name}” at ${event.venueName} was a success: ${channel.name}’s reputation is up${host ? `, ${host.name} is more famous` : ''}, and you earned ${prestige} prestige.${second ? ` ${second.name} broadcast it, and its evening show draws more today.` : ''}${noSecond}${noHost}${shopBusy}`, undefined, undefined, 'marketing');
 }
 
 /** Daily, on the new day: holds the events of today (or calls them off), warns a week ahead of what would stop one, and drops the old ones. */
@@ -55,8 +73,10 @@ export function runOwnEvents(draft: GameState): void {
       if (stopper) callOffEvent(draft, event, stopper);
       else holdEvent(draft, event);
     } else if (event.day === draft.day + OWN_EVENT_LIMITS.warnDays) {
-      const stopper = eventStopper(draft, event);
+      const stopper = eventStopper(draft, event, true);
+      const secondStopper = broadcastStopper(draft, event);
       if (stopper) addMessage(draft, 'warning', `“${event.name}” is a week away (${formatDate(event.day)}), but ${stopper.charAt(0).toLowerCase()}${stopper.slice(1)} Put it right in time, or the event is called off and refunded.`, undefined, undefined, 'marketing');
+      else if (secondStopper) addMessage(draft, 'warning', `“${event.name}” is a week away (${formatDate(event.day)}), but ${event.broadcastName} ${secondStopper}. Put it right in time, or the event goes ahead without the broadcast and the fee is refunded.`, undefined, undefined, 'marketing');
       else if (event.hostId !== null && !eventHostFor(draft, event)) addMessage(draft, 'warning', `“${event.name}” is a week away (${formatDate(event.day)}), but its host can’t come now. It will go ahead without a host, and the host’s fee is refunded.`, undefined, undefined, 'marketing');
     }
   }

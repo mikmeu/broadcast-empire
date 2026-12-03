@@ -28,7 +28,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 99;
+export const SAVE_VERSION = 100;
 
 export interface SaveFile {
   version: number;
@@ -1117,6 +1117,18 @@ const MIGRATIONS: Record<number, Migration> = {
       });
     }
     s.ownEvents.sort((a: any, b: any) => a.day - b.day);
+    return s;
+  },
+  // Kinds by channel and a second channel to broadcast on (0.24.0, #536): the telethon is the charity event; no event is broadcast elsewhere yet, so no fee was paid.
+  // Names the player gave stay, and so do planned events of a kind their channel can no longer hold.
+  99: (old) => {
+    const s = structuredClone(old) as any;
+    for (const e of s.ownEvents ?? []) {
+      if (e.kind === 'telethon') e.kind = 'charity';
+      e.broadcastOn = null;
+      e.broadcastName = null;
+      e.cost = { ...e.cost, broadcast: 0 };
+    }
     return s;
   },
 };

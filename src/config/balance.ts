@@ -1,7 +1,7 @@
 // All balance and tuning numbers live here (see prompt.md, "How to use this document").
 
 import type { SportsEventKind } from './events';
-import type { GenreId } from './genres';
+import type { GenreGroup, GenreId } from './genres';
 import type { Medium, RegionId } from './world';
 import type { Personality } from './rivals';
 
@@ -1380,7 +1380,7 @@ export const BREAKING = {
 
 // --- The player's own events ---
 
-export type OwnEventKind = 'concert' | 'gala' | 'telethon';
+export type OwnEventKind = 'concert' | 'awardShow' | 'gala' | 'charity' | 'qa' | 'symposium' | 'debate' | 'ceremony';
 
 /**
  * Events the player stages on a channel. Cost and prestige are per region the
@@ -1396,9 +1396,38 @@ export const PRESTIGE = { full: 200, poachCut: 0.6, hostDiscount: 0.1 };
 
 export const OWN_EVENTS: Record<OwnEventKind, { name: string; costPerRegion: number; reputation: number; fame: number; prestigePerRegion: number }> = {
   concert: { name: 'Concert', costPerRegion: 30_000, reputation: 0.05, fame: 5, prestigePerRegion: 1 },
+  qa: { name: 'Q&A', costPerRegion: 30_000, reputation: 0.05, fame: 5, prestigePerRegion: 1 },
+  symposium: { name: 'Symposium', costPerRegion: 60_000, reputation: 0.07, fame: 7, prestigePerRegion: 2 },
+  ceremony: { name: 'Ceremony', costPerRegion: 80_000, reputation: 0.09, fame: 9, prestigePerRegion: 3 },
   gala: { name: 'Gala', costPerRegion: 100_000, reputation: 0.1, fame: 10, prestigePerRegion: 4 },
-  telethon: { name: 'Telethon', costPerRegion: 300_000, reputation: 0.18, fame: 18, prestigePerRegion: 15 },
+  debate: { name: 'Political debate', costPerRegion: 120_000, reputation: 0.12, fame: 12, prestigePerRegion: 5 },
+  awardShow: { name: 'Award show', costPerRegion: 150_000, reputation: 0.12, fame: 12, prestigePerRegion: 6 },
+  charity: { name: 'Charity event', costPerRegion: 300_000, reputation: 0.18, fame: 18, prestigePerRegion: 15 },
 };
+
+/**
+ * Which events a channel can hold (0.24.0, #536), by what it specialises in (3 of its 5 slots in one group of genres) and its medium.
+ * A channel that specialises in nothing holds the 'none' kinds of its medium. The specialisation counts when you plan: a schedule that
+ * changes later does not stop an event that is planned.
+ */
+export const EVENT_KINDS: { specialization: Partial<Record<GenreGroup, OwnEventKind[]>>; none: Record<'radio' | 'tv', OwnEventKind[]> } = {
+  specialization: {
+    Music: ['concert', 'awardShow'],
+    'News & Talk': ['qa', 'symposium', 'debate'],
+    Entertainment: ['gala', 'awardShow'],
+    Fiction: ['gala'],
+    Factual: ['gala'],
+    Sports: ['ceremony'],
+  },
+  none: { tv: ['concert', 'gala', 'charity'], radio: ['concert'] },
+};
+
+/**
+ * An event can be broadcast on a second channel of the player's (#536): a Music channel on another TV channel, a News & Talk channel on one
+ * of the other medium. The second channel pays `feePerRegion` per region of its own, and its evening slot draws `lift` times the appeal that
+ * day, if a real show is on in it. That is all it gets: no reputation, fame or prestige, and no use of its events of the year.
+ */
+export const EVENT_BROADCAST = { feePerRegion: 5_000, lift: 1.25, slot: 3 };
 /**
  * What an event costs (0.22.0, #404), per region the channel broadcasts in: the venue's rent and the catering add up to
  * the `costPerRegion` of the event. In your own event hall there is no rent, and the catering is `homeCatering` of
