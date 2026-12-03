@@ -6,10 +6,12 @@ import { cancelEvent, planEvent } from '../../sim/actions';
 import { formatDate, toCalendarDate, toDay } from '../../sim/calendar';
 import { channelSpecialization } from '../../sim/broadcast';
 import { broadcastChoices, debateWindow, eventHalls, eventHosts, eventKindsFor, firstEventDay, hallLabel, hallSeating, hostFee, isOutside, kindsLine, lastEventDay, ownEventBlocker, ownEventCost, ownEventPrestige, ownEventsIn, plannedEvents } from '../../sim/ownEvents';
+import { GRADE_NAMES, reviewGrade, reviewOf, rewardShare, scaledPrestige } from '../../sim/eventReview';
 import { shops } from '../../sim/merchandise';
 import { isUnlocked } from '../../sim/unlocks';
 import type { GameState, OwnEvent } from '../../sim/state';
 import { Empty, LockNote, Panel, Tag } from '../components';
+import { ReviewLine, gradeTone } from '../EventNeeds';
 import { formatMoney } from '../format';
 import { useGame, useGameStore } from '../store';
 
@@ -83,6 +85,11 @@ function PlanEvent({ game }: { game: GameState }) {
   const spec = OWN_EVENTS[kind];
   const years = [...new Set([first.year, toCalendarDate(lastEventDay(game)).year])];
   const thisYear = toCalendarDate(day).year;
+  // In your own hall the rewards follow what it has for its audience (#538): what it would give now, with the full figure beside it when that is less.
+  const hall = isOutside(venue) ? undefined : halls.find((h) => h.roomId === venue);
+  const review = hall ? reviewOf(game, hall) : null;
+  const share = review ? rewardShare(review.score) : 1;
+  const fullPrestige = ownEventPrestige(game, channel, kind);
 
   return (
     <Panel title="Plan an event" help="prestige" actions={<span className="muted small">{game.prestige} prestige so far</span>}>
@@ -169,9 +176,10 @@ function PlanEvent({ game }: { game: GameState }) {
             <span>Rent {formatMoney(cost.rent)}</span>·<span>Catering {formatMoney(cost.catering)}</span>·<span>Host {formatMoney(cost.host)}</span>{mayBroadcast && <>·<span>Broadcast {formatMoney(cost.broadcast)}</span></>}
           </div>
           <div className="row muted small">
-            <span>Reputation +{Math.round(spec.reputation * 100)}</span>·<span>Host fame +{spec.fame}</span>·
-            <span>{ownEventPrestige(game, channel, kind)} prestige</span>
+            <span>Reputation +{figure(spec.reputation * 100, share)}</span>·<span>Host fame +{figure(spec.fame, share)}</span>·
+            <span>{review ? figure(fullPrestige, share, scaledPrestige(fullPrestige, review.score)) : fullPrestige} prestige</span>
           </div>
+          {review && hall && <ReviewLine review={review} />}
         </article>
         {blocker && <p className="muted small">{blocker}</p>}
         <button className="primary" type="submit" data-guide="plan-event" disabled={blocker !== null || !name.trim()} title={blocker ?? undefined}>
@@ -180,6 +188,13 @@ function PlanEvent({ game }: { game: GameState }) {
       </form>
     </Panel>
   );
+}
+
+/** A figure scaled by the review's share, with the full one beside it when it is less: “3 (of 5)”. */
+function figure(full: number, share: number, scaled?: number): string {
+  const now = scaled ?? Math.round(full * share * 10) / 10;
+  const whole = Math.round(full * 10) / 10;
+  return now < whole ? `${now} (of ${whole})` : `${whole}`;
 }
 
 function where(event: OwnEvent) {
@@ -196,6 +211,7 @@ function Planned({ game }: { game: GameState }) {
       ) : (
         planned.map((event) => {
           const host = game.employees.find((e) => e.id === event.hostId);
+          const hall = isOutside(event.venue) ? undefined : game.rooms.find((r) => r.roomId === event.venue);
           return (
             <article className="deal-card" key={event.id}>
               <header>
@@ -205,6 +221,7 @@ function Planned({ game }: { game: GameState }) {
               <div className="row muted small">
                 <span>{where(event)}</span>·<span>{host ? `host ${host.name}` : 'no host'}</span>·<span>paid {formatMoney(event.cost.total)}</span>
               </div>
+              {hall && <ReviewLine review={reviewOf(game, hall)} />}
               <button onClick={() => run((s) => cancelEvent(s, event.id))} disabled={event.day <= game.day}>
                 Cancel it and get {formatMoney(event.cost.total)} back
               </button>
@@ -231,6 +248,7 @@ function Past({ game }: { game: GameState }) {
             </header>
             <div className="row muted small">
               <span>{where(event)}</span>·{event.status === 'held' ? <Tag tone="good">Held</Tag> : <Tag tone="warning">Called off</Tag>}
+              {event.review && <>·<Tag tone={gradeTone(reviewGrade(event.review))}>{GRADE_NAMES[reviewGrade(event.review)]}</Tag></>}
             </div>
             {event.result && <p className="muted small">{event.result}</p>}
           </article>
