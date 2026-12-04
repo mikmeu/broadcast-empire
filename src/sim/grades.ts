@@ -3,7 +3,7 @@
 // HR manager), one grade at a time, and paid more for it. Someone short of the grade their skill wants loses morale (see `ambition` in upkeep.ts).
 // Nothing here draws a random number.
 
-import { GRADES } from '../config/balance';
+import { CAMPAIGN_MEDIA, GRADES, type CampaignMedium } from '../config/balance';
 import { salaryFor } from './economy';
 import type { Employee, GameState, Person, Role, Seniority } from './state';
 
@@ -66,9 +66,9 @@ export function salesJobFactor(e: Pick<Employee, 'role' | 'seniority' | 'salesJo
   return GRADES.work.shortFactor ** short;
 }
 
-/** The most a marketer may run a week (0.24.0, #559). Without a grade, any budget. */
-export function campaignCap(e: Pick<Employee, 'seniority'>): number {
-  return e.seniority ? GRADES.work.campaign[e.seniority] : Infinity;
+/** Whether a marketer's grade is enough to lead a medium (0.24.0, #566). Without a grade, any medium. */
+export function mayLead(e: Pick<Employee, 'seniority'>, medium: CampaignMedium): boolean {
+  return !e.seniority || THREE.indexOf(e.seniority) >= THREE.indexOf(CAMPAIGN_MEDIA[medium].grade);
 }
 
 /** Whether someone is senior, or has no grade (an old test person). */

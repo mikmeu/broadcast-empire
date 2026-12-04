@@ -4,7 +4,7 @@
 // are built in newGame.ts.
 
 import type { Look } from '../config/looks';
-import type { Difficulty, MerchKind, OwnEventKind, ThemeWeekKind } from '../config/balance';
+import type { CampaignMedium, Difficulty, MerchKind, OwnEventKind, ThemeWeekKind } from '../config/balance';
 import type { Format, GenreId } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
 import type { MapFile } from '../mods/mapFile';
@@ -709,22 +709,31 @@ export interface Relation {
   points: number;
 }
 
-export type CampaignAudience = AudienceId | 'all';
-
+/** A campaign you put together (0.24.0, #566): a medium, the regions, a team and a daily budget, for a number of weeks. */
 export interface Campaign {
   id: Id;
+  name: string;
   /** A channel or a show. */
   targetId: Id;
-  audience: CampaignAudience;
-  weeklyBudget: number;
-  marketerId: Id;
+  medium: CampaignMedium;
+  regions: RegionId[];
+  /** The marketers who run it, 1 to 3. */
+  team: Id[];
+  dailyBudget: number;
+  startDay: number;
   endDay: number;
-  /** How many weeks it runs each time. */
   weeks: number;
-  /** Starts again by itself when it ends (0.13.0). */
-  repeat: boolean;
-  /** A campaign that repeated before there was a Marketing manager (0.24.0, #511): it goes on repeating until it is stopped, with or without one. */
-  keepsRepeating?: true;
+  /** The extra listeners it should bring, low to high, worked out when it started. */
+  expected: { low: number; high: number };
+  /** What really came of it, as a factor on the forecast: drawn once when it started, within the medium's spread. */
+  result: number;
+}
+
+/** A campaign that ended, kept for two years: the same medium for the same target works less well while it is remembered. */
+export interface CampaignRecord {
+  targetId: Id;
+  medium: CampaignMedium;
+  endDay: number;
 }
 
 export interface Loan {
@@ -1296,8 +1305,10 @@ export interface GameState {
   /** The sponsors the company has had a contract with, by name. */
   relations: Record<string, Relation>;
   campaigns: Campaign[];
-  /** Promotion level per channel or show id, per audience (0–MARKETING.maxPromotion). */
-  promotion: Record<Id, Partial<Record<AudienceId, number>>>;
+  /** Promotion level per channel or show id, per region, per audience (0–MARKETING.maxPromotion). Kept per region since 0.24.0 (#566). */
+  promotion: Record<Id, Partial<Record<RegionId, Partial<Record<AudienceId, number>>>>>;
+  /** The campaigns that ended in the last two years (0.24.0, #566). */
+  campaignHistory: CampaignRecord[];
   loan: Loan | null;
   /** Highest office floor the player can rent on. */
   floorsUnlocked: number;

@@ -1,52 +1,165 @@
-// Marketing campaigns and the promotion they build up.
+// Marketing campaigns and the promotion they build up (0.24.0, #566): a campaign has a medium, regions, a team and a daily budget. It wears out
+// after its peak, works less well when the target saw the same medium in the last two years, and shows the listeners it should bring.
+// What it really brings is drawn once, when it starts, from a stream of its own, so the game's main stream does not move.
 
-import { MARKETING, SOCIAL } from '../config/balance';
-import { AUDIENCES, type AudienceId } from '../config/world';
-import { automatingManager } from './automation';
+import { CAMPAIGN_MEDIA, MARKETING, SHARE_EXPONENT, SOCIAL, type CampaignMedium } from '../config/balance';
+import { AUDIENCES, type AudienceId, type RegionId } from '../config/world';
 import { freshWork } from './boredom';
 import { spend, weeklyCost } from './economy';
-import { campaignCap } from './grades';
+import { mayLead } from './grades';
+import { lifeRng } from './life';
+import { shopHolds } from './merchandise';
 import type { Desks } from './office';
+import type { Rng } from './rng';
 import { effectiveSkill } from './staff';
-import { isUnlocked } from './unlocks';
-import { techMultiplier } from './tech';
+import { ownsTech, techMultiplier } from './tech';
 import { workFactor } from './upkeep';
-import { addMessage, type Campaign, type CampaignAudience, type Employee, type GameState, type Id } from './state';
+import { addMessage, type Campaign, type CampaignRecord, type Employee, type GameState, type Id } from './state';
+
+/** What a campaign is made of before it starts: all that the strength and the forecast need. */
+export interface CampaignPlan {
+  targetId: Id;
+  medium: CampaignMedium;
+  regions: readonly RegionId[];
+  team: readonly Id[];
+  dailyBudget: number;
+  weeks?: number;
+}
+
+/** Promotion per region and audience. */
+export type PromotionLevels = Partial<Record<RegionId, Partial<Record<AudienceId, number>>>>;
+
+/** The week of a campaign a day falls in, counting from 1. */
+export const campaignWeek = (startDay: number, day: number): number => Math.floor(Math.max(0, day - startDay) / 7) + 1;
+
+/** How much a campaign has worn out by a week: 1 until the peak, then it falls a little each week, to a floor. */
+export function wearOutFactor(week: number): number {
+  return week <= MARKETING.peakWeek ? 1 : Math.max(MARKETING.wornFloor, 1 - MARKETING.wearOut * (week - MARKETING.peakWeek));
+}
+
+/** What the same medium for the same target within two years does to a campaign that starts or runs on `day`: ×0.5 on the day the last one ended, back to 1 in a straight line. */
+export function seenBeforeFactor(state: Pick<GameState, 'day' | 'campaignHistory'>, targetId: Id, medium: CampaignMedium, day = state.day): number {
+  let factor = 1;
+  for (const seen of state.campaignHistory) {
+    if (seen.targetId !== targetId || seen.medium !== medium) continue;
+    const age = Math.max(0, day - seen.endDay);
+    if (age >= MARKETING.seenBefore.days) continue;
+    factor = Math.min(factor, MARKETING.seenBefore.factor + (1 - MARKETING.seenBefore.factor) * (age / MARKETING.seenBefore.days));
+  }
+  return factor;
+}
+
+/** What someone at work adds to a team: their skill, and how well they work today. 0 without a desk. */
+function contribution(state: GameState, id: Id, desked: Desks): number {
+  const marketer = state.employees.find((e) => e.id === id);
+  if (!marketer || !desked.has(marketer.id)) return 0;
+  return (effectiveSkill(state, marketer, desked) / 100) * workFactor(state, marketer, desked);
+}
+
+/** What a team does: the best of them, and a share of each of the others, up to a cap. */
+export function teamStrength(state: GameState, team: readonly Id[], desked: Desks): number {
+  const parts = team.map((id) => contribution(state, id, desked)).sort((a, b) => b - a);
+  if (parts.length === 0 || parts[0] === 0) return 0;
+  return Math.min(MARKETING.teamCap, parts[0]! + MARKETING.helperRate * parts.slice(1).reduce((sum, p) => sum + p, 0));
+}
+
+/** What a day's budget buys against the full price of its regions in this medium, 0–1; it grows with the square root. */
+export function budgetFactor(plan: Pick<CampaignPlan, 'medium' | 'regions' | 'dailyBudget'>): number {
+  const full = MARKETING.regionCost * Math.max(1, plan.regions.length) * CAMPAIGN_MEDIA[plan.medium].cost;
+  return Math.sqrt(Math.min(1, plan.dailyBudget / full));
+}
 
 /**
- * Promotion a campaign builds per targeted audience: grows with the square root
- * of the budget and with the marketer's skill; "all audiences" is weaker per audience.
+ * Promotion a campaign builds in its regions in a week of its run: its medium's reach, the budget, the team, the wear-out, what the target
+ * saw before and the marketing tech, times the drawn result (1 for a forecast).
  */
-export function campaignStrength(
-  state: GameState,
-  marketer: Employee,
-  weeklyBudget: number,
-  audience: CampaignAudience,
-  desked: Desks,
-): number {
-  if (!desked.has(marketer.id)) return 0;
+export function campaignStrength(state: GameState, plan: CampaignPlan, desked: Desks, week = 1, result = 1, day = state.day): number {
   return (
     MARKETING.maxPromotion *
-    Math.sqrt(Math.min(1, weeklyBudget / MARKETING.fullBudget)) *
-    (effectiveSkill(state, marketer, desked) / 100) *
-    workFactor(state, marketer, desked) *
-    (audience === 'all' ? MARKETING.allAudiences : 1) *
-    techMultiplier(state, 'marketing')
+    CAMPAIGN_MEDIA[plan.medium].reach *
+    budgetFactor(plan) *
+    teamStrength(state, plan.team, desked) *
+    wearOutFactor(week) *
+    seenBeforeFactor(state, plan.targetId, plan.medium, day) *
+    techMultiplier(state, 'marketing') *
+    result
   );
 }
 
-/** Promotion level a campaign pushes towards, per audience it targets. */
-export function campaignTargets(state: GameState, campaign: Campaign, desked: Desks): Partial<Record<AudienceId, number>> {
-  const marketer = state.employees.find((e) => e.id === campaign.marketerId);
-  if (!marketer) return {};
-  const strength = campaignStrength(state, marketer, campaign.weeklyBudget, campaign.audience, desked);
-  if (campaign.audience === 'all') return Object.fromEntries(AUDIENCES.map((a) => [a.id, strength]));
-  return { [campaign.audience]: strength };
+/** How strongly a medium speaks to an audience, 0–1. */
+export const leanOf = (medium: CampaignMedium, audience: AudienceId): number => (CAMPAIGN_MEDIA[medium].leans.includes(audience) ? 1 : MARKETING.offLean);
+
+/** Promotion level a campaign pushes towards today, per region it runs in and audience. */
+export function campaignTargets(state: GameState, campaign: Campaign, desked: Desks): PromotionLevels {
+  const strength = campaignStrength(state, campaign, desked, campaignWeek(campaign.startDay, state.day), campaign.result);
+  const levels: PromotionLevels = {};
+  for (const region of campaign.regions) levels[region] = Object.fromEntries(AUDIENCES.map((a) => [a.id, strength * leanOf(campaign.medium, a.id)]));
+  return levels;
 }
 
 export function campaignTargetName(state: GameState, targetId: Id): string {
   return state.channels.find((c) => c.id === targetId)?.name ?? state.shows.find((s) => s.id === targetId)?.name ?? 'A cancelled show';
 }
+
+/** Why a medium cannot be used for a target yet, or null: the Internet for online ads and virals, merchandise in storage for a pop-up store. */
+export function mediumBlocker(state: GameState, medium: CampaignMedium, targetId: Id): string | null {
+  const needs = CAMPAIGN_MEDIA[medium].needs;
+  if (needs === 'internet' && !ownsTech(state, 'internet')) return 'Research the Internet first.';
+  if (needs === 'merchandise') {
+    const isShow = state.shows.some((s) => s.id === targetId);
+    const shows = isShow ? [targetId] : state.shows.map((s) => s.id);
+    const stored = state.merch.items.some((i) => shows.includes(i.subject) && i.units > shopHolds(state, i));
+    if (!stored) return isShow ? 'A pop-up store needs this show’s merchandise in storage.' : 'A pop-up store needs the merchandise of one of your shows in storage.';
+  }
+  return null;
+}
+
+/** The player's listeners last week per region, for a channel or a show: a show gets the share of its slots. */
+export function targetListeners(state: GameState, targetId: Id): Partial<Record<RegionId, number>> {
+  const out: Partial<Record<RegionId, number>> = {};
+  for (const channel of state.lastDay?.channels ?? []) {
+    if (!channel.isPlayer) continue;
+    if (channel.channelId === targetId) {
+      for (const [region, n] of Object.entries(channel.regionListeners) as [RegionId, number][]) out[region] = (out[region] ?? 0) + n / Math.max(1, channel.slots.length);
+      continue;
+    }
+    const total = Object.values(channel.regionListeners).reduce((sum, n) => sum + (n ?? 0), 0);
+    if (total <= 0) continue;
+    const slots = channel.slots.filter((s) => s.showId === targetId).reduce((sum, s) => sum + s.listeners, 0);
+    if (slots <= 0) continue;
+    for (const [region, n] of Object.entries(channel.regionListeners) as [RegionId, number][]) out[region] = (out[region] ?? 0) + (slots * n) / total;
+  }
+  return out;
+}
+
+/** What a campaign should bring: the extra listeners a day, on average over its run, low to high. `mid` is the figure the margin is cut around. */
+export function campaignForecast(state: GameState, plan: CampaignPlan, desked: Desks): { low: number; high: number; mid: number } {
+  const weeks = plan.weeks ?? 1;
+  const base = targetListeners(state, plan.targetId);
+  const regionBase = plan.regions.reduce((sum, r) => sum + (base[r] ?? 0), 0);
+  const lean = AUDIENCES.reduce((sum, a) => sum + leanOf(plan.medium, a.id), 0) / AUDIENCES.length;
+  // Walk the days: promotion moves towards what the campaign builds, as it does in the game.
+  let level = 0;
+  let total = 0;
+  for (let d = 0; d < weeks * 7; d++) {
+    level += (campaignStrength(state, plan, desked, campaignWeek(0, d), 1, state.day + d) - level) * MARKETING.buildRate;
+    total += level;
+  }
+  const average = (total / (weeks * 7)) * lean;
+  const mid = regionBase * ((1 + average) ** SHARE_EXPONENT - 1) * MARKETING.listenerShare;
+  const spread = CAMPAIGN_MEDIA[plan.medium].spread;
+  return { low: Math.round(mid * (1 - spread)), high: Math.round(mid * (1 + spread)), mid };
+}
+
+/** The stream a campaign's result is drawn from: its own, made of the seed and the campaign's id. */
+export const campaignRng = (state: Pick<GameState, 'seed'>, campaignId: Id): Rng => lifeRng({ seed: state.seed, day: 0 }, campaignId, 'campaign');
+
+/** The result of a campaign as a factor on the forecast: within the medium's spread. */
+export const drawResult = (state: Pick<GameState, 'seed'>, campaignId: Id, medium: CampaignMedium): number =>
+  1 + (campaignRng(state, campaignId).next() * 2 - 1) * CAMPAIGN_MEDIA[medium].spread;
+
+/** What a finished campaign brought, in extra listeners a day: the middle of its forecast times its result. */
+export const campaignOutcome = (campaign: Pick<Campaign, 'expected' | 'result'>): number => Math.round(((campaign.expected.low + campaign.expected.high) / 2) * campaign.result);
 
 /** Promotion a channel's social media account gives an audience: its following, how far it reaches them, and the marketing tech. */
 export function socialPromotion(state: GameState, channelId: Id, audience: AudienceId): number {
@@ -57,20 +170,23 @@ export function socialPromotion(state: GameState, channelId: Id, audience: Audie
 
 /** Marketers who run a campaign or a social media account (a marketer does one or the other). */
 export function busyMarketers(state: GameState): Set<Id> {
-  const busy = new Set(state.campaigns.map((c) => c.marketerId));
+  const busy = new Set(state.campaigns.flatMap((c) => c.team));
   for (const channel of state.channels) if (channel.social?.marketerId) busy.add(channel.social.marketerId);
   return busy;
 }
 
-/** The most skilled marketer with a desk who runs neither a campaign nor an account, and whose grade allows the weekly budget when one is given (0.24.0, #559). */
-export function freeMarketer(state: GameState, desked: Desks, budget = 0): Employee | undefined {
+/** The marketers with a desk who run neither a campaign nor an account, and whose grade may lead the medium when one is given, the most skilled first. */
+export function freeMarketers(state: GameState, desked: Desks, medium?: CampaignMedium): Employee[] {
   const busy = busyMarketers(state);
-  return state.employees.filter((e) => e.role === 'marketing' && desked.has(e.id) && !busy.has(e.id) && campaignCap(e) >= budget).sort((a, b) => b.skill - a.skill)[0];
+  return state.employees.filter((e) => e.role === 'marketing' && desked.has(e.id) && !busy.has(e.id) && (!medium || mayLead(e, medium))).sort((a, b) => b.skill - a.skill);
 }
 
-/** Promotion for a show in its channel, per audience: campaigns and social media together, capped at MARKETING.maxPromotion. */
-export function promotionFor(state: GameState, ids: readonly Id[], audience: AudienceId): number {
-  const total = ids.reduce((sum, id) => sum + (state.promotion[id]?.[audience] ?? 0) + socialPromotion(state, id, audience), 0);
+/** The most skilled free marketer; with a medium, one who may lead it (0.24.0, #566). */
+export const freeMarketer = (state: GameState, desked: Desks, medium?: CampaignMedium): Employee | undefined => freeMarketers(state, desked, medium)[0];
+
+/** Promotion for a show in its channel in a region, per audience: campaigns and social media together, capped at MARKETING.maxPromotion. */
+export function promotionFor(state: GameState, ids: readonly Id[], region: RegionId, audience: AudienceId): number {
+  const total = ids.reduce((sum, id) => sum + (state.promotion[id]?.[region]?.[audience] ?? 0) + socialPromotion(state, id, audience), 0);
   return Math.min(MARKETING.maxPromotion, total);
 }
 
@@ -94,54 +210,56 @@ export function runSocial(draft: GameState, desked: Desks): void {
   }
 }
 
-/** Days before a campaign ends that the news says so, unless it repeats. */
+/** Days before a campaign ends that the news says so. */
 export const CAMPAIGN_NOTICE_DAYS = 7;
+
+/** Puts an ended or stopped campaign in the history: the same medium for the same target works less well for two years. */
+export function rememberCampaign(draft: GameState, campaign: Campaign): void {
+  draft.campaignHistory.push({ targetId: campaign.targetId, medium: campaign.medium, endDay: Math.min(draft.day, campaign.endDay) } satisfies CampaignRecord);
+}
 
 /** Daily: pay for running campaigns, move promotion towards their targets, and let the rest fade. */
 export function runCampaigns(draft: GameState, desked: Desks): void {
   runSocial(draft, desked);
-  const targets = new Map<Id, Partial<Record<AudienceId, number>>>();
+  const targets = new Map<Id, PromotionLevels>();
   for (const campaign of draft.campaigns) {
-    spend(draft, weeklyCost(draft, campaign.weeklyBudget) / 7, 'marketing');
-    const levels = campaignTargets(draft, campaign, desked);
+    spend(draft, weeklyCost(draft, campaign.dailyBudget), 'marketing');
     const current = targets.get(campaign.targetId) ?? {};
-    for (const [audience, level] of Object.entries(levels) as [AudienceId, number][]) {
-      current[audience] = Math.max(current[audience] ?? 0, level);
+    for (const [region, audiences] of Object.entries(campaignTargets(draft, campaign, desked)) as [RegionId, Partial<Record<AudienceId, number>>][]) {
+      const now = (current[region] ??= {});
+      for (const [audience, level] of Object.entries(audiences) as [AudienceId, number][]) now[audience] = Math.max(now[audience] ?? 0, level);
     }
     targets.set(campaign.targetId, current);
   }
 
   const ids = new Set([...Object.keys(draft.promotion), ...targets.keys()]);
   for (const id of ids) {
-    const levels = (draft.promotion[id] ??= {});
-    for (const audience of AUDIENCES.map((a) => a.id)) {
-      const level = levels[audience] ?? 0;
-      const target = targets.get(id)?.[audience];
-      const next = target !== undefined ? level + (target - level) * MARKETING.buildRate : level * (1 - MARKETING.fadeRate);
-      if (next < 0.001) delete levels[audience];
-      else levels[audience] = next;
+    const regions = (draft.promotion[id] ??= {});
+    const regionIds = new Set([...Object.keys(regions), ...Object.keys(targets.get(id) ?? {})] as RegionId[]);
+    for (const region of regionIds) {
+      const levels = (regions[region] ??= {});
+      for (const audience of AUDIENCES.map((a) => a.id)) {
+        const level = levels[audience] ?? 0;
+        const target = targets.get(id)?.[region]?.[audience];
+        const next = target !== undefined ? level + (target - level) * MARKETING.buildRate : level * (1 - MARKETING.fadeRate);
+        if (next < 0.001) delete levels[audience];
+        else levels[audience] = next;
+      }
+      if (Object.keys(levels).length === 0) delete regions[region];
     }
-    if (Object.keys(levels).length === 0) delete draft.promotion[id];
+    if (Object.keys(regions).length === 0) delete draft.promotion[id];
   }
 
-  // Repeating needs a Marketing manager at work (0.24.0, #511); a campaign that repeated before there was one goes on until it is stopped.
-  const manager = automatingManager(draft, 'marketing', desked);
   for (const campaign of draft.campaigns) {
-    const name = campaignTargetName(draft, campaign.targetId);
     const left = campaign.endDay - (draft.day + 1);
-    const repeats = campaign.repeat && (!!manager || !!campaign.keepsRepeating);
-    if (left === CAMPAIGN_NOTICE_DAYS && !repeats) {
-      const why = campaign.repeat ? ' It is set to start again, but no Marketing manager is at work to do it.' : isUnlocked(draft, 'marketingManager') ? ' In Marketing it can be extended, or, with a Marketing manager at work, set to start again by itself.' : ' In Marketing it can be extended.';
-      addMessage(draft, 'info', `The campaign for “${name}” ends in a week.${why}`, undefined, 'marketing');
+    if (left === CAMPAIGN_NOTICE_DAYS) {
+      addMessage(draft, 'info', `The campaign “${campaign.name}” ends in a week. When it is over, its effect slowly fades. Running the same medium for the same target again within two years works less well.`, undefined, 'marketing');
     }
     if (left > 0) continue;
-    // A campaign that repeats starts again at once, as long as the money is there for its first week.
-    if (repeats && draft.money >= weeklyCost(draft, campaign.weeklyBudget)) {
-      campaign.endDay += campaign.weeks * 7;
-      continue;
-    }
-    const stopped = campaign.repeat ? (repeats ? ': there was not the money to start it again' : ': no Marketing manager was at work to start it again') : '';
-    addMessage(draft, 'info', `The campaign for “${name}” has ended${stopped}; its effect will slowly fade.`, undefined, 'marketing');
+    const brought = campaignOutcome(campaign);
+    addMessage(draft, 'info', `The campaign “${campaign.name}” for “${campaignTargetName(draft, campaign.targetId)}” has ended. It brought about ${brought.toLocaleString('en-GB')} listeners a day; ${campaign.expected.low.toLocaleString('en-GB')} to ${campaign.expected.high.toLocaleString('en-GB')} were expected. Its effect will slowly fade.`, undefined, 'marketing');
+    rememberCampaign(draft, campaign);
   }
   draft.campaigns = draft.campaigns.filter((c) => draft.day + 1 < c.endDay);
+  draft.campaignHistory = draft.campaignHistory.filter((h) => draft.day - h.endDay < MARKETING.seenBefore.days);
 }

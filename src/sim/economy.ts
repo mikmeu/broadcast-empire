@@ -194,7 +194,7 @@ export function outlook(state: GameState): { income: number; sponsors: number; f
   // Campaigns are not a running cost, but they are paid every day while they run: what they will still cost in the month ahead.
   // Social media accounts stand with them (0.18.0): spending you choose, a month of fees each.
   const campaigns =
-    state.campaigns.reduce((sum, c) => sum + (weeklyCost(state, c.weeklyBudget) / 7) * Math.min(perMonth, Math.max(0, c.endDay - state.day)), 0) +
+    state.campaigns.reduce((sum, c) => sum + weeklyCost(state, c.dailyBudget) * Math.min(perMonth, Math.max(0, c.endDay - state.day)), 0) +
     state.channels.filter((c) => c.social).length * (weeklyCost(state, SOCIAL.weeklyCost) / 7) * perMonth;
   return { income, sponsors, fees, votes, subscriptions, merchandise, sold, lets, episodes, titles, royalties, newsVans, helicopter, streaming, loan, costs, result: income - costs, campaigns };
 }

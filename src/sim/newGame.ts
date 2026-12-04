@@ -78,6 +78,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     studioLets: [],
     campaigns: [],
     promotion: {},
+    campaignHistory: [],
     loan: null,
     floorsUnlocked: 1,
     licensesIssued: initialIssued(0),
