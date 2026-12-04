@@ -28,7 +28,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 106;
+export const SAVE_VERSION = 107;
 
 export interface SaveFile {
   version: number;
@@ -1194,6 +1194,12 @@ const MIGRATIONS: Record<number, Migration> = {
   105: (old) => {
     const s = structuredClone(old) as any;
     s.contractClaims ??= [];
+    return s;
+  },
+  // 0.24.0 (#553): rival hosts you agreed to sign when their contract ends. There are none yet.
+  106: (old) => {
+    const s = structuredClone(old) as any;
+    s.agreedHosts ??= [];
     return s;
   },
 };

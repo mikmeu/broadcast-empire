@@ -2,7 +2,7 @@
 // player's famous hosts an offer, and the player can sign a rival's host.
 
 import { HOST_CONTRACTS, MORALE, POACH, PRESTIGE } from '../config/balance';
-import { breakFine, newContract } from './hostContracts';
+import { breakFine, fineFor, newContract } from './hostContracts';
 import { getGenre, hasHost, type GenreId } from '../config/genres';
 import { formatDate } from './calendar';
 import { channelRegions } from './broadcast';
@@ -10,7 +10,7 @@ import { prestigePull, salaryFor } from './economy';
 import { personName, rivalStrength } from './generate';
 import { birthAt, lifeRng } from './life';
 import { chargeRival } from './rivalMoney';
-import { openClaim } from './legal';
+import { openClaim, seedOf } from './legal';
 import { canAfford, rivalStance } from './rivals';
 import type { Rng } from './rng';
 import { DEPARTMENT_NAMES, removeEmployee } from './staff';
@@ -189,9 +189,14 @@ export function hostGivesNotice(draft: GameState, offer: PoachOffer): void {
   );
 }
 
+/** The names of the hosts of this rival you agreed to sign (0.24.0, #553). */
+export const agreedNames = (state: Pick<GameState, 'agreedHosts'>, rivalId: Id): Set<string> => new Set(state.agreedHosts.filter((a) => a.rivalId === rivalId).map((a) => a.name));
+
 /** A host joins a rival: its weakest show of that medium with a host gets them, and gains rivalGain. Returns that show. */
-function joinRival(rival: Rival, name: string, fame: number, medium: string): RivalShow | undefined {
-  const shows = rival.channels.filter((c) => c.medium === medium).flatMap((c) => c.schedule).filter((s) => hasHost(getGenre(s.genre)));
+function joinRival(draft: GameState, rival: Rival, name: string, fame: number, medium: string): RivalShow | undefined {
+  // A host you agreed to sign keeps their show until the day (0.24.0, #553).
+  const agreed = agreedNames(draft, rival.id);
+  const shows = rival.channels.filter((c) => c.medium === medium).flatMap((c) => c.schedule).filter((s) => hasHost(getGenre(s.genre)) && !agreed.has(s.hostName));
   const show = shows.sort((a, b) => a.quality - b.quality)[0];
   if (show) {
     show.hostName = name;
@@ -215,7 +220,7 @@ export function hostLeaves(draft: GameState, hostId: string): void {
     return;
   }
   if (!rival) return;
-  const show = joinRival(rival, host.name, host.fame, hostMedium(host.specialties));
+  const show = joinRival(draft, rival, host.name, host.fame, hostMedium(host.specialties));
   // A host who leaves within their contract pays you for the shows left on it (0.24.0, #551). The rival's money is not touched.
   const fine = breakFine(host, draft.day);
   if (fine > 0) {
@@ -286,7 +291,7 @@ export function resolvePoolOffers(draft: GameState): void {
     const medium = hostMedium(host.specialties);
     if (!rival || !rival.channels.some((c) => c.medium === medium)) continue;
     chargeRival(rival, host.salary * POACH.rivalFeeMonths);
-    const show = joinRival(rival, host.name, host.fame, medium);
+    const show = joinRival(draft, rival, host.name, host.fame, medium);
     addHeadline(draft, `${host.name} signs with ${rival.name}.`);
     addMessage(draft, 'info', `${host.name} was not hired in time and has signed with ${rival.name}${show ? `, where they now present “${show.name}”` : ''}.`, undefined, 'staff', undefined, 'rivals');
   }
@@ -309,9 +314,28 @@ export interface PoachTarget {
   /** Monthly salary they ask for, and the one-off signing fee. */
   salary: number;
   fee: number;
+  /** The shows left on their contract with the rival, and the day it ends (0.24.0, #553). */
+  showsLeft: number;
+  endsOn: number;
+  /** What the rival could claim if you sign them now: 0 when fewer than HOST_CONTRACTS.noticeDays shows are left. */
+  claim: number;
 }
 
-/** Every rival host the player could sign, most famous first. */
+/**
+ * The day a rival host's contract ends (0.24.0, #553). Worked out from the game's seed, the rival and the host's name, so nothing is saved
+ * and no chance stream moves: the length is one of HOST_CONTRACTS.lengths, and the rival renews it again and again, so this is always the
+ * next end from today (at least tomorrow). A star host who moves to a new show at a season change keeps it.
+ */
+export function rivalContractEnds(state: Pick<GameState, 'seed' | 'day'>, rivalId: Id, hostName: string): number {
+  const h = seedOf(`${state.seed}:${rivalId}:${hostName}:contract`);
+  const lengths = HOST_CONTRACTS.lengths;
+  const length = lengths[h % lengths.length]!;
+  const phase = Math.floor(h / lengths.length) % length;
+  const left = (((phase - state.day) % length) + length) % length;
+  return state.day + (left === 0 ? length : left);
+}
+
+/** Every rival host the player could sign, most famous first. A host you agreed to sign is left out. */
 export function poachTargets(state: GameState): PoachTarget[] {
   return state.rivals
     .flatMap((rival) =>
@@ -319,11 +343,14 @@ export function poachTargets(state: GameState): PoachTarget[] {
         channel.schedule.map((show, slot): PoachTarget => {
           const skill = rivalHostSkill(show, state);
           const salary = round50(salaryFor('host', skill, show.hostFame, state) * POACH.salaryPremium);
-          return { rival, channel, slot, show, skill, salary, fee: salary * POACH.signingMonths };
+          const endsOn = show.hostName === '' ? state.day : rivalContractEnds(state, rival.id, show.hostName);
+          const left = endsOn - state.day;
+          const claim = left >= HOST_CONTRACTS.noticeDays ? Math.round(fineFor(salary, left) / 1000) * 1000 : 0;
+          return { rival, channel, slot, show, skill, salary, fee: salary * POACH.signingMonths, showsLeft: left, endsOn, claim };
         }),
       ),
     )
-    .filter((t) => t.show.hostName !== '')
+    .filter((t) => t.show.hostName !== '' && !state.agreedHosts.some((a) => a.rivalId === t.rival.id && a.name === t.show.hostName))
     .sort((a, b) => b.show.hostFame - a.show.hostFame || b.skill - a.skill);
 }
 
@@ -360,6 +387,22 @@ export function rivalHostEmployee(draft: GameState, name: string, fame: number, 
 /** Days until the player may sign another rival host (0 = now). */
 export function poachCooldown(state: GameState): number {
   return state.lastPoachDay === null ? 0 : Math.max(0, state.lastPoachDay + POACH.cooldownDays - state.day);
+}
+
+/**
+ * Daily (0.24.0, #553): a host you agreed to sign joins on the day their contract with the rival ends, at the salary agreed. Their show at the
+ * rival, if it still has them, gets an unknown in their place, from a stream of chance of its own. No claim and no fine. If the rival is gone they still join.
+ */
+export function runAgreedHosts(draft: GameState): void {
+  for (const agreed of draft.agreedHosts.filter((a) => a.on <= draft.day)) {
+    draft.agreedHosts = draft.agreedHosts.filter((a) => a.id !== agreed.id);
+    rivalHostEmployee(draft, agreed.name, agreed.fame, agreed.genre, agreed.skill, agreed.salary);
+    const rival = draft.rivals.find((r) => r.id === agreed.rivalId);
+    const show = rival?.channels.flatMap((c) => c.schedule).find((s) => s.hostName === agreed.name);
+    if (show) replaceRivalHost(show, lifeRng(draft, agreed.id, 'agreed'));
+    addHeadline(draft, `${agreed.name} leaves ${agreed.rivalName} to join your channels.`);
+    addMessage(draft, 'good', `${agreed.name}’s contract with ${agreed.rivalName} has ended, and they have joined you as agreed, on ${formatEuro(agreed.salary)} a month.`, undefined, 'staff');
+  }
 }
 
 /** The rival promotes an unknown to replace a host the player signed. */

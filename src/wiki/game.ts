@@ -2569,6 +2569,7 @@ export const GAME_ARTICLES = {
         body: [
           `A host you fire before their contract ends may sue you: ${percent(LEGAL.contract.sueChance)} do, when ${HOST_CONTRACTS.noticeDays} shows or more are left and they do not hold you to it ([[host-contracts]]). They claim the same again as the fine, so a lost case comes to the full pay for the shows left, and ${percent(LEGAL.costs)} in costs. You can settle or go to court, as with any case. It costs the channel no reputation.`,
           `When a rival lures a host away within their contract ([[poaching]]), you can sue it for ${LEGAL.contract.claimDays} days, with a lawyer at a desk. The claim is the fine the host paid you. The case is heard ${LEGAL.courtDays} days later, and you win ${percent(1 - LEGAL.loss + LEGAL.lawyerCut)} of them with one lawyer, ${percent(1 - LEGAL.loss + 2 * LEGAL.lawyerCut)} with two (for lawyers who are at their best). The rival pays from its own money, never more than it has, and it is booked as “Contract fines received”. Lose and you pay ${percent(LEGAL.costs)} of the claim in costs. You cannot settle a case you brought, and one against a rival that has been taken over is dropped.`,
+          `A rival can sue you too, when you sign one of its hosts within their contract ([[poaching]]): ${percent(LEGAL.contract.rivalSueChance)} do. It claims half the host’s new pay for the shows left, at most ${HOST_CONTRACTS.breakMaxMonths} months of pay. You can settle or go to court. If it wins, or you settle, the rival gets the money. It costs the channel no reputation.`,
         ],
       },
       {
@@ -2903,6 +2904,13 @@ export const GAME_ARTICLES = {
         body: [
           `The Hiring tab of the Staff window lists the most famous hosts on rival channels. Signing one costs ${POACH.signingMonths} months of their salary at once, and the salary itself is ${percent(POACH.salaryPremium - 1)} above the going rate. The show they leave gets worse. You can sign one host every ${POACH.cooldownDays} days.`,
           { tip: 'A famous host is worth it on a show with a big audience, where fame multiplies a lot of listeners. On a late-night show it is money burned.' },
+        ],
+      },
+      {
+        heading: 'Contracts at rivals',
+        body: [
+          `Every rival host has a contract of their own, and the list shows how many shows are left on it and the day it ends. The rival renews it again and again. You can **sign now** for the full fee: the host joins at once, but if ${HOST_CONTRACTS.noticeDays} shows or more are left, the rival sues you in ${percent(LEGAL.contract.rivalSueChance)} of cases ([[lawsuits]]). Or you can **wait**: you pay ${percent(POACH.waitFeeShare)} of the signing fee at once, the pay is fixed that day, and the host joins you the day their contract ends, with no claim. An agreement cannot be called off, and it counts as a signing for the ${POACH.cooldownDays} days between them.`,
+          'A host you agreed to sign keeps presenting for the rival until then. The agreement holds through a change of season, and when you take the rival over the host comes with the rest, at the pay you agreed.',
         ],
       },
     ],

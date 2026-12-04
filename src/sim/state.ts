@@ -442,6 +442,20 @@ export interface ContractClaim {
   until: number;
 }
 
+/** A rival's host you agreed to sign once their contract ends (0.24.0, #553): half the fee is paid, and the pay is fixed on the day you agreed. */
+export interface AgreedHost {
+  id: Id;
+  name: string;
+  fame: number;
+  genre: GenreId;
+  skill: number;
+  salary: number;
+  rivalId: Id;
+  rivalName: string;
+  /** The day the host joins. */
+  on: number;
+}
+
 /** careful: fewer lawsuits and a smaller audience; bold: more of both. See LEGAL in config/balance.ts. */
 export type Tone = 'careful' | 'normal' | 'bold';
 
@@ -457,7 +471,7 @@ export interface Lawsuit {
   showName: string;
   /** A case the player brought, against a rival (0.24.0, #552). Missing: a case against the player. */
   side?: 'by';
-  /** The rival a case by the player is against. */
+  /** The rival a case by the player is against; or, with no `side`, the rival that sues the player over a host signed within their contract (0.24.0, #553). */
   rivalId?: Id;
   source: LawsuitSource;
   /** What is claimed, in euros. */
@@ -1362,6 +1376,8 @@ export interface GameState {
   lawsuits: Lawsuit[];
   /** The rivals you can still sue for luring a host away within their contract (0.24.0, #552): the host, the rival, the claim, and the last day. */
   contractClaims: ContractClaim[];
+  /** The rival hosts you agreed to sign when their contract ends (0.24.0, #553). They join on `on`, at the salary agreed. */
+  agreedHosts: AgreedHost[];
   /** The level-ups so far this month (0.19.0), told in the monthly report: how many, the added wages a month, and the last name. */
   levelUps: { count: number; raise: number; name: string | null };
   /** Complaints to the broadcasting authority (0.19.0): the open ones, and the decided ones of the last year. See sim/regulator.ts. */

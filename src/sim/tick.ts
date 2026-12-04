@@ -41,7 +41,7 @@ import { runMeetings, runUnrest } from './morale';
 import { conductEvents } from './conduct';
 import { lifeEvents } from './life';
 import { runHostContracts } from './hostContracts';
-import { resolvePoachOffers,resolvePoolOffers, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
+import { resolvePoachOffers, resolvePoolOffers, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import { findReplacements, recruitedCandidates } from './recruiting';
 import { runDeals } from './deals';
 import { presenterOf } from './backup';
@@ -125,6 +125,7 @@ export function tick(state: GameState): GameState {
   hearLawsuits(draft, desked);
   decideComplaints(draft, desked);
   resolvePoachOffers(draft);
+  runAgreedHosts(draft);
   runHostContracts(draft);
   lifeEvents(draft);
   conductEvents(draft);

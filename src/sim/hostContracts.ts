@@ -28,9 +28,11 @@ export const upForRenewal = (host: Employee) => host.role === 'host' && host.con
 /** What breaking the contract costs from `fromDay` on (0.24.0, #551): a share of the pay for the shows left, at most `breakMaxMonths` months of pay. 0 without a contract or past its end. */
 export function breakFine(host: Employee, fromDay: number): number {
   if (!host.contract) return 0;
-  const left = Math.max(0, host.contract.endsOn - fromDay);
-  return Math.round(Math.min((left * host.salary * HOST_CONTRACTS.breakShare) / 30, host.salary * HOST_CONTRACTS.breakMaxMonths));
+  return fineFor(host.salary, Math.max(0, host.contract.endsOn - fromDay));
 }
+
+/** `breakFine` from numbers: a monthly salary and the shows left (0.24.0, #553: a rival's claim when you sign its host now). */
+export const fineFor = (salary: number, left: number): number => Math.round(Math.min((left * salary * HOST_CONTRACTS.breakShare) / 30, salary * HOST_CONTRACTS.breakMaxMonths));
 
 /** Whether a host fired within their contract holds you to it: one in `holdChance`, and only with `noticeDays` shows or more left. Drawn from the host's own stream. */
 export function holds(draft: GameState, host: Employee): boolean {

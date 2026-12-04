@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
@@ -665,7 +665,8 @@ function RivalHosts({ game }: { game: GameState }) {
     <Panel title="Rival hosts" help="poaching" actions={wait > 0 && <span className="muted small">Next signing in {wait} day{wait === 1 ? '' : 's'}</span>}>
       <p className="muted small">
         Sign a rival’s host for a signing fee of {POACH.signingMonths} months’ salary. Their old show gets worse; you can
-        sign one host every {POACH.cooldownDays} days.
+        sign one host every {POACH.cooldownDays} days. Sign now and the rival may sue you for breaking their contract, or
+        pay half the fee, wait, and they join you the day it ends.
       </p>
       <div className="segmented" role="tablist" aria-label="Medium">
         {(['radio', 'tv'] as const).map((m) => (
@@ -686,14 +687,35 @@ function RivalHosts({ game }: { game: GameState }) {
               <span className="stat">Fame <Meter value={t.show.hostFame / 100} tone="yellow" label={`Fame ${t.show.hostFame}`} /> {t.show.hostFame}</span>
               <span className="stat">Best at {getGenre(t.show.genre).name}</span>
             </div>
+            <div className="muted small">Contract: {t.showsLeft} shows left (ends {formatDate(t.endsOn)})</div>
           </div>
           <div className="person-meta">
             <div>{formatMoney(t.salary)}/mo</div>
             <div className="muted small">{formatMoney(t.fee)} fee</div>
           </div>
-          <button className="primary" disabled={wait > 0} onClick={() => run((s) => poachHost(s, t.channel.id, t.slot))}>Sign</button>
+          <button
+            className="primary"
+            disabled={wait > 0}
+            title={t.claim > 0 ? `${t.rival.name} may sue for up to ${formatMoney(t.claim)}` : `Nothing to claim: fewer than ${HOST_CONTRACTS.noticeDays} shows are left`}
+            onClick={() => run((s) => poachHost(s, t.channel.id, t.slot))}
+          >
+            Sign now · {formatMoney(t.fee)}
+          </button>
+          <button disabled={wait > 0} title={`Joins on ${formatDate(t.endsOn)}`} onClick={() => run((s) => agreeRivalHost(s, t.channel.id, t.slot))}>
+            Wait · {formatMoney(Math.round(t.fee * POACH.waitFeeShare))}
+          </button>
         </div>
       ))}
+      {game.agreedHosts.length > 0 && (
+        <>
+          <h4>Agreed to join</h4>
+          {game.agreedHosts.map((a) => (
+            <div key={a.id} className="muted small">
+              {a.name} · from {a.rivalName} on {formatDate(a.on)} · {formatMoney(a.salary)}/mo
+            </div>
+          ))}
+        </>
+      )}
     </Panel>
   );
 }

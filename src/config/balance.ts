@@ -227,7 +227,7 @@ export const LEGAL = {
   reputation: 0.03,
   settle: { alone: 0.5, lawyer: 0.35 },
   /** Host contracts (0.24.0, #552): a fired host sues with `sueChance`; you can sue the rival that lured a host away for `claimDays` days. */
-  contract: { sueChance: 0.25, claimDays: 90 },
+  contract: { sueChance: 0.25, claimDays: 90, rivalSueChance: 0.5 },
 };
 /**
  * The broadcasting authority (0.19.0). Three rules: no film for adults (`adultShare` of the films on the market)
@@ -1579,6 +1579,8 @@ export const POACH = {
   poolDay: 15,
   /** Rivals go after a manager (a channel manager, or the head of a department but Talent) whose skill is above this (0.24.0, #511). */
   managerSkill: 70,
+  /** Agreeing to sign a rival host when their contract ends costs this share of the signing fee, paid at once (0.24.0, #553). */
+  waitFeeShare: 0.5,
 };
 
 // --- Managers who automate (0.24.0, #511) ---

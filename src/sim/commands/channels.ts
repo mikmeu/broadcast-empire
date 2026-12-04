@@ -143,7 +143,10 @@ export function takeOverRival(state: GameState, rivalId: Id, keep: Id[]): Action
     if (blocker) return fail(blocker);
     const rival = draft.rivals.find((r) => r.id === rivalId)!;
     const price = wholeTakeoverPrice(draft, rival);
-    const hosts = wholeTakeoverHosts(draft, rival);
+    // A host you agreed to sign (0.24.0, #553) comes with the rest at the salary agreed, and the agreement is closed. The half fee is not paid back.
+    const agreed = draft.agreedHosts.filter((a) => a.rivalId === rival.id);
+    const hosts = wholeTakeoverHosts(draft, rival).map((h) => ({ ...h, salary: agreed.find((a) => a.name === h.name)?.salary ?? h.salary }));
+    draft.agreedHosts = draft.agreedHosts.filter((a) => !(a.rivalId === rival.id && hosts.some((h) => h.name === a.name)));
     const paid = pay(draft, price, 'purchases');
     if (paid) return paid;
     draft.money += Math.max(0, rival.money);

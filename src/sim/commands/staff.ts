@@ -1,6 +1,6 @@
 // The staff: hiring, training, meetings, desks, poaching and pay.
 
-import { HOST_CONTRACTS, LIFE, MORALE, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
+import { HOST_CONTRACTS, LEGAL, LIFE, MORALE, POACH, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
 import { coachBlocker, isUnsafe, startCoaching } from '../conduct';
 import { personName } from '../generate';
 import { assignFlex, flexBlocker, lifeRng, tempBlocker, tempPrice } from '../life';
@@ -8,7 +8,7 @@ import { furnitureSpec, ROOM_TYPE_NAMES, inText, type FurnitureType } from '../.
 import { salaryFor, spend } from '../economy';
 import { refuseRaise } from '../awards';
 import { formatDate } from '../calendar';
-import { maybeSued } from '../legal';
+import { fileRivalCase, maybeSued } from '../legal';
 import { breakFine, holds, lengthBlocker, newContract, payForLength, renewBlocker, renewHost } from '../hostContracts';
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
@@ -489,12 +489,37 @@ export function poachHost(state: GameState, rivalChannelId: Id, slot: number): A
     if (draft.money < target.fee) return fail(`Not enough money (${formatEuro(target.fee)} signing fee).`);
     spend(draft, target.fee, 'severance');
     const { show, rival } = target;
+    const hostName = show.hostName;
     const id = rivalHostEmployee(draft, show.hostName, show.hostFame, show.genre, target.skill, target.salary);
     draft.lastPoachDay = draft.day;
     addHeadline(draft, `${show.hostName} leaves ${rival.name} to join your channels.`);
     const rng = new Rng(draft.rngState);
     replaceRivalHost(show, rng);
     draft.rngState = rng.state;
+    // Signed within their contract with the rival (0.24.0, #553): the rival may sue. Drawn from the new host's own stream.
+    if (target.claim > 0 && lifeRng(draft, id, 'rival-sues').next() < LEGAL.contract.rivalSueChance) fileRivalCase(draft, rival, hostName, target.claim);
+    return id;
+  });
+}
+
+/**
+ * Agrees to sign a rival's host when their contract with the rival ends (0.24.0, #553). You pay half the signing fee now, which cannot be
+ * called off, and the pay is fixed today. They keep presenting for the rival until then. It counts as a signing for the cooldown.
+ */
+export function agreeRivalHost(state: GameState, rivalChannelId: Id, slot: number): ActionResult {
+  return act(state, (draft) => {
+    const target = poachTargets(draft).find((t) => t.channel.id === rivalChannelId && t.slot === slot);
+    if (!target) return fail('That host can’t be signed.');
+    const wait = poachCooldown(draft);
+    if (wait > 0) return fail(`Word gets around: wait ${wait} more day${wait === 1 ? '' : 's'} before approaching another rival host.`);
+    const fee = Math.round(target.fee * POACH.waitFeeShare);
+    if (draft.money < fee) return fail(`Not enough money (${formatEuro(fee)} for the agreement).`);
+    spend(draft, fee, 'severance');
+    const { show, rival } = target;
+    const id = newId(draft, 'ag');
+    draft.agreedHosts.push({ id, name: show.hostName, fame: show.hostFame, genre: show.genre, skill: target.skill, salary: target.salary, rivalId: rival.id, rivalName: rival.name, on: target.endsOn });
+    draft.lastPoachDay = draft.day;
+    addMessage(draft, 'info', `${show.hostName} will join you on ${formatDate(target.endsOn)}, when their contract with ${rival.name} ends, on ${formatEuro(target.salary)} a month.`, undefined, 'staff');
     return id;
   });
 }
