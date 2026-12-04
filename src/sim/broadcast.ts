@@ -35,6 +35,7 @@ import {
   FORMAT,
   SHOW_SALES,
   SPONSOR_TERMS,
+  GRADES,
 } from '../config/balance';
 import { getGenre, hasHost, hasSignature, lawsuitSource, type Genre, type GenreGroup, type GenreId } from '../config/genres';
 import { furnitureSpec, type FurnitureType } from '../config/office';
@@ -64,6 +65,7 @@ import { cleanlinessFactor, moraleFactor } from './upkeep';
 import { awayWithoutTemp, isAway, isStriking, meetingFactor, onStrike } from './teams';
 import { licenseReach, licenseSignal } from './transmitters';
 import { countryPopulation, reach } from './world';
+import { isSenior } from './grades';
 
 // --- Quality ---
 
@@ -512,6 +514,8 @@ interface Program {
   ads?: { dial: number; sponsored: boolean };
   /** A show of the player's sold to a rival channel airs here (0.20.0): the sale. */
   saleId?: Id;
+  /** A made show in the channel's best slot with no senior producer (0.24.0, #559). */
+  noSenior?: true;
 }
 
 const RERUN_FIT = Object.fromEntries(AUDIENCES.map((a) => [a.id, RERUN.fit])) as Record<AudienceId, number>;
@@ -577,8 +581,31 @@ export function callInSlots(state: GameState, desked: Desks): number {
     .reduce((sum, c) => sum + c.schedule.filter((id) => takesCallIns(state.shows.find((s) => s.id === id)?.genre ?? '')).length, 0);
 }
 
+/** The slot of a channel with the most people tuned in across its regions, the earliest on a tie (0.24.0, #518, #559). */
+export function bestSlotOf(state: GameState, channel: Channel): number {
+  const regionIds = channelRegions(state, channel.id);
+  let best = 0;
+  let most = -1;
+  SLOTS.forEach((_, slot) => {
+    let people = 0;
+    for (const regionId of regionIds) for (const audience of AUDIENCES) people += reach(regionId, channel.medium, slot, audience.id, state.day);
+    if (people > most) {
+      most = people;
+      best = slot;
+    }
+  });
+  return best;
+}
+
+/** Whether a made show in a channel's best slot has no senior producer: it loses GRADES.work.bestSlot of its quality. */
+export const lacksSenior = (state: GameState, show: Show): boolean => {
+  const staff = state.employees.filter((e) => show.staffIds.includes(e.id));
+  return staff.length > 0 && !staff.some(isSenior);
+};
+
 function playerChannel(state: GameState, channel: Channel, desked: Desks, titles: Map<string, Title>, events: EventContext): BroadcastingChannel {
   const offAir = channelOffAirReason(state, channel, desked) !== null;
+  const bestSlot = offAir ? -1 : bestSlotOf(state, channel);
   const specialization = channelSpecialization(state, channel);
   const reachBoost = channel.medium === 'tv' ? techMultiplier(state, 'tvReach') * watchedOnDemand(state) : 1;
   const licensedRevenue = techMultiplier(state, 'licensedRevenue');
@@ -607,7 +634,10 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
       if (offAir) return null;
       const show = state.shows.find((s) => s.id === showId);
       const title = titles.get(`${channel.id}:${slot}`);
-      const quality = !show ? 0 : title ? titleQuality(state, title.quality) : isLicensed(show.genre) ? 0 : showQuality(state, show, desked).quality;
+      const made = !show ? 0 : title ? titleQuality(state, title.quality) : isLicensed(show.genre) ? 0 : showQuality(state, show, desked).quality;
+      // A made show in the channel's best slot with no senior producer loses a little quality (0.24.0, #559).
+      const noSenior = !!show && !title && made > 0 && slot === bestSlot && lacksSenior(state, show);
+      const quality = noSenior ? made * (1 - GRADES.work.bestSlot) : made;
       if (!show || quality === 0) {
         return {
           showId: null,
@@ -654,6 +684,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         reachBoost,
         revenueBoost: owesAirtime ? 0 : (title ? licensedRevenue : 1) * (bulletin ? BREAKING.adsKept : 1),
         ads: { dial: channel.adMinutes, sponsored: contract !== undefined },
+        ...(noSenior && { noSenior: true }),
       };
     }),
   };
@@ -924,6 +955,7 @@ export function slotFactors(state: GameState, channelId: Id, desked = employeesW
       appeal: appeal(program.quality, fit, program.fame, program.freshness, reputation, promotion, program.bonus) * (sum.signal / weight),
       rival: best ? { channel: best[0].name, program: best[0].programs[slot]!.name, appeal: best[1] / rivalWeight } : null,
       tunedIn,
+      ...(program.noSenior && { noSenior: true as const }),
     };
   });
 }

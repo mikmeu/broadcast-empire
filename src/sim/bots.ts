@@ -75,7 +75,8 @@ import {
 } from './actions';
 import { contractsToRenew, showsLeft } from './hostContracts';
 import { roomAdvice } from './roomAdvice';
-import { callInSlots, channelSpecialization, hasCapacity, hostSkill } from './broadcast';
+import { bestSlotOf, callInSlots, channelSpecialization, hasCapacity, hostSkill, lacksSenior } from './broadcast';
+import { isLicensed } from './content';
 import { takesVotes, votesWanted, votingOpen } from './calls';
 import { buyOut, letStudio, sellShow } from './commands/deals';
 import { buyOutCost, buyersFor, estimateSale, letBlocker, saleBlocker, salesAtDesk } from './deals';
@@ -90,7 +91,7 @@ import { adAppeal, adLimit, unsoldShare } from './adMinutes';
 import { breakInBlocker } from './breakingNewsBooking';
 import { isNewsGenre, leadStory } from './breakingNews';
 import { freeMarketer } from './marketing';
-import { seniorityBlocker } from './grades';
+import { isSenior, seniorityBlocker } from './grades';
 import { onAirtime, onOrders, onTill, promotionBlocker, talentCost, trainingBlocker, trainingCost, workshops } from './staff';
 import { mondayOf } from './themeWeeks';
 import { themeWeekCost } from './themeWeekBooking';
@@ -117,7 +118,7 @@ import { lossChance, settlement, winChance } from './legal';
 import { isCoached, unsafeHost } from './conduct';
 import { showListeners, sponsorRefusal } from './sales';
 import { fairPrice, onDemandTitles, roundPrice, serverRacks } from './streaming';
-import { PLAYER, type Employee, type GameState, type Id, type MerchItem, type Person, type Role } from './state';
+import { PLAYER, type Employee, type GameState, type Id, type MerchItem, type Person, type Role, type Show } from './state';
 import { canteenCoverage, targets, upkeepLoad } from './upkeep';
 
 import { TEAMS, TEAM_IDS, isAway } from './teams';
@@ -820,7 +821,11 @@ function putOnAirtime(state: GameState): GameState {
   if (sellersOf(s).filter((e) => !onAirtime(e)).length < 2 && sellersOf(s).some(onAirtime) && s.money > 150_000) s = ensureDesks(hireBest(s, 'sales', 1));
   const open = sellersOf(s).filter((e) => !onAirtime(e));
   if (open.length < 2) return s;
-  return attempt(s, (x) => setSalesJob(x, open[open.length - 1]!.id, 'airtime'));
+  // Airtime asks for a senior (#559): the highest grade of those free goes on it, the first on deals staying where they are.
+  const rank = (e: Employee) => (e.seniority ? ['junior', 'medior', 'senior'].indexOf(e.seniority) : 2);
+  const [, ...rest] = open;
+  const pick = rest.reduce((best, e) => (rank(e) >= rank(best) ? e : best), rest[rest.length - 1]!);
+  return attempt(s, (x) => setSalesJob(x, pick.id, 'airtime'));
 }
 
 /**
@@ -1386,6 +1391,32 @@ function promoteGrades(state: GameState): GameState {
 }
 
 /**
+ * Monthly: when a channel's best-slot show has no senior producer and another show has one, one producer of each swap places (#559), the
+ * way a player would on the show's page. Kept only when both shows still stand; `leftOut('grades')` turns it off.
+ */
+function seniorsToBestSlot(state: GameState): GameState {
+  if (leftOut('grades') || !isFirstOfMonth(state.day)) return state;
+  let s = state;
+  const staffOf = (st: GameState, show: Show) => st.employees.filter((e) => show.staffIds.includes(e.id));
+  for (const channel of state.channels) {
+    const bestId = s.channels.find((c) => c.id === channel.id)?.schedule[bestSlotOf(s, channel)];
+    const best = s.shows.find((x) => x.id === bestId);
+    if (!best || isLicensed(best.genre) || !lacksSenior(s, best)) continue;
+    const donor = s.shows.find((x) => x.id !== best.id && !isLicensed(x.genre) && staffOf(s, x).some((e) => e.seniority === 'senior') && staffOf(s, x).some((e) => !isSenior(e)));
+    if (!donor) continue;
+    const senior = staffOf(s, donor).find((e) => e.seniority === 'senior')!;
+    const junior = staffOf(s, best)[0]!;
+    if (best.staffIds.includes(senior.id) || donor.staffIds.includes(junior.id)) continue;
+    const swap = (x: GameState, show: Show, out: Id, into: Id) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds.map((id) => (id === out ? into : id)), writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId });
+    const first = attempt(s, (x) => swap(x, best, junior.id, senior.id));
+    if (first === s) continue;
+    const second = attempt(first, (x) => swap(x, first.shows.find((y) => y.id === donor.id)!, senior.id, junior.id));
+    if (second !== first) s = second;
+  }
+  return s;
+}
+
+/**
  * A host who is unsafe to work with (0.22.0, #259) is coached by a psychologist: one at a desk is used, or one is hired and given a desk
  * when 100k is in hand, all on a copy kept only when the coaching starts. Without one the host is let go at once. The psychologist is
  * let go, with severance, once nobody needs them: a host turns unsafe about once a decade (#455).
@@ -1508,7 +1539,7 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   // The TV bots wait for their TV channel before they build a workshop (saveFor is empty once it is on the air, or left out).
   if (support) s = trainStaff(useTalentProgramme(replaceWeakHost(runWorkshop(s, saveFor.length > 0))));
   if (support) s = setTones(openSocialAccounts(s));
-  s = promoteGrades(s);
+  s = seniorsToBestSlot(promoteGrades(s));
 
   const month = Math.round(s.day / 30.44);
   s = revampStaleShows(s, 40_000 * regionCostFactor(s));

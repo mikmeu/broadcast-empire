@@ -1,6 +1,6 @@
 import { showEarnings } from '../../sim/insight';
 import { useState } from 'react';
-import { ADS, AUTOMATION, BRANDS, DAYS_PER_YEAR, GROUP_NAMES, MERCH, MERCH_GROUPS, MERCH_KINDS, MERCH_NAME_MAX, RELATIONS, SALES, SEASON, SHIRT_FAME, SPONSOR_TERMS, type MerchKind, type MerchSubject } from '../../config/balance';
+import { ADS, AUTOMATION, BRANDS, DAYS_PER_YEAR, GRADES, GROUP_NAMES, MERCH, MERCH_GROUPS, MERCH_KINDS, MERCH_NAME_MAX, RELATIONS, SALES, SEASON, SHIRT_FAME, SPONSOR_TERMS, type MerchKind, type MerchSubject } from '../../config/balance';
 import { groupOf } from '../../config/names';
 import { AUDIENCES } from '../../config/world';
 import { acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, clearShelf, createItem, declineOffer, deleteItem, placeItem, renameItem, renegotiateContract, setAutomation, setBrands, setItemPrice, setRestock, setSalesJob } from '../../sim/actions';
@@ -16,6 +16,7 @@ import { busyLine } from '../../sim/busySpells';
 import { isUnlocked, lockedReason } from '../../sim/unlocks';
 import { employeesWithDesk, type Desks } from '../../sim/office';
 import { activeBrands, brandHolder, hasFreeShow, pointsForLevel, refusedShows, relationOf, renegotiatedMinimum, renegotiationBlocker, showForOffer, showListeners, showsForOffer, sponsorRate, unworkedBrands, workableBrands } from '../../sim/sales';
+import { salesJobFactor } from '../../sim/grades';
 import { airtimeChannels, brandLimit, dealsPower, onAirtime, onBrands, onDeals, onOrders, onTill, salesGrade } from '../../sim/staff';
 import type { GameState, MerchItem, Makegood, SalesJob, ShowSale, SponsorContract, SponsorOffer, StudioLet } from '../../sim/state';
 import { Empty, Meter, Panel, Tag } from '../components';
@@ -437,7 +438,7 @@ function TeamPanel({ game, desked }: { game: GameState; desked: Desks }) {
     <Panel title="Sales team" help="sponsors">
       <p className="muted small">
         People on deals bring the offers, sell shows and let studios. People on airtime find buyers for the ad minutes that go unsold on {ADS.sellers.channelsEach} channels each, the biggest first. People on brands work on the sponsors under contract: one brand under a grade of {BRANDS.bands[0]!.from}, {BRANDS.bands[0]!.brands} from {BRANDS.bands[0]!.from}, {BRANDS.bands[1]!.brands} from{' '}
-        {BRANDS.bands[1]!.from}. A free person on brands takes a brand by themselves.
+        {BRANDS.bands[1]!.from}. A free person on brands takes a brand by themselves. Deals ask for a medior, brands and airtime for a senior: someone a grade short works at {formatPercent(GRADES.work.shortFactor)} for each.
       </p>
       {unworked.length > 0 && <Tag tone="warning">Nobody works on {unworked.join(', ')}</Tag>}
       {staff.length === 0 ? (
@@ -455,13 +456,18 @@ function TeamPanel({ game, desked }: { game: GameState; desked: Desks }) {
               </header>
               <div className="row">
                 <select value={e.salesJob ?? 'deals'} aria-label={`Job of ${e.name}`} onChange={(ev) => run((s) => setSalesJob(s, e.id, ev.target.value as SalesJob))}>
-                  <option value="deals">Deals</option>
-                  <option value="brands">Brands</option>
-                  <option value="airtime">Airtime</option>
+                  <option value="deals">Deals ({GRADES.work.salesJob.deals})</option>
+                  <option value="brands">Brands ({GRADES.work.salesJob.brands})</option>
+                  <option value="airtime">Airtime ({GRADES.work.salesJob.airtime})</option>
                   <option value="till">On the till</option>
                   <option value="orders">On orders</option>
                 </select>
               </div>
+              {salesJobFactor(e) < 1 && (
+                <Tag tone="warning">
+                  A {e.seniority} on {e.salesJob ?? 'deals'} works at {formatPercent(salesJobFactor(e))}
+                </Tag>
+              )}
               {onAirtime(e) && (
                 <div className="small">
                   {looked.has(e.id) ? `Sells the ad minutes of ${looked.get(e.id)!.join(', ')}.` : desked.has(e.id) ? 'No channel to sell for.' : 'Needs a workstation.'}

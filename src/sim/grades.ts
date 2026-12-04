@@ -58,6 +58,22 @@ export function nextSeniority(person: Pick<Person, 'role' | 'skill' | 'seniority
   return grades[grades.indexOf(person.seniority!) + 1];
 }
 
+/** How well a salesperson works at their job: GRADES.work.shortFactor for each grade short of what it asks for (0.24.0, #559). 1 without a grade. */
+export function salesJobFactor(e: Pick<Employee, 'role' | 'seniority' | 'salesJob'>): number {
+  if (e.role !== 'sales' || !e.seniority) return 1;
+  const asked = GRADES.work.salesJob[e.salesJob ?? 'deals'];
+  const short = Math.max(0, THREE.indexOf(asked) - THREE.indexOf(e.seniority));
+  return GRADES.work.shortFactor ** short;
+}
+
+/** The most a marketer may run a week (0.24.0, #559). Without a grade, any budget. */
+export function campaignCap(e: Pick<Employee, 'seniority'>): number {
+  return e.seniority ? GRADES.work.campaign[e.seniority] : Infinity;
+}
+
+/** Whether someone is senior, or has no grade (an old test person). */
+export const isSenior = (e: Pick<Employee, 'seniority'>): boolean => !e.seniority || e.seniority === 'senior';
+
 /** Why someone cannot be promoted a grade today, or null if they can. */
 export function seniorityBlocker(employee: Employee): string | null {
   if (gradesFor(employee.role).length === 0) return 'Hosts, managers and support staff have no grades.';

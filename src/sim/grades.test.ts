@@ -3,7 +3,7 @@ import { GRADES } from '../config/balance';
 import { promoteGrade } from './actions';
 import { salaryFor } from './economy';
 import { generatePerson } from './generate';
-import { goingRate, gradesFor, gradesShort, nextSeniority, seniorityBlocker, wantedSeniority } from './grades';
+import { campaignCap, goingRate, gradesFor, gradesShort, isSenior, nextSeniority, salesJobFactor, seniorityBlocker, wantedSeniority } from './grades';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import { Rng } from './rng';
@@ -143,5 +143,30 @@ describe('grades (#558)', () => {
       const done = promote(promote(state, id).state, id).state;
       expect(thoughtsOf(done, done.employees[0]!).some((t) => t.kind === 'ambition')).toBe(false);
     });
+  });
+});
+
+describe('work by grade (#559)', () => {
+  it('works a salesperson at 85% for each grade short of their job', () => {
+    const job = (seniority: Seniority | undefined, salesJob: 'till' | 'orders' | 'deals' | 'brands' | 'airtime' | undefined) => salesJobFactor({ role: 'sales', seniority, salesJob });
+    expect(job('junior', 'till')).toBe(1);
+    expect(job('junior', 'orders')).toBe(1);
+    expect(job('junior', 'deals')).toBeCloseTo(0.85);
+    expect(job('medior', 'deals')).toBe(1);
+    expect(job('junior', 'brands')).toBeCloseTo(0.85 ** 2);
+    expect(job('medior', 'airtime')).toBeCloseTo(0.85);
+    expect(job('senior', 'airtime')).toBe(1);
+    expect(job('junior', undefined)).toBeCloseTo(0.85);
+    expect(job(undefined, 'brands')).toBe(1);
+    expect(salesJobFactor({ role: 'production', seniority: 'junior', salesJob: undefined })).toBe(1);
+  });
+
+  it('caps a campaign by the marketer’s grade, and not at all without one', () => {
+    expect([campaignCap({ seniority: 'junior' }), campaignCap({ seniority: 'medior' }), campaignCap({ seniority: 'senior' })]).toEqual([2_500, 5_000, 10_000]);
+    expect(campaignCap({})).toBe(Infinity);
+  });
+
+  it('counts a senior, or someone without a grade, as senior', () => {
+    expect([isSenior({ seniority: 'junior' }), isSenior({ seniority: 'medior' }), isSenior({ seniority: 'senior' }), isSenior({})]).toEqual([false, false, true, true]);
   });
 });

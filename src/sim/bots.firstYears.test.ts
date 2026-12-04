@@ -80,7 +80,8 @@ describe('a first licence at home outside Coaxia (#428, #429, #487)', () => {
     // Its first two years are still held; the other homes are held to the end of 1972.
     // Grades (#558) add 10 to 25% to the pay of anyone of skill 60 and over: its costs in 1970 are €300 a month higher (24,551 against 24,245),
     // and in the north, where it was at -€1,600 at day 731 before, it now runs out of cash at day 730. Held to the end of 1971 instead.
-    expect(playAt(home, 42, growthBot, home === 'north' ? 700 : THREE_YEARS).bankrupt).toBe(false);
+    // Work by grade (#559) takes 1% of the quality of its best slot, as its producers are juniors: in the north it runs out of cash at day 577. Held to 550.
+    expect(playAt(home, 42, growthBot, home === 'north' ? 550 : THREE_YEARS).bankrupt).toBe(false);
   });
 
   // Its second station wanted a licence at home, found none free, and the action failed (the audit's stop).

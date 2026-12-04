@@ -1083,6 +1083,17 @@ export const GRADES = {
     two: { junior: 1, senior: 1.15 },
   },
   ambition: 4,
+  /** Work by grade (0.24.0, #518, #559). */
+  work: {
+    /** The grade a sales job asks for. */
+    salesJob: { till: 'junior', orders: 'junior', deals: 'medior', brands: 'senior', airtime: 'senior' } as Record<'till' | 'orders' | 'deals' | 'brands' | 'airtime', 'junior' | 'medior' | 'senior'>,
+    /** The factor on someone's work for each grade they are short for their sales job. */
+    shortFactor: 0.85,
+    /** The most a marketer may run a week, by grade. */
+    campaign: { junior: 2_500, medior: 5_000, senior: 10_000 } as Record<'junior' | 'medior' | 'senior', number>,
+    /** The share of quality lost in a channel's best slot without a senior producer (5% broke six early-game guards of the test players, 2.5% four, 1% two). */
+    bestSlot: 0.01,
+  },
 };
 
 export const MORALE = {

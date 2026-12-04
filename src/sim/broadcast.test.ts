@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BASELINE_APPEAL, RIVAL_QUALITY_CAP, RIVALRY } from '../config/balance';
-import { appeal, channelOffAirReason, shares, showQuality, simulateDay, slotFactors } from './broadcast';
+import { BASELINE_APPEAL, GRADES, RIVAL_QUALITY_CAP, RIVALRY } from '../config/balance';
+import { appeal, bestSlotOf, channelOffAirReason, shares, showQuality, simulateDay, slotFactors } from './broadcast';
 import { population, reach, regionShare } from './world';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
@@ -167,5 +167,42 @@ describe('a transmitter on a licence (#478)', () => {
     const after = slotFactors(s, s.channels[0]!.id).find((f) => f)!.appeal;
     expect(after).toBeGreaterThan(before);
     expect(after).toBeLessThan(before * 1.02 + 1e-9);
+  });
+});
+
+describe('a senior producer in the best slot (#559)', () => {
+  /** The sensible bot's station, with the producers of the best slot's show given a grade. */
+  const graded = (seniority: 'junior' | 'senior') => {
+    const s = structuredClone(sensibleBot(createInitialState(1)));
+    const channel = s.channels[0]!;
+    const best = bestSlotOf(s, channel);
+    const show = s.shows.find((x) => x.id === channel.schedule[best])!;
+    for (const e of s.employees.filter((x) => show.staffIds.includes(x.id))) e.seniority = seniority;
+    return { s, channel, best, show };
+  };
+
+  it('takes a twentieth of the quality of a show made without a senior', () => {
+    const junior = graded('junior');
+    const senior = graded('senior');
+    expect(junior.show.staffIds.length).toBeGreaterThan(0);
+    const lost = slotFactors(junior.s, junior.channel.id)[junior.best]!;
+    const kept = slotFactors(senior.s, senior.channel.id)[senior.best]!;
+    expect(lost.noSenior).toBe(true);
+    expect(kept.noSenior).toBeUndefined();
+    expect(lost.quality).toBeCloseTo(kept.quality * (1 - GRADES.work.bestSlot), 6);
+  });
+
+  it('leaves the other slots alone', () => {
+    const { s, channel, best } = graded('junior');
+    for (const e of s.employees) if (e.role === 'production') e.seniority = 'junior';
+    slotFactors(s, channel.id).forEach((f, slot) => {
+      if (f && slot !== best) expect(f.noSenior).toBeUndefined();
+    });
+  });
+
+  it('is the slot with the most people tuned in', () => {
+    const { s, channel, best } = graded('junior');
+    const tuned = (slot: number) => slotFactors(s, channel.id)[slot]?.tunedIn ?? 0;
+    for (let slot = 0; slot < channel.schedule.length; slot++) expect(tuned(best)).toBeGreaterThanOrEqual(tuned(slot));
   });
 });

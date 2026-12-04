@@ -3,7 +3,7 @@
 import { ADS, BRANDS, MANAGER, TALENT, TRAINING, WORKSHOP, XP } from '../config/balance';
 import { roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
-import { goingRate } from './grades';
+import { goingRate, salesJobFactor } from './grades';
 import { clearItemsOf } from './merchClear';
 import { employeesWithDesk, findRoom, isFurnished, needsDesk, type Desks } from './office';
 import type { Rng } from './rng';
@@ -240,7 +240,7 @@ export const onOrders = (e: Employee) => e.role === 'sales' && e.salesJob === 'o
 /** A salesperson's grade, "Working at 62": effective skill × how well they work today, rounded. Without a desk, 0. */
 export function salesGrade(state: GameState, employee: Employee, desked: Desks): number {
   if (!desked.has(employee.id)) return 0;
-  return Math.round(effectiveSkill(state, employee, desked) * workFactor(state, employee, desked));
+  return Math.round(effectiveSkill(state, employee, desked) * workFactor(state, employee, desked) * salesJobFactor(employee));
 }
 
 /** How many brands a grade can work on (see BRANDS). */
@@ -250,7 +250,7 @@ export const brandLimit = (grade: number) => BRANDS.bands.reduce((limit, band) =
 export function dealsPower(state: GameState, desked: Desks): number {
   return state.employees
     .filter((e) => onDeals(e) && desked.has(e.id))
-    .reduce((sum, e) => sum + (effectiveSkill(state, e, desked) / 100) * workFactor(state, e, desked), 0);
+    .reduce((sum, e) => sum + (effectiveSkill(state, e, desked) / 100) * workFactor(state, e, desked) * salesJobFactor(e), 0);
 }
 
 /**
