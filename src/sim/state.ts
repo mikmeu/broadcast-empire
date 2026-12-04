@@ -153,6 +153,11 @@ export interface Person {
    * Missing for a job without grades, and for the people of old tests: they ask nothing and want nothing.
    */
   seniority?: Seniority;
+  /**
+   * The day they started their current work (0.24.0, #518, #560): a new show, station, sales job, campaign or grade starts it again. Boredom
+   * counts from it (see sim/boredom.ts). Missing for the people of old tests: they never get bored.
+   */
+  sameWorkSince?: number;
 }
 
 /** A grade of a job (0.24.0, #558). Not to be mixed up with `salesGrade`, the number that sets how many brands a salesperson works on. */

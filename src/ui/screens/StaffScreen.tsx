@@ -7,6 +7,7 @@ import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
 import { isPoachableManager, poachCooldown, poachTargets } from '../../sim/poaching';
 import { automationWaiting } from '../../sim/automation';
+import { boredom } from '../../sim/boredom';
 import { SENIORITY_NAMES, goingRate, nextSeniority, seniorityBlocker } from '../../sim/grades';
 import { engineeredShows, hostSkill, scheduledChannels, showLoad } from '../../sim/broadcast';
 import { sameSlot, standInFor } from '../../sim/backup';
@@ -879,6 +880,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         <div>{formatMoney(employee.salary)}/mo</div>
         <div className="tags">
           {employee.seniority && <Tag tone={nextGrade ? 'warning' : undefined}>{SENIORITY_NAMES[employee.seniority]}{nextGrade ? ` · wants ${nextGrade}` : ''}</Tag>}
+          {boredom(game, employee) > 0 && <Tag tone="warning">Bored · same work since {formatDate(employee.sameWorkSince!)}</Tag>}
           {onStrike(game, employee) && <Tag tone="danger">On strike until {formatDate(game.unrest[teamOf(employee.role)!]!.strikeUntil!)}</Tag>}
           {employee.away && <AwayTag game={game} employee={employee} />}
           {retiresSoon(game, employee) && <Tag tone="warning">Retires on {formatDate(retiresOn(employee.bornOn!))}</Tag>}

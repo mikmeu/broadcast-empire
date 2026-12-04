@@ -4,6 +4,7 @@ import { ACTIVE_REGIONS, ADS, MAX_PLAYER_CHANNELS, TAKEOVER } from '../../config
 import { defaultFormat, getGenre, hasFormat, hasHost } from '../../config/genres';
 import { SLOTS, getRegion, type Medium, type RegionId } from '../../config/world';
 import { barPlayer } from '../auctions';
+import { freshWork } from '../boredom';
 import { formatDate } from '../calendar';
 import { barredUntil, freeLicenses, licensePrice, licenseTermDays, MEDIUM_NAMES, playerLicensePrice, startReputation } from '../licenses';
 import { clearItemsOf } from '../merchClear';
@@ -338,6 +339,8 @@ export function setChannelEngineer(state: GameState, channelId: Id, employeeId: 
         return fail(`${employee.name} already works for another station.`);
       }
     }
+    // A different station is new work.
+    if (employeeId !== null && channel.engineerId !== employeeId) freshWork(draft, [employeeId]);
     channel.engineerId = employeeId;
   });
 }
