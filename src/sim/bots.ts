@@ -46,6 +46,7 @@ import {
   sendOnTraining,
   sendToTalentProgramme,
   promote,
+  promoteGrade,
   coachHost,
   placeBid,
   setStreamingPrice,
@@ -89,6 +90,7 @@ import { adAppeal, adLimit, unsoldShare } from './adMinutes';
 import { breakInBlocker } from './breakingNewsBooking';
 import { isNewsGenre, leadStory } from './breakingNews';
 import { freeMarketer } from './marketing';
+import { seniorityBlocker } from './grades';
 import { onAirtime, onOrders, onTill, promotionBlocker, talentCost, trainingBlocker, trainingCost, workshops } from './staff';
 import { mondayOf } from './themeWeeks';
 import { themeWeekCost } from './themeWeekBooking';
@@ -443,6 +445,7 @@ export const LEAVE_OUT = {
   deals: { what: 'selling a show to a rival, letting a studio, and buying out', usedBy: GROWERS },
   sportsRights: { what: 'buying sports rights and bidding for the World Cup and the Olympics (the sports show stays)', usedBy: ['tv', 'stream'] },
   training: { what: 'courses, the workshop and the talent programme (weak hosts are still replaced from the hiring pool)', usedBy: GROWERS },
+  grades: { what: 'promoting staff to the grade their skill wants (they lose morale and want it)', usedBy: GROWERS },
   promotions: { what: 'promoting a head of production from inside (one is hired instead)', usedBy: GROWERS },
   coaching: { what: 'a psychologist to coach an unsafe host (the host is let go instead)', usedBy: GROWERS },
   formats: { what: 'documentaries, teleshopping, a game show and reality TV on the TV channel (the plain schedule stays)', usedBy: ['tv', 'stream'] },
@@ -1372,6 +1375,16 @@ function promoteOrHire(state: GameState): GameState {
   return ensureDesks(attempt(state, (x) => hire(x, manager.id)));
 }
 
+/** Promotes everyone whose skill is past their grade, one grade each time, while 150k stays in the bank (0.24.0, #558). */
+function promoteGrades(state: GameState): GameState {
+  if (leftOut('grades') || state.money < TRAINING_RESERVE) return state;
+  let s = state;
+  for (const e of state.employees) {
+    if (seniorityBlocker(e) === null && s.money >= TRAINING_RESERVE) s = attempt(s, (x) => promoteGrade(x, e.id));
+  }
+  return s;
+}
+
 /**
  * A host who is unsafe to work with (0.22.0, #259) is coached by a psychologist: one at a desk is used, or one is hired and given a desk
  * when 100k is in hand, all on a copy kept only when the coaching starts. Without one the host is let go at once. The psychologist is
@@ -1495,6 +1508,7 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   // The TV bots wait for their TV channel before they build a workshop (saveFor is empty once it is on the air, or left out).
   if (support) s = trainStaff(useTalentProgramme(replaceWeakHost(runWorkshop(s, saveFor.length > 0))));
   if (support) s = setTones(openSocialAccounts(s));
+  s = promoteGrades(s);
 
   const month = Math.round(s.day / 30.44);
   s = revampStaleShows(s, 40_000 * regionCostFactor(s));

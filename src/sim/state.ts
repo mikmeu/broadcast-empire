@@ -148,7 +148,15 @@ export interface Person {
    * the company (a test person, say): they never fall ill, retire or die.
    */
   bornOn?: number;
+  /**
+   * Their grade (0.24.0, #518, #558): junior, medior or senior, for the jobs that have grades (see `gradesFor`, sim/grades.ts).
+   * Missing for a job without grades, and for the people of old tests: they ask nothing and want nothing.
+   */
+  seniority?: Seniority;
 }
+
+/** A grade of a job (0.24.0, #558). Not to be mixed up with `salesGrade`, the number that sets how many brands a salesperson works on. */
+export type Seniority = 'junior' | 'medior' | 'senior';
 
 /** Someone in the hiring pool. */
 export interface Candidate extends Person {
@@ -1413,6 +1421,8 @@ export interface Automation {
   temps: boolean;
   /** The HR manager renews the contracts of the hosts who present a show (0.24.0, #550). */
   contracts: boolean;
+  /** The HR manager promotes everyone whose skill is past their grade, while the company can pay for it (0.24.0, #558). */
+  promotions: boolean;
 }
 
 /** A streaming service of the player's: every show and title on demand, for a monthly price (0.18.0). */

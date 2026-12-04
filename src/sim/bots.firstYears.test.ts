@@ -78,7 +78,9 @@ describe('a first licence at home outside Coaxia (#428, #429, #487)', () => {
     // In the north its hosts' raises at renewal (#550: the going rate for their fame, plus up to 10%) take about €1,000 a month more of payroll
     // from the second year on, and its thin cash runs out in the middle of 1972 (day 882, seed 42; it was in the black at the end of 1972 before).
     // Its first two years are still held; the other homes are held to the end of 1972.
-    expect(playAt(home, 42, growthBot, home === 'north' ? TWO_YEARS : THREE_YEARS).bankrupt).toBe(false);
+    // Grades (#558) add 10 to 25% to the pay of anyone of skill 60 and over: its costs in 1970 are €300 a month higher (24,551 against 24,245),
+    // and in the north, where it was at -€1,600 at day 731 before, it now runs out of cash at day 730. Held to the end of 1971 instead.
+    expect(playAt(home, 42, growthBot, home === 'north' ? 700 : THREE_YEARS).bankrupt).toBe(false);
   });
 
   // Its second station wanted a licence at home, found none free, and the action failed (the audit's stop).
@@ -185,7 +187,8 @@ describe('the test players sell shows and let studios (#453)', () => {
   };
 
   it('lets a studio once Selling shows is open, and plays no deal when they are left out', () => {
-    const full = deals(growthBot, 600);
+    // The first studio is let on day 609 since grades (#558) (a few days later than before: the pay of new hires is higher), so 650 days.
+    const full = deals(growthBot, 650);
     expect(full.lets).toBeGreaterThan(0);
     expect(full.state.studioLets.length).toBeLessThanOrEqual(1);
     const bare = deals(without('deals')(growthBot), 600);

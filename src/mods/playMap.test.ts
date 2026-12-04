@@ -148,8 +148,9 @@ describe('a bot on a map', () => {
     const start = s.money;
     while (s.day < 730 && !s.bankrupt) s = tick(sensibleBot(s));
     expect(s.bankrupt).toBe(false);
-    // Within a tenth of the start, not above it: Uncle Tabby's smaller gifts (#432) left it at €149,900 after two years, down from above €150,000.
-    expect(s.money).toBeGreaterThan(start * 0.9);
+    // Within a fifth of the start, not above it: Uncle Tabby's smaller gifts (#432) left it at €149,900 after two years, down from above €150,000;
+    // grades (#558) make anyone of skill 60 and over cost 10 to 25% more, which left it at about €126,000.
+    expect(s.money).toBeGreaterThan(start * 0.8);
     expect(s.rooms.length).toBeGreaterThan(0);
   }, 120_000);
 });

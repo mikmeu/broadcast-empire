@@ -137,6 +137,7 @@ import {
   RECRUITER_CANDIDATES,
   LAWYER_CANDIDATES,
   LEGAL,
+  GRADES,
   LIFE,
   RECRUITING,
   POST,
@@ -977,6 +978,14 @@ export const GAME_ARTICLES = {
           },
           `While someone is away, nobody does their work: a show whose host is away goes out in reruns, and an away producer, editor or engineer is missed like one on strike ([[morale]]). You have two ways out. **Hire a temp** with the button beside them in the Staff window: a temp does ${percent(TRAINING.standIn)} of the skill of the one they stand in for, at their desk, and the agency charges ${percent(LIFE.temp.agency)} of their salary while they are there. A temp host brings no fame. The temp goes when the person is back. Or **hire someone else** for good, and give them the work: the only way when someone retires or dies. Or **take on a flex worker** at the top of the Staff window, ${euro(LIFE.flex.salary)} a month whether anyone is away or not: they stand in by themselves, at the same ${percent(TRAINING.standIn)} of the skill, for channel managers first, then production, then whoever is paid most. They take over from an agency temp too, and the agency stops charging you. A flex worker does not stand in for a host, and you can have as many as you like. You can also choose for them. Under "Stands in for", or with "Put … on it" in the strip of those who are away, you pick whom a flex worker stands in for today; whoever they stood in for loses them, and when that person is back the game places them again. Under "Covers by themselves" you pick who they stand in for from now on: anyone but a host, only channel managers, or only the production team. From level ${UNLOCKS.hrManager.level} a **head of HR** can take on the temps for you ([[managers]]): switch on "Hire temps by themselves" in the Staff window, and everyone who is away with nobody in their place gets an agency temp at the usual price, apart from a host whose back-up stands in and anyone whose temp you sent away.`,
           `**A back-up host.** Every host can have a back-up, chosen with "Back-up host" beside them in the Staff window. When the host falls ill, the back-up presents their shows as well as their own, at their own skill and fame, for the first ${LIFE.backup.maxDays} days of the spell. It is the one time a host does two shows in a day. The back-up gets tired of it: ${LIFE.backup.morale} morale for each day. It does not work when the back-up is away, on a course or in the talent programme, when they are on the air in the same slot, or for parental leave. A temp you hire comes first. One back-up covers one host a day: the one who fell ill first.`,
+        ],
+      },
+      {
+        heading: 'Grades',
+        body: [
+          `Production, sales and marketing staff have three grades: **junior** under skill ${GRADES.three.medior}, **medior** from ${GRADES.three.medior}, **senior** from ${GRADES.three.senior}. Writers, editors, engineers, journalists, meteorologists, schedulers, researchers, lawyers and call agents have two: junior, and senior from skill ${GRADES.two.senior}. Hosts, managers and support staff have none.`,
+          `Each grade is paid more than the going rate for the skill: medior ${percent(GRADES.raise.three.medior - 1)} more and senior ${percent(GRADES.raise.three.senior - 1)} more for the first three jobs, senior ${percent(GRADES.raise.two.senior - 1)} more for the others. New people in the hiring pool come at the grade their skill asks for, and the pool shows it.`,
+          `When someone's skill grows past their grade, they want a promotion: they lose ${GRADES.ambition} [[morale]] for each grade they are short, and say so. The Staff window shows a "Promote" button; it asks you first, shows the new pay and moves them up one grade at a time. There is no way back down. A head of HR can promote for you ([[managers]]): switch on "Promote staff by themselves" in the Staff window.`,
         ],
       },
       {

@@ -6,6 +6,7 @@
 
 import { BARE, MORALE, THOUGHTS } from '../config/balance';
 import { apartPeople } from './seating';
+import { wantedSeniority } from './grades';
 import { showLoad } from './broadcast';
 import { employeesWithDesk, needsDesk, ownDesk, type Desks } from './office';
 import type { Employee, GameState } from './state';
@@ -23,6 +24,7 @@ export type ThoughtKind =
   | 'fault'
   | 'bare'
   | 'apart'
+  | 'ambition'
   | 'fans'
   | 'strings'
   | 'unsafe'
@@ -69,7 +71,7 @@ const pick = (employee: Employee, kind: ThoughtKind, options: string[]) => optio
 
 /** The lowest number comes first: what the player can fix, then offers and leaving, then the good things. */
 const ORDER: Record<ThoughtKind, number> = {
-  noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, bare: 3, apart: 3, fans: 4, strings: 4, unsafe: 4, strike: 5,
+  noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, bare: 3, apart: 3, ambition: 3, fans: 4, strings: 4, unsafe: 4, strike: 5,
   offer: 10, raise: 11, leaving: 12, course: 20, talent: 21, held: 22,
   meeting: 30, canteen: 31, meals: 32, post: 33, comfort: 34, mood: 40,
 };
@@ -130,6 +132,13 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
     else say('bare', 'bad', `${where} could do with a plant or two.`, `${where} is a bit bare.`);
   }
   if (parts.apart > 0) say('apart', 'bad', 'My team sits somewhere else.', 'I hardly see the people I work with.');
+  // Ambition costs a few points a grade, under the usual threshold, so it shows whenever it costs anything.
+  if (parts.ambition > 0) {
+    const wanted = wantedSeniority(employee);
+    const now = employee.seniority;
+    if (wanted === 'senior') say('ambition', 'bad', 'I should be senior by now.', `Senior work, ${now} title.`);
+    else say('ambition', 'bad', `I've been a ${now} long enough.`, `My skill says ${wanted}. My pay says ${now}.`);
+  }
   // Strings cost at most 3, under the usual threshold, so the thought shows whenever there are any (like a fault).
   if (parts.strings > 0) say('strings', 'bad', 'The sponsor tells me what to say.', 'Our sponsor wants a say in my show.');
   if (parts.unsafe > 0) {
@@ -170,6 +179,7 @@ export function describeMorale(parts: MoraleParts): string {
     part(-parts.fans, 'fans'),
     part(-parts.strings, 'sponsor strings'),
     part(-parts.unsafe, 'a host who is hard to work with'),
+    part(-parts.ambition, 'ambition'),
   ]
     .filter(Boolean)
     .join(', ');
@@ -192,6 +202,7 @@ export const TALLY_NAMES: Partial<Record<ThoughtKind, string>> = {
   fault: 'about faults',
   bare: 'about bare rooms',
   apart: 'away from their team',
+  ambition: 'waiting for a promotion',
   fans: 'afraid of fans',
   strings: 'about a sponsor’s strings',
   unsafe: 'about a host who is hard to work with',

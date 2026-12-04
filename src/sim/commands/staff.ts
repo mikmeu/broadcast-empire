@@ -13,6 +13,7 @@ import { breakFine, holds, lengthBlocker, newContract, payForLength, renewBlocke
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
 import { seatingPlan, splitTeams } from '../seating';
+import { goingRate, nextSeniority, seniorityBlocker } from '../grades';
 import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
@@ -263,12 +264,36 @@ export function promote(state: GameState, employeeId: Id): ActionResult {
     unassign(draft, employee.id);
     employee.role = 'manager';
     delete employee.contract; // managers have none
+    delete employee.seniority; // nor grades
     employee.department = department;
     employee.desk = null;
     employee.location = null;
     employee.salary = Math.max(employee.salary, salaryFor('manager', employee.skill, employee.fame, draft));
     addMessage(draft, 'good', `${employee.name} is the head of ${DEPARTMENT_NAMES[department]} now.`, undefined, 'staff');
   });
+}
+
+/**
+ * Promotes someone one grade (0.24.0, #558): junior to medior, or to senior, never past the grade their skill wants. They are paid at
+ * least the going rate of the new grade. There is no way down. The HR manager promotes through this too (see automation.ts).
+ */
+export function promoteGrade(state: GameState, employeeId: Id): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee) return fail('That person doesn’t work here.');
+    const blocked = raiseGrade(draft, employee);
+    if (blocked) return fail(blocked);
+    addMessage(draft, 'good', `${employee.name} is promoted to ${employee.seniority}, at ${formatEuro(employee.salary)}/mo.`, undefined, 'staff');
+  });
+}
+
+/** Moves someone up a grade and pays them for it, without a message (the HR manager does it through this too). Returns why not, or null. */
+export function raiseGrade(draft: GameState, employee: Employee): string | null {
+  const blocked = seniorityBlocker(employee);
+  if (blocked) return blocked;
+  employee.seniority = nextSeniority(employee)!;
+  employee.salary = Math.max(employee.salary, goingRate(employee, draft));
+  return null;
 }
 
 export function fire(state: GameState, employeeId: Id): ActionResult {

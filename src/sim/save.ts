@@ -1,5 +1,6 @@
 import { FEATURES, UNLOCKS } from '../config/unlocks';
 import { levelOf } from '../config/levels';
+import { wantedSeniority } from './grades';
 import { VENUES } from '../config/venues';
 import { MILESTONE_LIST } from '../config/milestones';
 import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './content';
@@ -28,7 +29,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 107;
+export const SAVE_VERSION = 108;
 
 export interface SaveFile {
   version: number;
@@ -1200,6 +1201,21 @@ const MIGRATIONS: Record<number, Migration> = {
   106: (old) => {
     const s = structuredClone(old) as any;
     s.agreedHosts ??= [];
+    return s;
+  },
+  // Grades (0.24.0, #558): everyone in a job with grades gets the grade their skill wants, at the pay they have. The HR manager's switch for promoting starts off.
+  107: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { sponsors: false, temps: false, contracts: false, ...s.automation, promotions: false };
+    let graded = 0;
+    for (const person of [...(s.employees ?? []), ...(s.candidates ?? [])]) {
+      const wanted = wantedSeniority(person);
+      if (wanted) person.seniority = wanted;
+    }
+    for (const e of s.employees ?? []) if (e.seniority) graded++;
+    if (graded > 0) {
+      addMessage(s, 'info', 'Your staff now have grades: junior, medior and senior. Anyone whose skill grows past their grade wants a promotion, and is paid more for it. Promote them on the Staff screen.', undefined, 'staff');
+    }
     return s;
   },
 };

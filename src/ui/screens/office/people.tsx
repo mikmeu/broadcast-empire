@@ -5,6 +5,7 @@ import { employeesWithDesk, ownDesk, needsDesk, roomName } from '../../../sim/of
 import type { Employee, GameState, Role } from '../../../sim/state';
 import { CEO_ID, whereaboutsOf } from '../../../office/layout';
 import { DEPARTMENT_NAMES } from '../../../sim/staff';
+import { SENIORITY_NAMES } from '../../../sim/grades';
 import { describeMorale, thoughtContext, thoughtsOf } from '../../../sim/thoughts';
 import { moraleParts } from '../../../sim/upkeep';
 import { Avatar } from '../../Avatar';
@@ -36,6 +37,12 @@ export function PersonPanel({ game, person, beat, onClose }: { game: GameState; 
       <dl className="facts">
         <dt>Salary</dt>
         <dd>{formatMoney(person.salary)} / month</dd>
+        {person.seniority && (
+          <>
+            <dt>Grade</dt>
+            <dd>{SENIORITY_NAMES[person.seniority]}</dd>
+          </>
+        )}
         <dt>Now</dt>
         <dd>{whereaboutsOf(game, person.id, beat)}</dd>
         {needsDesk(person.role) && (
