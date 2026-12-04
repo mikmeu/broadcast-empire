@@ -226,6 +226,8 @@ export const LEGAL = {
   costs: 0.1,
   reputation: 0.03,
   settle: { alone: 0.5, lawyer: 0.35 },
+  /** Host contracts (0.24.0, #552): a fired host sues with `sueChance`; you can sue the rival that lured a host away for `claimDays` days. */
+  contract: { sueChance: 0.25, claimDays: 90 },
 };
 /**
  * The broadcasting authority (0.19.0). Three rules: no film for adults (`adultShare` of the films on the market)

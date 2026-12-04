@@ -9,7 +9,7 @@ import { toCalendarDate } from '../calendar';
 import { isLicensed } from '../content';
 import { formatDate } from '../calendar';
 import { airings, letRefusal, saleOf, saleRefusal } from '../deals';
-import { settleLawsuit } from '../legal';
+import { settleLawsuit, sueRival as sueRivalCase } from '../legal';
 import { brainstormBlocker, holdBrainstorm } from '../morale';
 import { clearItemsOf } from '../merchClear';
 import { employeesWithDesk, findRoom } from '../office';
@@ -194,6 +194,11 @@ export function setShowTone(state: GameState, showId: Id, tone: Tone): ActionRes
     if (!show) return fail('That show doesn’t exist.');
     show.tone = tone;
   });
+}
+
+/** Sues the rival that lured a host away within their contract (0.24.0, #552): needs a lawyer at a desk. */
+export function sueRival(state: GameState, claimId: Id): ActionResult {
+  return act(state, (draft) => sueRivalCase(draft, claimId, employeesWithDesk(draft)) ?? undefined);
 }
 
 /** Settles a lawsuit for its price (0.19.0). */

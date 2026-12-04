@@ -10,6 +10,7 @@ import { prestigePull, salaryFor } from './economy';
 import { personName, rivalStrength } from './generate';
 import { birthAt, lifeRng } from './life';
 import { chargeRival } from './rivalMoney';
+import { openClaim } from './legal';
 import { canAfford, rivalStance } from './rivals';
 import type { Rng } from './rng';
 import { DEPARTMENT_NAMES, removeEmployee } from './staff';
@@ -221,7 +222,9 @@ export function hostLeaves(draft: GameState, hostId: string): void {
     draft.money += fine;
     draft.ledger.contractFines += fine;
   }
-  const paid = fine > 0 ? ` They broke their contract and pay you ${formatEuro(fine)}.` : '';
+  // The rival that lured them away can be sued for the same (0.24.0, #552).
+  const claim = fine > 0 ? openClaim(draft, host.name, rival.id, fine) : null;
+  const paid = fine > 0 ? ` They broke their contract and pay you ${formatEuro(fine)}.${claim ? ` With a lawyer at a desk you can sue ${rival.name} on the Finance screen.` : ''}` : '';
   addMessage(draft, 'danger', `${host.name} has left for ${rival.name}${show ? ` and now presents “${show.name}”` : ''}.${paid}${draft.shows.some((s) => s.hostId === null && hasHost(getGenre(s.genre))) ? ' A show of yours has no host now.' : ''}`, undefined, undefined, 'staff');
 }
 

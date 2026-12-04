@@ -2,12 +2,12 @@ import { isUnlocked } from '../../sim/unlocks';
 import { useEffect, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DIVIDEND, FLOOR_LEVEL, LEGAL, LOAN } from '../../config/balance';
-import { repayLoan, settleCase, takeLoan } from '../../sim/actions';
+import { repayLoan, settleCase, sueRival, takeLoan } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
-import { hasLawyer, lossChance, settlement } from '../../sim/legal';
+import { hasLawyer, lossChance, settlement, winChance } from '../../sim/legal';
 import { OTHER_SPENDING, RUNNING_COSTS, companyValue, monthlyNet, dividendDue, dividendReserve, loanPayment, maxLoan, monthlyCosts, outlook, runningCosts, runningResult } from '../../sim/economy';
 import { buildingOf, employeesWithDesk } from '../../sim/office';
-import type { GameState, Ledger, MonthlyReport } from '../../sim/state';
+import type { GameState, Lawsuit, Ledger, MonthlyReport } from '../../sim/state';
 import { Empty, Panel, TOOLTIP_STYLE } from '../components';
 import { formatCompact, formatMoney, formatMonthYear, formatPercent } from '../format';
 import { useGame, useGameStore } from '../store';
@@ -177,50 +177,101 @@ export function FinanceScreen() {
   );
 }
 
-/** The lawsuits against your shows (0.19.0): what they claim, when they are heard, and the choice to settle. Not there while there are none. */
+/** What a case is called in the first column (0.24.0, #552): a show, a host who was fired, or the rival you are suing. */
+function caseName(game: GameState, lawsuit: Lawsuit): string {
+  if (lawsuit.source !== 'contract') return lawsuit.showName;
+  if (lawsuit.side !== 'by') return `${lawsuit.showName} (fired)`;
+  return `You v. ${game.rivals.find((r) => r.id === lawsuit.rivalId)?.name ?? 'a rival'} (${lawsuit.showName})`;
+}
+
+/** The lawsuits against your shows (0.19.0) and over host contracts (0.24.0, #552): what they claim, when they are heard, the choice to settle, and the rivals you can sue. Not there while there are none. */
 function LawsuitsPanel({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
-  if (game.lawsuits.length === 0) return null;
+  if (game.lawsuits.length === 0 && game.contractClaims.length === 0) return null;
   const desked = employeesWithDesk(game);
   const lawyer = hasLawyer(game, desked);
   const chance = lossChance(game, desked);
+  const winning = winChance(game, desked);
   return (
     <Panel title="Lawsuits" help="lawsuits" actions={<span className="muted small">{lawyer ? 'A lawyer defends you' : 'No lawyer: hire one on the Staff screen'}</span>}>
       <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Show</th>
-              <th scope="col">About</th>
-              <th scope="col">Claim</th>
-              <th scope="col">Heard</th>
-              <th scope="col">Chance of losing</th>
-              <th scope="col" aria-label="Settle"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {game.lawsuits.map((lawsuit) => {
-              const price = settlement(game, desked, lawsuit);
-              return (
-                <tr key={lawsuit.id}>
-                  <th scope="row">{lawsuit.showName}</th>
-                  <td>{lawsuit.source === 'libel' ? 'Libel' : 'An injury'}</td>
-                  <td className="num">{formatMoney(lawsuit.claim)}</td>
-                  <td>{formatDate(lawsuit.courtOn)}</td>
-                  <td className="num">{formatPercent(chance)}</td>
-                  <td>
-                    <button onClick={() => run((s) => settleCase(s, lawsuit.id))} disabled={game.money < price} title={`Pay ${formatMoney(price)} now and the case is over`}>
-                      Settle for {formatMoney(price)}
-                    </button>
-                  </td>
+        {game.lawsuits.length > 0 && (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Case</th>
+                <th scope="col">About</th>
+                <th scope="col">Claim</th>
+                <th scope="col">Heard</th>
+                <th scope="col">Chance</th>
+                <th scope="col" aria-label="Settle"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {game.lawsuits.map((lawsuit) => {
+                const price = settlement(game, desked, lawsuit);
+                const byUs = lawsuit.side === 'by';
+                return (
+                  <tr key={lawsuit.id}>
+                    <th scope="row">{lawsuit.source === 'contract' ? caseName(game, lawsuit) : `“${lawsuit.showName}”`}</th>
+                    <td>{lawsuit.source === 'libel' ? 'Libel' : lawsuit.source === 'injury' ? 'An injury' : 'A host’s contract'}</td>
+                    <td className="num">{formatMoney(lawsuit.claim)}</td>
+                    <td>{formatDate(lawsuit.courtOn)}</td>
+                    <td className="num" title={byUs ? 'Your chance of winning' : 'Your chance of losing'}>
+                      {byUs ? `${formatPercent(winning)} to win` : `${formatPercent(chance)} to lose`}
+                    </td>
+                    <td>
+                      {!byUs && (
+                        <button onClick={() => run((s) => settleCase(s, lawsuit.id))} disabled={game.money < price} title={`Pay ${formatMoney(price)} now and the case is over`}>
+                          Settle for {formatMoney(price)}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        {game.contractClaims.length > 0 && (
+          <>
+            <h4>You can sue</h4>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Host</th>
+                  <th scope="col">Rival</th>
+                  <th scope="col">Claim</th>
+                  <th scope="col">Until</th>
+                  <th scope="col" aria-label="Sue"></th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {game.contractClaims.map((claim) => (
+                  <tr key={claim.id}>
+                    <th scope="row">{claim.hostName}</th>
+                    <td>{game.rivals.find((r) => r.id === claim.rivalId)?.name ?? 'Gone'}</td>
+                    <td className="num">{formatMoney(claim.claim)}</td>
+                    <td>{formatDate(claim.until)}</td>
+                    <td>
+                      <button
+                        onClick={() => run((s) => sueRival(s, claim.id))}
+                        disabled={!lawyer || !game.rivals.some((r) => r.id === claim.rivalId)}
+                        title={lawyer ? `Sue for ${formatMoney(claim.claim)}: you win ${formatPercent(winning)} of the time` : 'You need a lawyer at a desk to sue'}
+                      >
+                        Sue
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
       </div>
       <p className="muted small">
         Lose in court and you pay the claim and {formatPercent(LEGAL.costs)} on top, and the channel’s name suffers; win and you pay only the {formatPercent(LEGAL.costs)}. Settling costs {formatPercent(LEGAL.settle.alone)} of the claim, or {formatPercent(LEGAL.settle.lawyer)} with a lawyer.
+        A host you fired early may sue for the pay left on the contract (no reputation is lost). A case you bring against a rival that lured a host away is paid from its money if you win, and cannot be settled.
       </p>
     </Panel>
   );

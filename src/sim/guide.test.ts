@@ -480,3 +480,15 @@ describe('older saves', () => {
     expect(guideView(loaded)).toBeNull();
   });
 });
+
+describe('the lawsuit hints (#552)', () => {
+  it('the lawsuit hint keeps to show cases, and contract-case fires for a contract case or a claim', () => {
+    const s = createInitialState(1);
+    const contractCase = { id: 'ls1', showId: null, showName: 'Ana Ruiz', source: 'contract' as const, claim: 5_000, filedOn: 0, courtOn: 60, channelId: null };
+    expect(DUE.lawsuit!({ ...s, lawsuits: [contractCase] })).toBe(false);
+    expect(DUE['contract-case']!({ ...s, lawsuits: [contractCase] })).toBe(true);
+    expect(DUE['contract-case']!({ ...s, contractClaims: [{ id: 'cc1', hostName: 'Ana Ruiz', rivalId: 'r1', claim: 5_000, until: 90 }] })).toBe(true);
+    expect(DUE['contract-case']!(s)).toBe(false);
+    expect(DUE.lawsuit!({ ...s, lawsuits: [{ ...contractCase, source: 'libel' as const, showId: 'sx' }] })).toBe(true);
+  });
+});
