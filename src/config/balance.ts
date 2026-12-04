@@ -1111,6 +1111,19 @@ export const BOREDOM = {
   roles: ['production', 'writer', 'editor', 'engineer', 'sales', 'marketing'] as readonly string[],
 };
 
+/**
+ * Bore-out (0.24.0, #518, #561). Boredom makes people ill: up to `sick` times as often at full boredom, on top of low morale's factor. Once boredom
+ * has lasted `after` days (half a year, Mike's answer) and morale is under `below`, someone hands in notice with a chance of `perYear` a year, drawn
+ * daily, and leaves `noticeDays` later unless they get new work or a promotion.
+ */
+export const BOREOUT = {
+  sick: 1.5,
+  after: 183,
+  below: 45,
+  perYear: 2,
+  noticeDays: 30,
+};
+
 export const MORALE = {
   /** Morale in a clean office without a canteen; at this level work is unaffected. */
   neutral: 60,

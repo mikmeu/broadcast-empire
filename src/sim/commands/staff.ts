@@ -13,7 +13,7 @@ import { breakFine, holds, lengthBlocker, newContract, payForLength, renewBlocke
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
 import { seatingPlan, splitTeams } from '../seating';
-import { freshWork } from '../boredom';
+import { freshWork, takeBackNotice } from '../boredom';
 import { goingRate, nextSeniority, seniorityBlocker } from '../grades';
 import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
@@ -267,6 +267,7 @@ export function promote(state: GameState, employeeId: Id): ActionResult {
     if (blocked) return fail(blocked);
     const department = promotionDepartment(employee.role)!;
     unassign(draft, employee.id);
+    takeBackNotice(draft, employee); // a promotion keeps a bored person (0.24.0, #561)
     employee.role = 'manager';
     delete employee.contract; // managers have none
     delete employee.seniority; // nor grades

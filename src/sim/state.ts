@@ -201,6 +201,8 @@ export interface Employee extends Person {
    * `found` once a recruiter has found someone in their place (0.17.0; see RECRUITING).
    */
   leaving: { on: number; rivalId: Id; found?: true } | null;
+  /** Someone bored who has handed in their notice (0.24.0, #561; see BOREOUT): they leave at the start of `on`, unless new work or a promotion takes it back. Missing or null when not. */
+  quitting?: { on: number } | null;
   /** The day you last matched a rival's offer for this host (0.23.0, #413): rivals leave them alone for POACH.restDays. Missing or null when never. */
   courtedOn?: number | null;
   /** A host in the talent programme until this day, presenting nothing meanwhile (see TALENT), or null. */

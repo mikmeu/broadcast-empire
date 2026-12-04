@@ -29,7 +29,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 109;
+export const SAVE_VERSION = 110;
 
 export interface SaveFile {
   version: number;
@@ -1230,6 +1230,12 @@ const MIGRATIONS: Record<number, Migration> = {
     if (counted > 0) {
       addMessage(s, 'info', 'Staff who do the same work for years get bored now. Give them a new show, job or campaign, or promote them. A new TV or radio in the canteen helps for a while.', undefined, 'staff');
     }
+    return s;
+  },
+  // Bore-out (0.24.0, #561): nobody has handed in a notice yet.
+  109: (old) => {
+    const s = structuredClone(old) as any;
+    for (const e of s.employees ?? []) e.quitting ??= null;
     return s;
   },
 };

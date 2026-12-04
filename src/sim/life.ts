@@ -2,7 +2,8 @@
 // config/balance.ts. All of it is drawn from random numbers of its own, made of the game's seed, the day and the
 // person, so that the game's main stream does not move and seeded games stay what they were.
 
-import { DAYS_PER_YEAR, LIFE, MORALE, START_YEAR, STRIKES } from '../config/balance';
+import { BOREOUT, DAYS_PER_YEAR, LIFE, MORALE, START_YEAR, STRIKES } from '../config/balance';
+import { boreOutShare } from './boredom';
 import { formatDate, toCalendarDate } from './calendar';
 import { isWoman } from './names';
 import { Rng } from './rng';
@@ -62,14 +63,15 @@ const matters = (role: Role) => role === 'channelManager' || TEAMS.hosts.roles.i
 const firstName = (name: string) => name.split(' ')[0] ?? name;
 
 /** How much more often someone falls ill at this morale: 1 at the neutral level, up to LIFE.sick.lowMorale at a strike's. */
-export function sicknessFactor(morale: number): number {
+export function sicknessFactor(morale: number, bored = 0): number {
   const share = Math.min(1, Math.max(0, (MORALE.neutral - morale) / (MORALE.neutral - STRIKES.below)));
-  return 1 + (LIFE.sick.lowMorale - 1) * share;
+  // Bore-out (0.24.0, #561): up to BOREOUT.sick times as often at full boredom (`bored` is 0 to 1), on top of low morale's.
+  return (1 + (LIFE.sick.lowMorale - 1) * share) * (1 + (BOREOUT.sick - 1) * bored);
 }
 
-/** The daily chance that someone of this age and morale falls ill. */
-export const sickChance = (age: number, morale: number) =>
-  ((LIFE.sick.perYear * sicknessFactor(morale) * (age >= LIFE.sick.olderFrom ? LIFE.sick.older : 1)) / DAYS_PER_YEAR);
+/** The daily chance that someone of this age, morale and boredom (0 to 1) falls ill. */
+export const sickChance = (age: number, morale: number, bored = 0) =>
+  ((LIFE.sick.perYear * sicknessFactor(morale, bored) * (age >= LIFE.sick.olderFrom ? LIFE.sick.older : 1)) / DAYS_PER_YEAR);
 
 /** The daily chance that someone of this age dies. */
 export function deathChance(age: number): number {
@@ -117,7 +119,7 @@ export function lifeEvents(draft: GameState): void {
     const ill = rng.next();
     const expecting = rng.next();
     const spell = rng.next();
-    if (ill < sickChance(age, e.morale)) {
+    if (ill < sickChance(age, e.morale, boreOutShare(draft, e))) {
       fallIll(draft, e, spell, rng, important, hostsWithBackup);
     } else if (expecting < leaveChance(age)) goOnLeave(draft, e, important);
   }

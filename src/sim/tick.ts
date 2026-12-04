@@ -39,6 +39,7 @@ import { checkMilestones, hasMilestone } from './milestones';
 import { buildingOf, employeesWithDesk, type Desks } from './office';
 import { runMeetings, runUnrest } from './morale';
 import { conductEvents } from './conduct';
+import { runBoreOut } from './boredom';
 import { lifeEvents } from './life';
 import { runHostContracts } from './hostContracts';
 import { resolvePoachOffers, resolvePoolOffers, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
@@ -128,6 +129,7 @@ export function tick(state: GameState): GameState {
   runAgreedHosts(draft);
   runHostContracts(draft);
   lifeEvents(draft);
+  runBoreOut(draft);
   conductEvents(draft);
   resolveRaises(draft);
   findReplacements(draft, desked);

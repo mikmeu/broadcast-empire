@@ -30,6 +30,7 @@ export type ThoughtKind =
   | 'strings'
   | 'unsafe'
   | 'strike'
+  | 'quitting'
   | 'offer'
   | 'raise'
   | 'leaving'
@@ -72,7 +73,7 @@ const pick = (employee: Employee, kind: ThoughtKind, options: string[]) => optio
 
 /** The lowest number comes first: what the player can fix, then offers and leaving, then the good things. */
 const ORDER: Record<ThoughtKind, number> = {
-  noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, bare: 3, apart: 3, ambition: 3, bored: 3, fans: 4, strings: 4, unsafe: 4, strike: 5,
+  noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, bare: 3, apart: 3, ambition: 3, bored: 3, fans: 4, strings: 4, unsafe: 4, strike: 5, quitting: 5,
   offer: 10, raise: 11, leaving: 12, course: 20, talent: 21, held: 22,
   meeting: 30, canteen: 31, meals: 32, post: 33, comfort: 34, mood: 40,
 };
@@ -105,6 +106,7 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
   if (offer) say('offer', 'bad', `${rival(offer.rivalId)} has made me an offer.`, `${rival(offer.rivalId)} wants me, and pays more.`);
   if (state.awards.raises.some((r) => r.hostId === employee.id)) say('raise', 'bad', 'I won an award. I think I have earned a raise.', 'After that award, I expect the going rate.');
   if (employee.leaving) say('leaving', 'bad', `I am off to ${rival(employee.leaving.rivalId)}.`, `My notice is in. ${rival(employee.leaving.rivalId)} it is.`);
+  if (employee.quitting) say('quitting', 'bad', 'I have handed in my notice.', 'A month, then I am gone.');
   if (employee.trainingUntil != null) say('course', 'good', 'This course is teaching me things.', 'Back to school for a while. I do not mind.');
   if (employee.talentUntil != null) say('talent', 'good', 'The talent programme is a lot of work, but worth it.', 'They are making something of me in the programme.');
 
@@ -217,6 +219,7 @@ export const TALLY_NAMES: Partial<Record<ThoughtKind, string>> = {
   strings: 'about a sponsor’s strings',
   unsafe: 'about a host who is hard to work with',
   strike: 'ready to strike',
+  quitting: 'working out their notice',
   offer: 'with an offer',
   raise: 'asking for a raise',
   leaving: 'leaving',
