@@ -140,7 +140,7 @@ export function engageTemp(draft: GameState, employee: Employee): string | null 
 }
 
 /** Sets what the managers do by themselves (0.24.0, #511). The switch keeps its setting while its manager is missing. */
-export function setAutomation(state: GameState, which: keyof Automation, on: boolean): ActionResult {
+export function setAutomation(state: GameState, which: Exclude<keyof Automation, 'campaignBudget'>, on: boolean): ActionResult {
   return act(state, (draft) => {
     draft.automation[which] = on;
   });

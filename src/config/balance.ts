@@ -1699,6 +1699,12 @@ export const AUTOMATION = {
   /** What an item restocks at, until the player says otherwise: under this many units, buy this many boxes. */
   restockUnder: 25,
   restockBoxes: 1,
+  /** The Marketing manager runs a campaign this many weeks: the peak week, so it ends before it wears out (0.24.0, #567). */
+  campaignWeeks: 6,
+  /** He starts a campaign only for a target whose promotion has faded below this, on average over its regions and audiences. */
+  promotedBelow: 0.1,
+  /** The most he spends a day on one campaign until the player says otherwise (the dial on the Marketing screen). */
+  campaignBudget: 1_000,
 };
 
 // --- Host contracts (0.24.0, #517 part 1, #550) ---

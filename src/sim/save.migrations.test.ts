@@ -8,7 +8,7 @@ import { buildingOf, findRoom } from './office';
 import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
 import type { GameState, Person, Show } from './state';
 import { tick, advance } from './tick';
-import { DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
+import { AUTOMATION, DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { xpForLevel } from '../config/levels';
 import { toDay } from './calendar';
@@ -756,7 +756,7 @@ describe('saves from before the managers who take work over (#511)', () => {
   it('switch the managers’ work off, restock nothing, and keep the campaigns that already repeat going', () => {
     const loaded = fromSaveFile({ version: 101, savedAt: 1, state: older(0) as never });
     expect(loaded.version).toBe(SAVE_VERSION);
-    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false, promotions: false });
+    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
     expect(loaded.state.merch.items[0]!.restock).toBeUndefined();
     // Campaigns are put together by medium since save 111 (#566): they no longer start again.
     expect(loaded.state.campaigns.map((c) => [c.team, c.medium])).toEqual([[['x'], 'newspaperSmall'], [['y'], 'newspaperSmall']]);
@@ -890,5 +890,17 @@ describe('saves from before campaigns by medium, region and team (#566)', () => 
     s.campaigns = [];
     const loaded = fromSaveFile({ version: 110, savedAt: 1, state: s as never });
     expect(loaded.state.messages.some((m) => /put together by medium now/.test(m.text))).toBe(false);
+  });
+});
+
+// Version 111 (0.24.0, #567).
+describe('saves from before the Marketing manager started campaigns (#567)', () => {
+  it('get the switch off and a budget to spend', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    s.automation = { sponsors: true, temps: false, contracts: false, promotions: true };
+    const loaded = fromSaveFile({ version: 111, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: true, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });

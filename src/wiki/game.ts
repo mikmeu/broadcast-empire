@@ -1209,7 +1209,7 @@ export const GAME_ARTICLES = {
           `Some of the work you do by hand a manager can do for you (since 0.24.0). Their level has to be open to hire them: Marketing managers at level ${UNLOCKS.marketingManager.level}, Sales managers at level ${UNLOCKS.salesManager.level}, and a new kind, the head of **HR**, at level ${UNLOCKS.hrManager.level}. They have no team to help: HR has none at all, so no meetings and no boost. And they work for you only with a desk, at work (a stand-in’s skill counts if they are away), and with a skill above ${AUTOMATION.skillAbove}.`,
           `**Sales:** for each item of the gift shop you can say “buy again when under so many units”, and how many boxes ([[money|gift shop]]). What is in the house and on its way together is counted, so nothing is ordered twice while a van is coming. The boxes cost what they cost you, and come by the same van. Nothing is bought if it would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank. A switch in the Sales window also has them sign sponsor offers by themselves ([[sponsors]]): the best rate first, each on the show with the most listeners that can take it, if it had the minimum yesterday. Exclusive offers and offers with strings are signed too. Strings cost the show appeal and its host morale, so read the mail they send each day.`,
           'The Sales manager sends one mail a day of what was bought and signed.',
-          '**Marketing:** a campaign no longer starts again: the same medium for the same target works less well for two years ([[marketing]]). A campaign that was running before 0.24.0 ran on as a small newspaper ad and ends with its time.',
+          `**Marketing:** a campaign no longer starts again: the same medium for the same target works less well for two years ([[marketing]]). A campaign that was running before 0.24.0 ran on as a small newspaper ad and ends with its time. A switch in the Marketing window has the manager start campaigns by himself. Each day he picks the channel or show with the most listeners and the least promotion left (one whose promotion is still above ${AUTOMATION.promotedBelow * 100}% is left alone, and so is one with a campaign running). For it he takes the medium that should bring the most listeners for the money, the full price of all the regions it broadcasts in, up to the most a day you set with the dial beside the switch, and a run of ${AUTOMATION.campaignWeeks} weeks, the peak week, so it ends before it wears out. The marketer who leads is the lowest grade who may lead that medium, and free juniors help. He starts nothing that would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank for the whole run: he lowers the budget first. He sends one mail a day of what he started.`,
           '**HR:** a switch in the Staff window takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place ([[staff]]). Not for someone whose temp you sent away, nor for a host whose back-up stands in.',
           'A switch keeps its setting while its manager is missing. The window says why the work waits.',
         ],
@@ -2547,9 +2547,10 @@ export const GAME_ARTICLES = {
           `An account and a campaign add up, but never beyond the ${percent(MARKETING.maxPromotion)} that a campaign alone can reach. A campaign is a quick boost you pay for while it runs; an account is slow, cheap and lasting.`,
         ],
       },
+      { heading: 'A manager who starts campaigns', body: ['From level ' + UNLOCKS.marketingManager.level + ' a head of Marketing can start campaigns for you: switch on "Start campaigns by themselves" in the Marketing window, and set the most he may spend a day on one ([[managers]]).'] },
       { heading: 'Events', body: ['Concerts, galas and other events have a window of their own, Events; see [[prestige]].'] },
     ],
-    seeAlso: ['ratings', 'prestige', 'audiences', 'research'],
+    seeAlso: ['ratings', 'prestige', 'audiences', 'research', 'managers'],
   },
 
   loans: {

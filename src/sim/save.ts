@@ -8,7 +8,7 @@ import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
 import { campaignForecast } from './marketing';
-import { ACTIVE_REGIONS, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
+import { ACTIVE_REGIONS, AUTOMATION, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
 import { birthAt } from './life';
 import type { RegionId } from '../config/world';
 import { PERSONALITIES, type Personality } from '../config/rivals';
@@ -30,7 +30,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 111;
+export const SAVE_VERSION = 112;
 
 export interface SaveFile {
   version: number;
@@ -1267,6 +1267,12 @@ const MIGRATIONS: Record<number, Migration> = {
     if (s.campaigns.length > 0) {
       addMessage(s, 'info', 'Campaigns are put together by medium now: a medium, the regions, a team and a daily budget. Campaigns that were running go on to their end as small newspaper ads in the regions of their target. A campaign no longer starts again by itself, and runs for a time from one to sixteen weeks: the same medium for the same target works less well within two years.', undefined, 'marketing');
     }
+    return s;
+  },
+  // The Marketing manager starts campaigns (0.24.0, #567): the switch starts off, and he spends up to AUTOMATION.campaignBudget a day on one.
+  111: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { sponsors: false, temps: false, contracts: false, promotions: false, ...s.automation, campaigns: false, campaignBudget: AUTOMATION.campaignBudget };
     return s;
   },
 };
