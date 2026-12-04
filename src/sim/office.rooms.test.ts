@@ -209,12 +209,13 @@ describe('rooms in the save (Phase 13a)', () => {
       // (The days a show has aired were never saved before 0.24.0: the migration guesses them (#521).)
       shows: s.shows.map(({ daysAired: _daysAired, ...show }) => show),
       // (An employee has a conduct once the save has a migration for it (0.22.0); an old test save has none.)
-      employees: s.employees.map(({ conduct: _conduct, ...e }) => e),
+      // (And a host has a contract once the save has one (0.24.0, #550); the migration spreads the ends.)
+      employees: s.employees.map(({ conduct: _conduct, contract: _contract, ...e }) => e),
       // (A license has a record once the save has a migration for it (0.19.0); a new one has none until a complaint is upheld (#254).)
       licenses: s.licenses.map(({ record: _record, ...l }) => l),
       money: Math.round(s.money * 100),
       monthlyReports: s.monthlyReports.map((r) => ({ ...r, balance: Math.round(r.balance * 100) })),
-      messages: s.messages.filter((m) => !/U around a courtyard|are bigger now|Cables are yours to draw/.test(m.text)).map((m) => ({ ...m, id: 0 })),
+      messages: s.messages.filter((m) => !/U around a courtyard|are bigger now|Cables are yours to draw|^Hosts have contracts now/.test(m.text)).map((m) => ({ ...m, id: 0 })),
       nextMessageId: 0,
     });
     expect(rounded(after)).toEqual(rounded(expected));

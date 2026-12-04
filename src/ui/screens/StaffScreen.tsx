@@ -1,8 +1,9 @@
 import { Fragment, useState } from 'react';
-import { AWARDS, CALLS, EDITORS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
+import { AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
+import { contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
 import { isPoachableManager, poachCooldown, poachTargets } from '../../sim/poaching';
 import { automationWaiting } from '../../sim/automation';
@@ -110,6 +111,7 @@ export function StaffScreen() {
       <Unrest game={game} onTeams={() => view.setTop('teams')} />
       <PoachOffers game={game} />
       <AwardRaises game={game} />
+      <ContractsToRenew game={game} />
       <HrSwitch game={game} />
       <div className="segmented top-tabs" role="tablist" aria-label="Staff window">
         {tops.map((t) => (
@@ -568,23 +570,68 @@ function PoachOffers({ game }: { game: GameState }) {
   });
 }
 
-/** The HR manager's switch (0.24.0, #511): once the level is open, an agency temp for everyone who is away with nobody in their place. */
+/** The HR manager's switches (0.24.0, #511, #550): once the level is open, an agency temp for everyone who is away with nobody in their place, and renewing host contracts. */
 function HrSwitch({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   if (!isUnlocked(game, 'hrManager')) return null;
   const waiting = automationWaiting(game, 'hr');
   return (
-    <label className="settings-row">
-      <input type="checkbox" checked={game.automation.temps} onChange={(e) => run((s) => setAutomation(s, 'temps', e.target.checked))} />
-      <span>
-        Hire temps by themselves
-        <span className="muted small">
-          {' '}
-          · your HR manager takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place. Not for a host whose back-up stands in, nor where you sent a temp away.
-          {waiting ? ` ${waiting}` : ''}
+    <>
+      <label className="settings-row">
+        <input type="checkbox" checked={game.automation.temps} onChange={(e) => run((s) => setAutomation(s, 'temps', e.target.checked))} />
+        <span>
+          Hire temps by themselves
+          <span className="muted small">
+            {' '}
+            · your HR manager takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place. Not for a host whose back-up stands in, nor where you sent a temp away.
+            {waiting ? ` ${waiting}` : ''}
+          </span>
         </span>
-      </span>
-    </label>
+      </label>
+      <label className="settings-row">
+        <input type="checkbox" checked={game.automation.contracts} onChange={(e) => run((s) => setAutomation(s, 'contracts', e.target.checked))} />
+        <span>
+          Renew host contracts by themselves
+          <span className="muted small">
+            {' '}
+            · your HR manager renews every host who presents a show, at the pay they ask and for the length they had. A host who presents nothing is left for you to decide.
+            {waiting ? ` ${waiting}` : ''}
+          </span>
+        </span>
+      </label>
+    </>
+  );
+}
+
+/** Hosts whose contract is nearly up (0.24.0, #550): one panel, a row for each, with the length to renew for. */
+function ContractsToRenew({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const [lengths, setLengths] = useState<Record<string, number>>({});
+  const hosts = contractsToRenew(game);
+  if (hosts.length === 0) return null;
+  return (
+    <div className="banner warning" role="alert" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <strong>Contracts to renew</strong>
+      {hosts.map((host) => {
+        const shows = lengths[host.id] ?? host.contract!.shows;
+        return (
+          <div key={host.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <span>
+              <strong>{host.name}</strong> asks {formatMoney(host.contract!.ask!)}/mo for a year (now {formatMoney(host.salary)}). Ends {formatDate(host.contract!.endsOn).slice(4)}.
+            </span>
+            <select aria-label={`Contract length for ${host.name}`} value={shows} onChange={(e) => setLengths({ ...lengths, [host.id]: Number(e.target.value) })}>
+              {HOST_CONTRACTS.lengths.map((n) => (
+                <option key={n} value={n}>
+                  {n} shows · {formatMoney(payForLength(host.contract!.ask!, n))}/mo
+                </option>
+              ))}
+            </select>
+            <button className="primary" onClick={() => run((s) => renewContract(s, host.id, shows))}>Renew</button>
+            <button className="link danger" onClick={() => run((s) => endContract(s, host.id))}>Let go</button>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -808,6 +855,11 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           )}
           {employee.talentUntil != null && <Tag tone="warning">In the talent programme until {formatDate(employee.talentUntil)}</Tag>}
           {isUnsafe(employee) && (isCoached(employee) ? <Tag tone="warning">Unsafe to work with · coached until {formatDate(employee.conduct!.coachedUntil!)}</Tag> : <Tag tone="danger">Unsafe to work with</Tag>)}
+          {employee.contract && (
+            <Tag tone={employee.contract.ending || employee.contract.endsOn - game.day <= HOST_CONTRACTS.noticeDays ? 'warning' : undefined}>
+              Contract: {showsLeft(game, employee)} shows left{employee.contract.ending ? ', not renewed' : ''}
+            </Tag>
+          )}
           {employee.leaving && <Tag tone="danger">Leaves for {game.rivals.find((r) => r.id === employee.leaving!.rivalId)?.name ?? 'a rival'} on {formatDate(employee.leaving.on)}</Tag>}
         </div>
       </div>
@@ -1003,6 +1055,8 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
 function HiringPool({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const { poolRole, setPoolRole } = useStaffList();
+  // The contract length picked for each host in the pool (0.24.0, #550).
+  const [lengths, setLengths] = useState<Record<string, number>>({});
   // Only the jobs the company can hire for yet; the others are named under the list.
   const hirable = game.candidates.filter((c) => canHire(game, c.role, c.department));
   const groups = visiblePoolGroups(game);
@@ -1059,7 +1113,20 @@ function HiringPool({ game }: { game: GameState }) {
                 </div>
               )}
             </div>
-            <button className="primary" data-guide={index === 0 ? `hire-${role}` : undefined} onClick={() => run((s) => hire(s, c.id))}>Hire</button>
+            {c.role === 'host' && (
+              <select
+                aria-label={`Contract length for ${c.name}`}
+                value={lengths[c.id] ?? HOST_CONTRACTS.defaultShows}
+                onChange={(e) => setLengths({ ...lengths, [c.id]: Number(e.target.value) })}
+              >
+                {HOST_CONTRACTS.lengths.map((n) => (
+                  <option key={n} value={n}>
+                    {n} shows · {formatMoney(payForLength(c.salary, n))}/mo
+                  </option>
+                ))}
+              </select>
+            )}
+            <button className="primary" data-guide={index === 0 ? `hire-${role}` : undefined} onClick={() => run((s) => hire(s, c.id, lengths[c.id] ?? HOST_CONTRACTS.defaultShows))}>Hire</button>
           </div>
         ))
       )}

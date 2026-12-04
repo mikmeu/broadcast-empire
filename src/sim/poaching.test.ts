@@ -10,7 +10,7 @@ import { DUE } from './guide';
 import { hostGivesNotice, poachCooldown, poachTargets, resolvePoachOffers, resolvePoolOffers, rivalHostSkill, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import type { GameState } from './state';
 import { advance, tick } from './tick';
-import { withoutRecordRooms } from './fixtures';
+import { withoutContracts, withoutRecordRooms } from './fixtures';
 import { Rng } from './rng';
 
 function ok(result: ActionResult): GameState {
@@ -21,7 +21,7 @@ const error = (result: ActionResult) => (result.ok ? 'no error' : result.error);
 
 /** The sensible bot's station, moved to a date, with money to spend. */
 function station(year = 1970, month = 1, dayOfMonth = 1): GameState {
-  const s = structuredClone(unlockAll(sensibleBot(createInitialState(1))));
+  const s = withoutContracts(structuredClone(unlockAll(sensibleBot(createInitialState(1)))));
   s.day = toDay(year, month, dayOfMonth);
   s.money = 1_000_000;
   return s;

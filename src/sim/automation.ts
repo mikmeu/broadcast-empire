@@ -9,6 +9,7 @@ import { buyBlocker, orderBoxes } from './commands/merch';
 import { signOffer } from './commands/content';
 import { engageTemp } from './commands/staff';
 import { standInFor } from './backup';
+import { contractsToRenew, renewBlocker, renewHost } from './hostContracts';
 import { monthlyCosts } from './economy';
 import { onTheWay } from './deliveries';
 import { boxPrice } from './merchandise';
@@ -108,6 +109,17 @@ function hireTemps(draft: GameState): string[] {
   return done;
 }
 
+/** The HR manager renews the contracts of the hosts who present a show, at the pay asked and the length they had (0.24.0, #550). Idle hosts are left for you to decide. */
+function renewContracts(draft: GameState): string[] {
+  const done: string[] = [];
+  for (const host of contractsToRenew(draft)) {
+    if (!draft.shows.some((s) => s.hostId === host.id)) continue;
+    const shows = host.contract!.shows;
+    if (renewBlocker(host, shows) === null) done.push(`${host.name} for ${shows} shows at ${formatEuro(renewHost(host, shows))} a month`);
+  }
+  return done;
+}
+
 /** Daily, once the day has turned and the offers are in: each manager who automates does their work, and the Sales and HR managers send one mail of it. */
 export function runAutomation(draft: GameState): void {
   // The desks are worked out again: people may have left, retired or fallen ill today.
@@ -119,9 +131,13 @@ export function runAutomation(draft: GameState): void {
     const lines = [bought.length > 0 ? `Bought ${bought.join('; ')}.` : '', signed.length > 0 ? `Signed ${signed.join('; ')}.` : ''].filter(Boolean);
     if (lines.length > 0) addMessage(draft, 'info', `${sales.name}, head of Sales: ${lines.join(' ')}`, 'routine', 'sales', undefined, 'salesReports');
   }
-  const hr = draft.automation.temps ? automatingManager(draft, 'hr', desked) : undefined;
-  if (hr) {
+  const hr = draft.automation.temps || draft.automation.contracts ? automatingManager(draft, 'hr', desked) : undefined;
+  if (hr && draft.automation.temps) {
     const taken = hireTemps(draft);
     if (taken.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, took on ${taken.join('; ')} from the agency.`, 'routine', 'staff', undefined, 'staffNews');
+  }
+  if (hr && draft.automation.contracts) {
+    const renewed = renewContracts(draft);
+    if (renewed.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, renewed ${renewed.join('; ')}.`, 'routine', 'staff', undefined, 'staffNews');
   }
 }

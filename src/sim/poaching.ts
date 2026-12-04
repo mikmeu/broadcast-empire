@@ -1,7 +1,8 @@
 // Host poaching (prompt.md section 10): rivals now and then make one of the
 // player's famous hosts an offer, and the player can sign a rival's host.
 
-import { MORALE, POACH, PRESTIGE } from '../config/balance';
+import { HOST_CONTRACTS, MORALE, POACH, PRESTIGE } from '../config/balance';
+import { newContract } from './hostContracts';
 import { getGenre, hasHost, type GenreId } from '../config/genres';
 import { formatDate } from './calendar';
 import { channelRegions } from './broadcast';
@@ -341,6 +342,7 @@ export function rivalHostEmployee(draft: GameState, name: string, fame: number, 
     leaving: null,
     talentUntil: null,
     away: null,
+    contract: newContract(draft, HOST_CONTRACTS.defaultShows),
   });
   return id;
 }

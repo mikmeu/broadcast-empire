@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capitalBot, sensibleBot } from './bots';
+import { withoutContracts } from './fixtures';
 import { createInitialState } from './newGame';
 import { addMessage, newAlerts, topMessage, type GameState, waitingFor, type Message } from './state';
 import { tick } from './tick';
@@ -67,7 +68,7 @@ function alertsOver(state: GameState, days: number): { state: GameState; alerts:
 describe('version 0.9.0', () => {
   describe('news with a pop-up and a dot (R15)', () => {
     /** The sensible bot's station with everything open and money to spare. */
-    const station = () => ({ ...structuredClone(unlockAll(sensibleBot(createInitialState(1)))), money: 1_000_000 });
+    const station = () => ({ ...withoutContracts(structuredClone(unlockAll(sensibleBot(createInitialState(1))))), money: 1_000_000 });
 
     it('a rival’s offer to one of your hosts is news about the Staff window', () => {
       let s = station();

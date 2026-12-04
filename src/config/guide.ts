@@ -744,6 +744,15 @@ export const HINTS: readonly Line[] = [
     say: 'Viewers will pay to vote now. A call centre with agents takes the calls, and every vote answered is money. Too few agents and the calls go unanswered, and the regulator hears about it.',
   },
   {
+    id: 'host-contract',
+    wiki: 'host-contracts',
+    speaker: 'penny',
+    when: 'The first time a host’s contract comes up for renewal.',
+    title: 'A contract is nearly up',
+    say: 'A host’s contract is nearly up. Renew it, most likely for more pay, or let it run out and they leave at no cost. It is on the Staff screen.',
+    to: 'staff',
+  },
+  {
     id: 'lawsuit',
     wiki: 'lawsuits',
     speaker: 'penny',

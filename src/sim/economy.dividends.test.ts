@@ -3,13 +3,14 @@ import { DIVIDEND } from '../config/balance';
 import { sensibleBot } from './bots';
 import { toDay } from './calendar';
 import { dividendDue, dividendReserve } from './economy';
+import { withoutContracts } from './fixtures';
 import { createInitialState } from './newGame';
 import type { GameState } from './state';
 import { advance, tick } from './tick';
 
 /** The sensible bot's station on a date. */
 function station(year = 1970, month = 1, dayOfMonth = 1): GameState {
-  const s = structuredClone(sensibleBot(createInitialState(1)));
+  const s = withoutContracts(structuredClone(sensibleBot(createInitialState(1))));
   s.day = toDay(year, month, dayOfMonth);
   return s;
 }

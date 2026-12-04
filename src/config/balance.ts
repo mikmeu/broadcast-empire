@@ -1591,6 +1591,25 @@ export const AUTOMATION = {
   restockBoxes: 1,
 };
 
+// --- Host contracts (0.24.0, #517 part 1, #550) ---
+
+export const HOST_CONTRACTS = {
+  /** The lengths a host can be signed for, in shows (one a day). */
+  lengths: [90, 180, 365, 500] as readonly number[],
+  /** The length when none is chosen: the tutorial, rival hosts, and games from before contracts. */
+  defaultShows: 365,
+  /** Days before the end the host asks for new terms. */
+  noticeDays: 14,
+  /** What a host is paid at each length, against the price of a year: a longer contract costs more. */
+  lengthPay: { 90: 0.9, 180: 0.95, 365: 1, 500: 1.1 } as Record<number, number>,
+  /** The raise a host asks for is drawn between nothing and this share of the higher of their pay and the going rate… */
+  maxRaise: 0.1,
+  /** …except that this share of hosts ask for no more than they have now. */
+  noRaiseChance: 0.25,
+  /** A game from before contracts: every host has at least this many shows left, and at most a year. */
+  migrationMinLeft: 30,
+};
+
 // --- Milestones (the list is in config/milestones.ts) ---
 
 export const MILESTONES = {

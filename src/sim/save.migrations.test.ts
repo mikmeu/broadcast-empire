@@ -756,7 +756,7 @@ describe('saves from before the managers who take work over (#511)', () => {
   it('switch the managers’ work off, restock nothing, and keep the campaigns that already repeat going', () => {
     const loaded = fromSaveFile({ version: 101, savedAt: 1, state: older(0) as never });
     expect(loaded.version).toBe(SAVE_VERSION);
-    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false });
+    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false });
     expect(loaded.state.merch.items[0]!.restock).toBeUndefined();
     expect(loaded.state.campaigns.map((c) => [c.repeat, c.keepsRepeating])).toEqual([[true, true], [false, undefined]]);
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
@@ -796,5 +796,34 @@ describe('saves from before the cables you draw yourself (#516)', () => {
     const at = (xp: number) => fromSaveFile({ version: 102, savedAt: 1, state: older(xp) as never }).state.unlocked.includes('connectStudio');
     expect(at(xpForLevel(12))).toBe(false);
     expect(at(xpForLevel(13))).toBe(true);
+  });
+});
+
+// Version 104 (0.24.0, #550).
+describe('saves from before host contracts (#550)', () => {
+  const older = () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    for (const e of s.employees) delete e.contract;
+    s.automation = { sponsors: false, temps: false };
+    return s;
+  };
+
+  it('give every host a year-long contract with 30 to 365 shows left, spread out, and say so once', () => {
+    const state = older();
+    const hosts = state.employees.filter((e: any) => e.role === 'host');
+    expect(hosts.length).toBeGreaterThan(0);
+    const loaded = fromSaveFile({ version: 103, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    for (const e of loaded.state.employees) {
+      if (e.role !== 'host') expect(e.contract).toBeUndefined();
+      else {
+        expect(e.contract!.shows).toBe(365);
+        const left = e.contract!.endsOn - loaded.state.day;
+        expect(left).toBeGreaterThanOrEqual(30);
+        expect(left).toBeLessThanOrEqual(365);
+      }
+    }
+    expect(loaded.state.automation.contracts).toBe(false);
+    expect(loaded.state.messages.filter((m) => m.text.startsWith('Hosts have contracts now'))).toHaveLength(1);
   });
 });

@@ -209,7 +209,7 @@ describe('the managers who take work over (#511)', () => {
     it('is switched by the player', () => {
       const r = setAutomation(company(), 'sponsors', true);
       if (!r.ok) throw new Error(r.error);
-      expect(r.state.automation).toEqual({ sponsors: true, temps: false });
+      expect(r.state.automation).toEqual({ sponsors: true, temps: false, contracts: false });
     });
   });
 
@@ -254,6 +254,40 @@ describe('the managers who take work over (#511)', () => {
       expect(s.employees.find((e) => e.id === 'star')!.away!.temp).toBeNull();
       // Everybody else who is away still gets one.
       expect(s.employees.find((e) => e.id === 'ill')!.away!.temp).not.toBeNull();
+    });
+  });
+
+  describe('the HR manager renews host contracts (#550)', () => {
+    const upForRenewal = () => {
+      const s = company('hr', 80);
+      s.automation.contracts = true;
+      const base = s.employees[0]!;
+      const contract = { shows: 180, endsOn: s.day + 10, ask: 3_300 };
+      s.employees.push(person(base, 'busy', 'host', { salary: 3_000, contract: { ...contract } }), person(base, 'idle', 'host', { salary: 3_000, contract: { ...contract } }));
+      s.shows[0]!.hostId = 'busy';
+      return s;
+    };
+
+    it('renews a host who presents a show, at the pay asked and the length they had, and leaves an idle one, with one mail', () => {
+      const s = upForRenewal();
+      runAutomation(s);
+      const busy = s.employees.find((e) => e.id === 'busy')!;
+      expect(busy.contract).toEqual({ shows: 180, endsOn: s.day + 10 + 180 });
+      expect(busy.salary).toBe(3_150);
+      expect(s.employees.find((e) => e.id === 'idle')!.contract!.ask).toBe(3_300);
+      expect(mails(s).filter((t) => /head, head of HR, renewed busy for 180 shows/.test(t))).toHaveLength(1);
+    });
+
+    it('does nothing with the switch off or without a head, and keeps the switch', () => {
+      const off = upForRenewal();
+      off.automation.contracts = false;
+      runAutomation(off);
+      expect(off.employees.find((e) => e.id === 'busy')!.contract!.ask).toBe(3_300);
+      const nobody = upForRenewal();
+      nobody.employees = nobody.employees.filter((e) => e.id !== 'head');
+      runAutomation(nobody);
+      expect(nobody.employees.find((e) => e.id === 'busy')!.contract!.ask).toBe(3_300);
+      expect(nobody.automation.contracts).toBe(true);
     });
   });
 });

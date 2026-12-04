@@ -15,6 +15,15 @@ const fail = (error: string): ActionResult => ({ ok: false, error });
 /** The company with technologies researched, for the tests of what only they allow: a job, a news van, a TV format (#207). */
 export const withTechs = (state: GameState, ...ids: TechId[]): GameState => ({ ...state, techs: [...new Set([...state.techs, ...ids])] });
 
+/**
+ * The company with every host's contract taken away (0.24.0, #550): for a test that jumps in time or plays a year or more of hosts without
+ * renewing them, and is about something else. A host without a contract is signed for good.
+ */
+export function withoutContracts<T extends GameState>(state: T): T {
+  for (const e of state.employees) delete e.contract;
+  return state;
+}
+
 /** The id of a room of a kind, for tests that look up what a bot built: the first of that kind, or the `nth` after it. */
 export function roomOfKind(state: GameState, type: RoomType, nth = 0): string {
   const room = state.rooms.filter((r) => r.type === type)[nth];
