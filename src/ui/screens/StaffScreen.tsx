@@ -73,7 +73,7 @@ const ROLE_HELP: Record<Role, string> = {
   channelManager: 'Every channel needs one to broadcast.',
   manager: 'Boost the skill of up to 8 people in their department. With a skill above 50, the heads of Sales, Marketing and HR also take work off your hands, once their level is open.',
   sales: 'Bring in sponsor offers every Monday.',
-  marketing: 'Each runs one marketing campaign at a time.',
+  marketing: 'Each runs one campaign, one account or one event team at a time.',
   researcher: 'Earn research points every day for the tech tree.',
   cleaner: 'Clean the dirtiest room each day. Dirty rooms lower morale, output and show quality.',
   technician: 'Repair the most worn workstation or studio item each day, before it breaks.',
@@ -1000,6 +1000,8 @@ function promotionWarning(game: GameState, employee: Employee, department: Depar
   if (shows.length > 0) leaves.push(shows.map((s) => `“${s.name}”`).join(', '));
   const campaign = game.campaigns.find((c) => c.team.includes(employee.id));
   if (campaign) leaves.push(campaign.team.length > 1 ? `the team of “${campaign.name}”` : `“${campaign.name}”, which ends`);
+  const planning = game.ownEvents.find((e) => e.status === 'planned' && e.team && Object.values(e.team).includes(employee.id));
+  if (planning) leaves.push(`the team of “${planning.name}”`);
   if (employee.brands?.length) leaves.push(`the brands ${employee.brands.join(', ')}`);
   const desk = employeesWithDesk(game).get(employee.id);
   if (desk) leaves.push(`their desk in ${roomName(game, desk.roomId)}`);
@@ -1018,7 +1020,11 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
     case 'channelManager':
       return manages ? <Tag>Runs {manages}</Tag> : <Tag tone="warning">Unassigned</Tag>;
     case 'marketing':
+    {
+      const planning = game.ownEvents.find((e) => e.status === 'planned' && e.team && Object.values(e.team).includes(employee.id));
+      if (planning) return <Tag>Planning {planning.name}</Tag>;
       return game.campaigns.some((c) => c.team.includes(employee.id)) ? <Tag>Running {game.campaigns.find((c) => c.team.includes(employee.id))!.name}</Tag> : <Tag>Free</Tag>;
+    }
     case 'sales':
       if (onDeals(employee)) return <Tag>On deals</Tag>;
       if (onAirtime(employee)) return <Tag>On airtime</Tag>;

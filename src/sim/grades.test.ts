@@ -3,7 +3,7 @@ import { GRADES } from '../config/balance';
 import { promoteGrade } from './actions';
 import { salaryFor } from './economy';
 import { generatePerson } from './generate';
-import { goingRate, mayLead, gradesFor, gradesShort, isSenior, nextSeniority, salesJobFactor, seniorityBlocker, wantedSeniority } from './grades';
+import { goingRate, mayLead, gradesFor, gradesShort, isSenior, meetsGrade, nextSeniority, salesJobFactor, seniorityBlocker, wantedSeniority } from './grades';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import { Rng } from './rng';
@@ -166,6 +166,9 @@ describe('work by grade (#559)', () => {
     expect(['newspaperSmall', 'billboards', 'guerrilla'].map((m) => mayLead({ seniority: 'medior' }, m as never))).toEqual([true, true, false]);
     expect(['newspaperSmall', 'billboards', 'guerrilla'].map((m) => mayLead({ seniority: 'senior' }, m as never))).toEqual([true, true, true]);
     expect(mayLead({}, 'guerrilla')).toBe(true);
+    // meetsGrade (#568): a grade or higher, and any without a grade.
+    expect((['junior', 'medior', 'senior'] as const).map((g) => meetsGrade({ seniority: 'medior' }, g))).toEqual([true, true, false]);
+    expect(meetsGrade({}, 'senior')).toBe(true);
   });
 
   it('counts a senior, or someone without a grade, as senior', () => {

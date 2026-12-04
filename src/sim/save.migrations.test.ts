@@ -904,3 +904,16 @@ describe('saves from before the Marketing manager started campaigns (#567)', () 
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });
+
+// Version 112 (0.24.0, #568).
+describe('saves from before events needed a marketing team (#568)', () => {
+  it('get no team on every event, planned or past, and a planned one goes ahead', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const event = { id: 'ev-1', name: 'Old', kind: 'concert', channelId: s.channels[0].id, channelName: 'X', venue: 'small', venueName: 'a venue', hostId: null, broadcastOn: null, broadcastName: null, day: s.day + 2, regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'planned', result: null, review: null };
+    s.ownEvents = [event, { ...event, id: 'ev-2', status: 'held', day: s.day - 20 }];
+    const loaded = fromSaveFile({ version: 112, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ownEvents.map((e) => e.team)).toEqual([null, null]);
+    expect(advance(loaded.state, 2).ownEvents[0]!.status).toBe('held');
+  });
+});
