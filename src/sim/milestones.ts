@@ -47,8 +47,8 @@ function leadsRegion(state: GameState, regionId: RegionId): boolean {
 const year = (state: GameState) => toCalendarDate(state.day).year;
 const stillOnAir = (from: number) => (state: GameState) => year(state) >= from && onAir(state).length > 0;
 
-/** A grade you have given: someone promoted to it, or hired at it (the staff you start with don't count). */
-const given = (s: GameState, of: 'medior' | 'senior') => s.record.gradeUps.includes(of) || s.employees.some((e) => e.seniority === of && e.hiredOn > 0);
+/** A grade you have given: someone promoted to it. Those you hire or start with come at theirs, so they don't count (and the tutorial's hires don't move the first levels). */
+const given = (s: GameState, of: 'medior' | 'senior') => s.record.gradeUps.includes(of);
 /** The company's worth, worked out once for the five value milestones of a daily check (it adds up every piece of furniture). */
 let worth: number | null = null;
 const value = (s: GameState) => (worth ??= companyValue(s));

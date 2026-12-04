@@ -20,7 +20,8 @@ function ok(result: ActionResult): GameState {
   return result.state;
 }
 
-const rich = (s: GameState): GameState => ({ ...s, money: 5_000_000, floorsUnlocked: 3 });
+// (Under what the company is worth for "Worth five million" (#520): that milestone gives XP and a message that the save from before has not got.)
+const rich = (s: GameState): GameState => ({ ...s, money: 3_000_000, floorsUnlocked: 3 });
 
 /** The sensible bot's station after a month, with money to spend. */
 function station(): GameState {
@@ -216,7 +217,7 @@ describe('rooms in the save (Phase 13a)', () => {
       licenses: s.licenses.map(({ record: _record, ...l }) => l),
       money: Math.round(s.money * 100),
       monthlyReports: s.monthlyReports.map((r) => ({ ...r, balance: Math.round(r.balance * 100) })),
-      messages: s.messages.filter((m) => !/U around a courtyard|are bigger now|Cables are yours to draw|^Hosts have contracts now|^Your staff now have grades|^Staff who do the same work/.test(m.text)).map((m) => ({ ...m, id: 0 })),
+      messages: s.messages.filter((m) => !/U around a courtyard|are bigger now|Cables are yours to draw|^Hosts have contracts now|^Your staff now have grades|^Staff who do the same work|^Marketing is open/.test(m.text)).map((m) => ({ ...m, id: 0 })),
       nextMessageId: 0,
     });
     expect(rounded(after)).toEqual(rounded(expected));

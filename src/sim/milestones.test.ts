@@ -153,7 +153,6 @@ describe('more milestones (#520)', () => {
     expect(met(s).has('firstMedior')).toBe(false); // the staff you start with don't count
     expect(met({ ...s, record: { ...s.record, gradeUps: ['medior'] } }).has('firstMedior')).toBe(true);
     expect(met(staff(1, 'medior')).has('firstMedior')).toBe(false);
-    expect(met({ ...staff(1, 'medior'), employees: staff(1, 'medior').employees.map((e) => ({ ...e, hiredOn: 5 })) }).has('firstMedior')).toBe(true);
     expect(met(staff(1, 'medior')).has('firstSenior')).toBe(false);
     expect(met(staff(4, 'senior')).has('fiveSeniors')).toBe(false);
     expect(met(staff(5, 'senior')).has('fiveSeniors')).toBe(true);
