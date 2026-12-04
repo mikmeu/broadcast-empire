@@ -7,7 +7,7 @@ import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './conte
 import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres';
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
-import { ACTIVE_REGIONS, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
+import { ACTIVE_REGIONS, BOREDOM, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
 import { birthAt } from './life';
 import type { RegionId } from '../config/world';
 import { PERSONALITIES, type Personality } from '../config/rivals';
@@ -29,7 +29,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 108;
+export const SAVE_VERSION = 109;
 
 export interface SaveFile {
   version: number;
@@ -1215,6 +1215,20 @@ const MIGRATIONS: Record<number, Migration> = {
     for (const e of s.employees ?? []) if (e.seniority) graded++;
     if (graded > 0) {
       addMessage(s, 'info', 'Your staff now have grades: junior, medior and senior. Anyone whose skill grows past their grade wants a promotion, and is paid more for it. Promote them on the Staff screen.', undefined, 'staff');
+    }
+    return s;
+  },
+  // Boredom (0.24.0, #560): everyone in a job with changing work starts counting from a year ago, or from the day they were hired if that is later, so nobody loses morale on the day the game loads.
+  108: (old) => {
+    const s = structuredClone(old) as any;
+    let counted = 0;
+    for (const e of s.employees ?? []) {
+      if (!BOREDOM.roles.includes(e.role)) continue;
+      e.sameWorkSince = Math.max(e.hiredOn ?? s.day, s.day - 365);
+      counted++;
+    }
+    if (counted > 0) {
+      addMessage(s, 'info', 'Staff who do the same work for years get bored now. Give them a new show, job or campaign, or promote them. A new TV or radio in the canteen helps for a while.', undefined, 'staff');
     }
     return s;
   },

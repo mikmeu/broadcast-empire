@@ -55,4 +55,17 @@ describe('save migrations', () => {
     expect(state.candidates.some((c) => c.seniority)).toBe(true);
     expect(automation).toBeDefined();
   });
+
+  it('starts everyone with changing work counting from a year ago, or their hiring day, from version 108 (#560)', () => {
+    const old = { ...createInitialState(1), day: 2_000 };
+    const base = { ...old.candidates[0]!, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null, away: null };
+    old.employees = [
+      { ...base, id: 'a', role: 'production', hiredOn: 100 },
+      { ...base, id: 'b', role: 'production', hiredOn: 1_900 },
+      { ...base, id: 'c', role: 'cleaner', hiredOn: 100 },
+    ];
+    const { state } = fromSaveFile({ version: 108, savedAt: 5, state: old });
+    expect(state.employees.map((e) => e.sameWorkSince)).toEqual([1_635, 1_900, undefined]);
+    expect(state.messages.some((m) => m.text.includes('get bored'))).toBe(true);
+  });
 });

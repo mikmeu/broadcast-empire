@@ -1096,6 +1096,21 @@ export const GRADES = {
   },
 };
 
+/**
+ * Boredom (0.24.0, #518, #560). Someone who does the same work for `after` days, and up to `spread` more (drawn for each person), gets bored: it
+ * costs morale points that grow evenly to `max` over `grows` days. A TV screen or radio bought for a canteen less than `reliefDays` ago takes
+ * `relief` of it off, as far as the canteen serves the staff. Only these `roles` have work to change.
+ */
+export const BOREDOM = {
+  after: 730,
+  spread: 365,
+  grows: 365,
+  max: 8,
+  reliefDays: 90,
+  relief: 0.5,
+  roles: ['production', 'writer', 'editor', 'engineer', 'sales', 'marketing'] as readonly string[],
+};
+
 export const MORALE = {
   /** Morale in a clean office without a canteen; at this level work is unaffected. */
   neutral: 60,

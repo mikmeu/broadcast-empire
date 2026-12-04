@@ -3,6 +3,7 @@
 import { MARKETING, SOCIAL } from '../config/balance';
 import { AUDIENCES, type AudienceId } from '../config/world';
 import { automatingManager } from './automation';
+import { freshWork } from './boredom';
 import { spend, weeklyCost } from './economy';
 import { campaignCap } from './grades';
 import type { Desks } from './office';
@@ -79,7 +80,10 @@ export function runSocial(draft: GameState, desked: Desks): void {
     const social = channel.social;
     if (!social) continue;
     spend(draft, weeklyCost(draft, SOCIAL.weeklyCost) / 7, 'marketing');
-    if (!social.marketerId) social.marketerId = freeMarketer(draft, desked)?.id ?? null;
+    if (!social.marketerId) {
+      social.marketerId = freeMarketer(draft, desked)?.id ?? null;
+      if (social.marketerId) freshWork(draft, [social.marketerId]);
+    }
     const marketer = draft.employees.find((e) => e.id === social.marketerId);
     if (!marketer || !desked.has(marketer.id)) {
       social.following *= 1 - SOCIAL.fadeRate;

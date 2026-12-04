@@ -1,6 +1,7 @@
 // Marketing campaigns, theme weeks and the events the player plans.
 
 import { GRADES, MARKETING, SOCIAL, OWN_EVENT_LIMITS, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
+import { freshWork } from '../boredom';
 import { themeWeekBlocker, themeWeekCost } from '../themeWeekBooking';
 import { channelRegions } from '../broadcast';
 import { spend, weeklyCost } from '../economy';
@@ -42,6 +43,7 @@ export function startCampaign(state: GameState, input: CampaignInput): ActionRes
     if (input.repeat && !automatingManager(draft, 'marketing', desked)) return fail(`A campaign starts again by itself only with a Marketing manager at work. ${automationWaiting(draft, 'marketing', desked) ?? ''}`.trim());
     const id = newId(draft, 'm');
     draft.campaigns.push({ id, ...input, repeat: input.repeat ?? false, marketerId: marketer.id, endDay: draft.day + input.weeks * 7 });
+    freshWork(draft, [marketer.id]);
     return id;
   });
 }
@@ -81,6 +83,7 @@ export function openSocialAccount(state: GameState, channelId: Id): ActionResult
     const marketer = freeMarketer(draft, employeesWithDesk(draft));
     if (!marketer) return fail('Every marketer is busy, or none has a desk. Hire marketing staff to run an account.');
     channel.social = { marketerId: marketer.id, following: 0 };
+    freshWork(draft, [marketer.id]);
   });
 }
 

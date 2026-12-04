@@ -10,6 +10,7 @@ import { isLicensed } from '../content';
 import { formatDate } from '../calendar';
 import { airings, letRefusal, saleOf, saleRefusal } from '../deals';
 import { settleLawsuit, sueRival as sueRivalCase } from '../legal';
+import { freshWork } from '../boredom';
 import { brainstormBlocker, holdBrainstorm } from '../morale';
 import { clearItemsOf } from '../merchClear';
 import { employeesWithDesk, findRoom } from '../office';
@@ -154,6 +155,7 @@ export function createShow(state: GameState, showInput: ShowInput): ActionResult
     // A new show is fresh, so its format starts on the cooldown.
     const written = hasFormat(input.genre) ? { format: format ?? defaultFormat(input.genre), formatChangedOn: draft.day } : {};
     draft.shows.push({ id, ...rest, ...written, name, freshness: 1, tone: input.tone ?? 'normal', fans: 0 });
+    freshWork(draft, [...input.staffIds, ...input.writerIds, ...input.editorIds]);
     return id;
   });
 }
@@ -171,6 +173,9 @@ export function updateShow(state: GameState, showId: Id, showInput: ShowInput): 
     if (error) return fail(error);
     // Changing the kind of show makes it a new show for the audience.
     const { format: _format, ...rest } = input;
+    // Whoever is new on the show has new work; so has everyone on it when its genre changes.
+    const before = new Set([...show.staffIds, ...show.writerIds, ...show.editorIds]);
+    freshWork(draft, [...input.staffIds, ...input.writerIds, ...input.editorIds].filter((id) => input.genre !== show.genre || !before.has(id)));
     if (input.genre !== show.genre) {
       show.freshness = 1;
       // A show that becomes one its writers lead gets that genre's first format, and one that stops being such a show loses it.

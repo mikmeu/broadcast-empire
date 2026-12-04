@@ -25,6 +25,7 @@ export type ThoughtKind =
   | 'bare'
   | 'apart'
   | 'ambition'
+  | 'bored'
   | 'fans'
   | 'strings'
   | 'unsafe'
@@ -71,7 +72,7 @@ const pick = (employee: Employee, kind: ThoughtKind, options: string[]) => optio
 
 /** The lowest number comes first: what the player can fix, then offers and leaving, then the good things. */
 const ORDER: Record<ThoughtKind, number> = {
-  noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, bare: 3, apart: 3, ambition: 3, fans: 4, strings: 4, unsafe: 4, strike: 5,
+  noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, bare: 3, apart: 3, ambition: 3, bored: 3, fans: 4, strings: 4, unsafe: 4, strike: 5,
   offer: 10, raise: 11, leaving: 12, course: 20, talent: 21, held: 22,
   meeting: 30, canteen: 31, meals: 32, post: 33, comfort: 34, mood: 40,
 };
@@ -139,6 +140,13 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
     if (wanted === 'senior') say('ambition', 'bad', 'I should be senior by now.', `Senior work, ${now} title.`);
     else say('ambition', 'bad', `I've been a ${now} long enough.`, `My skill says ${wanted}. My pay says ${now}.`);
   }
+  // Boredom costs up to a few points, under the usual threshold, so it shows whenever it costs anything.
+  if (parts.bored > 0) {
+    if (employee.role === 'sales') say('bored', 'bad', 'Same calls, same desk, for years now.', 'I need something new to sell.');
+    else if (employee.role === 'marketing') say('bored', 'bad', 'Another campaign just like the last one.', 'I have run this for years.');
+    else if (employee.role === 'engineer') say('bored', 'bad', 'Same station, same faders, every day.', 'I could mix this station blind.');
+    else say('bored', 'bad', 'Same show, year after year.', 'I could make this show in my sleep.');
+  }
   // Strings cost at most 3, under the usual threshold, so the thought shows whenever there are any (like a fault).
   if (parts.strings > 0) say('strings', 'bad', 'The sponsor tells me what to say.', 'Our sponsor wants a say in my show.');
   if (parts.unsafe > 0) {
@@ -180,6 +188,7 @@ export function describeMorale(parts: MoraleParts): string {
     part(-parts.strings, 'sponsor strings'),
     part(-parts.unsafe, 'a host who is hard to work with'),
     part(-parts.ambition, 'ambition'),
+    part(-parts.bored, 'bored'),
   ]
     .filter(Boolean)
     .join(', ');
@@ -203,6 +212,7 @@ export const TALLY_NAMES: Partial<Record<ThoughtKind, string>> = {
   bare: 'about bare rooms',
   apart: 'away from their team',
   ambition: 'waiting for a promotion',
+  bored: 'bored with their work',
   fans: 'afraid of fans',
   strings: 'about a sponsor’s strings',
   unsafe: 'about a host who is hard to work with',

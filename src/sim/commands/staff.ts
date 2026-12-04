@@ -13,6 +13,7 @@ import { breakFine, holds, lengthBlocker, newContract, payForLength, renewBlocke
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
 import { seatingPlan, splitTeams } from '../seating';
+import { freshWork } from '../boredom';
 import { goingRate, nextSeniority, seniorityBlocker } from '../grades';
 import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
@@ -50,6 +51,7 @@ export function hire(state: GameState, candidateId: Id, shows: number = HOST_CON
       ...(salesJob && { salesJob }),
       ...(host && { salary: payForLength(person.salary, shows), contract: newContract(draft, shows) }),
       hiredOn: draft.day,
+      sameWorkSince: draft.day,
       xp: 0,
       level: 1,
       morale: MORALE.neutral,
@@ -91,6 +93,7 @@ export function setSalesJob(state: GameState, employeeId: Id, job: SalesJob): Ac
     if (!employee || employee.role !== 'sales') return fail('Only a salesperson has a job to set.');
     // A different kind of desk: the place they were given as their own is not theirs any more.
     if (deskOf({ role: 'sales', salesJob: job }) !== deskOf(employee)) employee.desk = null;
+    if ((employee.salesJob ?? 'deals') !== job) freshWork(draft, [employee.id]);
     employee.salesJob = job;
     if (job === 'brands') employee.brands ??= [];
     else delete employee.brands;
@@ -112,6 +115,8 @@ export function setBrands(state: GameState, employeeId: Id, brands: string[]): A
     const limit = brandLimit(salesGrade(draft, employee, employeesWithDesk(draft)));
     if (names.length > limit) return fail(`${employee.name} can work on ${limit} brand${limit === 1 ? '' : 's'} at a grade of ${salesGrade(draft, employee, employeesWithDesk(draft))}.`);
     for (const other of draft.employees) if (other.id !== employee.id && other.brands) other.brands = other.brands.filter((b) => !names.includes(b));
+    // A brand they did not work on before is new work.
+    if (names.some((b) => !employee.brands?.includes(b))) freshWork(draft, [employee.id]);
     employee.brands = names;
   });
 }
@@ -292,6 +297,7 @@ export function raiseGrade(draft: GameState, employee: Employee): string | null 
   const blocked = seniorityBlocker(employee);
   if (blocked) return blocked;
   employee.seniority = nextSeniority(employee)!;
+  freshWork(draft, [employee.id]);
   employee.salary = Math.max(employee.salary, goingRate(employee, draft));
   return null;
 }

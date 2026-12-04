@@ -138,6 +138,7 @@ import {
   LAWYER_CANDIDATES,
   LEGAL,
   GRADES,
+  BOREDOM,
   LIFE,
   RECRUITING,
   POST,
@@ -990,6 +991,14 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'Boredom',
+        body: [
+          `Producers, writers, editors, audio engineers, salespeople and marketers get bored of doing the same work. ${BOREDOM.after / 365} to ${(BOREDOM.after + BOREDOM.spread) / 365} years after it began (it differs for each person) they start to lose [[morale]], growing to ${BOREDOM.max} points over a year. They say so, and the Staff window tags them "Bored" with the day their work began.`,
+          `New work starts the count again: a new person on a show (or a new genre for everyone on it), a different station for an engineer, a different sales job or a new brand, a new campaign or social media account for a marketer, and a promotion to a higher grade. A repeated or extended campaign does not count, nor does a revamp of a show.`,
+          `A TV screen or a radio bought for a canteen less than ${BOREDOM.reliefDays} days ago takes ${percent(BOREDOM.relief)} off boredom, as far as the canteen serves the staff. Only the newest one counts.`,
+        ],
+      },
+      {
         heading: 'How well people work',
         body: [
           'Skill is not the whole story. People work worse in a dirty room and better with good [[morale]], and a department [[managers|manager]] adds to the skill of their team.',
@@ -1293,6 +1302,7 @@ export const GAME_ARTICLES = {
                 ['A team scattered over offices, from ' + `${TOGETHER.from} staff`, `−${TOGETHER.penalty} for someone at a workstation with fewer than ${TOGETHER.mates} of their team in the room (all of them, in a smaller team)`],
                 ['Lighting or heating out of order', `−${MORALE.issuePenalty}`],
                 ['A host who is unsafe to work with (hosts and production team; half while coached)', `−${PSYCHOLOGY.moralePenalty}`],
+                ['The same work for years (boredom)', `up to −${BOREDOM.max}; a new TV screen or radio in the canteen takes ${percent(BOREDOM.relief)} off for ${BOREDOM.reliefDays} days`],
               ],
             },
           },

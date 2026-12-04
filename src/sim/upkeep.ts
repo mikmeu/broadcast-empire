@@ -6,6 +6,7 @@
 import { BARE, CLEANLINESS, COMFORT, COOKS, GRADES, ISSUES, MORALE, POST, SECURITY, SPONSOR_TERMS, SUPPORT, TOGETHER, WEAR } from '../config/balance';
 import { furnitureSpec, furnitureTypes, STAFF_PER_TABLE, isStudioType, type FurnitureType } from '../config/office';
 import { apartPeople } from './seating';
+import { boredom } from './boredom';
 import { gradesShort } from './grades';
 import { floorBoostAmount, roomBoostAmount } from './boosts';
 import { unsafePenalty } from './conduct';
@@ -238,6 +239,8 @@ export interface MoraleParts {
   unsafe: number;
   /** Lost to a grade short of what their skill wants (0.24.0, #558): GRADES.ambition for each grade. */
   ambition: number;
+  /** Lost to doing the same work for years (0.24.0, #560): up to BOREDOM.max, less with a new TV or radio in the canteen. */
+  bored: number;
 }
 
 /** The parts of an employee's morale target. `shared` is `sharedMorale`, `guarded` is `guardedHosts` and `apart` is `apartPeople`, worked out once for everyone. */
@@ -265,6 +268,7 @@ export function moraleParts(
     strings: employee.role === 'host' ? Math.max(0, ...state.contracts.filter((c) => c.strings && state.shows.some((s) => s.id === c.showId && s.hostId === employee.id)).map((c) => SPONSOR_TERMS.strings.kinds[c.strings!].morale)) : 0,
     unsafe: unsafePenalty(state, employee),
     ambition: GRADES.ambition * gradesShort(employee),
+    bored: boredom(state, employee),
   };
 }
 
@@ -278,7 +282,7 @@ export function moraleTarget(
   apart: ReadonlySet<Id> = apartPeople(state, desked),
 ): number {
   const p = moraleParts(state, employee, desked, shared, guarded, apart);
-  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + (p.comfort + p.canteenComfort) - p.dirt - p.bare - p.apart - p.issue - p.fans - p.strings - p.unsafe - p.ambition;
+  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + (p.comfort + p.canteenComfort) - p.dirt - p.bare - p.apart - p.issue - p.fans - p.strings - p.unsafe - p.ambition - p.bored;
   return Math.max(0, Math.min(100, target));
 }
 
