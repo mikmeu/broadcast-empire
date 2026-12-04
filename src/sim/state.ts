@@ -1028,6 +1028,8 @@ export interface SlotFactors {
   rival: { channel: string; program: string; appeal: number } | null;
   /** Everyone tuned in to this medium where the channel broadcasts. */
   tunedIn: number;
+  /** The best slot of the channel, made without a senior producer: its quality is a little lower (0.24.0, #559). */
+  noSenior?: true;
 }
 
 /** The figures of a slot at the start of a week, with what it drew then (0.13.0). */

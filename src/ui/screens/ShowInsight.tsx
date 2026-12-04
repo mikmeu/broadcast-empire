@@ -4,7 +4,7 @@
 // fresh they stay.
 
 import { Fragment, useMemo } from 'react';
-import { DAYS_PER_YEAR } from '../../config/balance';
+import { DAYS_PER_YEAR, GRADES } from '../../config/balance';
 import { getGenre, hasFormat } from '../../config/genres';
 import { AUDIENCES, type AudienceId } from '../../config/world';
 import { slotFactors } from '../../sim/broadcast';
@@ -68,6 +68,11 @@ export function ShowAppeal({ game, show }: { game: GameState; show: Show }) {
           <AppealRow key={r.label} row={r} />
         ))}
       </div>
+      {now.noSenior && (
+        <p className="small">
+          <Tag tone="warning">No senior producer in the best slot: −{formatPercent(GRADES.work.bestSlot)} quality</Tag>
+        </p>
+      )}
       {now.rival && against !== null && (
         <p className="small">
           Strongest rival here: “{now.rival.program}” on {now.rival.channel}.{' '}

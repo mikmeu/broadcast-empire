@@ -4,6 +4,7 @@ import { MARKETING, SOCIAL } from '../config/balance';
 import { AUDIENCES, type AudienceId } from '../config/world';
 import { automatingManager } from './automation';
 import { spend, weeklyCost } from './economy';
+import { campaignCap } from './grades';
 import type { Desks } from './office';
 import { effectiveSkill } from './staff';
 import { isUnlocked } from './unlocks';
@@ -60,10 +61,10 @@ export function busyMarketers(state: GameState): Set<Id> {
   return busy;
 }
 
-/** The most skilled marketer with a desk who runs neither a campaign nor an account. */
-export function freeMarketer(state: GameState, desked: Desks): Employee | undefined {
+/** The most skilled marketer with a desk who runs neither a campaign nor an account, and whose grade allows the weekly budget when one is given (0.24.0, #559). */
+export function freeMarketer(state: GameState, desked: Desks, budget = 0): Employee | undefined {
   const busy = busyMarketers(state);
-  return state.employees.filter((e) => e.role === 'marketing' && desked.has(e.id) && !busy.has(e.id)).sort((a, b) => b.skill - a.skill)[0];
+  return state.employees.filter((e) => e.role === 'marketing' && desked.has(e.id) && !busy.has(e.id) && campaignCap(e) >= budget).sort((a, b) => b.skill - a.skill)[0];
 }
 
 /** Promotion for a show in its channel, per audience: campaigns and social media together, capped at MARKETING.maxPromotion. */

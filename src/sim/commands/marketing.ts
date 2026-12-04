@@ -1,6 +1,6 @@
 // Marketing campaigns, theme weeks and the events the player plans.
 
-import { MARKETING, SOCIAL, OWN_EVENT_LIMITS, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
+import { GRADES, MARKETING, SOCIAL, OWN_EVENT_LIMITS, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
 import { themeWeekBlocker, themeWeekCost } from '../themeWeekBooking';
 import { channelRegions } from '../broadcast';
 import { spend, weeklyCost } from '../economy';
@@ -10,7 +10,7 @@ import { freeMarketer } from '../marketing';
 import { employeesWithDesk } from '../office';
 import { isUnlocked, lockedReason } from '../unlocks';
 import { newId, type CampaignAudience, type GameState, type Id } from '../state';
-import { type ActionResult, act, fail } from './core';
+import { type ActionResult, act, fail, formatEuro } from './core';
 
 export interface CampaignInput {
   /** A channel or show id. */
@@ -32,8 +32,12 @@ export function startCampaign(state: GameState, input: CampaignInput): ActionRes
     if (!MARKETING.durations.includes(input.weeks)) return fail('Choose one of the campaign lengths.');
     if (draft.money < weeklyCost(draft, input.weeklyBudget)) return fail('Not enough money for the first week of the campaign.');
     const desked = employeesWithDesk(draft);
-    const marketer = freeMarketer(draft, desked);
-    if (!marketer) return fail('Every marketer is busy, or none has a desk. Hire marketing staff to run more campaigns.');
+    const marketer = freeMarketer(draft, desked, input.weeklyBudget);
+    if (!marketer) {
+      // A free marketer exists, but none of them may run this much (0.24.0, #559).
+      if (freeMarketer(draft, desked)) return fail(`No free marketer may run ${formatEuro(input.weeklyBudget)} a week: a junior runs up to ${formatEuro(GRADES.work.campaign.junior)}, a medior up to ${formatEuro(GRADES.work.campaign.medior)}. Promote one on the Staff screen.`);
+      return fail('Every marketer is busy, or none has a desk. Hire marketing staff to run more campaigns.');
+    }
     // Starting again by itself is the Marketing manager's work (0.24.0, #511).
     if (input.repeat && !automatingManager(draft, 'marketing', desked)) return fail(`A campaign starts again by itself only with a Marketing manager at work. ${automationWaiting(draft, 'marketing', desked) ?? ''}`.trim());
     const id = newId(draft, 'm');

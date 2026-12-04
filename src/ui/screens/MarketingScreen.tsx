@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { MARKETING, SOCIAL } from '../../config/balance';
+import { GRADES, MARKETING, SOCIAL } from '../../config/balance';
 import { AUDIENCES } from '../../config/world';
 import { closeSocialAccount, extendCampaign, openSocialAccount, setCampaignRepeat, startCampaign, stopCampaign } from '../../sim/actions';
 import { automationWaiting } from '../../sim/automation';
-import { busyMarketers, campaignStrength, campaignTargetName } from '../../sim/marketing';
+import { busyMarketers, campaignStrength, campaignTargetName, freeMarketer } from '../../sim/marketing';
 import { hasPrinter, weeklyCost } from '../../sim/economy';
 import { employeesWithDesk } from '../../sim/office';
 import type { CampaignAudience, GameState } from '../../sim/state';
@@ -94,7 +94,9 @@ function NewCampaign({ game }: { game: GameState }) {
   const busy = busyMarketers(game);
   const marketers = game.employees.filter((e) => e.role === 'marketing');
   const free = marketers.filter((e) => desked.has(e.id) && !busy.has(e.id)).sort((a, b) => b.skill - a.skill);
-  const marketer = free[0];
+  // The marketer who would run it: a junior runs up to a small budget, a medior a larger one (0.24.0, #559).
+  const marketer = freeMarketer(game, desked, weeklyBudget);
+  const mayRun = (budget: number) => free.length === 0 || freeMarketer(game, desked, budget) !== undefined;
   const strength = marketer ? campaignStrength(game, marketer, weeklyBudget, audience, desked) : 0;
   const waiting = automationWaiting(game, 'marketing', desked);
 
@@ -136,7 +138,7 @@ function NewCampaign({ game }: { game: GameState }) {
             <label>
               Weekly budget
               <select value={weeklyBudget} onChange={(e) => setWeeklyBudget(Number(e.target.value))}>
-                {MARKETING.budgets.map((b) => <option key={b} value={b}>{formatMoney(b)}</option>)}
+                {MARKETING.budgets.map((b) => <option key={b} value={b} disabled={!mayRun(b)}>{formatMoney(b)}</option>)}
               </select>
             </label>
             <label>
@@ -163,6 +165,8 @@ function NewCampaign({ game }: { game: GameState }) {
                   Run by {marketer.name} · total cost {formatMoney(weeklyCost(game, weeklyBudget) * weeks)}, paid daily{hasPrinter(game) && ', 10% less for your printer'}
                 </div>
               </>
+            ) : free.length > 0 ? (
+              <Tag tone="warning">{formatMoney(weeklyBudget)} a week needs a {weeklyBudget > GRADES.work.campaign.medior ? 'senior' : 'medior'} marketer.</Tag>
             ) : (
               <span className="muted small">Every marketer is busy or has no desk.</span>
             )}

@@ -986,6 +986,7 @@ export const GAME_ARTICLES = {
           `Production, sales and marketing staff have three grades: **junior** under skill ${GRADES.three.medior}, **medior** from ${GRADES.three.medior}, **senior** from ${GRADES.three.senior}. Writers, editors, engineers, journalists, meteorologists, schedulers, researchers, lawyers and call agents have two: junior, and senior from skill ${GRADES.two.senior}. Hosts, managers and support staff have none.`,
           `Each grade is paid more than the going rate for the skill: medior ${percent(GRADES.raise.three.medior - 1)} more and senior ${percent(GRADES.raise.three.senior - 1)} more for the first three jobs, senior ${percent(GRADES.raise.two.senior - 1)} more for the others. New people in the hiring pool come at the grade their skill asks for, and the pool shows it.`,
           `When someone's skill grows past their grade, they want a promotion: they lose ${GRADES.ambition} [[morale]] for each grade they are short, and say so. The Staff window shows a "Promote" button; it asks you first, shows the new pay and moves them up one grade at a time. There is no way back down. A head of HR can promote for you ([[managers]]): switch on "Promote staff by themselves" in the Staff window.`,
+          `The grade also decides the work. In sales the till and the storage room suit anyone, deals ask for a medior, brands and airtime for a senior. Someone a grade short for their job works at ${percent(GRADES.work.shortFactor)} for each, so a junior on brands works at ${percent(GRADES.work.shortFactor ** 2)}. A marketer's grade caps the campaign: a junior runs up to €${GRADES.work.campaign.junior.toLocaleString('en-IE')} a week, a medior up to €${GRADES.work.campaign.medior.toLocaleString('en-IE')}, a senior any budget. And on each channel, the show in the slot with the most people tuned in loses ${percent(GRADES.work.bestSlot)} of its quality when none of its producers is senior: the show's page says so. Shows you buy and reruns are left alone.`,
         ],
       },
       {
@@ -2497,7 +2498,7 @@ export const GAME_ARTICLES = {
         body: [
           lockLine('marketing'),
           'A campaign promotes one channel or one show to one audience, or to all of them. While it runs, what it promotes becomes more appealing to that audience ([[ratings]]); afterwards the effect fades over a few weeks.',
-          `Each **marketer** runs one campaign at a time, and needs a desk. A campaign costs ${list(MARKETING.budgets.map((b) => euro(b)))} a week, for ${list(MARKETING.durations.map(String))} weeks, paid day by day.`,
+          `Each **marketer** runs one campaign at a time, and needs a desk. A campaign costs ${list(MARKETING.budgets.map((b) => euro(b)))} a week, for ${list(MARKETING.durations.map(String))} weeks, paid day by day. A junior marketer runs up to ${euro(GRADES.work.campaign.junior)} a week and a medior up to ${euro(GRADES.work.campaign.medior)}; a bigger campaign needs a senior.`,
           'A running campaign can be made longer in the Marketing window. Setting it to start again by itself when it ends is the work of a Marketing manager ([[managers]]): it goes on for as long as the money is there for its first week, and ends, with the news saying why, if no Marketing manager is at work. A week before a campaign ends the news says so, unless it starts again.',
         ],
       },

@@ -150,7 +150,8 @@ describe('a bot on a map', () => {
     expect(s.bankrupt).toBe(false);
     // Within a fifth of the start, not above it: Uncle Tabby's smaller gifts (#432) left it at €149,900 after two years, down from above €150,000;
     // grades (#558) make anyone of skill 60 and over cost 10 to 25% more, which left it at about €126,000.
-    expect(s.money).toBeGreaterThan(start * 0.8);
+    // Work by grade (#559): its producers are juniors and lose 1% of quality in the best slot, which left it at about €118,700. A quarter now.
+    expect(s.money).toBeGreaterThan(start * 0.75);
     expect(s.rooms.length).toBeGreaterThan(0);
   }, 120_000);
 });

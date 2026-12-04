@@ -61,6 +61,34 @@ describe('marketing', () => {
   });
 });
 
+describe('campaign sizes by grade (#559)', () => {
+  const input = (s: GameState, weeklyBudget: number) => ({ targetId: s.channels[0]!.id, audience: 'all' as const, weeklyBudget, weeks: 4 });
+  const marketer = (seniority: 'junior' | 'medior' | 'senior') => hireTest(tick(station()), { role: 'marketing', skill: 100, seniority });
+
+  it('refuses a junior more than €2,500 a week, and tells why', () => {
+    const s = marketer('junior');
+    expect(error(startCampaign(s, input(s, 5_000)))).toMatch(/No free marketer may run €5,000 a week.*Promote one/);
+    expect(startCampaign(s, input(s, 2_500)).ok).toBe(true);
+  });
+
+  it('lets a medior run €5,000 but not €10,000, and a senior anything', () => {
+    const medior = marketer('medior');
+    expect(startCampaign(medior, input(medior, 5_000)).ok).toBe(true);
+    expect(startCampaign(medior, input(medior, 10_000)).ok).toBe(false);
+    const senior = marketer('senior');
+    expect(startCampaign(senior, input(senior, 10_000)).ok).toBe(true);
+  });
+
+  it('gives a big campaign to the free marketer whose grade allows it, not the most skilled', () => {
+    let s = hireTest(tick(station()), { role: 'marketing', skill: 95, seniority: 'junior' });
+    const junior = s.lastId!;
+    s = hireTest(s, { role: 'marketing', skill: 60, seniority: 'senior' });
+    const senior = s.lastId!;
+    expect(ok(startCampaign(s, input(s, 2_500))).campaigns[0]!.marketerId).toBe(junior);
+    expect(ok(startCampaign(s, input(s, 10_000))).campaigns[0]!.marketerId).toBe(senior);
+  });
+});
+
 describe('repeating campaigns need a Marketing manager (#511)', () => {
   /** A marketer and a head of Marketing at work, and a campaign. `head` false: no head. */
   function running(head: boolean): GameState {
