@@ -177,7 +177,7 @@ const TALK_START = 40_000;
 /** Days between two hints, so a company that qualifies for several hears them one at a time. */
 export const HINT_PAUSE = 7;
 /** Hints about something with a deadline, or that is costing money now: these don't wait their turn. */
-const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law'];
+const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'bore-out', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law'];
 /**
  * Urgent hints that the TV channel itself sets off: a license or rights auction for the new medium, and titles
  * running low while she says to keep the library stocked. These wait until the chapter on television is done.
@@ -235,6 +235,7 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   // Penny's lines say "hosts", so a rival's offer for a manager (0.24.0, #511) does not set them off.
   poaching: (s) => s.poachOffers.some((o) => s.employees.find((e) => e.id === o.hostId)?.role === 'host'),
   notice: (s) => s.employees.some((e) => e.leaving && e.role === 'host'),
+  'bore-out': (s) => s.employees.some((e) => e.quitting),
   away: (s) => s.employees.some((e) => e.away),
   writers: (s) =>
     count(s, 'writer') === 0 &&

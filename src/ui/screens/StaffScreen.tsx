@@ -881,6 +881,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         <div className="tags">
           {employee.seniority && <Tag tone={nextGrade ? 'warning' : undefined}>{SENIORITY_NAMES[employee.seniority]}{nextGrade ? ` · wants ${nextGrade}` : ''}</Tag>}
           {boredom(game, employee) > 0 && <Tag tone="warning">Bored · same work since {formatDate(employee.sameWorkSince!)}</Tag>}
+          {employee.quitting && <Tag tone="danger">Leaves on {formatDate(employee.quitting.on)} · bored</Tag>}
           {onStrike(game, employee) && <Tag tone="danger">On strike until {formatDate(game.unrest[teamOf(employee.role)!]!.strikeUntil!)}</Tag>}
           {employee.away && <AwayTag game={game} employee={employee} />}
           {retiresSoon(game, employee) && <Tag tone="warning">Retires on {formatDate(retiresOn(employee.bornOn!))}</Tag>}

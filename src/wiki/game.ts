@@ -139,6 +139,7 @@ import {
   LEGAL,
   GRADES,
   BOREDOM,
+  BOREOUT,
   LIFE,
   RECRUITING,
   POST,
@@ -972,7 +973,7 @@ export const GAME_ARTICLES = {
           {
             list: [
               `**Parental leave.** Between ${LIFE.leave.from} and ${LIFE.leave.to}, people have ${LIFE.leave.children} children on average. A woman tells you ${LIFE.leave.womanNotice} days ahead and is away ${LIFE.leave.womanDays / 7} weeks; a man tells you ${LIFE.leave.manNotice} days ahead and is away ${LIFE.leave.manDays / 7} weeks. You do not pay them while they are away: the government does.`,
-              `**Sickness.** About once a year at neutral morale ([[morale]]), twice as often when it is under ${STRIKES.below}, and more often from ${LIFE.sick.olderFrom}. Most spells last ${LIFE.sick.days.min} to ${LIFE.sick.days.max} days, a few ${LIFE.sick.longDays.min} to ${LIFE.sick.longDays.max}. They are paid in full. When a host, producer or channel manager falls ill, a pop-up tells you, with a button to the Staff window.`,
+              `**Sickness.** About once a year at neutral morale ([[morale]]), twice as often when it is under ${STRIKES.below}, up to ${BOREOUT.sick} times as often when bored of the same work for long (see Boredom below), and more often from ${LIFE.sick.olderFrom}. Most spells last ${LIFE.sick.days.min} to ${LIFE.sick.days.max} days, a few ${LIFE.sick.longDays.min} to ${LIFE.sick.longDays.max}. They are paid in full. When a host, producer or channel manager falls ill, a pop-up tells you, with a button to the Staff window.`,
               `**Retirement.** At ${LIFE.retireAt} people retire. You hear ${LIFE.retireNotice} days ahead, and there is no severance.`,
               `**Death.** Rare, and more likely with age. A famous host makes the news.`,
             ],
@@ -996,6 +997,7 @@ export const GAME_ARTICLES = {
           `Producers, writers, editors, audio engineers, salespeople and marketers get bored of doing the same work. ${BOREDOM.after / 365} to ${(BOREDOM.after + BOREDOM.spread) / 365} years after it began (it differs for each person) they start to lose [[morale]], growing to ${BOREDOM.max} points over a year. They say so, and the Staff window tags them "Bored" with the day their work began.`,
           `New work starts the count again: a new person on a show (or a new genre for everyone on it), a different station for an engineer, a different sales job or a new brand, a new campaign or social media account for a marketer, and a promotion to a higher grade. A repeated or extended campaign does not count, nor does a revamp of a show.`,
           `A TV screen or a radio bought for a canteen less than ${BOREDOM.reliefDays} days ago takes ${percent(BOREDOM.relief)} off boredom, as far as the canteen serves the staff. Only the newest one counts.`,
+          `**Bore-out.** Boredom makes people ill: up to ${BOREOUT.sick} times as often at full boredom, on top of low morale. And someone who has been bored for ${BOREOUT.after} days while their morale is under ${BOREOUT.below} may hand in a ${BOREOUT.noticeDays}-day notice (about ${BOREOUT.perYear} chances a year). The Staff window tags them with the day they leave. New work or a promotion, including one to head of a department, takes the notice back. A raise does not. If you do nothing, they leave and their work needs someone new.`,
         ],
       },
       {

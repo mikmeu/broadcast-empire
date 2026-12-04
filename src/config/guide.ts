@@ -602,6 +602,15 @@ export const HINTS: readonly Line[] = [
     to: 'staff',
   },
   {
+    id: 'bore-out',
+    wiki: 'staff',
+    speaker: 'penny',
+    when: 'The first time someone hands in their notice out of boredom.',
+    title: 'Bored stiff',
+    say: 'Someone has handed in their notice. They have done the same work for years, and they are unhappy. Give them a new show, a new job or a promotion within the month, and they stay. It is on the Staff screen.',
+    to: 'staff',
+  },
+  {
     id: 'away',
     wiki: 'staff',
     speaker: 'penny',

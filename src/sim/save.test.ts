@@ -68,4 +68,12 @@ describe('save migrations', () => {
     expect(state.employees.map((e) => e.sameWorkSince)).toEqual([1_635, 1_900, undefined]);
     expect(state.messages.some((m) => m.text.includes('get bored'))).toBe(true);
   });
+
+  it('gives everyone no notice from version 109 (#561)', () => {
+    const old = createInitialState(1);
+    const base = { ...old.candidates[0]!, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null };
+    old.employees = [{ ...base, id: 'a', role: 'production', hiredOn: 100 }];
+    const { state } = fromSaveFile({ version: 109, savedAt: 5, state: old });
+    expect(state.employees[0]!.quitting).toBeNull();
+  });
 });

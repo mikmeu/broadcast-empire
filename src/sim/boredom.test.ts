@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BOREDOM, MORALE } from '../config/balance';
-import { hire, promoteGrade, setChannelEngineer, setRoomType, setSalesJob, startCampaign, updateShow, type ActionResult } from './actions';
-import { boredStart, boredom, boredomRelief, canGetBored, freshWork } from './boredom';
+import { BOREDOM, BOREOUT, MORALE } from '../config/balance';
+import { needsAttention } from '../ui/staffList';
+import { sickChance, sicknessFactor } from './life';
+import { hire, promote, promoteGrade, setChannelEngineer, setRoomType, setSalesJob, startCampaign, updateShow, type ActionResult } from './actions';
+import { boreOutShare, boredStart, boredom, boredomRelief, canGetBored, freshWork, longBoreOut, runBoreOut } from './boredom';
 import { sensibleBot } from './bots';
 import { autoPlaceFurniture, rentRoom } from './fixtures';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import type { Employee, GameState, Role } from './state';
-import { thoughtsOf, describeMorale } from './thoughts';
+import { thoughtsOf, thoughtTally, describeMorale } from './thoughts';
 import { unlockAll } from './unlocks';
 import { moraleParts, moraleTarget } from './upkeep';
 
@@ -31,6 +33,91 @@ function person(s: GameState, role: Role, extra: Partial<Employee> = {}): Employ
 }
 
 const LAST = BOREDOM.after + BOREDOM.spread;
+
+/** Runs bore-out day by day until someone hands in a notice, or `days` pass. */
+function untilNotice(s: GameState, e: Employee, days = 3_000): boolean {
+  for (let i = 0; i < days && !e.quitting; i++) {
+    s.day++;
+    runBoreOut(s);
+  }
+  return !!e.quitting;
+}
+
+describe('bore-out (#561)', () => {
+  it('counts as long once boredom has lasted BOREOUT.after days', () => {
+    const s = station();
+    const e = person(s, 'production', { sameWorkSince: 0 });
+    const start = boredStart(s, e)!;
+    s.day = start + BOREOUT.after - 1;
+    expect(longBoreOut(s, e)).toBe(false);
+    s.day = start + BOREOUT.after;
+    expect(longBoreOut(s, e)).toBe(true);
+    expect(boreOutShare(s, e)).toBeGreaterThan(0);
+    expect(boreOutShare(s, e)).toBeLessThanOrEqual(1);
+  });
+
+  it('makes people ill more often, up to BOREOUT.sick times, on top of low morale', () => {
+    expect(sicknessFactor(MORALE.neutral, 0)).toBe(1);
+    expect(sicknessFactor(MORALE.neutral, 1)).toBeCloseTo(BOREOUT.sick);
+    expect(sicknessFactor(0, 1)).toBeCloseTo(sicknessFactor(0) * BOREOUT.sick);
+    expect(sickChance(30, MORALE.neutral, 1)).toBeCloseTo(sickChance(30, MORALE.neutral) * BOREOUT.sick);
+  });
+
+  it('hands in a notice at low morale after a long bore-out, and not at good morale', () => {
+    const s = station();
+    const low = person(s, 'production', { sameWorkSince: 0, morale: BOREOUT.below - 10 });
+    const fine = person(s, 'production', { sameWorkSince: 0, morale: BOREOUT.below });
+    const rng = s.rngState;
+    s.day = boredStart(s, low)! + BOREOUT.after - 1;
+    expect(untilNotice(s, low)).toBe(true);
+    expect(low.quitting).toEqual({ on: s.day + BOREOUT.noticeDays });
+    expect(fine.quitting).toBeFalsy();
+    expect(s.messages.some((m) => m.kind === 'warning' && m.text.includes('hands in their notice'))).toBe(true);
+    expect(s.rngState).toBe(rng);
+  });
+
+  it('draws nothing for someone away, leaving, or not bored for long', () => {
+    const s = station();
+    const young = person(s, 'production', { sameWorkSince: 5_000, morale: 10 });
+    const away = person(s, 'production', { sameWorkSince: 0, morale: 10, away: { reason: 'sick', from: 0, until: 99_999, temp: null } });
+    const leaving = person(s, 'production', { sameWorkSince: 0, morale: 10, leaving: { on: 99_999, rivalId: 'r' } });
+    const host = person(s, 'host', { sameWorkSince: 0, morale: 10 });
+    s.day = 5_100;
+    for (let i = 0; i < 1_000; i++) {
+      s.day++;
+      runBoreOut(s);
+    }
+    for (const e of [young, away, leaving, host]) expect(e.quitting).toBeFalsy();
+  });
+
+  it('lets them go when the notice runs out, with a message', () => {
+    const s = station();
+    const e = person(s, 'production', { sameWorkSince: 0, morale: 10, quitting: { on: 100 } });
+    s.day = 99;
+    runBoreOut(s);
+    expect(s.employees.some((x) => x.id === e.id)).toBe(true);
+    s.day = 100;
+    runBoreOut(s);
+    expect(s.employees.some((x) => x.id === e.id)).toBe(false);
+    expect(s.messages.some((m) => m.kind === 'danger' && m.text.includes(`${e.name} has left, bored`))).toBe(true);
+  });
+
+  it('is taken back by a promotion to head of a department', () => {
+    const s = station();
+    const e = person(s, 'production', { sameWorkSince: 0, quitting: { on: 900 }, skill: 70 });
+    s.day = 800;
+    const promoted = ok(promote(s, e.id));
+    expect(promoted.employees.find((x) => x.id === e.id)!.quitting).toBeNull();
+  });
+
+  it('shows as a thought and in the tally', () => {
+    const s = station();
+    const e = person(s, 'sales', { sameWorkSince: 0, quitting: { on: 900 } });
+    expect(thoughtsOf(s, e).some((t) => t.kind === 'quitting')).toBe(true);
+    expect(thoughtTally(s).some((t) => t.kind === 'quitting')).toBe(true);
+    expect(needsAttention(s, e)).toBe(true);
+  });
+});
 
 describe('boredom (#560)', () => {
   describe('when it starts', () => {
@@ -203,6 +290,17 @@ describe('boredom (#560)', () => {
       s.day = 1_200;
       const next = ok(promoteGrade(s, e.id));
       expect(next.employees.find((x) => x.id === e.id)!.sameWorkSince).toBe(1_200);
+    });
+
+    it('takes back a notice, with a message (#561)', () => {
+      const s = station();
+      const e = person(s, 'production', { sameWorkSince: 0, quitting: { on: 900 } });
+      s.day = 880;
+      freshWork(s, [e.id]);
+      expect(e.quitting).toBeNull();
+      expect(s.messages.some((m) => m.kind === 'good' && m.text.includes('takes back their notice'))).toBe(true);
+      const sales = person(s, 'sales', { sameWorkSince: 0, salesJob: 'deals', quitting: { on: 900 } });
+      expect(ok(setSalesJob(s, sales.id, 'till')).employees.find((x) => x.id === sales.id)!.quitting).toBeNull();
     });
 
     it('starts for a marketer on a new campaign, and not on an extended one', () => {

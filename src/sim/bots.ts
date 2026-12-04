@@ -1,7 +1,7 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, BARE, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, TITLES_PER_SHELF, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
@@ -64,6 +64,7 @@ import {
   setChannelManager,
   setMonthlyChannelMeeting,
   setMonthlyMeeting,
+  setChannelEngineer,
   setSalesJob,
   startCampaign,
   openSocialAccount,
@@ -91,7 +92,7 @@ import { adAppeal, adLimit, unsoldShare } from './adMinutes';
 import { breakInBlocker } from './breakingNewsBooking';
 import { isNewsGenre, leadStory } from './breakingNews';
 import { freeMarketer } from './marketing';
-import { isSenior, seniorityBlocker } from './grades';
+import { isSenior, salesJobFactor, seniorityBlocker } from './grades';
 import { onAirtime, onOrders, onTill, promotionBlocker, talentCost, trainingBlocker, trainingCost, workshops } from './staff';
 import { mondayOf } from './themeWeeks';
 import { themeWeekCost } from './themeWeekBooking';
@@ -447,6 +448,7 @@ export const LEAVE_OUT = {
   sportsRights: { what: 'buying sports rights and bidding for the World Cup and the Olympics (the sports show stays)', usedBy: ['tv', 'stream'] },
   training: { what: 'courses, the workshop and the talent programme (weak hosts are still replaced from the hiring pool)', usedBy: GROWERS },
   grades: { what: 'promoting staff to the grade their skill wants (they lose morale and want it)', usedBy: GROWERS },
+  rotation: { what: 'giving staff new work every two years (they get bored, fall ill and hand in their notice)', usedBy: GROWERS },
   promotions: { what: 'promoting a head of production from inside (one is hired instead)', usedBy: GROWERS },
   coaching: { what: 'a psychologist to coach an unsafe host (the host is let go instead)', usedBy: GROWERS },
   formats: { what: 'documentaries, teleshopping, a game show and reality TV on the TV channel (the plain schedule stays)', usedBy: ['tv', 'stream'] },
@@ -1417,6 +1419,56 @@ function seniorsToBestSlot(state: GameState): GameState {
 }
 
 /**
+ * Monthly (0.24.0, #561): whoever has done the same work for two years (BOREDOM.after) gets new work, the way a player would. Producers, writers
+ * and editors swap shows with someone of their role on another show; engineers swap stations; salespeople swap jobs when both have the grade for
+ * the new one. Marketers are left alone (their campaigns start again). A station with one show cannot rotate. `leftOut('rotation')` turns it off.
+ */
+function rotateStaff(state: GameState): GameState {
+  if (leftOut('rotation') || !isFirstOfMonth(state.day)) return state;
+  let s = state;
+  const stale = (e: Employee) => e.sameWorkSince !== undefined && state.day - e.sameWorkSince >= BOREDOM.after;
+  const field = { production: 'staffIds', writer: 'writerIds', editor: 'editorIds' } as const;
+  const edit = (x: GameState, show: Show, key: (typeof field)[keyof typeof field], out: Id, into: Id) =>
+    updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId, [key]: show[key].map((id) => (id === out ? into : id)) });
+  for (const e of state.employees.filter(stale)) {
+    const now = s.employees.find((x) => x.id === e.id);
+    if (!now || !stale(now)) continue;
+    if (e.role === 'production' || e.role === 'writer' || e.role === 'editor') {
+      const key = field[e.role];
+      const mine = s.shows.find((x) => !isLicensed(x.genre) && x[key].includes(e.id));
+      const other = s.shows.find((x) => x.id !== mine?.id && !isLicensed(x.genre) && !x[key].includes(e.id) && x[key].length > 0 && s.employees.some((p) => x[key].includes(p.id) && !mine?.[key].includes(p.id)));
+      if (!mine || !other) continue;
+      const partner = s.employees.find((p) => other[key].includes(p.id) && !mine[key].includes(p.id));
+      if (!partner) continue;
+      const first = attempt(s, (x) => edit(x, mine, key, e.id, partner.id));
+      if (first === s) continue;
+      const second = attempt(first, (x) => edit(x, first.shows.find((y) => y.id === other.id)!, key, partner.id, e.id));
+      if (second !== first) s = second;
+    } else if (e.role === 'engineer') {
+      const mine = s.channels.find((c) => c.engineerId === e.id);
+      const other = s.channels.find((c) => c.id !== mine?.id && c.engineerId && c.engineerId !== e.id);
+      if (!mine || !other) continue;
+      const partnerId = other.engineerId!;
+      let swapped = attempt(s, (x) => setChannelEngineer(x, mine.id, null));
+      swapped = attempt(swapped, (x) => setChannelEngineer(x, other.id, null));
+      swapped = attempt(swapped, (x) => setChannelEngineer(x, mine.id, partnerId));
+      swapped = attempt(swapped, (x) => setChannelEngineer(x, other.id, e.id));
+      if (swapped.channels.find((c) => c.id === mine.id)?.engineerId === partnerId && swapped.channels.find((c) => c.id === other.id)?.engineerId === e.id) s = swapped;
+    } else if (e.role === 'sales') {
+      const job = e.salesJob ?? 'deals';
+      const partner = s.employees.find((p) => p.id !== e.id && p.role === 'sales' && (p.salesJob ?? 'deals') !== job && !p.leaving);
+      if (!partner) continue;
+      const partnerJob = partner.salesJob ?? 'deals';
+      if (salesJobFactor({ ...e, salesJob: partnerJob }) < 1 || salesJobFactor({ ...partner, salesJob: job }) < 1) continue;
+      const first = attempt(s, (x) => setSalesJob(x, e.id, partnerJob));
+      const second = attempt(first, (x) => setSalesJob(x, partner.id, job));
+      if (first !== s && second !== first) s = second;
+    }
+  }
+  return s;
+}
+
+/**
  * A host who is unsafe to work with (0.22.0, #259) is coached by a psychologist: one at a desk is used, or one is hired and given a desk
  * when 100k is in hand, all on a copy kept only when the coaching starts. Without one the host is let go at once. The psychologist is
  * let go, with severance, once nobody needs them: a host turns unsafe about once a decade (#455).
@@ -1539,7 +1591,7 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   // The TV bots wait for their TV channel before they build a workshop (saveFor is empty once it is on the air, or left out).
   if (support) s = trainStaff(useTalentProgramme(replaceWeakHost(runWorkshop(s, saveFor.length > 0))));
   if (support) s = setTones(openSocialAccounts(s));
-  s = seniorsToBestSlot(promoteGrades(s));
+  s = rotateStaff(seniorsToBestSlot(promoteGrades(s)));
 
   const month = Math.round(s.day / 30.44);
   s = revampStaleShows(s, 40_000 * regionCostFactor(s));
