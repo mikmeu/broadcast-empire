@@ -904,6 +904,18 @@ export interface OwnEvent {
   result: string | null;
   /** Once held in your own hall (#538): how the event was reviewed, by what the hall had against what its seats called for. Null while planned, outside and for an event held before the rule. */
   review: EventReview | null;
+  /**
+   * The marketers who run it (#568): a senior, a medior and a junior, picked OWN_EVENT_LIMITS.teamDays before the day and busy until it. A place is null
+   * until someone fills it, or when its marketer has left. Null for the whole team: planned before the rule, it needs none.
+   */
+  team: EventTeam | null;
+}
+
+/** The three places of an event's team. */
+export interface EventTeam {
+  senior: Id | null;
+  medior: Id | null;
+  junior: Id | null;
 }
 
 /** What a hall had and what its seats called for, of each of the three needs of an event. */

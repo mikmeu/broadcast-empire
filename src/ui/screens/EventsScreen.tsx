@@ -5,7 +5,8 @@ import { VENUES, VENUE_SIZES } from '../../config/venues';
 import { cancelEvent, planEvent } from '../../sim/actions';
 import { formatDate, toCalendarDate, toDay } from '../../sim/calendar';
 import { channelSpecialization } from '../../sim/broadcast';
-import { broadcastChoices, debateWindow, eventHalls, eventHosts, eventKindsFor, firstEventDay, hallLabel, hallSeating, hostFee, isOutside, kindsLine, lastEventDay, ownEventBlocker, ownEventCost, ownEventPrestige, ownEventsIn, plannedEvents } from '../../sim/ownEvents';
+import { SENIORITY_NAMES } from '../../sim/grades';
+import { TEAM_PLACES, broadcastChoices, debateWindow, teamDue, eventHalls, eventHosts, eventKindsFor, firstEventDay, hallLabel, hallSeating, hostFee, isOutside, kindsLine, lastEventDay, ownEventBlocker, ownEventCost, ownEventPrestige, ownEventsIn, plannedEvents } from '../../sim/ownEvents';
 import { GRADE_NAMES, reviewGrade, reviewOf, rewardShare, scaledPrestige } from '../../sim/eventReview';
 import { shops } from '../../sim/merchandise';
 import { isUnlocked } from '../../sim/unlocks';
@@ -96,7 +97,8 @@ function PlanEvent({ game }: { game: GameState }) {
       <p className="muted small">
         An event lifts the channel’s reputation in every region it broadcasts in and makes the host you pick more famous. Both fade again over the following months; the prestige stays, and makes hosts want to work for you.
         A channel can hold {OWN_EVENT_LIMITS.perYear} a calendar year, planned {OWN_EVENT_LIMITS.noticeDays} days to {OWN_EVENT_LIMITS.monthsAhead} months ahead. You pay when you plan it, and get it all back if you cancel before the day.
-        The rewards come on the day. An outside venue charges rent. In your own event hall there is none, and the catering is cheaper, but a technician must be on the staff, and it holds one event a month.
+        The rewards come on the day. An event needs a senior, a medior and a junior marketer with a desk. In its last {OWN_EVENT_LIMITS.teamDays / 7} weeks they run no campaign or account, and a free marketer takes the place of one who leaves; with nobody to take it, the event is called off and refunded. A more skilled team brings more.
+        An outside venue charges rent. In your own event hall there is none, and the catering is cheaper, but a technician must be on the staff, and it holds one event a month.
       </p>
       <form
         className="stack-sm"
@@ -222,6 +224,7 @@ function Planned({ game }: { game: GameState }) {
                 <span>{where(event)}</span>·<span>{host ? `host ${host.name}` : 'no host'}</span>·<span>paid {formatMoney(event.cost.total)}</span>
               </div>
               {hall && <ReviewLine review={reviewOf(game, hall)} />}
+              {event.team && <TeamLine game={game} event={event} />}
               <button onClick={() => run((s) => cancelEvent(s, event.id))} disabled={event.day <= game.day}>
                 Cancel it and get {formatMoney(event.cost.total)} back
               </button>
@@ -230,6 +233,24 @@ function Planned({ game }: { game: GameState }) {
         })
       )}
     </Panel>
+  );
+}
+
+/** The team of a planned event: who fills each place, or that it is put together later, or that a place is empty (#568). */
+function TeamLine({ game, event }: { game: GameState; event: OwnEvent }) {
+  const due = teamDue(event, game.day);
+  return (
+    <div className="row muted small">
+      {TEAM_PLACES.map((place) => {
+        const member = game.employees.find((e) => e.id === event.team![place]);
+        return (
+          <span key={place}>
+            {SENIORITY_NAMES[place]}: {member ? member.name : due ? <Tag tone="warning">nobody yet</Tag> : 'not picked yet'}
+          </span>
+        );
+      })}
+      {!due && <span>The team is picked {OWN_EVENT_LIMITS.teamDays} days before.</span>}
+    </div>
   );
 }
 

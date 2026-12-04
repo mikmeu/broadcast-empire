@@ -6,10 +6,30 @@ import { formatDate, toCalendarDate } from './calendar';
 import { channelRegions } from './broadcast';
 import { spend } from './economy';
 import { shops } from './merchandise';
-import { broadcastStopper, eventHostFor, eventStopper, isOutside } from './ownEvents';
-import { GRADE_NAMES, rewardShare, reviewGrade, reviewOf, reviewText, scaledPrestige, shortLine } from './eventReview';
+import { freshWork } from './boredom';
+import { freeMarketers } from './marketing';
+import type { Desks } from './office';
+import { TEAM_PLACES, broadcastStopper, emptyPlaces, eventHostFor, eventStopper, eventTeam, isOutside, teamDue, teamShare } from './ownEvents';
+import { GRADE_NAMES, rewardShare, reviewGrade, reviewOf, reviewText, shortLine } from './eventReview';
 import { isUnlocked } from './unlocks';
 import { addHeadline, addMessage, type GameState, type OwnEvent } from './state';
+
+/** Puts the team of a planned event together from the free marketers with a desk, for the places that are empty (#568). Says who joined. */
+export function staffEvent(draft: GameState, event: OwnEvent, desked: Desks): void {
+  if (!event.team || emptyPlaces(event).length === 0) return;
+  const { team } = eventTeam(freeMarketers(draft, desked), event.team);
+  const joined = TEAM_PLACES.filter((p) => !event.team![p] && team[p]);
+  if (joined.length === 0) return;
+  event.team = team;
+  const people = joined.map((p) => draft.employees.find((e) => e.id === team[p])!);
+  freshWork(draft, people.map((e) => e.id));
+  addMessage(draft, 'info', `${joined.map((p, i) => `${people[i]!.name} (${p})`).join(', ')} ${joined.length === 1 ? 'joins' : 'join'} the team of “${event.name}”. They run no campaign or account until ${formatDate(event.day)}.`, undefined, undefined, 'marketing');
+}
+
+/** Daily, before the campaigns: events in their last weeks get their team, and a stand-in for whoever left (#568). `day` is the day that begins. */
+export function staffEvents(draft: GameState, desked: Desks, day: number = draft.day): void {
+  for (const event of draft.ownEvents) if (event.status === 'planned' && teamDue(event, day)) staffEvent(draft, event, desked);
+}
 
 /** Gives back what was paid for an event, whole, and takes it off the list of the planned. A mail says why. */
 export function callOffEvent(draft: GameState, event: OwnEvent, reason: string): void {
@@ -47,7 +67,10 @@ function holdEvent(draft: GameState, event: OwnEvent): void {
   const hall = isOutside(event.venue) ? undefined : draft.rooms.find((r) => r.roomId === event.venue);
   const review = hall ? reviewOf(draft, hall) : null;
   const grade = review ? reviewGrade(review) : null;
-  const share = review ? rewardShare(review.score) : 1;
+  const reviewShare = review ? rewardShare(review.score) : 1;
+  // A better team makes a better event (#568): the average skill of the three scales what the review leaves.
+  const crew = teamShare(draft, event);
+  const share = reviewShare * crew;
   event.review = review;
   for (const regionId of regions) {
     channel.reputation[regionId] = Math.min(OWN_EVENT_LIMITS.maxReputation, (channel.reputation[regionId] ?? 0) + spec.reputation * share);
@@ -62,15 +85,17 @@ function holdEvent(draft: GameState, event: OwnEvent): void {
     event.cost = { ...event.cost, total: event.cost.total - event.cost.host, host: 0 };
     noHost = ' Your host could not come, so it went ahead without one and the host’s fee is back in the bank.';
   }
-  const prestige = review ? scaledPrestige(spec.prestigePerRegion * regions.length, review.score) : spec.prestigePerRegion * regions.length;
+  const fullPrestige = spec.prestigePerRegion * regions.length;
+  const prestige = !review && !event.team ? fullPrestige : fullPrestige <= 0 ? 0 : Math.max(1, Math.round(fullPrestige * share));
   draft.prestige += prestige;
   event.status = 'held';
   event.result = `${review ? `${GRADE_NAMES[grade!]}. ` : ''}Reputation up${host ? `, ${host.name} more famous` : ''}, ${prestige} prestige${second ? `. Broadcast on ${second.name}` : ''}${dropped ? `. Not broadcast on ${event.broadcastName}, which ${dropped}` : ''}.`;
   addHeadline(draft, `${channel.name} holds “${event.name}”, a ${spec.name.toLowerCase()} at ${event.venueName}${host ? `, presented by ${host.name}` : ''}${second ? `, broadcast on ${second.name}` : ''}.`);
   const shopBusy = !isOutside(event.venue) && isUnlocked(draft, 'merchandise') && shops(draft).length > 0 ? ' The gift shop is busier today and tomorrow.' : '';
   const verdict = grade === 'good' || !grade ? 'was a success' : grade === 'mixed' ? 'went ahead to a mixed review' : 'got a poor review';
-  const press = review ? ` ${reviewText(review)}${grade === 'good' ? '' : ` The rewards came to ${Math.round(share * 100)}% of the full ones.`}` : '';
-  addMessage(draft, grade === 'poor' ? 'warning' : 'good', `“${event.name}” at ${event.venueName} ${verdict}: ${channel.name}’s reputation is up${host ? `, ${host.name} is more famous` : ''}, and you earned ${prestige} prestige.${press}${second ? ` ${second.name} broadcast it, and its evening show draws more today.` : ''}${noSecond}${noHost}${shopBusy}`, undefined, undefined, 'marketing');
+  const press = review ? ` ${reviewText(review)}${grade === 'good' ? '' : ` The rewards came to ${Math.round(reviewShare * 100)}% of the full ones.`}` : '';
+  const crewText = event.team ? ` Your team’s skill put the rewards at ${Math.round(crew * 100)}% of the standard.` : '';
+  addMessage(draft, grade === 'poor' ? 'warning' : 'good', `“${event.name}” at ${event.venueName} ${verdict}: ${channel.name}’s reputation is up${host ? `, ${host.name} is more famous` : ''}, and you earned ${prestige} prestige.${press}${crewText}${second ? ` ${second.name} broadcast it, and its evening show draws more today.` : ''}${noSecond}${noHost}${shopBusy}`, undefined, undefined, 'marketing');
 }
 
 /** Daily, on the new day: holds the events of today (or calls them off), warns a week ahead of what would stop one, and drops the old ones. */

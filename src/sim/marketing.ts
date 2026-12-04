@@ -169,9 +169,13 @@ export function socialPromotion(state: GameState, channelId: Id, audience: Audie
   return SOCIAL.maxPromotion * social.following * SOCIAL.reach[audience] * techMultiplier(state, 'marketing');
 }
 
-/** Marketers who run a campaign or a social media account (a marketer does one or the other). */
+/** Marketers who run a campaign, a social media account or the team of a planned event (a marketer does one of them). */
 export function busyMarketers(state: GameState): Set<Id> {
   const busy = new Set(state.campaigns.flatMap((c) => c.team));
+  for (const event of state.ownEvents) {
+    if (event.status !== 'planned' || !event.team) continue;
+    for (const id of Object.values(event.team)) if (id) busy.add(id);
+  }
   for (const channel of state.channels) if (channel.social?.marketerId) busy.add(channel.social.marketerId);
   return busy;
 }

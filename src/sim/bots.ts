@@ -91,8 +91,8 @@ import { createBlocker, findItem } from './commands/merch';
 import { adAppeal, adLimit, unsoldShare } from './adMinutes';
 import { breakInBlocker } from './breakingNewsBooking';
 import { isNewsGenre, leadStory } from './breakingNews';
-import { freeMarketer } from './marketing';
-import { isSenior, salesJobFactor, seniorityBlocker } from './grades';
+import { freeMarketer, freeMarketers } from './marketing';
+import { isSenior, meetsGrade, salesJobFactor, seniorityBlocker, wantedSeniority } from './grades';
 import { onAirtime, onOrders, onTill, promotionBlocker, talentCost, trainingBlocker, trainingCost, workshops } from './staff';
 import { mondayOf } from './themeWeeks';
 import { themeWeekCost } from './themeWeekBooking';
@@ -106,7 +106,7 @@ import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { repayLoan, takeLoan } from './commands/money';
 import { addMissingEquipment, autoPlaceFurniture } from './fixtures';
 import { EVENT_SIZE } from '../config/venues';
-import { eventHosts, eventKindsFor, firstEventDay, ownEventBlocker, ownEventCost } from './ownEvents';
+import { eventHosts, eventKindsFor, eventTeam, firstEventDay, ownEventBlocker, ownEventCost } from './ownEvents';
 import { TECHS, type TechId } from '../config/tech';
 import { decadeBlocker, nextDecade, outdatedItems, researchBlocker } from './tech';
 import { freeLicenses, licensePrice, playerLicenseMonthly, playerLicensePrice } from './licenses';
@@ -756,6 +756,23 @@ function keepHosts(state: GameState): GameState {
   return s;
 }
 
+/**
+ * Hires the marketers an event's team lacks (#568): for each place nobody free can fill, the most skilled marketing candidate whose skill asks for
+ * that grade or higher, then desks. Stops at a place no candidate fits.
+ */
+function hireEventTeam(state: GameState): GameState {
+  let s = state;
+  for (let round = 0; round < 3; round++) {
+    const { missing } = eventTeam(freeMarketers(s, employeesWithDesk(s)));
+    const place = missing[0];
+    if (!place) break;
+    const pick = s.candidates.filter((c) => c.role === 'marketing' && meetsGrade({ seniority: wantedSeniority(c) }, place)).sort((a, b) => b.skill - a.skill)[0];
+    if (!pick) break;
+    s = ensureDesks(attempt(s, (x) => hire(x, pick.id)));
+  }
+  return s;
+}
+
 /** A concert goes ahead only when the spare cash is this many times its cost (#434). */
 const EVENT_SPARE_MULTIPLE = 10;
 
@@ -779,7 +796,11 @@ function stageEvents(state: GameState): GameState {
     const day = firstEventDay(s);
     // At most one a year, as before the limit was two: none planned or held in the last 365 days.
     if (s.ownEvents.some((e) => e.channelId === channel.id && e.status !== 'calledOff' && e.day > s.day - DAYS_PER_YEAR)) continue;
-    if (cost * EVENT_SPARE_MULTIPLE <= spare && !ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId, day)) s = attempt(s, (x) => planEvent(x, { channelId: channel.id, name: `${channel.name} ${OWN_EVENTS[kind].name}`, kind, venue: EVENT_SIZE[kind], hostId, day }));
+    // The marketing team is hired only when the cash already covers the event (#568); with no candidate that fits, no event this month.
+    if (cost * EVENT_SPARE_MULTIPLE > spare) continue;
+    // Only when the team is all that stops it.
+    if (ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId, day)?.startsWith('An event needs a senior')) s = hireEventTeam(s);
+    if (!ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId, day)) s = attempt(s, (x) => planEvent(x, { channelId: channel.id, name: `${channel.name} ${OWN_EVENTS[kind].name}`, kind, venue: EVENT_SIZE[kind], hostId, day }));
   }
   return s;
 }

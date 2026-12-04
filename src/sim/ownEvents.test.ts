@@ -4,19 +4,20 @@ import { HINTS } from '../config/guide';
 import { ROOM_TYPE_NAMES, STUDIO_REQUIREMENTS, SET_TYPES, furnitureSpec, isStudioType, type FurnitureType } from '../config/office';
 import { TO_RECORD } from '../config/voiceOver';
 import { VENUES, hallSize, venueFits } from '../config/venues';
-import { buildRoom, cancelEvent, closeChannel, planEvent, type ActionResult } from './actions';
+import { buildRoom, cancelEvent, closeChannel, fire, planEvent, startCampaign, type ActionResult } from './actions';
+import { busyMarketers, freeMarketers } from './marketing';
 import { toCalendarDate, toDay } from './calendar';
 import { letBlocker } from './deals';
-import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, stockHall } from './fixtures';
+import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, stockHall, withEventTeam } from './fixtures';
 import { DUE } from './guide';
-import { isTvStudio } from './office';
+import { employeesWithDesk, isTvStudio } from './office';
 import { kindError, proposeRoom } from './rooms';
 import { channelRegions } from './broadcast';
 import { growthBot, sensibleBot } from './bots';
 import { hasMilestone } from './milestones';
 import { createInitialState } from './newGame';
 import { lockedReason, unlockAll } from './unlocks';
-import { broadcastChoices, debateWindow, eventAt, eventHalls, eventHosts, eventKindsFor, firstEventDay, hallBlocker, kindsLine, lastEventDay, ownEventBlocker, ownEventCost, ownEventsIn, venueSize } from './ownEvents';
+import { broadcastChoices, debateWindow, eventAt, eventHalls, eventHosts, eventTeam, eventKindsFor, firstEventDay, hallBlocker, kindsLine, lastEventDay, ownEventBlocker, ownEventCost, ownEventsIn, venueSize } from './ownEvents';
 import type { GameState } from './state';
 import { advance, tick } from './tick';
 
@@ -28,7 +29,7 @@ const error = (result: ActionResult) => (result.ok ? 'no error' : result.error);
 
 /** The sensible bot's station in Coaxia after a week on the air, with money to spend. */
 function station(): GameState {
-  const s = structuredClone(advance(unlockAll(sensibleBot(createInitialState(1))), 8));
+  const s = structuredClone(advance(withEventTeam(unlockAll(sensibleBot(createInitialState(1)))), 8));
   s.money = 2_000_000;
   return s;
 }
@@ -125,7 +126,8 @@ describe('planning your own events (#535)', () => {
     const day = g.ownEvents[0]!.day;
     expect(error(concert(g, { day }))).toMatch(/has an event on .* already/);
     expect(error(concert(g, { day, hostId: host.id }))).toMatch(/already/);
-    expect(concert(g, { day: day + 1, hostId: host.id }).ok).toBe(true);
+    // The first event's team is busy, so the next one needs a team of its own (#568).
+    expect(concert(withEventTeam(g), { day: day + 1, hostId: host.id }).ok).toBe(true);
   });
 
   it('can be cancelled for the whole price until the day before', () => {
@@ -150,7 +152,9 @@ describe('planning your own events (#535)', () => {
     const after = advance(held, 300);
     expect(held.channels[0]!.reputation.capital!).toBeGreaterThan(advance(s, 8).channels[0]!.reputation.capital! + 0.15);
     expect(after.channels[0]!.reputation.capital! - before).toBeLessThan(0.04);
-    expect(after.prestige).toBe(OWN_EVENTS.charity.prestigePerRegion);
+    // The team's skill (#568) moves it a little from the standard.
+    expect(held.prestige).toBeGreaterThanOrEqual(OWN_EVENTS.charity.prestigePerRegion);
+    expect(after.prestige).toBe(held.prestige);
   });
 
   it('is called off and refunded in full when the channel is off the air on the day, with a warning a week before', () => {
@@ -753,5 +757,106 @@ describe('the review of an event in your own hall (#538)', () => {
     const planned = gala(s, hall, host.id);
     const stocked = stockHall(planned, hall, { bars: 2, stalls: 1, toilets: 3 });
     expect(advance(stocked, 14).ownEvents[0]!.review!.score).toBe(1);
+  });
+});
+
+// Events need a marketing team (0.24.0, #568).
+describe('the marketing team of an event (#568)', () => {
+  /** A station whose marketers are not there yet: only the team the test hires. */
+  const bare = (): GameState => {
+    const s = structuredClone(advance(unlockAll(sensibleBot(createInitialState(1))), 8));
+    s.money = 2_000_000;
+    return s;
+  };
+  const teamOf = (s: GameState) => s.ownEvents[0]!.team!;
+  const person = (id: string, seniority: 'junior' | 'medior' | 'senior', skill: number) => ({ id, name: id, role: 'marketing' as const, seniority, skill, salary: 1_000, fame: 0, specialties: [], department: null }) as never;
+
+  it('refuses an event without a senior, a medior and a junior with a desk, and says which', () => {
+    const none = bare();
+    expect(error(concert(none))).toMatch(/needs a senior, a medior and a junior marketer with a desk and free of other work\. You have no free senior or free medior or free junior\. Promote or hire one on the Staff screen\./);
+    const only = withEventTeam(none);
+    only.employees = only.employees.filter((e) => e.seniority !== 'medior');
+    expect(error(concert(only))).toMatch(/You have no free medior\./);
+  });
+
+  it('picks the lowest grade that fits each place, and a senior may fill the medior place', () => {
+    const { team, missing } = eventTeam([person('a', 'senior', 90), person('b', 'senior', 85), person('c', 'junior', 40), person('d', 'junior', 50)]);
+    expect(missing).toEqual([]);
+    expect(team).toEqual({ senior: 'a', medior: 'b', junior: 'd' });
+    const normal = eventTeam([person('a', 'senior', 90), person('m', 'medior', 70), person('j', 'junior', 40), person('s', 'senior', 99)]);
+    expect(normal.team).toEqual({ senior: 's', medior: 'm', junior: 'j' });
+    expect(eventTeam([person('a', 'medior', 60), person('b', 'junior', 40)]).missing).toEqual(['senior']);
+  });
+
+  it('is put together in the last four weeks, and the marketers are free until then', () => {
+    const s = station();
+    const planned = ok(concert(s, { day: s.day + 60 }));
+    expect(teamOf(planned)).toEqual({ senior: null, medior: null, junior: null });
+    expect(busyMarketers(planned).size).toBe(0);
+    const marketer = planned.employees.find((e) => e.seniority === 'senior' && e.role === 'marketing')!;
+    expect(freeMarketers(planned, employeesWithDesk(planned)).some((e) => e.id === marketer.id)).toBe(true);
+    const near = advance(planned, 60 - OWN_EVENT_LIMITS.teamDays - 2);
+    expect(Object.values(teamOf(near)).every((id) => id === null)).toBe(true);
+    const due = advance(near, 3);
+    expect(Object.values(teamOf(due)).every((id) => id !== null)).toBe(true);
+    expect(busyMarketers(due).has(marketer.id)).toBe(true);
+    expect(due.messages.some((m) => /join the team of “Test Concert”/.test(m.text))).toBe(true);
+  });
+
+  it('keeps the team from a campaign until the day, and frees it after the day or a cancel', () => {
+    const s = station();
+    const planned = ok(concert(s));
+    const ids = Object.values(teamOf(planned)) as string[];
+    expect(new Set(ids).size).toBe(3);
+    const campaign = { name: 'X', targetId: s.channels[0]!.id, medium: 'newspaperSmall' as const, regions: channelRegions(s, s.channels[0]!.id), team: [ids[2]!], dailyBudget: 350, weeks: 4 };
+    expect(startCampaign(planned, campaign).ok).toBe(false);
+    expect(freeMarketers(planned, employeesWithDesk(planned)).some((e) => ids.includes(e.id))).toBe(false);
+    expect(startCampaign(ok(cancelEvent(planned, planned.ownEvents[0]!.id)), campaign).ok).toBe(true);
+    const held = advance(planned, 14);
+    expect(held.ownEvents[0]!.status).toBe('held');
+    expect(busyMarketers(held).size).toBe(0);
+  });
+
+  it('picks a stand-in of the grade when one of the team is fired, and says so', () => {
+    const s = withEventTeam(station());
+    const planned = ok(concert(s));
+    const junior = planned.employees.find((e) => e.id === teamOf(planned).junior)!;
+    const fired = ok(fire(planned, junior.id));
+    expect(teamOf(fired).junior).toBeNull();
+    expect(fired.messages.some((m) => m.text.includes(`${junior.name} has left the team of “Test Concert”`))).toBe(true);
+    const next = tick(fired);
+    expect(teamOf(next).junior).not.toBeNull();
+    expect(teamOf(next).junior).not.toBe(junior.id);
+    expect(advance(next, 13).ownEvents[0]!.status).toBe('held');
+  });
+
+  it('is called off and refunded when a place stays empty, with a warning a week ahead', () => {
+    const planned = ok(concert(station()));
+    const fired = ok(fire(planned, teamOf(planned).junior!));
+    const money = fired.money;
+    const warned = advance(fired, 7);
+    expect(warned.messages.some((m) => /“Test Concert” is a week away.*team is short of a junior marketer/.test(m.text))).toBe(true);
+    const day = advance(warned, 7);
+    expect(day.ownEvents[0]!.status).toBe('calledOff');
+    expect(day.ownEvents[0]!.result).toMatch(/team is short of a junior marketer/);
+    expect(day.money).toBeGreaterThan(money);
+    expect(day.prestige).toBe(0);
+  });
+
+  it('lets an event planned before the rule go ahead with no team', () => {
+    const s = bare();
+    s.ownEvents.push(ownEventFixture({ status: 'planned', channelId: s.channels[0]!.id, channelName: s.channels[0]!.name, day: s.day + 3, team: null }));
+    expect(advance(s, 3).ownEvents[0]!.status).toBe('held');
+  });
+
+  it('brings more with a more skilled team', () => {
+    const run = (skills: { senior: number; medior: number; junior: number }) => {
+      const s = withEventTeam(bare(), skills);
+      return advance(ok(concert(s, { day: s.day + 8 })), 8);
+    };
+    const weak = run({ senior: 80, medior: 40, junior: 10 });
+    const strong = run({ senior: 100, medior: 95, junior: 90 });
+    expect(strong.channels[0]!.reputation.capital!).toBeGreaterThan(weak.channels[0]!.reputation.capital!);
+    expect(strong.prestige).toBeGreaterThanOrEqual(weak.prestige);
   });
 });

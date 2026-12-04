@@ -30,7 +30,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 112;
+export const SAVE_VERSION = 113;
 
 export interface SaveFile {
   version: number;
@@ -1273,6 +1273,12 @@ const MIGRATIONS: Record<number, Migration> = {
   111: (old) => {
     const s = structuredClone(old) as any;
     s.automation = { sponsors: false, temps: false, contracts: false, promotions: false, ...s.automation, campaigns: false, campaignBudget: AUTOMATION.campaignBudget };
+    return s;
+  },
+  // Events need a marketing team (0.24.0, #568): an event planned before needs none.
+  112: (old) => {
+    const s = structuredClone(old) as any;
+    for (const e of s.ownEvents ?? []) e.team = null;
     return s;
   },
 };
