@@ -1782,9 +1782,9 @@ export const MILESTONES = {
 
 export const COMPANY_XP = {
   /** Company XP in total at which levels 1 to 10 are reached (index 0 is level 1). */
-  totals: [30, 40, 70, 110, 170, 250, 350, 480, 640, 850] as readonly number[],
-  /** Past level 10 each step is this much bigger than the one before. */
-  growth: 1.25,
+  totals: [30, 40, 70, 110, 170, 250, 350, 700, 1000, 1400] as readonly number[],
+  /** Past level 10 each step is this much bigger than the one before. Levels 8 to 10 and this were slowed in 0.24.0 (#520): the new milestones add XP, and a game should reach level 11 around 1978 and level 13 around 1985. */
+  growth: 1.15,
   /** XP for a month that ends in the black (after the first profit, which is a milestone of its own). */
   blackMonth: 5,
   /** XP for each award the company wins. */

@@ -49,6 +49,9 @@ const stillOnAir = (from: number) => (state: GameState) => year(state) >= from &
 
 /** A grade you have given: someone promoted to it, or hired at it (the staff you start with don't count). */
 const given = (s: GameState, of: 'medior' | 'senior') => s.record.gradeUps.includes(of) || s.employees.some((e) => e.seniority === of && e.hiredOn > 0);
+/** The company's worth, worked out once for the five value milestones of a daily check (it adds up every piece of furniture). */
+let worth: number | null = null;
+const value = (s: GameState) => (worth ??= companyValue(s));
 const grade = (s: GameState, ...of: ('medior' | 'senior')[]) => s.employees.filter((e) => e.seniority !== undefined && of.includes(e.seniority as 'medior' | 'senior')).length;
 const hosts = (s: GameState) => s.employees.filter((e) => e.role === 'host');
 const ran = (s: GameState, ...media: CampaignMedium[]) => media.some((m) => s.record.campaignMedia.includes(m));
@@ -133,11 +136,11 @@ const CHECKS: Record<MilestoneId, (state: GameState) => boolean> = {
   lawsuit5: (s) => s.record.lawsuitsSettled >= MILESTONES.lawsuits[1],
   lawsuit25: (s) => s.record.lawsuitsSettled >= MILESTONES.lawsuits[2],
   suedRival: (s) => s.record.suedRival,
-  value5m: (s) => companyValue(s) >= MILESTONES.value[0],
-  value10m: (s) => companyValue(s) >= MILESTONES.value[1],
-  value25m: (s) => companyValue(s) >= MILESTONES.value[2],
-  value50m: (s) => companyValue(s) >= MILESTONES.value[3],
-  value100m: (s) => companyValue(s) >= MILESTONES.value[4],
+  value5m: (s) => value(s) >= MILESTONES.value[0],
+  value10m: (s) => value(s) >= MILESTONES.value[1],
+  value25m: (s) => value(s) >= MILESTONES.value[2],
+  value50m: (s) => value(s) >= MILESTONES.value[3],
+  value100m: (s) => value(s) >= MILESTONES.value[4],
 };
 
 /** The milestones added in 0.24.0 (#520): a game from before gets the ones it has met already, quietly. */
@@ -149,6 +152,7 @@ const NEW_MILESTONES = MILESTONE_LIST.slice(MILESTONE_LIST.findIndex((m) => m.id
  */
 export function catchUpMilestones(draft: GameState): number {
   let given = 0;
+  worth = null;
   for (const milestone of NEW_MILESTONES) {
     if (hasMilestone(draft, milestone.id) || !CHECKS[milestone.id](draft)) continue;
     draft.milestones.push({ id: milestone.id, day: draft.day });
@@ -162,6 +166,7 @@ export const hasMilestone = (state: GameState, id: MilestoneId) => state.milesto
 
 /** Daily: record and announce every milestone reached for the first time, and add its XP; then pay the levels the XP reaches. */
 export function checkMilestones(draft: GameState): void {
+  worth = null;
   for (const milestone of MILESTONE_LIST) {
     if (hasMilestone(draft, milestone.id) || !CHECKS[milestone.id](draft)) continue;
     draft.milestones.push({ id: milestone.id, day: draft.day });
