@@ -4,7 +4,7 @@ import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../confi
 import { buildRoom, createShow, hire, sendToTalentProgramme, type ActionResult, sendOnTraining } from './actions';
 import { talentBlocker, talentCost, trainingBlocker, workshops } from './staff';
 import { sensibleBot } from './bots';
-import { addMissingEquipment, autoPlaceFurniture, withoutRecordRooms } from './fixtures';
+import { addMissingEquipment, autoPlaceFurniture, withoutContracts, withoutRecordRooms } from './fixtures';
 import { createInitialState } from './newGame';
 import { proposeRoom } from './rooms';
 import type { GameState, Person } from './state';
@@ -30,7 +30,7 @@ function hirePerson(state: GameState, person: Partial<Person> & Pick<Person, 'ro
   const s = structuredClone(state);
   const id = `p-${s.nextId++}`;
   s.candidates.push({ id, name: `Test ${person.role} ${id}`, skill: 80, salary: 2_000, specialties: [], fame: 0, department: null, ...person });
-  return Object.assign(ok(hire(s, id)), { lastId: id });
+  return Object.assign(withoutContracts(ok(hire(s, id))), { lastId: id }); // (no contract: the programme takes a year)
 }
 
 /** Builds a room of a kind where the game proposes it, on the lowest floor with room, with everything on its checklist. Its id is `lastId`. */
@@ -90,7 +90,7 @@ function hirePerson(state: GameState, person: Partial<Person> & Pick<Person, 'ro
   const s = structuredClone(state);
   const id = `p-${s.nextId++}`;
   s.candidates.push({ id, name: `Test ${person.role} ${id}`, skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, ...person });
-  return Object.assign(ok(hire(s, id)), { lastId: id });
+  return Object.assign(withoutContracts(ok(hire(s, id))), { lastId: id }); // (no contract: the programme takes a year)
 }
 
 /** Builds a room of a kind where the game proposes it, with everything on its checklist and the extra pieces. Its id is `lastId`. */

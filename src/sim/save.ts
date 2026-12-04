@@ -6,7 +6,7 @@ import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './conte
 import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres';
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
-import { ACTIVE_REGIONS, DAYS_PER_YEAR, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
+import { ACTIVE_REGIONS, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
 import { birthAt } from './life';
 import type { RegionId } from '../config/world';
 import { PERSONALITIES, type Personality } from '../config/rivals';
@@ -28,7 +28,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 103;
+export const SAVE_VERSION = 104;
 
 export interface SaveFile {
   version: number;
@@ -1163,6 +1163,23 @@ const MIGRATIONS: Record<number, Migration> = {
     if (levelOf(s.xp ?? 0) >= UNLOCKS.connectStudio.level && !s.unlocked.includes('connectStudio')) s.unlocked.push('connectStudio');
     if (s.wires.length > 0) {
       addMessage(s, 'info', 'Cables are yours to draw now. The Cables window is a drawing board: drag a line from every camera to its control room, from there to master control, and from there up to the antenna. A studio or a channel that is not connected cannot go out. The cables your building has are drawn already, so nothing changes today; new equipment starts unconnected.', undefined, 'cables');
+    }
+    return s;
+  },
+  // Host contracts (0.24.0, #550): every host gets a contract of 365 shows with 30 to 365 left, spread by their id so that no pile of renewals
+  // comes on the day the game loads. The HR manager's switch for renewing starts off, and one mail says what a contract is.
+  103: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { sponsors: false, temps: false, ...s.automation, contracts: false };
+    const hosts = (s.employees ?? []).filter((e: any) => e.role === 'host');
+    for (const e of hosts) {
+      let hash = 2166136261;
+      for (const c of String(e.id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619) >>> 0;
+      const span = HOST_CONTRACTS.defaultShows - HOST_CONTRACTS.migrationMinLeft + 1;
+      e.contract = { shows: HOST_CONTRACTS.defaultShows, endsOn: s.day + HOST_CONTRACTS.migrationMinLeft + (hash % span) };
+    }
+    if (hosts.length > 0) {
+      addMessage(s, 'info', 'Hosts have contracts now: 90, 180, 365 or 500 shows, a show a day. Fourteen days before one ends, the host asks for new terms, most often more pay. Renew it on the Staff screen, or let it run out and they leave at no cost. Yours have been given a year at most, their ends spread over it. An HR manager can renew them for you.', undefined, 'staff');
     }
     return s;
   },

@@ -1,12 +1,13 @@
 // The staff: hiring, training, meetings, desks, poaching and pay.
 
-import { LIFE, MORALE, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
+import { HOST_CONTRACTS, LIFE, MORALE, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
 import { coachBlocker, isUnsafe, startCoaching } from '../conduct';
 import { personName } from '../generate';
 import { assignFlex, flexBlocker, lifeRng, tempBlocker, tempPrice } from '../life';
 import { furnitureSpec, ROOM_TYPE_NAMES, inText, type FurnitureType } from '../../config/office';
 import { salaryFor, spend } from '../economy';
 import { refuseRaise } from '../awards';
+import { lengthBlocker, newContract, payForLength, renewBlocker, renewHost } from '../hostContracts';
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
 import { seatingPlan, splitTeams } from '../seating';
@@ -19,10 +20,15 @@ import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker,
 import { TEAMS } from '../teams';
 import { type ActionResult, act, fail, formatEuro } from './core';
 
-export function hire(state: GameState, candidateId: Id): ActionResult {
+/** Takes on a candidate. A host is signed for `shows` shows, a show a day (0.24.0, #550); the pay goes by the length (see HOST_CONTRACTS.lengthPay). */
+export function hire(state: GameState, candidateId: Id, shows: number = HOST_CONTRACTS.defaultShows): ActionResult {
   return act(state, (draft) => {
     const candidate = draft.candidates.find((c) => c.id === candidateId);
     if (!candidate) return fail('That candidate is no longer available.');
+    if (candidate.role === 'host') {
+      const wrong = lengthBlocker(shows);
+      if (wrong) return fail(wrong);
+    }
     const blocked = hireBlocker(draft, candidate.role, candidate.department);
     if (blocked) return fail(blocked);
     const department = candidate.department;
@@ -35,8 +41,43 @@ export function hire(state: GameState, candidateId: Id): ActionResult {
     if (rival) addHeadline(draft, `${candidate.name} turns down ${rival.name} for you.`);
     // A new salesperson goes to the job with fewer people, deals on a tie (0.21.0, #360).
     const salesJob = candidate.role === 'sales' ? (draft.employees.filter(onBrands).length < draft.employees.filter(onDeals).length ? 'brands' : 'deals') : undefined;
-    draft.employees.push({ ...person, ...(salesJob && { salesJob }), hiredOn: draft.day, xp: 0, level: 1, morale: MORALE.neutral, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null, away: null });
+    const host = candidate.role === 'host';
+    draft.employees.push({
+      ...person,
+      ...(salesJob && { salesJob }),
+      ...(host && { salary: payForLength(person.salary, shows), contract: newContract(draft, shows) }),
+      hiredOn: draft.day,
+      xp: 0,
+      level: 1,
+      morale: MORALE.neutral,
+      location: null,
+      desk: null,
+      trainingUntil: null,
+      courseIn: null,
+      leaving: null,
+      talentUntil: null,
+      away: null,
+    });
     return candidate.id;
+  });
+}
+
+/** Renews a host's contract once it is up for renewal (0.24.0, #550): they are paid what they asked for this length, and the new contract starts where the old one ends. */
+export function renewContract(state: GameState, hostId: Id, shows: number): ActionResult {
+  return act(state, (draft) => {
+    const host = draft.employees.find((e) => e.id === hostId);
+    const blocked = renewBlocker(host, shows);
+    if (blocked) return fail(blocked);
+    renewHost(host!, shows);
+  });
+}
+
+/** Lets a host's contract run out (0.24.0, #550): they stay until its last day and leave at no cost. Renewing it later still works. */
+export function endContract(state: GameState, hostId: Id): ActionResult {
+  return act(state, (draft) => {
+    const host = draft.employees.find((e) => e.id === hostId);
+    if (!host?.contract || host.role !== 'host') return fail('That host has no contract to end.');
+    host.contract.ending = true;
   });
 }
 
@@ -218,6 +259,7 @@ export function promote(state: GameState, employeeId: Id): ActionResult {
     const department = promotionDepartment(employee.role)!;
     unassign(draft, employee.id);
     employee.role = 'manager';
+    delete employee.contract; // managers have none
     employee.department = department;
     employee.desk = null;
     employee.location = null;

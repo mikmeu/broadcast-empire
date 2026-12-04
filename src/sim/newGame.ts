@@ -135,7 +135,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     levelUps: { count: 0, raise: 0, name: null },
     complaints: [],
     flexWorkers: [],
-    automation: { sponsors: false, temps: false },
+    automation: { sponsors: false, temps: false, contracts: false },
     modFurniture: {},
     // The game's own copy: nothing that happens to the map in the folder (or to the list the form holds) reaches it.
     customMap: setup.customMap ? structuredClone(setup.customMap) : null,

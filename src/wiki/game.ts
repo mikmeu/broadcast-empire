@@ -61,6 +61,7 @@ import {
   type OwnEventKind,
   THEME_WEEKS,
   THEME_WEEK_LIMITS,
+  HOST_CONTRACTS,
   POACH,
   PRESTIGE,
   RADIO_LICENSE_SLOTS,
@@ -1036,7 +1037,42 @@ export const GAME_ARTICLES = {
         ],
       },
     ],
-    seeAlso: ['staff', 'shows', 'poaching', 'ratings', 'awards'],
+    seeAlso: ['host-contracts', 'staff', 'shows', 'poaching', 'ratings', 'awards'],
+  },
+
+  'host-contracts': {
+    title: 'Host contracts',
+    category: 'company',
+    summary: 'A host is signed for 90, 180, 365 or 500 shows. Renew the contract, or let it run out.',
+    facts: [
+      ['Lengths', HOST_CONTRACTS.lengths.map((n) => `${n} shows`).join(', ')],
+      ['Asks for new terms', `${HOST_CONTRACTS.noticeDays} days before the end`],
+    ],
+    sections: [
+      {
+        body: [
+          `Every host you sign is held to a contract of ${HOST_CONTRACTS.lengths.slice(0, -1).join(', ')} or ${HOST_CONTRACTS.lengths[HOST_CONTRACTS.lengths.length - 1]} shows. A show goes out once a day, so the contract is counted in days: ${HOST_CONTRACTS.defaultShows} shows is about a year. Pick the length beside the Hire button in the Staff window; when you pick none, it is ${HOST_CONTRACTS.defaultShows}. The Staff window shows how many shows each host has left.`,
+          `A longer contract costs more a month, a shorter one less, against the price of a year: ${HOST_CONTRACTS.lengths
+            .filter((n) => HOST_CONTRACTS.lengthPay[n] !== 1)
+            .map((n) => `${n} shows ${HOST_CONTRACTS.lengthPay[n]! > 1 ? '+' : '−'}${percent(Math.abs(HOST_CONTRACTS.lengthPay[n]! - 1))}`)
+            .join(', ')}.`,
+        ],
+      },
+      {
+        heading: 'Renewing',
+        body: [
+          `${HOST_CONTRACTS.noticeDays} days before the end, the host asks for new terms, and you get a mail. Most ask for more: the going rate for their skill and fame, or what they earn now if that is higher, plus up to ${percent(HOST_CONTRACTS.maxRaise)}. One in four asks for no more than they have. The Contracts panel in the Staff window shows the pay asked and lets you renew for any of the lengths, or let the contract run out. The new contract starts where the old one ends.`,
+          'A host you let go, or one you left unanswered, stays until the last day and then leaves. It costs nothing, but their shows are without a host. Nothing is held against you: no fine, and no morale lost.',
+        ],
+      },
+      {
+        heading: 'The HR manager',
+        body: [
+          'Once the level for an HR manager is open ([[managers]]), a switch in the Staff window lets him renew the contracts of the hosts who present a show, at the pay they ask and the length they had. He leaves a host who presents nothing for you to decide.',
+        ],
+      },
+    ],
+    seeAlso: ['hosts', 'staff', 'managers', 'poaching'],
   },
 
   writers: {

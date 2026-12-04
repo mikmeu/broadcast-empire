@@ -206,6 +206,20 @@ export interface Employee extends Person {
    * Missing or null when not.
    */
   conduct?: Conduct | null;
+  /**
+   * A host's contract (0.24.0, #517, #550): `shows` is its length, `endsOn` the day it runs out (a show a day), `ask` the monthly pay the
+   * host asks for a year's contract once it comes up for renewal (see HOST_CONTRACTS.noticeDays), `ending` set once you said no.
+   * Missing for managers and for the people of old tests: no end. Not to be mixed up with `GameState.contracts`, the sponsors'.
+   */
+  contract?: HostContract;
+}
+
+/** What a host is held to (see `Employee.contract`). */
+export interface HostContract {
+  shows: number;
+  endsOn: number;
+  ask?: number;
+  ending?: true;
 }
 
 /** The state of a host who is unsafe to work with, or was (see `Employee.conduct`). */
@@ -1361,6 +1375,8 @@ export interface Automation {
   sponsors: boolean;
   /** The HR manager takes on an agency temp for everyone who is away with nobody in their place. */
   temps: boolean;
+  /** The HR manager renews the contracts of the hosts who present a show (0.24.0, #550). */
+  contracts: boolean;
 }
 
 /** A streaming service of the player's: every show and title on demand, for a monthly price (0.18.0). */
