@@ -24,7 +24,7 @@ const LEDGER_LABELS: Partial<Record<keyof Ledger, string>> = {
   streaming: 'Streaming service',
   loanPayments: 'Loan repayments',
   purchases: 'Furniture & licenses bought',
-  severance: 'Severance and signing fees',
+  severance: 'Severance, signing fees and contract fines',
   training: 'Courses for staff',
   revamps: 'Show revamps',
   marketing: 'Marketing campaigns',
@@ -138,7 +138,8 @@ export function FinanceScreen() {
                 </tr>
               ))}
               {ledger.gifts > 0 && <tr><th scope="row">From Uncle Tabby, for milestones</th><td className="num"><Money value={ledger.gifts} signed /></td></tr>}
-              {(spent.length > 0 || ledger.gifts > 0) && (
+              {ledger.contractFines > 0 && <tr><th scope="row">Contract fines received</th><td className="num"><Money value={ledger.contractFines} signed /></td></tr>}
+              {(spent.length > 0 || ledger.gifts > 0 || ledger.contractFines > 0) && (
                 <tr className="total result">
                   <th scope="row">Result so far, after all spending</th>
                   <td className="num"><Money value={monthlyNet(ledger)} signed /></td>
@@ -282,6 +283,7 @@ function MonthColumn({ report, previous }: { report: MonthlyReport; previous: Mo
       )}
       <h4>The month</h4>
       {report.gifts > 0 && <LedgerRow label="From Uncle Tabby" value={report.gifts} />}
+      {report.contractFines > 0 && <LedgerRow label="Contract fines received" value={report.contractFines} />}
       <LedgerRow className="sum" label="Result after all spending" value={report.net} before={previous?.net} higherIsBetter />
       {report.dividends > 0 && <LedgerRow label="Dividend paid" value={-report.dividends} />}
       <LedgerRow label="Money at month-end" value={report.balance} before={previous?.balance} higherIsBetter />

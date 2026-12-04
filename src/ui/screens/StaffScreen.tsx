@@ -3,7 +3,7 @@ import { AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERS
 import { getGenre } from '../../config/genres';
 import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
-import { contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
+import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
 import { isPoachableManager, poachCooldown, poachTargets } from '../../sim/poaching';
 import { automationWaiting } from '../../sim/automation';
@@ -855,7 +855,8 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           )}
           {employee.talentUntil != null && <Tag tone="warning">In the talent programme until {formatDate(employee.talentUntil)}</Tag>}
           {isUnsafe(employee) && (isCoached(employee) ? <Tag tone="warning">Unsafe to work with · coached until {formatDate(employee.conduct!.coachedUntil!)}</Tag> : <Tag tone="danger">Unsafe to work with</Tag>)}
-          {employee.contract && (
+          {employee.contract?.held && <Tag tone="warning">Held to the contract until {formatDate(employee.contract.endsOn)} · presents nothing</Tag>}
+          {employee.contract && !employee.contract.held && (
             <Tag tone={employee.contract.ending || employee.contract.endsOn - game.day <= HOST_CONTRACTS.noticeDays ? 'warning' : undefined}>
               Contract: {showsLeft(game, employee)} shows left{employee.contract.ending ? ', not renewed' : ''}
             </Tag>
@@ -877,7 +878,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           </button>
         )
       )}
-      {employee.role === 'host' && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupSelect game={game} host={employee} />}
+      {employee.role === 'host' && !employee.contract?.held && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupSelect game={game} host={employee} />}
       {employee.role === 'host' && employee.courtedOn != null && employee.courtedOn + POACH.restDays > game.day && (
         <p className="muted">Rivals leave them alone until {formatDate(employee.courtedOn + POACH.restDays).slice(4)}.</p>
       )}
@@ -917,15 +918,22 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           Coach
         </button>
       )}
-      <button
-        className="link danger"
-        onClick={() => {
-          const severance = isUnsafe(employee) ? 'none, as it is for cause' : formatMoney(employee.salary * SEVERANCE_MONTHS);
-          if (window.confirm(`Fire ${employee.name}? Severance is ${severance}.`)) run((s) => fire(s, employee.id));
-        }}
-      >
-        Fire
-      </button>
+      {!employee.contract?.held && (
+        <button
+          className="link danger"
+          onClick={() => {
+            const severance = isUnsafe(employee) ? 'none, as it is for cause' : formatMoney(employee.salary * SEVERANCE_MONTHS);
+            const left = showsLeft(game, employee) ?? 0;
+            const within = employee.role === 'host' && left > 0 && !isUnsafe(employee);
+            const fine = within
+              ? ` ${left} shows are left on their contract: a fine of ${formatMoney(breakFine(employee, game.day))} and a month’s severance, ${severance}.${left >= HOST_CONTRACTS.noticeDays && !employee.leaving ? ` One host in five holds you to it instead: paid until ${formatDate(employee.contract!.endsOn)}, presenting nothing.` : ''}`
+              : ` Severance is ${severance}.`;
+            if (window.confirm(`Fire ${employee.name}?${fine}`)) run((s) => fire(s, employee.id));
+          }}
+        >
+          Fire
+        </button>
+      )}
     </div>
   );
 }
@@ -975,7 +983,7 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
     case 'host': {
       // A host presents one show; one from an older game may still present more.
       const shows = game.shows.filter((s) => s.hostId === employee.id);
-      if (employee.talentUntil != null) return null;
+      if (employee.talentUntil != null || employee.contract?.held) return null;
       return shows.length === 0 ? <Tag tone="warning">No show</Tag> : <Tag>{shows.length === 1 ? `Presents “${shows[0]!.name}”` : `Presents ${shows.length} shows`}</Tag>;
     }
     case 'production':

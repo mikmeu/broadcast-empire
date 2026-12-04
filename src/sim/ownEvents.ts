@@ -216,7 +216,7 @@ export function eventHostFor(state: GameState, event: OwnEvent): Employee | null
 /** The hosts with a show on the channel's schedule, the most famous first: any of them can front an event. */
 export function eventHosts(state: GameState, channel: Channel): Employee[] {
   const hostIds = channel.schedule.map((id) => state.shows.find((s) => s.id === id)?.hostId);
-  return state.employees.filter((e) => hostIds.includes(e.id)).sort((a, b) => b.fame - a.fame || a.id.localeCompare(b.id));
+  return state.employees.filter((e) => hostIds.includes(e.id) && !e.contract?.held).sort((a, b) => b.fame - a.fame || a.id.localeCompare(b.id));
 }
 
 /**

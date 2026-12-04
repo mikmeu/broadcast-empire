@@ -658,6 +658,7 @@ function hostStatus(game: GameState, host: Employee): string | null {
     const days = Math.max(0, host.leaving.on - game.day);
     return `leaving in ${days} day${days === 1 ? '' : 's'}`;
   }
+  if (host.contract?.held) return `held to their contract until ${formatDate(host.contract.endsOn)}`;
   if (host.talentUntil != null) return 'in the talent programme';
   if (host.trainingUntil != null) return 'on a course';
   return null;

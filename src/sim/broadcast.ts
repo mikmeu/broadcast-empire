@@ -95,8 +95,8 @@ export function showFame(state: GameState, show: Show): number {
  * already, or are in the talent programme. The show `showId` (the one being
  * changed) does not count against them.
  */
-export function hostTaken(state: Pick<GameState, 'shows'>, host: Pick<Employee, 'id' | 'talentUntil'>, showId?: Id | null): boolean {
-  if (host.talentUntil != null) return true;
+export function hostTaken(state: Pick<GameState, 'shows'>, host: Pick<Employee, 'id' | 'talentUntil' | 'contract'>, showId?: Id | null): boolean {
+  if (host.talentUntil != null || host.contract?.held) return true;
   const on = (s: Show) => s.hostId === host.id || onJury(s, host.id) || s.staffIds.includes(host.id) || s.writerIds.includes(host.id) || s.editorIds.includes(host.id);
   return state.shows.filter((s) => s.id !== showId && on(s)).length >= MAX_SHOWS_PER_HOST;
 }

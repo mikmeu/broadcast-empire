@@ -71,7 +71,7 @@ import {
   seatTeams,
   type ActionResult,
 } from './actions';
-import { contractsToRenew } from './hostContracts';
+import { contractsToRenew, showsLeft } from './hostContracts';
 import { roomAdvice } from './roomAdvice';
 import { callInSlots, channelSpecialization, hasCapacity, hostSkill } from './broadcast';
 import { takesVotes, votesWanted, votingOpen } from './calls';
@@ -1250,9 +1250,18 @@ const PROMOTE_WITHIN = 5;
 const COACHING_MONEY = 100_000;
 
 const onSchedule = (state: GameState, showId: Id) => state.channels.some((c) => c.schedule.includes(showId));
-/** A host who presents no show, is not away on the talent programme or a course, and has not given notice. */
+/** A host who presents no show, is not away on the talent programme or a course, has not given notice, and is not held to their contract or let go at its end (#551). */
 const freeHosts = (state: GameState) =>
-  state.employees.filter((e) => e.role === 'host' && !e.leaving && e.talentUntil == null && e.trainingUntil == null && !state.shows.some((x) => x.hostId === e.id));
+  state.employees.filter((e) => e.role === 'host' && !e.leaving && !e.contract?.held && !e.contract?.ending && e.talentUntil == null && e.trainingUntil == null && !state.shows.some((x) => x.hostId === e.id));
+
+/** Shows left on a contract at or under which a bot lets the contract run out instead of firing and paying a fine (#551). */
+const LET_RUN_OUT = 30;
+
+/** Lets a host go: when their contract has 30 shows or fewer left it is ended and runs out, otherwise they are fired, for the fine and severance (#551). */
+function letHostGo(state: GameState, host: Employee): GameState {
+  const left = showsLeft(state, host);
+  return left !== null && left <= LET_RUN_OUT ? attempt(state, (x) => endContract(x, host.id)) : attempt(state, (x) => fire(x, host.id));
+}
 
 /** Builds a workshop and hires its talent manager at 20 staff and 150k; the TV bots wait for their TV channel, so the workshop never takes the place of the kids' studio (#455). */
 function runWorkshop(state: GameState, waitingForTv: boolean): GameState {
@@ -1332,12 +1341,12 @@ function replaceWeakHost(state: GameState): GameState {
       const swapped = attempt(seat(hired), (x) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: nextId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId }));
       if (swapped.shows.find((x) => x.id === show.id)?.hostId === nextId) {
         // The old host may present another show: then they stay.
-        s = swapped.shows.some((x) => x.hostId === host.id) ? swapped : attempt(swapped, (x) => fire(x, host.id));
+        s = swapped.shows.some((x) => x.hostId === host.id) ? swapped : letHostGo(swapped, host);
       }
     }
   }
   const idle = freeHosts(s).find((e) => s.day > e.hiredOn + TALENT.days + GRADUATE_WAIT);
-  return idle ? attempt(s, (x) => fire(x, idle.id)) : s;
+  return idle ? letHostGo(s, idle) : s;
 }
 
 /**
@@ -1422,7 +1431,7 @@ function poachRivalHost(state: GameState): GameState {
     const { show, host } = weak;
     const swapped = attempt(seat(signed), (x) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: newcomer.id, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId }));
     if (swapped.shows.find((x) => x.id === show.id)?.hostId !== newcomer.id) return signed;
-    return swapped.shows.some((x) => x.hostId === host.id) ? swapped : attempt(swapped, (x) => fire(x, host.id));
+    return swapped.shows.some((x) => x.hostId === host.id) ? swapped : letHostGo(swapped, host);
   }
   return state;
 }

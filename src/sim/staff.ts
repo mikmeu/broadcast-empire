@@ -97,6 +97,10 @@ export const inHouseCourse = (state: GameState): Workshop | undefined =>
 export const trainingCost = (state: GameState, employee: Employee) =>
   Math.round((employee.salary * (inHouseCourse(state) ? WORKSHOP.salaryMonths : TRAINING.salaryMonths)) / 100) * 100;
 
+/** Why a host held to their contract (0.24.0, #551) can do nothing else, or null: paid until the last day, presenting nothing. */
+export const heldBlocker = (employee: Pick<Employee, 'name' | 'contract'>): string | null =>
+  employee.contract?.held ? `${employee.name} is held to their contract until ${formatDate(employee.contract.endsOn)}.` : null;
+
 /**
  * Why someone can't be sent on a course today, or null if they can. In a
  * workshop with a free seat the talent manager arranges it (0.18.0); outside,
@@ -105,6 +109,8 @@ export const trainingCost = (state: GameState, employee: Employee) =>
 export function trainingBlocker(state: GameState, employee: Employee): string | null {
   const course = TRAINED_BY[employee.role];
   if (!course) return 'There are no courses for this job.';
+  const held = heldBlocker(employee);
+  if (held) return held;
   if (employee.trainingUntil != null) return `${employee.name} is on a course already, until ${formatDate(employee.trainingUntil)}.`;
   // The talent programme is a course of its own: no second one meanwhile (#143).
   if (employee.talentUntil != null) return `${employee.name} is in the talent programme until ${formatDate(employee.talentUntil)}.`;
@@ -141,6 +147,8 @@ export function promotionBlocker(state: GameState, employee: Employee): string |
   const locked = featureOfRole('manager', department);
   if (locked && !isUnlocked(state, locked)) return lockedReason(locked);
   if (state.employees.some((e) => e.role === 'manager' && e.department === department)) return `You already have a ${DEPARTMENT_NAMES[department].toLowerCase()} manager.`;
+  const held = heldBlocker(employee);
+  if (held) return held;
   if (employee.trainingUntil != null) return `${employee.name} is on a course until ${formatDate(employee.trainingUntil)}.`;
   if (onStrike(state, employee)) return `${employee.name} is on strike.`;
   if (employee.leaving) return `${employee.name} is leaving.`;
@@ -153,6 +161,8 @@ export const talentCost = (employee: Employee) => Math.round((employee.salary * 
 /** Why a host can't go into the talent programme today, or null if they can (0.14.0). */
 export function talentBlocker(state: GameState, employee: Employee): string | null {
   if (employee.role !== 'host') return 'The talent programme is for hosts.';
+  const held = heldBlocker(employee);
+  if (held) return held;
   if (employee.talentUntil != null) return `${employee.name} is in the talent programme already, until ${formatDate(employee.talentUntil)}.`;
   if (employee.skill > TALENT.maxSkill) return `The talent programme is for hosts of skill ${TALENT.maxSkill} or less; ${employee.name} has ${employee.skill}.`;
   if (employee.trainingUntil != null) return `${employee.name} is on a course until ${formatDate(employee.trainingUntil)}.`;

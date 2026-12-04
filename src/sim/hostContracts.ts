@@ -22,8 +22,21 @@ export const payForLength = (yearPay: number, shows: number) => (lengthPay(shows
 /** Shows left on a host's contract, or null for a host without one. */
 export const showsLeft = (state: Pick<GameState, 'day'>, host: Employee): number | null => (host.contract ? Math.max(0, host.contract.endsOn - state.day) : null);
 
-/** Whether the host's contract is up for renewal and waiting for you. */
-export const upForRenewal = (host: Employee) => host.role === 'host' && host.contract?.ask !== undefined && !host.contract.ending;
+/** Whether the host's contract is up for renewal and waiting for you. A host held to the contract is not: they leave on the last day. */
+export const upForRenewal = (host: Employee) => host.role === 'host' && host.contract?.ask !== undefined && !host.contract.ending && !host.contract.held;
+
+/** What breaking the contract costs from `fromDay` on (0.24.0, #551): a share of the pay for the shows left, at most `breakMaxMonths` months of pay. 0 without a contract or past its end. */
+export function breakFine(host: Employee, fromDay: number): number {
+  if (!host.contract) return 0;
+  const left = Math.max(0, host.contract.endsOn - fromDay);
+  return Math.round(Math.min((left * host.salary * HOST_CONTRACTS.breakShare) / 30, host.salary * HOST_CONTRACTS.breakMaxMonths));
+}
+
+/** Whether a host fired within their contract holds you to it: one in `holdChance`, and only with `noticeDays` shows or more left. Drawn from the host's own stream. */
+export function holds(draft: GameState, host: Employee): boolean {
+  if ((showsLeft(draft, host) ?? 0) < HOST_CONTRACTS.noticeDays) return false;
+  return lifeRng(draft, host.id, 'held').next() < HOST_CONTRACTS.holdChance;
+}
 
 /** The hosts whose contract waits for an answer, the soonest end first. */
 export const contractsToRenew = (state: GameState): Employee[] => state.employees.filter(upForRenewal).sort((a, b) => a.contract!.endsOn - b.contract!.endsOn || a.id.localeCompare(b.id));
@@ -71,11 +84,16 @@ export function runHostContracts(draft: GameState): void {
     const contract = host.contract;
     if (!contract || host.role !== 'host' || host.leaving) continue;
     if (contract.endsOn <= draft.day) {
+      if (contract.held) {
+        removeEmployee(draft, host.id);
+        addMessage(draft, 'info', `${host.name}’s contract has run out. You paid them to the end, and they have left.`, undefined, 'staff', undefined, 'staffNews');
+        continue;
+      }
       const shows = draft.shows.filter((s) => s.hostId === host.id).map((s) => `“${s.name}”`);
       removeEmployee(draft, host.id);
       const left = shows.length > 0 ? ` ${shows.join(' and ')} ${shows.length === 1 ? 'has' : 'have'} no host now.` : '';
       addMessage(draft, 'warning', `${host.name}’s contract has run out and they have left.${left}`, undefined, 'staff', undefined, 'staffNews');
-    } else if (contract.ask === undefined && !contract.ending && contract.endsOn - draft.day <= HOST_CONTRACTS.noticeDays) {
+    } else if (contract.ask === undefined && !contract.ending && !contract.held &&contract.endsOn - draft.day <= HOST_CONTRACTS.noticeDays) {
       contract.ask = askFor(draft, host);
       addMessage(
         draft,

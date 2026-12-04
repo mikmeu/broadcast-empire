@@ -7,14 +7,15 @@ import { assignFlex, flexBlocker, lifeRng, tempBlocker, tempPrice } from '../lif
 import { furnitureSpec, ROOM_TYPE_NAMES, inText, type FurnitureType } from '../../config/office';
 import { salaryFor, spend } from '../economy';
 import { refuseRaise } from '../awards';
-import { lengthBlocker, newContract, payForLength, renewBlocker, renewHost } from '../hostContracts';
+import { formatDate } from '../calendar';
+import { breakFine, holds, lengthBlocker, newContract, payForLength, renewBlocker, renewHost } from '../hostContracts';
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
 import { seatingPlan, splitTeams } from '../seating';
 import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
-import { DEPARTMENT_NAMES, brandLimit, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
+import { DEPARTMENT_NAMES, brandLimit, heldBlocker, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
 import { addHeadline, addMessage, newId, type Automation, type Employee, type FlexFocus, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
 import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, payStrikeBonus } from '../morale';
 import { TEAMS } from '../teams';
@@ -158,6 +159,7 @@ export function setBackupHost(state: GameState, hostId: Id, backupId: Id | null)
       const backup = draft.employees.find((e) => e.id === backupId);
       if (!backup || backup.role !== 'host') return fail('A back-up has to be a host.');
       if (backup.id === host.id) return fail('A host cannot be their own back-up.');
+      if (backup.contract?.held) return fail(`${backup.name} is held to their contract and presents nothing.`);
     }
     host.backupId = backupId;
   });
@@ -272,8 +274,24 @@ export function fire(state: GameState, employeeId: Id): ActionResult {
   return act(state, (draft) => {
     const employee = draft.employees.find((e) => e.id === employeeId);
     if (!employee) return fail('That person doesn’t work here.');
-    // A host who is unsafe to work with is let go for cause: no severance (0.22.0, #259).
-    if (!isUnsafe(employee)) spend(draft, employee.salary * SEVERANCE_MONTHS, 'severance');
+    const held = heldBlocker(employee);
+    if (held) return fail(`${held} You cannot fire them: they leave on that day.`);
+    // A host who is unsafe to work with is let go for cause: no fine, no severance, no hold (0.22.0, #259).
+    if (!isUnsafe(employee)) {
+      // Within the contract (0.24.0, #551): one host in five holds you to it, paid to the end and presenting nothing; the rest are let go for a fine and a month's severance.
+      if (employee.role === 'host' && !employee.leaving && holds(draft, employee)) {
+        unassign(draft, employee.id);
+        draft.poachOffers = draft.poachOffers.filter((o) => o.hostId !== employee.id);
+        draft.awards.raises = draft.awards.raises.filter((r) => r.hostId !== employee.id);
+        delete employee.contract!.ask;
+        delete employee.contract!.ending;
+        employee.contract!.held = true;
+        addMessage(draft, 'warning', `${employee.name} holds you to their contract. You pay them until ${formatDate(employee.contract!.endsOn)} and they present nothing.`, undefined, 'staff');
+        return;
+      }
+      const fine = breakFine(employee, draft.day);
+      spend(draft, fine + employee.salary * SEVERANCE_MONTHS, 'severance');
+    }
     removeEmployee(draft, employeeId);
   });
 }

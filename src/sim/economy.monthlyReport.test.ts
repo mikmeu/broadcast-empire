@@ -13,7 +13,7 @@ function play(bot: typeof sensibleBot, days: number, seed = 1): GameState[] {
 }
 
 describe('the monthly report (Phase 12c)', () => {
-  const ledgerKeys = (ledger: Ledger) => Object.keys(ledger).filter((key) => !['revenue', 'sponsorRevenue', 'fees', 'subscriptions', 'merchandise', 'votes', 'loanProceeds', 'dividends', 'gifts', 'showSales', 'studioLets'].includes(key));
+  const ledgerKeys = (ledger: Ledger) => Object.keys(ledger).filter((key) => !['revenue', 'sponsorRevenue', 'fees', 'subscriptions', 'merchandise', 'votes', 'loanProceeds', 'dividends', 'gifts', 'contractFines', 'showSales', 'studioLets'].includes(key));
 
   it('sorts everything that is paid into running costs and other spending, each once', () => {
     const ledger = createInitialState(1).ledger;
@@ -30,7 +30,7 @@ describe('the monthly report (Phase 12c)', () => {
     expect(reports.length).toBeGreaterThanOrEqual(4);
     for (const report of reports) {
       // What Uncle Tabby sends for a milestone (0.12.0) is money in, but not earned.
-      expect(runningResult(report) - otherSpending(report) + report.gifts).toBeCloseTo(report.net, 6);
+      expect(runningResult(report) - otherSpending(report) + report.gifts + report.contractFines).toBeCloseTo(report.net, 6);
       expect(runningResult(report)).toBeCloseTo(report.revenue - runningCosts(report), 6);
       expect(monthlyNet(report)).toBeCloseTo(report.net, 6);
     }

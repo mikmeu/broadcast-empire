@@ -14,6 +14,7 @@ import { brainstormBlocker, holdBrainstorm } from '../morale';
 import { clearItemsOf } from '../merchClear';
 import { employeesWithDesk, findRoom } from '../office';
 import { endMakegoodsOf, exclusivityRefusal, settleContract } from '../sales';
+import { heldBlocker } from '../staff';
 import { genreAvailable } from '../tech';
 import { newId, type GameState, type Id, type Show, type Tone } from '../state';
 import { type ActionResult, act, fail, pay } from './core';
@@ -65,6 +66,8 @@ function staffingError(draft: GameState, input: ShowInput, showId: Id | null): s
     const keeps = showId !== undefined && draft.shows.some((s) => s.id === showId && s.hostId === host.id);
     if (!keeps && load(host.id) >= MAX_SHOWS_PER_HOST) return `${host.name} already presents a show: a host is on the air once a day.`;
     if (host.talentUntil != null) return `${host.name} is in the talent programme until ${formatDate(host.talentUntil)}.`;
+    const held = heldBlocker(host);
+    if (held) return held;
   }
   if (genre.id === 'talentShow') {
     const jury = input.jury ?? [];
@@ -74,6 +77,8 @@ function staffingError(draft: GameState, input: ShowInput, showId: Id | null): s
       if (juror?.role !== 'host') return 'Only hosts can sit on the jury.';
       if (jurorId === input.hostId) return `${juror.name} presents the show: pick another host for the jury.`;
       if (juror.talentUntil != null) return `${juror.name} is in the talent programme until ${formatDate(juror.talentUntil)}.`;
+      const heldJuror = heldBlocker(juror);
+      if (heldJuror) return heldJuror;
       if (load(juror.id) >= MAX_SHOWS_PER_HOST) return `${juror.name} already has a show: a host is on the air once a day.`;
     }
   }

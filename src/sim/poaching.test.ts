@@ -7,7 +7,7 @@ import { toDay } from './calendar';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { DUE } from './guide';
-import { hostGivesNotice, poachCooldown, poachTargets, resolvePoachOffers, resolvePoolOffers, rivalHostSkill, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
+import { hostGivesNotice, hostLeaves, poachCooldown, poachTargets, resolvePoachOffers, resolvePoolOffers, rivalHostSkill, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import type { GameState } from './state';
 import { advance, tick } from './tick';
 import { withoutContracts, withoutRecordRooms } from './fixtures';
@@ -104,6 +104,43 @@ describe('host poaching', () => {
     const later = { ...signed, day: signed.day + POACH.cooldownDays };
     expect(poachHost(later, other.channel.id, other.slot).ok).toBe(true);
     expect(error(poachHost({ ...s, money: 0 }, target.channel.id, target.slot))).toMatch(/Not enough money/);
+  });
+});
+
+describe('a host who leaves for a rival pays a contract fine (#551)', () => {
+  /** A station whose first host has given notice to the first rival, with `left` shows left on a contract at the day they go. */
+  function leaving(left: number | null) {
+    const s = station();
+    const host = s.employees.find((e) => e.role === 'host')!;
+    host.salary = 3_000;
+    host.leaving = { on: s.day, rivalId: s.rivals[0]!.id };
+    if (left === null) delete host.contract;
+    else host.contract = { shows: 365, endsOn: s.day + left };
+    return { s, host };
+  }
+
+  it('pays you for the shows left, booked apart from revenue, with a message naming the amount', () => {
+    const { s, host } = leaving(60);
+    const rivalMoney = s.rivals[0]!.money;
+    const money = s.money;
+    hostLeaves(s, host.id);
+    expect(s.money - money).toBe(3_000);
+    expect(s.ledger.contractFines).toBe(3_000);
+    expect(s.ledger.revenue).toBe(0);
+    expect(s.rivals[0]!.money).toBe(rivalMoney);
+    expect(s.messages.some((m) => m.text.includes('pay you €3,000'))).toBe(true);
+  });
+
+  it('is capped at six months of pay, and nothing is paid without a contract or past its end', () => {
+    const capped = leaving(400);
+    hostLeaves(capped.s, capped.host.id);
+    expect(capped.s.ledger.contractFines).toBe(3_000 * 6);
+    for (const left of [null, 0]) {
+      const { s, host } = leaving(left);
+      hostLeaves(s, host.id);
+      expect(s.ledger.contractFines).toBe(0);
+      expect(s.messages.some((m) => m.text.includes('pay you'))).toBe(false);
+    }
   });
 });
 

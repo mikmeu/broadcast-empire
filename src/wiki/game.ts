@@ -835,7 +835,7 @@ export const GAME_ARTICLES = {
       ['New candidates', 'The 1st of every month'],
       ['Shows per host', `${MAX_SHOWS_PER_HOST}: one slot a day (two for a back-up while the host they cover is ill)`],
       ['Shows per producer', `${MAX_SHOWS_PER_PERSON} at most`],
-      ['Firing costs', `${SEVERANCE_MONTHS} month of salary`],
+      ['Firing costs', `${SEVERANCE_MONTHS} month of salary, and a fine for a host within their contract`],
     ],
     sections: [
       {
@@ -1063,6 +1063,14 @@ export const GAME_ARTICLES = {
         body: [
           `${HOST_CONTRACTS.noticeDays} days before the end, the host asks for new terms, and you get a mail. Most ask for more: the going rate for their skill and fame, or what they earn now if that is higher, plus up to ${percent(HOST_CONTRACTS.maxRaise)}. One in four asks for no more than they have. The Contracts panel in the Staff window shows the pay asked and lets you renew for any of the lengths, or let the contract run out. The new contract starts where the old one ends.`,
           'A host you let go, or one you left unanswered, stays until the last day and then leaves. It costs nothing, but their shows are without a host. Nothing is held against you: no fine, and no morale lost.',
+        ],
+      },
+      {
+        heading: 'Breaking a contract',
+        body: [
+          `Fire a host before the contract ends and you pay a fine, ${percent(HOST_CONTRACTS.breakShare)} of their pay for the shows left, at most ${HOST_CONTRACTS.breakMaxMonths} months of pay, and a month of severance on top. A host who is unsafe to work with goes for cause, and costs nothing.`,
+          `With ${HOST_CONTRACTS.noticeDays} shows or more left, one host in five holds you to the contract instead. You pay them until the last day, and they present nothing: they come off their shows, cannot be a back-up or go on a course, and cannot be fired. Then they leave, and nothing is asked for.`,
+          'A host who leaves for a rival before the end pays you the same kind of fine, for the shows left on the day they go. It comes in as “Contract fines received” in the Finance window, apart from your revenue.',
         ],
       },
       {

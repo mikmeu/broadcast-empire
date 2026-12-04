@@ -17,6 +17,7 @@ export type ThoughtKind =
   | 'noDesk'
   | 'brokenDesk'
   | 'noShow'
+  | 'held'
   | 'noChannel'
   | 'dirt'
   | 'fault'
@@ -69,7 +70,7 @@ const pick = (employee: Employee, kind: ThoughtKind, options: string[]) => optio
 /** The lowest number comes first: what the player can fix, then offers and leaving, then the good things. */
 const ORDER: Record<ThoughtKind, number> = {
   noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, bare: 3, apart: 3, fans: 4, strings: 4, unsafe: 4, strike: 5,
-  offer: 10, raise: 11, leaving: 12, course: 20, talent: 21,
+  offer: 10, raise: 11, leaving: 12, course: 20, talent: 21, held: 22,
   meeting: 30, canteen: 31, meals: 32, post: 33, comfort: 34, mood: 40,
 };
 
@@ -92,7 +93,8 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
     else say('noDesk', 'bad', 'I have no desk. How am I meant to work?', 'Still no desk for me.');
   }
   const load = showLoad(state, employee.id);
-  if (employee.role === 'host' && load === 0 && employee.talentUntil == null) say('noShow', 'bad', 'Nobody has given me a show.', 'I am a host with nothing to host.');
+  if (employee.contract?.held) say('held', 'good', 'You fired me, but the contract stands. I am paid to do nothing.', 'Paid to the end of the contract, and not a show to present.');
+  else if (employee.role === 'host' && load === 0 && employee.talentUntil == null) say('noShow', 'bad', 'Nobody has given me a show.', 'I am a host with nothing to host.');
   else if ((employee.role === 'production' || employee.role === 'writer' || employee.role === 'editor') && load === 0)
     say('noShow', 'bad', 'I am on no show at all. What am I here for?', 'No show needs me yet.');
   if (employee.role === 'channelManager' && !state.channels.some((c) => c.managerId === employee.id)) say('noChannel', 'bad', 'I manage no channel.', 'A channel manager without a channel. Odd.');

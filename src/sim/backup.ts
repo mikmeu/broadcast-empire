@@ -27,6 +27,7 @@ export function backupBlocker(state: GameState, host: Employee): string | null {
   if (isAway(state, backup)) return `${backup.name} is away too`;
   if (backup.trainingUntil != null) return `${backup.name} is on a course`;
   if (backup.talentUntil != null) return `${backup.name} is in the talent programme`;
+  if (backup.contract?.held) return `${backup.name} is held to their contract`;
   if (sameSlot(state, host, backup)) return `${backup.name} is on the air at the same time`;
   return null;
 }

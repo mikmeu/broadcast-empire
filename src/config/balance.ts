@@ -1608,6 +1608,12 @@ export const HOST_CONTRACTS = {
   noRaiseChance: 0.25,
   /** A game from before contracts: every host has at least this many shows left, and at most a year. */
   migrationMinLeft: 30,
+  /** Breaking a contract costs this share of the pay for the shows left (0.24.0, #551)… */
+  breakShare: 0.5,
+  /** …at most this many months of pay. */
+  breakMaxMonths: 6,
+  /** The chance a host you fire within their contract holds you to it: paid to the end, presenting nothing. Only with `noticeDays` shows or more left. */
+  holdChance: 0.2,
 };
 
 // --- Milestones (the list is in config/milestones.ts) ---
