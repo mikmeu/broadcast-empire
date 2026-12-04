@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, MARKETING, SOCIAL, type CampaignMedium } from '../../config/balance';
+import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, MARKETING, SOCIAL, type CampaignMedium } from '../../config/balance';
 import { AUDIENCES, REGIONS, type RegionId } from '../../config/world';
-import { closeSocialAccount, openSocialAccount, startCampaign, stopCampaign } from '../../sim/actions';
-import { channelRegions } from '../../sim/broadcast';
+import { closeSocialAccount, openSocialAccount, setAutomation, setCampaignBudget, startCampaign, stopCampaign, targetRegions } from '../../sim/actions';
+import { automationWaiting } from '../../sim/automation';
 import { campaignForecast, campaignOutcome, campaignTargetName, campaignWeek, freeMarketers, mediumBlocker } from '../../sim/marketing';
 import { hasPrinter, weeklyCost } from '../../sim/economy';
 import { mayLead, SENIORITY_NAMES } from '../../sim/grades';
@@ -81,10 +81,30 @@ function SocialPanel({ game }: { game: GameState }) {
   );
 }
 
-/** The regions a target broadcasts in: a channel's own, or all of the player's channels' for a show. */
-function targetRegions(game: GameState, targetId: Id): RegionId[] {
-  if (game.channels.some((c) => c.id === targetId)) return channelRegions(game, targetId);
-  return [...new Set(game.channels.flatMap((c) => channelRegions(game, c.id)))];
+/** The Marketing manager starts campaigns by himself (0.24.0, #567), up to the budget a day that you set. */
+function CampaignSwitch({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const waiting = automationWaiting(game, 'marketing');
+  const { min, max, step } = MARKETING.dailyBudget;
+  return (
+    <div className="stack-sm">
+      <label className="settings-row">
+        <input type="checkbox" checked={game.automation.campaigns} onChange={(e) => run((s) => setAutomation(s, 'campaigns', e.target.checked))} />
+        <span>
+          Start campaigns by themselves
+          <span className="muted small">
+            {' '}
+            · your Marketing manager starts a {AUTOMATION.campaignWeeks}-week campaign for the channel or show with the most listeners and the least promotion left, in the medium that should bring the most for the money, in all its regions, with the lowest grade who may lead it and free juniors to help. He keeps {AUTOMATION.reserveDays} days of running costs in the bank.
+            {waiting ? ` ${waiting}` : ''}
+          </span>
+        </span>
+      </label>
+      <label>
+        Most he spends a day on one campaign: {formatMoney(game.automation.campaignBudget)}
+        <input type="range" min={min} max={max} step={step} value={game.automation.campaignBudget} onChange={(e) => run((s) => setCampaignBudget(s, Number(e.target.value)))} />
+      </label>
+    </div>
+  );
 }
 
 function NewCampaign({ game }: { game: GameState }) {
@@ -209,6 +229,7 @@ function NewCampaign({ game }: { game: GameState }) {
           <button className="primary" type="submit" data-guide="start-campaign" disabled={!ready}>Start campaign</button>
         </form>
       )}
+      <CampaignSwitch game={game} />
     </Panel>
   );
 }

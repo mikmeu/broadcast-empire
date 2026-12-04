@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { AUTOMATION, MERCH, TRAINING } from '../config/balance';
+import { AUTOMATION, CAMPAIGN_MEDIA, MARKETING, MERCH, TRAINING } from '../config/balance';
 import type { FurnitureType } from '../config/office';
-import { setAutomation, setRestock } from './actions';
+import { AUDIENCES } from '../config/world';
+import { setAutomation, setCampaignBudget, setRestock } from './actions';
+import { weeklyCost } from './economy';
+import { mayLead } from './grades';
 import { automatingManager, automationReserve, automationWaiting, runAutomation } from './automation';
 import { toDay } from './calendar';
 import { createInitialState } from './newGame';
@@ -209,7 +212,7 @@ describe('the managers who take work over (#511)', () => {
     it('is switched by the player', () => {
       const r = setAutomation(company(), 'sponsors', true);
       if (!r.ok) throw new Error(r.error);
-      expect(r.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: false });
+      expect(r.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
     });
   });
 
@@ -317,5 +320,139 @@ describe('the managers who take work over (#511)', () => {
       runAutomation(s);
       expect(s.employees.find((e) => e.id === 'junior1')!.seniority).toBe('junior');
     });
+  });
+});
+
+describe('the Marketing manager starts campaigns (#567)', () => {
+  const regions = ['capital', 'north'] as const;
+  /** A Marketing head, two channel regions, listeners yesterday (the channel more than the show) and these marketers, each with a desk. */
+  function marketing(...grades: [Employee['seniority'], number][]): GameState {
+    const s = company('marketing', 80);
+    s.licenses = regions.map((regionId, i) => ({ id: `l${i}`, regionId, medium: 'tv', channelId: 'ch1', price: 0, expiresOn: s.day + 3_000 }));
+    const office = s.rooms.find((r) => r.roomId === 'office')!;
+    const base = createInitialState(1).employees[0]!;
+    grades.forEach(([seniority, skill], i) => {
+      office.furniture.push(piece(`ws${i + 2}`, 'workstation', i + 1, 0));
+      s.employees.push(person(base, `m${i}`, 'marketing', { seniority, skill, salary: 1_000 }));
+    });
+    s.lastDay = {
+      day: s.day - 1,
+      channels: [{
+        channelId: 'ch1', name: 'Test', onAir: true, ownerId: PLAYER, isPlayer: true, medium: 'tv', revenue: 1_000, audienceListeners: {}, regionListeners: { capital: 20_000, north: 10_000 },
+        slots: [{ showId: 'small', listeners: 1_000 }, { showId: 'big', listeners: 5_000 }].map((x) => ({ ...x, titleId: null, programName: x.showId, quality: 0.9, share: 0.1, revenue: 1_000 })),
+      } as unknown as DayResult['channels'][number]],
+    } as DayResult;
+    s.automation.campaigns = true;
+    return s;
+  }
+  const started = (s: GameState) => s.campaigns.map((c) => c.targetId);
+
+  it('starts a campaign for the target with the most need, in all its regions, and sends one mail', () => {
+    const s = marketing(['senior', 80], ['medior', 70], ['junior', 60]);
+    runAutomation(s);
+    const [first] = s.campaigns;
+    expect(first!.targetId).toBe('ch1');
+    expect(first!.regions).toEqual([...regions]);
+    expect(first!.weeks).toBe(AUTOMATION.campaignWeeks);
+    expect(first!.name.length).toBeLessThanOrEqual(MARKETING.nameLength);
+    const lead = s.employees.find((e) => e.id === first!.team[0])!;
+    expect(mayLead(lead, first!.medium)).toBe(true);
+    expect(mails(s).filter((m) => /head of Marketing, started/.test(m))).toHaveLength(1);
+  });
+
+  it('leads with the lowest grade who may and adds free juniors as helpers', () => {
+    const s = marketing(['senior', 90], ['medior', 70], ['junior', 60], ['junior', 55]);
+    runAutomation(s);
+    const team = s.campaigns[0]!.team;
+    const grades = team.map((id) => s.employees.find((e) => e.id === id)!.seniority);
+    expect(grades[0]).toBe(CAMPAIGN_MEDIA[s.campaigns[0]!.medium].grade);
+    expect(grades.slice(1).every((g) => g === 'junior')).toBe(true);
+    expect(team.length).toBeLessThanOrEqual(MARKETING.teamSize);
+  });
+
+  it('takes another medium than the one the target saw lately', () => {
+    const first = marketing(['senior', 80], ['junior', 60]);
+    runAutomation(first);
+    const medium = first.campaigns[0]!.medium;
+    const again = marketing(['senior', 80], ['junior', 60]);
+    again.campaignHistory.push({ targetId: 'ch1', medium, endDay: again.day - 1 });
+    runAutomation(again);
+    expect(again.campaigns[0]!.medium).not.toBe(medium);
+  });
+
+  it('leaves a target with a running campaign alone', () => {
+    const s = marketing(['senior', 80], ['senior', 80], ['senior', 80]);
+    runAutomation(s);
+    const ch = s.campaigns.filter((c) => c.targetId === 'ch1');
+    expect(ch).toHaveLength(1);
+    s.day += 1;
+    runAutomation(s);
+    expect(s.campaigns.filter((c) => c.targetId === 'ch1')).toHaveLength(1);
+  });
+
+  it('leaves a target whose promotion is still high', () => {
+    const s = marketing(['senior', 80]);
+    const high = Object.fromEntries(AUDIENCES.map((a) => [a.id, 0.3]));
+    for (const id of ['ch1', 'small', 'big']) s.promotion[id] = { capital: { ...high }, north: { ...high } };
+    runAutomation(s);
+    expect(s.campaigns).toEqual([]);
+  });
+
+  it('lowers the budget rather than leave less than the reserve, and starts nothing if even the lowest does not fit', () => {
+    const run = (extra: number) => {
+      const s = marketing(['senior', 80]);
+      s.automation.campaignBudget = 3_000;
+      s.money = automationReserve(s) + extra;
+      runAutomation(s);
+      return s;
+    };
+    const full = run(10_000_000);
+    expect(full.campaigns[0]!.dailyBudget).toBeGreaterThan(MARKETING.dailyBudget.min);
+    const lowest = weeklyCost(full, MARKETING.dailyBudget.min) * 7 * AUTOMATION.campaignWeeks;
+    const tight = run(lowest + 1);
+    expect(tight.campaigns[0]!.dailyBudget).toBe(MARKETING.dailyBudget.min);
+    expect(tight.money).toBeGreaterThanOrEqual(automationReserve(tight));
+    expect(run(lowest - 1).campaigns).toEqual([]);
+  });
+
+  it('spends no more a day than the dial says', () => {
+    const s = marketing(['senior', 80]);
+    s.automation.campaignBudget = 100;
+    runAutomation(s);
+    expect(s.campaigns[0]!.dailyBudget).toBeLessThanOrEqual(100);
+  });
+
+  it('does nothing with the switch off, without a manager or without a free marketer, and the switch keeps its setting', () => {
+    const off = marketing(['senior', 80]);
+    off.automation.campaigns = false;
+    runAutomation(off);
+    expect(off.campaigns).toEqual([]);
+
+    const nobody = marketing(['senior', 80]);
+    nobody.employees = nobody.employees.filter((e) => e.role !== 'manager');
+    runAutomation(nobody);
+    expect(nobody.campaigns).toEqual([]);
+    expect(nobody.automation.campaigns).toBe(true);
+
+    const none = marketing();
+    runAutomation(none);
+    expect(none.campaigns).toEqual([]);
+    expect(mails(none).some((m) => /head of Marketing/.test(m))).toBe(false);
+  });
+
+  it('leaves alone a medium whose grade no free marketer has', () => {
+    const s = marketing(['junior', 60], ['junior', 55]);
+    runAutomation(s);
+    expect(started(s)).toContain('ch1');
+    expect(CAMPAIGN_MEDIA[s.campaigns[0]!.medium].grade).toBe('junior');
+  });
+
+  it('is switched by the player, with a budget in the range', () => {
+    const s = company('marketing');
+    const r = setCampaignBudget(s, 400);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.automation.campaignBudget).toBe(400);
+    expect(setCampaignBudget(s, 25).ok).toBe(false);
+    expect(setCampaignBudget(s, 120).ok).toBe(false);
   });
 });

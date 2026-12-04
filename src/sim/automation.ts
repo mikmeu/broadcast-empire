@@ -3,15 +3,19 @@
 // again (see runCampaigns in marketing.ts), the HR manager takes on temps. The levels that open them are in config/unlocks.ts.
 // Nothing here draws a random number.
 
-import { AUTOMATION, DAYS_PER_YEAR } from '../config/balance';
+import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, DAYS_PER_YEAR, MARKETING, type CampaignMedium } from '../config/balance';
+import { AUDIENCES, type RegionId } from '../config/world';
 import type { Feature } from '../config/unlocks';
+import { toCalendarDate } from './calendar';
 import { buyBlocker, orderBoxes } from './commands/merch';
+import { launchCampaign, targetRegions, type CampaignInput } from './commands/marketing';
+import { campaignForecast, campaignTargetName, freeMarketers, mediumBlocker, promotionFor, targetListeners } from './marketing';
 import { signOffer } from './commands/content';
 import { engageTemp, raiseGrade } from './commands/staff';
-import { goingRate, nextSeniority, seniorityBlocker } from './grades';
+import { goingRate, mayLead, nextSeniority, seniorityBlocker } from './grades';
 import { standInFor } from './backup';
 import { contractsToRenew, renewBlocker, renewHost } from './hostContracts';
-import { monthlyCosts } from './economy';
+import { monthlyCosts, weeklyCost } from './economy';
 import { onTheWay } from './deliveries';
 import { boxPrice } from './merchandise';
 import { employeesWithDesk, type Desks } from './office';
@@ -19,7 +23,7 @@ import { showListeners, showsForOffer } from './sales';
 import { managerOf, skillAtWork } from './staff';
 import { isAway, notWorking } from './teams';
 import { isUnlocked, lockedReason } from './unlocks';
-import { addMessage, type Department, type Employee, type GameState, type MerchItem, type SponsorOffer } from './state';
+import { addMessage, type Department, type Employee, type GameState, type Id, type MerchItem, type SponsorOffer } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -134,6 +138,79 @@ function promoteGrades(draft: GameState): string[] {
   return done;
 }
 
+const GRADE_ORDER = ['junior', 'medior', 'senior'] as const;
+
+/** How much a target wants a campaign: its listeners yesterday, times how much of the promotion cap it has not got. 0 when it is on the air nowhere or already promoted. */
+function campaignNeed(state: GameState, targetId: Id, regions: readonly RegionId[]): number {
+  const listeners = Object.values(targetListeners(state, targetId)).reduce((sum, n) => sum + (n ?? 0), 0);
+  if (listeners <= 0 || regions.length === 0) return 0;
+  const levels = regions.flatMap((r) => AUDIENCES.map((a) => promotionFor(state, [targetId], r, a.id)));
+  const promoted = levels.reduce((sum, l) => sum + l, 0) / levels.length;
+  return promoted >= AUTOMATION.promotedBelow ? 0 : listeners * (1 - promoted / MARKETING.maxPromotion);
+}
+
+/** The team for a medium: the lowest grade who may lead it, the most skilled of that grade, with free juniors to help. Empty when nobody free may lead. */
+function campaignTeam(free: readonly Employee[], medium: CampaignMedium): Id[] {
+  const leaders = free.filter((e) => mayLead(e, medium)).sort((a, b) => GRADE_ORDER.indexOf(a.seniority ?? 'senior') - GRADE_ORDER.indexOf(b.seniority ?? 'senior') || b.skill - a.skill);
+  const lead = leaders[0];
+  if (!lead) return [];
+  const helpers = free.filter((e) => e.id !== lead.id && e.seniority === 'junior').slice(0, MARKETING.teamSize - 1);
+  return [lead.id, ...helpers.map((e) => e.id)];
+}
+
+/** The daily budget that buys full strength in the regions, rounded up to the step, and held to the range and to the player's dial. */
+function fullBudget(medium: CampaignMedium, regions: number, dial: number): number {
+  const { min, max, step } = MARKETING.dailyBudget;
+  const full = Math.ceil((MARKETING.regionCost * Math.max(1, regions) * CAMPAIGN_MEDIA[medium].cost) / step) * step;
+  return Math.max(min, Math.min(max, dial, full));
+}
+
+/** The best way to promote a target now: the medium with the most forecast listeners per euro, its team and budget, the budget lowered a step at a time until the whole run leaves the reserve. */
+function bestCampaign(state: GameState, targetId: Id, regions: readonly RegionId[], desked: Desks): CampaignInput | null {
+  const free = freeMarketers(state, desked);
+  const weeks = AUTOMATION.campaignWeeks;
+  const targetName = campaignTargetName(state, targetId);
+  const year = toCalendarDate(state.day).year;
+  let best: { input: CampaignInput; value: number } | null = null;
+  for (const medium of CAMPAIGN_MEDIUM_IDS) {
+    if (mediumBlocker(state, medium, targetId)) continue;
+    const team = campaignTeam(free, medium);
+    if (team.length === 0) continue;
+    const { min, step } = MARKETING.dailyBudget;
+    let dailyBudget = fullBudget(medium, regions.length, state.automation.campaignBudget);
+    while (dailyBudget >= min && state.money - weeklyCost(state, dailyBudget) * 7 * weeks < automationReserve(state)) dailyBudget -= step;
+    if (dailyBudget < min) continue;
+    const name = `${targetName} · ${CAMPAIGN_MEDIA[medium].name} ${year}`.slice(0, MARKETING.nameLength);
+    const input: CampaignInput = { name, targetId, medium, regions: [...regions], team, dailyBudget, weeks };
+    const value = campaignForecast(state, input, desked).mid / dailyBudget;
+    if (!best || value > best.value) best = { input, value };
+  }
+  return best?.input ?? null;
+}
+
+/** The Marketing manager starts campaigns for the targets that need them most, while free marketers and money last. Returns what he started, for the day's mail. */
+function startCampaigns(draft: GameState): string[] {
+  if (!isUnlocked(draft, 'marketing')) return [];
+  const desked = employeesWithDesk(draft);
+  const running = new Set(draft.campaigns.map((c) => c.targetId));
+  const targets = [...draft.channels.map((c) => c.id), ...draft.shows.map((s) => s.id)]
+    .filter((id) => !running.has(id))
+    .map((id) => ({ id, regions: targetRegions(draft, id) }))
+    .map((t) => ({ ...t, need: campaignNeed(draft, t.id, t.regions) }))
+    .filter((t) => t.need > 0)
+    .sort((a, b) => b.need - a.need || a.id.localeCompare(b.id));
+  const done: string[] = [];
+  for (const target of targets) {
+    if (freeMarketers(draft, desked).length === 0) break;
+    const input = bestCampaign(draft, target.id, target.regions, desked);
+    if (!input) continue;
+    const forecast = campaignForecast(draft, input, desked);
+    if (launchCampaign(draft, input).refused) continue;
+    done.push(`“${input.name}” for ${campaignTargetName(draft, target.id)}: ${CAMPAIGN_MEDIA[input.medium].name}, ${input.weeks} weeks, ${formatEuro(input.dailyBudget)} a day, +${forecast.low.toLocaleString('en-GB')} to +${forecast.high.toLocaleString('en-GB')} listeners a slot`);
+  }
+  return done;
+}
+
 /** Daily, once the day has turned and the offers are in: each manager who automates does their work, and the Sales and HR managers send one mail of it. */
 export function runAutomation(draft: GameState): void {
   // The desks are worked out again: people may have left, retired or fallen ill today.
@@ -144,6 +221,11 @@ export function runAutomation(draft: GameState): void {
     const signed = draft.automation.sponsors ? signOffers(draft) : [];
     const lines = [bought.length > 0 ? `Bought ${bought.join('; ')}.` : '', signed.length > 0 ? `Signed ${signed.join('; ')}.` : ''].filter(Boolean);
     if (lines.length > 0) addMessage(draft, 'info', `${sales.name}, head of Sales: ${lines.join(' ')}`, 'routine', 'sales', undefined, 'salesReports');
+  }
+  const marketing = draft.automation.campaigns ? automatingManager(draft, 'marketing', desked) : undefined;
+  if (marketing) {
+    const started = startCampaigns(draft);
+    if (started.length > 0) addMessage(draft, 'info', `${marketing.name}, head of Marketing, started ${started.join('; ')}.`, 'routine', 'marketing');
   }
   const hr = draft.automation.temps || draft.automation.contracts || draft.automation.promotions ? automatingManager(draft, 'hr', desked) : undefined;
   if (hr && draft.automation.temps) {

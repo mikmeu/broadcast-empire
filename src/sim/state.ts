@@ -1443,6 +1443,10 @@ export interface Automation {
   contracts: boolean;
   /** The HR manager promotes everyone whose skill is past their grade, while the company can pay for it (0.24.0, #558). */
   promotions: boolean;
+  /** The Marketing manager starts campaigns for the channels and shows that need them most (0.24.0, #567). */
+  campaigns: boolean;
+  /** The most he spends a day on one campaign. */
+  campaignBudget: number;
 }
 
 /** A streaming service of the player's: every show and title on demand, for a monthly price (0.18.0). */

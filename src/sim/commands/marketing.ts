@@ -26,6 +26,21 @@ export interface CampaignInput {
   weeks: number;
 }
 
+/** The regions a target broadcasts in: a channel's own, or all of the player's channels' for a show. */
+export function targetRegions(state: GameState, targetId: Id): RegionId[] {
+  if (state.channels.some((c) => c.id === targetId)) return channelRegions(state, targetId);
+  return [...new Set(state.channels.flatMap((c) => channelRegions(state, c.id)))];
+}
+
+/** Sets the most the Marketing manager spends a day on one campaign (0.24.0, #567). */
+export function setCampaignBudget(state: GameState, dailyBudget: number): ActionResult {
+  return act(state, (draft) => {
+    const { min, max, step } = MARKETING.dailyBudget;
+    if (!Number.isInteger(dailyBudget) || dailyBudget < min || dailyBudget > max || dailyBudget % step !== 0) return fail(`Choose a budget from ${formatEuro(min)} to ${formatEuro(max)}.`);
+    draft.automation.campaignBudget = dailyBudget;
+  });
+}
+
 /** Why a campaign cannot start as it is put together, or null: the plan's checks, apart from the money. */
 export function campaignBlocker(draft: GameState, input: CampaignInput): string | null {
   if (!isUnlocked(draft, 'marketing')) return lockedReason('marketing');
@@ -38,7 +53,7 @@ export function campaignBlocker(draft: GameState, input: CampaignInput): string 
   const locked = mediumBlocker(draft, input.medium, input.targetId);
   if (locked) return locked;
   if (input.regions.length === 0) return 'Choose at least one region.';
-  const reach = draft.channels.some((c) => c.id === input.targetId) ? channelRegions(draft, input.targetId) : draft.channels.flatMap((c) => channelRegions(draft, c.id));
+  const reach = targetRegions(draft, input.targetId);
   if (new Set(input.regions).size !== input.regions.length || input.regions.some((r) => !reach.includes(r))) return 'A campaign can only run where its target broadcasts.';
   if (input.team.length < 1 || input.team.length > MARKETING.teamSize) return `A team is one to ${MARKETING.teamSize} marketers.`;
   const desked = employeesWithDesk(draft);
@@ -55,19 +70,26 @@ export function campaignBlocker(draft: GameState, input: CampaignInput): string 
 /** Starts a campaign (0.24.0, #566): its forecast is worked out and its result drawn now, once. */
 export function startCampaign(state: GameState, input: CampaignInput): ActionResult {
   return act(state, (draft) => {
-    const blocker = campaignBlocker(draft, input);
-    if (blocker) return fail(blocker);
-    if (draft.money < weeklyCost(draft, input.dailyBudget) * 7) return fail('Not enough money for the first week of the campaign.');
-    const desked = employeesWithDesk(draft);
-    const id = newId(draft, 'm');
-    const forecast = campaignForecast(draft, input, desked);
-    draft.campaigns.push({
-      id, name: input.name.trim(), targetId: input.targetId, medium: input.medium, regions: [...input.regions], team: [...input.team], dailyBudget: input.dailyBudget,
-      startDay: draft.day, endDay: draft.day + input.weeks * 7, weeks: input.weeks, expected: { low: forecast.low, high: forecast.high }, result: drawResult(draft, id, input.medium),
-    });
-    freshWork(draft, input.team);
-    return id;
+    const launched = launchCampaign(draft, input);
+    if (launched.refused) return fail(launched.refused);
+    return launched.id;
   });
+}
+
+/** Starts the campaign with the checks, the forecast and the drawn result of the button (0.24.0, #567: the Marketing manager starts them through it too). */
+export function launchCampaign(draft: GameState, input: CampaignInput): { id: Id; refused?: undefined } | { id?: undefined; refused: string } {
+  const blocker = campaignBlocker(draft, input);
+  if (blocker) return { refused: blocker };
+  if (draft.money < weeklyCost(draft, input.dailyBudget) * 7) return { refused: 'Not enough money for the first week of the campaign.' };
+  const desked = employeesWithDesk(draft);
+  const id = newId(draft, 'm');
+  const forecast = campaignForecast(draft, input, desked);
+  draft.campaigns.push({
+    id, name: input.name.trim(), targetId: input.targetId, medium: input.medium, regions: [...input.regions], team: [...input.team], dailyBudget: input.dailyBudget,
+    startDay: draft.day, endDay: draft.day + input.weeks * 7, weeks: input.weeks, expected: { low: forecast.low, high: forecast.high }, result: drawResult(draft, id, input.medium),
+  });
+  freshWork(draft, input.team);
+  return { id };
 }
 
 /** Opens a social media account for a channel, run by the most skilled free marketer (0.18.0). */
