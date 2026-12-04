@@ -729,6 +729,25 @@ export interface Campaign {
   result: number;
 }
 
+/** What the company has done in all, for the milestones (0.24.0, #520): things the game forgets elsewhere (settled cases are removed, held events are kept for ten years). */
+export interface CompanyRecord {
+  /** Units of merchandise sold, at the till and by post. */
+  merchSold: number;
+  lawsuitsSettled: number;
+  /** Events of your own held. */
+  eventsHeld: number;
+  /** The media a campaign has run in. */
+  campaignMedia: CampaignMedium[];
+  /** The departments you have had a head of. */
+  managersHired: Department[];
+  /** Whether you have sued a rival. */
+  suedRival: boolean;
+  /** Times a psychologist has coached a host. */
+  coachings: number;
+  /** The grades someone has been promoted to: the staff you start with already have theirs. */
+  gradeUps: Seniority[];
+}
+
 /** A campaign that ended, kept for two years: the same medium for the same target works less well while it is remembered. */
 export interface CampaignRecord {
   targetId: Id;
@@ -1321,6 +1340,8 @@ export interface GameState {
   promotion: Record<Id, Partial<Record<RegionId, Partial<Record<AudienceId, number>>>>>;
   /** The campaigns that ended in the last two years (0.24.0, #566). */
   campaignHistory: CampaignRecord[];
+  /** Lifetime counts for the milestones (0.24.0, #520). */
+  record: CompanyRecord;
   loan: Loan | null;
   /** Highest office floor the player can rent on. */
   floorsUnlocked: number;

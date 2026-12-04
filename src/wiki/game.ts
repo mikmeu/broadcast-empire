@@ -167,7 +167,7 @@ import { formatPrice } from '../sim/streaming';
 import { ELECTIONS, RECESSIONS, SPORTS_EVENTS } from '../config/events';
 import { ACTS, FORMATS, GENRES, getGenre, type Genre } from '../config/genres';
 import { STEPS } from '../config/guide';
-import { MILESTONE_LIST } from '../config/milestones';
+import { MILESTONE_CATEGORIES, MILESTONE_LIST } from '../config/milestones';
 import { EVENT_SIZE, HALL_SEATING, VENUES } from '../config/venues';
 import { furnitureTypes, furnitureSpec, BUILDINGS, FURNITURE, JOIN_MIN_WALL, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_TYPE_NAMES, ROOM_TYPE_NOTES, SEATS_PER_MEETING_TABLE, STAFF_PER_TABLE, STUDIO_REQUIREMENTS, TITLES_PER_RACK, TITLES_PER_SHELF, type FurnitureType, type RoomType } from '../config/office';
 import { PERSONALITIES } from '../config/rivals';
@@ -2756,11 +2756,15 @@ export const GAME_ARTICLES = {
     sections: [
       {
         body: [
-          'The game has no finish line, so milestones mark how far the company has come. Each is reached once, with a jingle; the Milestones window lists them with the day.',
+          'The game has no finish line, so milestones mark how far the company has come. Each is reached once, with a jingle; the Milestones window lists them with the day, in a tab for each kind. In each tab the milestones still to reach come first and the ones reached after them, newest first. The radio and TV awards have a tab of their own.',
           'Each milestone gives the company **XP** (since 0.20.0), and the XP adds up to company [[levels]]. Uncle Tabby pays for the levels, not for the milestones.',
-          { table: { head: ['Milestone', 'For', 'XP'], rows: MILESTONE_LIST.map((m) => [m.name, m.description, `${m.xp}`]) } },
+          'Some count what the company has now (the grades of the staff, the morale, what the company is worth). Others count everything it has ever done: the units of merchandise sold, the lawsuits settled, the events held, the kinds of campaign run and the departments that have had a head. A game from before 0.24.0 starts counting those on the day it loads.',
         ],
       },
+      ...MILESTONE_CATEGORIES.map((category) => ({
+        heading: category.name,
+        body: [{ table: { head: ['Milestone', 'For', 'XP'], rows: MILESTONE_LIST.filter((m) => m.category === category.id).map((m) => [m.name, m.description, `${m.xp}`]) } }],
+      })),
     ],
     seeAlso: ['levels', 'dividends', 'prestige', 'broadcast-empire'],
   },
@@ -2790,7 +2794,7 @@ export const GAME_ARTICLES = {
           'A new company starts with what it takes to make radio: the office, hosts, production staff and the people who keep the building going, one channel’s worth of shows and schedule, one license, and the books. The rest opens with the levels. Until then its window in the menu is dimmed, with a lock; pressing it says what opens it.',
           { table: { head: ['Opens', 'What it is', 'At'], rows: FEATURES.map((feature) => [`**${UNLOCKS[feature].name}**`, UNLOCKS[feature].opens, opensWith(feature)]) } },
           { table: { head: ['Level', 'XP in all', 'Uncle Tabby sends', 'Opens'], rows: Array.from({ length: 12 }, (_, i) => i + 1).map((level) => [`${level}`, `${xpForLevel(level)}`, euro(levelPay({ difficulty: 'normal' }, level)), opensText(level) || '–']) } },
-          'A second channel, the first TV license and television itself, signing a rival’s host and borrowing are open from the first day. A company that holds one TV license needs level 7 for another, whichever region it is in: level 7 for a second TV channel, level 12 for a third, and never a fourth. A company that already runs more keeps them. The floors of the office open with the levels too ([[office]]).',
+          'A second channel, the first TV license and television itself, signing a rival’s host and borrowing are open from the first day. A company that holds one TV license needs level 7 for another, whichever region it is in: level 7 for a second TV channel, level 12 for a third, and never a fourth. A company that already runs more keeps them. The floors of the office open with the levels too ([[office]]). So do a few pieces of furniture: the couch is for sale from level 6, the dresser with certificates from level 10 and the aquarium from level 13. Pieces already in the office stay.',
         ],
       },
     ],

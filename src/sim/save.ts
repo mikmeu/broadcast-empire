@@ -1,5 +1,6 @@
 import { FEATURES, UNLOCKS } from '../config/unlocks';
-import { levelOf } from '../config/levels';
+import { levelOf, xpForLevel } from '../config/levels';
+import { catchUpMilestones } from './milestones';
 import { wantedSeniority } from './grades';
 import { VENUES } from '../config/venues';
 import { MILESTONE_LIST } from '../config/milestones';
@@ -30,7 +31,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 113;
+export const SAVE_VERSION = 114;
 
 export interface SaveFile {
   version: number;
@@ -1279,6 +1280,26 @@ const MIGRATIONS: Record<number, Migration> = {
   112: (old) => {
     const s = structuredClone(old) as any;
     for (const e of s.ownEvents ?? []) e.team = null;
+    return s;
+  },
+  // Way more milestones (0.24.0, #520): the game now counts what it forgot (units of merchandise sold, cases settled, events held, campaign media, managers
+  // hired). What the old game still shows is counted from it; the rest starts at 0. The new milestones a game has already met are given quietly, with their XP,
+  // and no company drops a level when the levels after 7 get slower: its XP is raised to what its level takes on the new scale.
+  113: (old) => {
+    const s = structuredClone(old) as any;
+    const hosts = (s.employees ?? []).filter((e: any) => e.role === 'host');
+    s.record = {
+      merchSold: 0,
+      lawsuitsSettled: 0,
+      eventsHeld: (s.ownEvents ?? []).filter((e: any) => e.status === 'held').length,
+      campaignMedia: [...new Set<string>([...(s.campaigns ?? []).map((c: any) => c.medium), ...(s.campaignHistory ?? []).map((h: any) => h.medium)])],
+      managersHired: [...new Set<string>((s.employees ?? []).filter((e: any) => e.role === 'manager' && e.department).map((e: any) => e.department))],
+      suedRival: (s.lawsuits ?? []).some((l: any) => l.side === 'by'),
+      gradeUps: [],
+      coachings: hosts.some((e: any) => e.conduct && (e.conduct.cleared || e.conduct.coachedUntil !== null)) ? 1 : 0,
+    };
+    catchUpMilestones(s as GameState);
+    s.xp = Math.max(s.xp ?? 0, xpForLevel(s.level ?? 0));
     return s;
   },
 };

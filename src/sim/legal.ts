@@ -187,6 +187,7 @@ export function sueRival(draft: GameState, claimId: Id, desked: Desks): { error:
   const rival = draft.rivals.find((r) => r.id === open.rivalId)!;
   const lawsuit: Lawsuit = { id: newId(draft, 'ls'), showId: null, showName: open.hostName, source: 'contract', side: 'by', rivalId: rival.id, claim: open.claim, filedOn: draft.day, courtOn: draft.day + LEGAL.courtDays, channelId: null };
   draft.lawsuits.push(lawsuit);
+  draft.record.suedRival = true;
   draft.contractClaims = draft.contractClaims.filter((c) => c.id !== claimId);
   addMessage(draft, 'info', `We are suing ${rival.name} over ${open.hostName}: we claim ${formatEuro(open.claim)}. The case is heard on ${formatDate(lawsuit.courtOn)}.`, undefined, 'finance', fromLegal(null));
 }
@@ -264,5 +265,6 @@ export function settleLawsuit(draft: GameState, lawsuitId: Id, desked: Desks): {
   const rival = lawsuit.rivalId ? draft.rivals.find((r) => r.id === lawsuit.rivalId) : undefined;
   if (rival) rival.money += price;
   draft.lawsuits = draft.lawsuits.filter((l) => l.id !== lawsuitId);
+  draft.record.lawsuitsSettled += 1;
   addMessage(draft, 'info', `The case against ${lawsuit.source === 'contract' ? lawsuit.showName : `“${lawsuit.showName}”`} is settled for ${formatEuro(price)}.`, undefined, 'finance', fromLegal(lawsuit.channelId));
 }

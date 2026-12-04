@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { xpForLevel } from '../config/levels';
 import { COMFORT, DECOR } from '../config/balance';
 import { FURNITURE, STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
 import { buildRoom, hire, type ActionResult } from './actions';
@@ -78,7 +79,7 @@ describe('version 0.16.0', () => {
     });
 
     it('an aquarium counts as three pieces of comfort, and a flip chart makes meetings better', () => {
-      let s = station();
+      let s = { ...station(), xp: xpForLevel(13) }; // the aquarium opens at level 13 (#520)
       const office = s.rooms.find((r) => r.type === 'office')!.roomId;
       s = ok(autoPlaceFurniture(s, office, 'aquarium'));
       expect(FURNITURE.aquarium.comfort).toBe(3);

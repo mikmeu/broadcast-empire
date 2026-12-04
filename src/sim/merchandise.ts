@@ -471,6 +471,8 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
     total += price * (sold - orderPart);
     if (orderPart > 0) addParcel(draft, result, r.item, orderPart, price * orderPart * (1 - refund));
     units[r.item.id] = (units[r.item.id] ?? 0) + sold;
+    // Counted once here, whether sold at the till or ordered (a parcel is not counted again when the van takes it).
+    draft.record.merchSold += sold;
     if (showOfItem(draft, r.item)) sellingShows.add(r.item.subject);
   }
   // An item that sold nothing all week keeps its empty list: touching every item every day makes the state copy slow.
