@@ -341,7 +341,7 @@ describe('version 0.16.0', () => {
       // Paid at the full price of the desk, not at what it is worth.
       expect(state.money).toBeCloseTo(s.money + itemValue(office.furniture.find((f) => f.id === 'f-extra')!));
       expect(employeesWithDesk(state).has(channelManager.id)).toBe(true);
-      expect(state.messages.filter((m) => m.about !== 'cables' && !/^Hosts have contracts now/.test(m.text)).at(-1)!.text).toMatch(/One desk to a room now/);
+      expect(state.messages.filter((m) => m.about !== 'cables' && !/^Hosts have contracts now|^Your staff now have grades/.test(m.text)).at(-1)!.text).toMatch(/One desk to a room now/);
       expect(state.offAir).toEqual({});
       expect(state.grace).toEqual({});
     });
@@ -352,7 +352,7 @@ describe('version 0.16.0', () => {
       const { state } = fromSaveFile({ ...JSON.parse(JSON.stringify(toSaveFile(old, 0))), version: 31 });
       expect(state.grace).toEqual({ headquarters: s.day + GRACE.days, masterControl: s.day + GRACE.days });
       for (const channel of state.channels) expect(channelOffAirReason(state, channel)).toBeNull();
-      expect(state.messages.filter((m) => !/^Hosts have contracts now/.test(m.text)).slice(-2).map((m) => m.text)).toEqual([expect.stringMatching(/a desk at the reception/), expect.stringMatching(/master control room/)]);
+      expect(state.messages.filter((m) => !/^Hosts have contracts now|^Your staff now have grades/.test(m.text)).slice(-2).map((m) => m.text)).toEqual([expect.stringMatching(/a desk at the reception/), expect.stringMatching(/master control room/)]);
       const later = { ...state, day: state.day + GRACE.days };
       expect(channelOffAirReason(later, state.channels[0]!)).toBe('No reception desk');
     });

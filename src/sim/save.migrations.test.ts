@@ -756,7 +756,7 @@ describe('saves from before the managers who take work over (#511)', () => {
   it('switch the managers’ work off, restock nothing, and keep the campaigns that already repeat going', () => {
     const loaded = fromSaveFile({ version: 101, savedAt: 1, state: older(0) as never });
     expect(loaded.version).toBe(SAVE_VERSION);
-    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false });
+    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false, promotions: false });
     expect(loaded.state.merch.items[0]!.restock).toBeUndefined();
     expect(loaded.state.campaigns.map((c) => [c.repeat, c.keepsRepeating])).toEqual([[true, true], [false, undefined]]);
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);

@@ -209,7 +209,7 @@ describe('the managers who take work over (#511)', () => {
     it('is switched by the player', () => {
       const r = setAutomation(company(), 'sponsors', true);
       if (!r.ok) throw new Error(r.error);
-      expect(r.state.automation).toEqual({ sponsors: true, temps: false, contracts: false });
+      expect(r.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: false });
     });
   });
 
@@ -288,6 +288,34 @@ describe('the managers who take work over (#511)', () => {
       runAutomation(nobody);
       expect(nobody.employees.find((e) => e.id === 'busy')!.contract!.ask).toBe(3_300);
       expect(nobody.automation.contracts).toBe(true);
+    });
+  });
+
+  describe('promoting staff (#558)', () => {
+    const withJunior = () => {
+      const s = company('hr', 80);
+      s.employees.push(person(createInitialState(1).employees[0]!, 'junior1', 'production', { skill: 85, seniority: 'junior', salary: 1_000 }));
+      return s;
+    };
+
+    it('promotes one grade a day, when the switch is on and the HR manager works', () => {
+      const s = withJunior();
+      runAutomation(s);
+      expect(s.employees.find((e) => e.id === 'junior1')!.seniority).toBe('junior');
+      s.automation.promotions = true;
+      runAutomation(s);
+      expect(s.employees.find((e) => e.id === 'junior1')!.seniority).toBe('medior');
+      expect(mails(s).some((m) => m.includes('promoted junior1 to medior'))).toBe(true);
+      runAutomation(s);
+      expect(s.employees.find((e) => e.id === 'junior1')!.seniority).toBe('senior');
+    });
+
+    it('leaves it when the bank is short', () => {
+      const s = withJunior();
+      s.automation.promotions = true;
+      s.money = 0;
+      runAutomation(s);
+      expect(s.employees.find((e) => e.id === 'junior1')!.seniority).toBe('junior');
     });
   });
 });

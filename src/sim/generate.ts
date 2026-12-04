@@ -4,6 +4,7 @@ import { LOGO_COLORS } from '../config/names';
 import { PERSONALITIES, type Personality, type RivalChannelSpec } from '../config/rivals';
 import type { Medium, RegionId } from '../config/world';
 import { hostAsking, salaryFor } from './economy';
+import { goingRate, wantedSeniority } from './grades';
 import { toCalendarDate } from './calendar';
 import { birthFor } from './life';
 import { staggeredExpiry } from './licenses';
@@ -64,17 +65,20 @@ export function generatePerson(draft: GameState, rng: Rng, role: Role, year: num
     specialties.splice(0, specialties.length, ...(hosted.length > 0 ? hosted : [available.find(hasHost)!.id]));
   }
   const personId = id ?? newId(draft, 'p');
+  // They come at the grade their skill wants, and ask what it pays (0.24.0, #558). No random number is drawn for it.
+  const seniority = wantedSeniority({ role, skill });
   return {
     id: personId,
     name: personName(rng),
     role,
     skill,
-    salary: isHost ? hostAsking(draft, skill, fame) : salaryFor(role, skill, fame, draft),
+    salary: isHost ? hostAsking(draft, skill, fame) : seniority ? goingRate({ role, skill, fame, seniority }, draft) : salaryFor(role, skill, fame, draft),
     specialties,
     fame,
     department: role === 'manager' ? rng.pick(DEPARTMENTS) : null,
     // Their age comes from a hash of their id, not from the game's stream, so seeded games stay the same (0.20.0).
     bornOn: birthFor(draft, personId),
+    ...(seniority && { seniority }),
   };
 }
 

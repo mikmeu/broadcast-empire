@@ -1,12 +1,13 @@
 import { Fragment, useState } from 'react';
-import { AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
+import { AUTOMATION, AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
 import { isPoachableManager, poachCooldown, poachTargets } from '../../sim/poaching';
 import { automationWaiting } from '../../sim/automation';
+import { SENIORITY_NAMES, goingRate, nextSeniority, seniorityBlocker } from '../../sim/grades';
 import { engineeredShows, hostSkill, scheduledChannels, showLoad } from '../../sim/broadcast';
 import { sameSlot, standInFor } from '../../sim/backup';
 import { SHIFT_NAMES, vanCrews } from '../../sim/newsVans';
@@ -599,6 +600,17 @@ function HrSwitch({ game }: { game: GameState }) {
           </span>
         </span>
       </label>
+      <label className="settings-row">
+        <input type="checkbox" checked={game.automation.promotions} onChange={(e) => run((s) => setAutomation(s, 'promotions', e.target.checked))} />
+        <span>
+          Promote staff by themselves
+          <span className="muted small">
+            {' '}
+            · your HR manager promotes everyone whose skill is past their grade, one grade at a time, at the raise that comes with it. Not if a year of the raise would leave less than {AUTOMATION.reserveDays} days of running costs in the bank.
+            {waiting ? ` ${waiting}` : ''}
+          </span>
+        </span>
+      </label>
     </>
   );
 }
@@ -856,6 +868,8 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
   const headOf = promotionDepartment(employee.role);
   const noPromotion = headOf ? promotionBlocker(game, employee) : null;
   const noCoach = isUnsafe(employee) ? coachBlocker(game, employee, context.desked) : null;
+  // A promotion is due when their skill wants a higher grade (0.24.0, #558); the button only shows then, so a row stays as small as it was.
+  const nextGrade = seniorityBlocker(employee) === null ? nextSeniority(employee) : undefined;
 
   return (
     <div className="person">
@@ -864,6 +878,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
       <div className="person-meta">
         <div>{formatMoney(employee.salary)}/mo</div>
         <div className="tags">
+          {employee.seniority && <Tag tone={nextGrade ? 'warning' : undefined}>{SENIORITY_NAMES[employee.seniority]}{nextGrade ? ` · wants ${nextGrade}` : ''}</Tag>}
           {onStrike(game, employee) && <Tag tone="danger">On strike until {formatDate(game.unrest[teamOf(employee.role)!]!.strikeUntil!)}</Tag>}
           {employee.away && <AwayTag game={game} employee={employee} />}
           {retiresSoon(game, employee) && <Tag tone="warning">Retires on {formatDate(retiresOn(employee.bornOn!))}</Tag>}
@@ -922,6 +937,18 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           onClick={() => run((s) => sendToTalentProgramme(s, employee.id))}
         >
           Talent programme · {formatMoney(talentCost(employee))}
+        </button>
+      )}
+      {nextGrade && (
+        <button
+          className="primary"
+          title={`Their skill asks for a ${nextGrade} grade. They are paid at least ${formatMoney(goingRate(employee, game, nextGrade))}/mo from then on. There is no way back down.`}
+          onClick={() => {
+            const pay = Math.max(employee.salary, goingRate(employee, game, nextGrade));
+            if (window.confirm(`Promote ${employee.name} to ${nextGrade}? They are paid ${formatMoney(pay)}/mo, up from ${formatMoney(employee.salary)}.`)) run((s) => promoteGrade(s, employee.id));
+          }}
+        >
+          Promote to {nextGrade} · +{formatMoney(Math.max(0, goingRate(employee, game, nextGrade) - employee.salary))}/mo
         </button>
       )}
       {headOf && !game.employees.some((e) => e.role === 'manager' && e.department === headOf) && (
@@ -1133,7 +1160,9 @@ function HiringPool({ game }: { game: GameState }) {
             <Avatar name={c.name} />
             <PersonDetails person={c} />
             <div className="person-meta">
-              <div>{formatMoney(c.salary)}/mo</div>
+              <div>
+                {formatMoney(c.salary)}/mo{c.seniority && <span className="muted"> · {SENIORITY_NAMES[c.seniority]}</span>}
+              </div>
               {(c.foundFor || c.rivalOffer) && (
                 <div className="tags">
                   {c.foundFor && <Tag tone="good">Found by your recruiter for {game.employees.find((e) => e.id === c.foundFor)?.name ?? 'a leaving host'}</Tag>}

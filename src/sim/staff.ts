@@ -3,7 +3,7 @@
 import { ADS, BRANDS, MANAGER, TALENT, TRAINING, WORKSHOP, XP } from '../config/balance';
 import { roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
-import { salaryFor } from './economy';
+import { goingRate } from './grades';
 import { clearItemsOf } from './merchClear';
 import { employeesWithDesk, findRoom, isFurnished, needsDesk, type Desks } from './office';
 import type { Rng } from './rng';
@@ -185,7 +185,7 @@ export function finishTraining(draft: GameState, rng: Rng): void {
     e.courseIn = null;
     e.skill = Math.min(XP.maxSkill, e.skill + rng.int(TRAINING.skillGain.min, TRAINING.skillGain.max));
     const oldSalary = e.salary;
-    e.salary = Math.max(e.salary, salaryFor(e.role, e.skill, e.fame, draft));
+    e.salary = Math.max(e.salary, goingRate(e, draft));
     const raise = e.salary > oldSalary ? ` Their salary goes up to €${e.salary.toLocaleString('en-IE')}.` : '';
     addMessage(draft, 'good', `${e.name} is back from the course, with skill ${e.skill}.${raise}`, undefined, undefined, 'staff');
   }
@@ -194,7 +194,7 @@ export function finishTraining(draft: GameState, rng: Rng): void {
     e.talentUntil = null;
     e.skill = Math.min(XP.maxSkill, e.skill + rng.int(TALENT.skillGain.min, TALENT.skillGain.max));
     const oldSalary = e.salary;
-    e.salary = Math.max(e.salary, salaryFor(e.role, e.skill, e.fame, draft));
+    e.salary = Math.max(e.salary, goingRate(e, draft));
     const raise = e.salary > oldSalary ? ` Their salary goes up to €${e.salary.toLocaleString('en-IE')}.` : '';
     addMessage(draft, 'good', `${e.name} is through the talent programme, with skill ${e.skill}, and ready to present a show.${raise}`, undefined, 'staff');
   }
@@ -335,7 +335,7 @@ export function gainExperience(draft: GameState, rng: Rng, desked: Desks, hostsO
     const gain = rng.int(XP.skillGain.min, XP.skillGain.max);
     e.skill = Math.min(XP.maxSkill, e.skill + gain);
     const oldSalary = e.salary;
-    e.salary = Math.max(Math.round((e.salary * (1 + XP.raisePerLevel)) / 50) * 50, salaryFor(e.role, e.skill, e.fame, draft));
+    e.salary = Math.max(Math.round((e.salary * (1 + XP.raisePerLevel)) / 50) * 50, goingRate(e, draft));
     // No e-mail of its own: the monthly report tells it (settleMonth).
     draft.levelUps.count += 1;
     draft.levelUps.raise += e.salary - oldSalary;

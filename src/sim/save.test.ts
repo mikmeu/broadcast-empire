@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_VERSION, SaveError, fromSaveFile, toSaveFile } from './save';
 import { createInitialState } from './newGame';
+import { wantedSeniority } from './grades';
 import { advance } from './tick';
 
 describe('save files', () => {
@@ -39,5 +40,19 @@ describe('save migrations', () => {
     const { agreedHosts: _gone, ...old } = createInitialState(1);
     const { state } = fromSaveFile({ version: 106, savedAt: 5, state: old });
     expect(state.agreedHosts).toEqual([]);
+  });
+
+  it('gives everyone the grade their skill wants, at the pay they have, from version 107 (#558)', () => {
+    const old = createInitialState(1);
+    for (const e of old.employees) delete e.seniority;
+    for (const c of old.candidates) delete c.seniority;
+    const { automation, ...rest } = old;
+    const before = old.employees.map((e) => e.salary);
+    const { state } = fromSaveFile({ version: 107, savedAt: 5, state: { ...rest, automation: { sponsors: false, temps: false, contracts: false } } });
+    expect(state.automation.promotions).toBe(false);
+    expect(state.employees.map((e) => e.salary)).toEqual(before);
+    for (const p of [...state.employees, ...state.candidates]) expect(p.seniority).toBe(wantedSeniority(p));
+    expect(state.candidates.some((c) => c.seniority)).toBe(true);
+    expect(automation).toBeDefined();
   });
 });

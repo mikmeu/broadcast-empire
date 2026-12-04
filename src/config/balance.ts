@@ -1070,6 +1070,21 @@ export const BARE = { from: 10, comfort: 2, perMissing: 2 };
  */
 export const TOGETHER = { from: 10, mates: 3, penalty: 3 };
 
+/**
+ * Grades (0.24.0, #518, #558). Production, sales and marketing have three: junior under skill `three.medior`, medior from there, senior from
+ * `three.senior`. The other specialist jobs have two: junior under `two.senior`, senior from there. `raise` is what a grade's pay is of the going rate.
+ * Someone below the grade their skill wants loses `ambition` morale for each grade they are short.
+ */
+export const GRADES = {
+  three: { medior: 60, senior: 80 },
+  two: { senior: 75 },
+  raise: {
+    three: { junior: 1, medior: 1.1, senior: 1.25 },
+    two: { junior: 1, senior: 1.15 },
+  },
+  ambition: 4,
+};
+
 export const MORALE = {
   /** Morale in a clean office without a canteen; at this level work is unaffected. */
   neutral: 60,

@@ -7,7 +7,8 @@ import { AUTOMATION, DAYS_PER_YEAR } from '../config/balance';
 import type { Feature } from '../config/unlocks';
 import { buyBlocker, orderBoxes } from './commands/merch';
 import { signOffer } from './commands/content';
-import { engageTemp } from './commands/staff';
+import { engageTemp, raiseGrade } from './commands/staff';
+import { goingRate, nextSeniority, seniorityBlocker } from './grades';
 import { standInFor } from './backup';
 import { contractsToRenew, renewBlocker, renewHost } from './hostContracts';
 import { monthlyCosts } from './economy';
@@ -120,6 +121,19 @@ function renewContracts(draft: GameState): string[] {
   return done;
 }
 
+/** The HR manager promotes everyone whose skill is past their grade, one grade each a day, while the raises leave the reserve in the bank (0.24.0, #558). */
+function promoteGrades(draft: GameState): string[] {
+  const done: string[] = [];
+  for (const e of draft.employees) {
+    if (seniorityBlocker(e) !== null) continue;
+    const next = nextSeniority(e)!;
+    const raise = Math.max(0, goingRate(e, draft, next) - e.salary);
+    if (draft.money - raise * 12 < automationReserve(draft)) continue;
+    if (raiseGrade(draft, e) === null) done.push(`${e.name} to ${next}`);
+  }
+  return done;
+}
+
 /** Daily, once the day has turned and the offers are in: each manager who automates does their work, and the Sales and HR managers send one mail of it. */
 export function runAutomation(draft: GameState): void {
   // The desks are worked out again: people may have left, retired or fallen ill today.
@@ -131,7 +145,7 @@ export function runAutomation(draft: GameState): void {
     const lines = [bought.length > 0 ? `Bought ${bought.join('; ')}.` : '', signed.length > 0 ? `Signed ${signed.join('; ')}.` : ''].filter(Boolean);
     if (lines.length > 0) addMessage(draft, 'info', `${sales.name}, head of Sales: ${lines.join(' ')}`, 'routine', 'sales', undefined, 'salesReports');
   }
-  const hr = draft.automation.temps || draft.automation.contracts ? automatingManager(draft, 'hr', desked) : undefined;
+  const hr = draft.automation.temps || draft.automation.contracts || draft.automation.promotions ? automatingManager(draft, 'hr', desked) : undefined;
   if (hr && draft.automation.temps) {
     const taken = hireTemps(draft);
     if (taken.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, took on ${taken.join('; ')} from the agency.`, 'routine', 'staff', undefined, 'staffNews');
@@ -139,5 +153,9 @@ export function runAutomation(draft: GameState): void {
   if (hr && draft.automation.contracts) {
     const renewed = renewContracts(draft);
     if (renewed.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, renewed ${renewed.join('; ')}.`, 'routine', 'staff', undefined, 'staffNews');
+  }
+  if (hr && draft.automation.promotions) {
+    const promoted = promoteGrades(draft);
+    if (promoted.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, promoted ${promoted.join('; ')}.`, 'routine', 'staff', undefined, 'staffNews');
   }
 }
