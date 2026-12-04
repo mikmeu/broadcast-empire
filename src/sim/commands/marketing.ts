@@ -8,6 +8,7 @@ import { channelRegions } from '../broadcast';
 import { spend, weeklyCost } from '../economy';
 import { mayLead } from '../grades';
 import { ownEventBlocker, ownEventCost, venueName, type EventVenue } from '../ownEvents';
+import { staffEvents } from '../ownEventBooking';
 import { campaignForecast, drawResult, freeMarketer, freeMarketers, mediumBlocker, rememberCampaign } from '../marketing';
 import { employeesWithDesk } from '../office';
 import { isUnlocked, lockedReason } from '../unlocks';
@@ -168,7 +169,10 @@ export function planEvent(state: GameState, input: { channelId: Id; name: string
     draft.ownEvents.push({
       id, name, kind: input.kind, channelId: channel.id, channelName: channel.name, venue: input.venue, venueName: venueName(draft, input.venue),
       hostId: input.hostId, broadcastOn, broadcastName: second?.name ?? null, day: input.day, regions: channelRegions(draft, channel.id), cost, status: 'planned', result: null, review: null,
+      // The team is put together in the last weeks before the day (#568); a day that is within them gets it now.
+      team: { senior: null, medior: null, junior: null },
     });
+    staffEvents(draft, employeesWithDesk(draft));
     return id;
   });
 }

@@ -68,7 +68,12 @@ export function salesJobFactor(e: Pick<Employee, 'role' | 'seniority' | 'salesJo
 
 /** Whether a marketer's grade is enough to lead a medium (0.24.0, #566). Without a grade, any medium. */
 export function mayLead(e: Pick<Employee, 'seniority'>, medium: CampaignMedium): boolean {
-  return !e.seniority || THREE.indexOf(e.seniority) >= THREE.indexOf(CAMPAIGN_MEDIA[medium].grade);
+  return meetsGrade(e, CAMPAIGN_MEDIA[medium].grade);
+}
+
+/** Whether someone has a grade or higher (0.24.0, #568). Without a grade (an old test person), any. */
+export function meetsGrade(e: Pick<Employee, 'seniority'>, grade: Seniority): boolean {
+  return !e.seniority || THREE.indexOf(e.seniority) >= THREE.indexOf(grade);
 }
 
 /** Whether someone is senior, or has no grade (an old test person). */

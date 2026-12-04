@@ -1564,7 +1564,12 @@ export const EVENT_COSTS = { rentShare: 0.4, homeCatering: 0.6, hostMonths: 1 };
  * a name is up to `nameLength` letters, a past event is kept `keepYears` years, and an e-mail a week before
  * (`warnDays`) says what would stop an event. An event can't lift reputation above the cap.
  */
-export const OWN_EVENT_LIMITS = { perYear: 2, noticeDays: 7, monthsAhead: 12, nameLength: 40, keepYears: 10, warnDays: 7, maxReputation: 1.5 };
+// The team (0.24.0, #568): a senior, a medior and a junior marketer, put together `teamDays` before the day and busy until it. `teamShare` is what the team's
+// average skill (0 to 100) does to the rewards: from `low` times the standard at skill 0 to `high` times at skill 100.
+export const OWN_EVENT_LIMITS = {
+  perYear: 2, noticeDays: 7, monthsAhead: 12, nameLength: 40, keepYears: 10, warnDays: 7, maxReputation: 1.5,
+  teamDays: 28, team: ['senior', 'medior', 'junior'] as const, teamShare: { low: 0.8, high: 1.2 },
+};
 
 /**
  * What an event in your own hall needs (0.24.0, #538), by its seats: one bar for every `seatsPerBar` seats, one food stall for every

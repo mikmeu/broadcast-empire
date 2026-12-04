@@ -9,10 +9,12 @@ import { VENUES, VENUE_SIZES, hallSize, venueFits, type VenueSize } from '../con
 import { formatDate, toCalendarDate, toDay } from './calendar';
 import { channelOffAirReason, channelRegions, channelSpecialization } from './broadcast';
 import { letOf } from './deals';
-import { isStudioReady } from './office';
+import { employeesWithDesk, isStudioReady } from './office';
+import { freeMarketers } from './marketing';
+import { meetsGrade, SENIORITY_NAMES } from './grades';
 import { campaignStart, monthsAfter, regularElection, snapElection } from './politics';
 import { notWorking } from './teams';
-import type { Channel, Employee, GameState, Id, OwnEvent, OwnEventCost, RentedRoom } from './state';
+import type { Channel, Employee, EventTeam, GameState, Id, OwnEvent, OwnEventCost, RentedRoom, Seniority } from './state';
 
 /** A venue is 'small', 'medium' or 'large' (outside, with rent), or the room id of an event hall of the company. */
 export type EventVenue = string;
@@ -40,6 +42,52 @@ export function venueName(state: GameState, venue: EventVenue): string {
   if (isOutside(venue)) return VENUES[venue].name;
   return state.rooms.find((r) => r.roomId === venue)?.name ?? 'an event hall';
 }
+
+/** The places of an event's team, the highest grade first. */
+export const TEAM_PLACES: readonly Seniority[] = OWN_EVENT_LIMITS.team;
+
+const GRADE_RANK: Record<Seniority, number> = { junior: 0, medior: 1, senior: 2 };
+const rankOf = (e: Employee): number => GRADE_RANK[e.seniority ?? 'senior'];
+
+/**
+ * Fills the places of a team from marketers (#568): the senior place first, then the medior, then the junior. Each takes the lowest grade that
+ * fits, and the most skilled within it, so a senior stays free for the place only a senior can fill. Places in `kept` are left as they are.
+ * Returns the team and the places nobody could fill.
+ */
+export function eventTeam(pool: readonly Employee[], kept: EventTeam = { senior: null, medior: null, junior: null }): { team: EventTeam; missing: Seniority[] } {
+  const team: EventTeam = { ...kept };
+  const taken = new Set(Object.values(kept).filter((id): id is Id => !!id));
+  const missing: Seniority[] = [];
+  for (const place of TEAM_PLACES) {
+    if (team[place]) continue;
+    const fits = pool.filter((e) => !taken.has(e.id) && meetsGrade(e, place)).sort((a, b) => rankOf(a) - rankOf(b) || b.skill - a.skill || a.id.localeCompare(b.id));
+    if (fits[0]) {
+      team[place] = fits[0].id;
+      taken.add(fits[0].id);
+    } else missing.push(place);
+  }
+  return { team, missing };
+}
+
+/** The marketers with a desk, busy or not: who an event can be planned with, as the team is put together later. */
+export function eventStaff(state: GameState): Employee[] {
+  const desked = employeesWithDesk(state);
+  return state.employees.filter((e) => e.role === 'marketing' && desked.has(e.id));
+}
+
+/** Whether a planned event's team is to be put together by `day`: it needs one, and is within `teamDays` of its own day. */
+export const teamDue = (event: OwnEvent, day: number): boolean => event.team !== null && event.day - day <= OWN_EVENT_LIMITS.teamDays;
+
+/** What a team's average skill does to an event's rewards (#568): 1 without a team. */
+export function teamShare(state: GameState, event: OwnEvent): number {
+  if (!event.team) return 1;
+  const skills = Object.values(event.team).map((id) => state.employees.find((e) => e.id === id)?.skill ?? 0);
+  const { low, high } = OWN_EVENT_LIMITS.teamShare;
+  return low + ((high - low) * (skills.reduce((a, b) => a + b, 0) / skills.length)) / 100;
+}
+
+/** The places of a planned event's team nobody fills. */
+export const emptyPlaces = (event: OwnEvent): Seniority[] => (event.team ? TEAM_PLACES.filter((p) => !event.team![p]) : []);
 
 /** The month of salary a host is paid for fronting an event. */
 export const hostFee = (host: Employee | undefined): number => (host ? host.salary * EVENT_COSTS.hostMonths : 0);
@@ -159,6 +207,10 @@ export function ownEventBlocker(state: GameState, channel: Channel, kind: OwnEve
     if (!eventHosts(state, channel).some((e) => e.id === hostId)) return `That host has no show on ${channel.name}.`;
     if (standing(state).some((e) => e.hostId === hostId && e.day === day)) return 'That host has another event that day.';
   }
+  // The team is put together in the last weeks, so planning needs the marketers on the staff; if the day is within those weeks, they must be free now (#568).
+  const soon = day - state.day <= OWN_EVENT_LIMITS.teamDays;
+  const { missing } = eventTeam(soon ? freeMarketers(state, employeesWithDesk(state)) : eventStaff(state));
+  if (missing.length > 0) return `An event needs a senior, a medior and a junior marketer with a desk${soon ? ' and free of other work' : ''}. You have no ${missing.map((g) => `${soon ? 'free ' : ''}${SENIORITY_NAMES[g].toLowerCase()}`).join(' or ')}. Promote or hire one on the Staff screen.`;
   const cost = ownEventCost(state, channel, kind, venue, hostId, second).total;
   if (state.money < cost) return `Not enough money (€${cost.toLocaleString('en-IE')} needed).`;
   return null;
@@ -186,6 +238,8 @@ export function eventStopper(state: GameState, event: OwnEvent, known = false): 
     const hall = hallBlocker(state, room, event.day);
     if (hall) return hall;
   }
+  const short = emptyPlaces(event)[0];
+  if (short) return `The team is short of a ${short} marketer.`;
   return null;
 }
 

@@ -3,10 +3,10 @@
 
 import { furnitureSpec, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, plotsOf, type FurnitureType, type RoomType } from '../config/office';
 import type { TechId } from '../config/tech';
-import { buildRoom, placeFurniture, type ActionResult } from './actions';
+import { buildRoom, hire, placeFurniture, type ActionResult } from './actions';
 import { withEveryCable } from './control';
 import { spend } from './economy';
-import { buildingOf, controlRoomOf, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
+import { buildingOf, controlRoomOf, deskFor, deskRoomFor, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
 import { buildCost, proposeBeside, proposeRoom, roomError } from './rooms';
 import type { GameState, OwnEvent } from './state';
 
@@ -199,10 +199,38 @@ export function setUpPostRoom(state: GameState): ActionResult {
   return equipped.ok ? { ...equipped, id: built.id } : equipped;
 }
 
+/**
+ * Hires a marketing team for an event (#568), each with a desk: a senior, a medior and a junior of the given skills (an average of 60 by default,
+ * which brings 4% more than the standard). Throws if a desk can't be placed.
+ */
+export function withEventTeam(state: GameState, skills: { senior: number; medior: number; junior: number } = { senior: 85, medior: 60, junior: 35 }): GameState {
+  let s = structuredClone(state);
+  for (const seniority of ['senior', 'medior', 'junior'] as const) {
+    const id = `p-team-${seniority}-${s.nextId++}`;
+    s.candidates.push({ id, name: `Team ${seniority}`, role: 'marketing', skill: skills[seniority], salary: 2_000, specialties: [], fame: 0, department: null, seniority });
+    const hired = hire(s, id);
+    if (!hired.ok) throw new Error(hired.error);
+    let next = hired.state;
+    let placed = autoPlaceFurniture(next, next.rooms.find((r) => r.type === deskRoomFor('marketing'))!.roomId, deskFor('marketing'));
+    // A second team: its office is full, so another is built.
+    for (let floor = 1; !placed.ok && floor <= next.floorsUnlocked; floor++) {
+      const plan = proposeRoom(next, floor, deskRoomFor('marketing'));
+      const built = plan ? buildRoom(next, { ...plan, type: deskRoomFor('marketing') }) : null;
+      if (built?.ok) {
+        next = built.state;
+        placed = autoPlaceFurniture(next, built.id!, deskFor('marketing'));
+      }
+    }
+    if (!placed.ok) throw new Error(placed.error);
+    s = placed.state;
+  }
+  return s;
+}
+
 /** An event of the player's, held by default, for a test to put in `state.ownEvents` (#535). */
 export const ownEventFixture = (over: Partial<OwnEvent> = {}): OwnEvent => ({
   id: 'ev-test', name: 'Test Concert', kind: 'concert', channelId: 'ch1', channelName: 'Test', venue: 'small', venueName: 'a small venue', hostId: null, broadcastOn: null, broadcastName: null, day: 0,
-  regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'held', result: null, review: null, ...over,
+  regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'held', result: null, review: null, team: null, ...over,
 });
 
 /**

@@ -308,6 +308,16 @@ export function unassign(draft: GameState, employeeId: Id): void {
     if (campaign.team.length === 0) draft.campaignHistory.push({ targetId: campaign.targetId, medium: campaign.medium, endDay: draft.day });
   }
   draft.campaigns = draft.campaigns.filter((c) => c.team.length > 0);
+  // A marketer who leaves the team of a planned event empties their place; a free marketer of the grade takes it in the next tick (#568).
+  for (const event of draft.ownEvents) {
+    if (event.status !== 'planned' || !event.team) continue;
+    for (const place of ['senior', 'medior', 'junior'] as const) {
+      if (event.team[place] !== employeeId) continue;
+      event.team[place] = null;
+      const name = draft.employees.find((e) => e.id === employeeId)?.name ?? 'A marketer';
+      addMessage(draft, 'warning', `${name} has left the team of “${event.name}”. A free ${place} marketer takes the place, or the event is called off on its day.`, undefined, 'marketing');
+    }
+  }
   const seller = draft.employees.find((e) => e.id === employeeId);
   if (seller?.brands?.length) addMessage(draft, 'warning', `${seller.name} no longer works on ${seller.brands.join(', ')}. Nobody does until a salesperson on brands takes over.`, undefined, 'sales');
   if (seller) {
