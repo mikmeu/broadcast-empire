@@ -143,8 +143,10 @@ describe('Penny points out the cables (0.17.0, #46)', () => {
     expect(mcr.say).not.toMatch(/lay themselves/);
     expect(STEPS[STEPS.indexOf(mcr) + 1]!.id).toBe('cables');
     expect(STEPS.find((line) => line.id === 'cables')!.say).toMatch(/Open Cables, in the menu/);
-    // The words changed in 0.24.0 and wait for a recording, as the two new lines do.
-    expect(TO_RECORD).toMatchObject({ mcr: 'changed', cables: 'new', 'cable-loose': 'new' });
+    // The words changed in 0.24.0; the recordings are in.
+    expect(TO_RECORD.mcr).toBeUndefined();
+    expect(TO_RECORD.cables).toBeUndefined();
+    expect(TO_RECORD['cable-loose']).toBeUndefined();
   });
 
   it('is told about a loose cable once a show has been on the air (#516)', () => {

@@ -89,6 +89,7 @@ function holdEvent(draft: GameState, event: OwnEvent): void {
   const prestige = !review && !event.team ? fullPrestige : fullPrestige <= 0 ? 0 : Math.max(1, Math.round(fullPrestige * share));
   draft.prestige += prestige;
   event.status = 'held';
+  draft.record.eventsHeld += 1;
   event.result = `${review ? `${GRADE_NAMES[grade!]}. ` : ''}Reputation up${host ? `, ${host.name} more famous` : ''}, ${prestige} prestige${second ? `. Broadcast on ${second.name}` : ''}${dropped ? `. Not broadcast on ${event.broadcastName}, which ${dropped}` : ''}.`;
   addHeadline(draft, `${channel.name} holds “${event.name}”, a ${spec.name.toLowerCase()} at ${event.venueName}${host ? `, presented by ${host.name}` : ''}${second ? `, broadcast on ${second.name}` : ''}.`);
   const shopBusy = !isOutside(event.venue) && isUnlocked(draft, 'merchandise') && shops(draft).length > 0 ? ' The gift shop is busier today and tomorrow.' : '';

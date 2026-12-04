@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { xpForLevel } from '../config/levels';
 import { FURNITURE, RENTABLE_ROOM_TYPES, ROOM_SIZES, STUDIO_REQUIREMENTS, furnitureSpec, ONE_DESK_ROOMS, RECEPTION, type FurnitureType, type RoomType } from '../config/office';
 import { deskSeats, peopleOnFloor } from '../office/layout';
 import { assignDesk, buildRoom, moveFurniture, seatGroup, seatTeams, sellFurniture, setRoomType, type ActionResult, buyLicense, createChannel, hire, placeFurniture, setChannelManager } from './actions';
@@ -229,7 +230,8 @@ describe('who sits where (Phase 13f)', () => {
       expect(workplacesIn(findRoom(s, id)!)).toEqual([]);
       expect(employeesWithDesk(s)).toEqual(employeesWithDesk(before));
       expect(error(assignDesk(s, staff(s, 'channelManager')[0]!.id, findRoom(s, id)!.furniture[0]!.id))).toMatch(/no place to work/);
-      expect(ok(autoPlaceFurniture(ok(autoPlaceFurniture(s, id, 'couch')), id, 'planter')).rooms.find((r) => r.roomId === id)!.furniture).toHaveLength(3);
+      // The couch opens at company level 6 (#520).
+      expect(ok(autoPlaceFurniture(ok(autoPlaceFurniture({ ...s, xp: xpForLevel(6) }, id, 'couch')), id, 'planter')).rooms.find((r) => r.roomId === id)!.furniture).toHaveLength(3);
     });
 
     it('is the only one a company has', () => {

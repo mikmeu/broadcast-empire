@@ -12,7 +12,7 @@ Everything Uncle Tabby and Penny Cash say in the tutorial, in the order a player
 
 ## To record
 
-6 lines wait for a recording. Until a file is in, the line is shown and not heard: `mcr.mp3` (new words), `cables.mp3` (new), `cable-loose.mp3` (new), `bore-out.mp3` (new), `host-contract.mp3` (new), `contract-case.mp3` (new). Each is marked below.
+Nothing: every line has its recording.
 
 ## The four voices
 
@@ -101,15 +101,13 @@ File: `equipment.mp3`
 
 ### 6. Master control
 
-File: `mcr.mp3`  
-**To record again: the words have changed.**
+File: `mcr.mp3`
 
 > A studio makes the programme. It still has to reach the antenna on the roof, and every channel goes out through a master control room: a long desk and a wall of monitors. Build one. A narrow room is enough. Then it has to be connected, and that is yours to do.
 
 ### 7. Cables
 
-File: `cables.mp3`  
-**To record: a new line.**
+File: `cables.mp3`
 
 > Open Cables, in the menu. Draw a line from the studio to master control, and from there to the antenna. Nothing travels on good intentions.
 
@@ -346,8 +344,7 @@ Said: The first time a channel has a license while the company has no master con
 ### 11. Something is not plugged in
 
 File: `cable-loose.mp3`  
-Said: The first time a cable is left to draw after a show has been on the air before: new equipment starts unconnected.  
-**To record: a new line.**
+Said: The first time a cable is left to draw after a show has been on the air before: new equipment starts unconnected.
 
 > Something is not plugged in. Look at Cables: whatever has no line is talking to itself.
 
@@ -445,8 +442,7 @@ Said: The first time one of the company’s hosts has signed with a rival and wo
 ### 25. Bored stiff
 
 File: `bore-out.mp3`  
-Said: The first time someone hands in their notice out of boredom.  
-**To record: a new line.**
+Said: The first time someone hands in their notice out of boredom.
 
 > Someone has handed in their notice. They have done the same work for years, and they are unhappy. Give them a new show, a new job or a promotion within the month, and they stay. It is on the Staff screen.
 
@@ -565,8 +561,7 @@ Said: The first time a game show or a reality show is on the air while Premium-r
 ### 42. A contract is nearly up
 
 File: `host-contract.mp3`  
-Said: The first time a host’s contract comes up for renewal.  
-**To record: a new line.**
+Said: The first time a host’s contract comes up for renewal.
 
 > A host’s contract is nearly up. Renew it, most likely for more pay, or let it run out and they leave at no cost. It is on the Staff screen.
 
@@ -580,8 +575,7 @@ Said: The first time one of the company’s shows is sued.
 ### 44. A contract case
 
 File: `contract-case.mp3`  
-Said: The first time a host contract ends up in court: a fired host sues you, or a rival lures a host away and you can sue it.  
-**To record: a new line.**
+Said: The first time a host contract ends up in court: a fired host sues you, or a rival lures a host away and you can sue it.
 
 > A broken contract can end in court. A host you fired early may sue you: settle, or take the chance. And when a rival lures a host away, a lawyer at a desk can sue it for you. Both are on the Finance screen.
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { xpForLevel } from '../config/levels';
 import { FURNITURE_ASSETS } from '../office/assets';
 import { deskSeats, peopleOnFloor, whereabouts } from '../office/layout';
 import { FURNITURE, RENTABLE_ROOM_TYPES, ROOM_TYPE_NAMES, STUDIO_REQUIREMENTS } from '../config/office';
@@ -49,7 +50,7 @@ describe('the management office (Phase 11c)', () => {
     expect(placeFurniture(s, 'D', 'workstation', 0, 0).ok).toBe(false);
     expect(placeFurniture(s, 'E', 'managerDesk', 0, 0).ok).toBe(false);
     expect(placeFurniture(s, 'D', 'managerDesk', 0, 0).ok).toBe(true);
-    expect(placeFurniture(s, 'D', 'couch', 0, 0).ok).toBe(true);
+    expect(placeFurniture({ ...s, xp: xpForLevel(6) }, 'D', 'couch', 0, 0).ok).toBe(true); // the couch opens at level 6 (#520)
     // The desk comes with its chair, and the manager sits on it.
     expect(FURNITURE_ASSETS.managerDesk.parts.some((p) => 'model' in p && p.model === 'deskChair')).toBe(true);
     expect(FURNITURE_ASSETS.managerDesk.spots).toHaveLength(1);

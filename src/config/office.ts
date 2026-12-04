@@ -296,6 +296,8 @@ export interface FurnitureSpec {
   note?: string;
   /** Not for sale until this technology is researched. */
   unlock?: TechId;
+  /** Not for sale until the company reaches this level (0.24.0, #520). Pieces placed before stay. */
+  level?: number;
   /** For a piece that is not on a line: the technologies that bring its tier 2, 3 and so on, in that order. */
   versions?: readonly TechId[];
   /** No longer sold. Pieces placed in older games stay where they are and can be sold. */
@@ -334,7 +336,7 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   planter: { name: 'Planter', about: 'A plant in a pot. It does nothing but make a room nicer.', cost: 150, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, comfort: true },
   tvScreen: { name: 'TV screen', about: 'A television for the canteen, tuned to your own channel, one hopes.', note: 'A new one eases boredom for a while', cost: 900, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
   radio: { name: 'Radio', about: 'A radio for the canteen.', note: 'A new one eases boredom for a while', cost: 200, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
-  couch: { name: 'Couch', about: 'Somewhere soft to sit: in the canteen, for visitors at reception, in a manager’s room or in the dressing room.', cost: 600, w: 2, h: 1, rooms: ['canteen', 'reception', 'managementOffice', 'ceoOffice', 'dressingRoom'], durable: true, comfort: true },
+  couch: { name: 'Couch', about: 'Somewhere soft to sit: in the canteen, for visitors at reception, in a manager’s room or in the dressing room.', cost: 600, w: 2, h: 1, rooms: ['canteen', 'reception', 'managementOffice', 'ceoOffice', 'dressingRoom'], durable: true, comfort: true, level: 6 },
   fridge: { name: 'Fridge', about: 'Keeps lunch cold. A canteen needs one.', cost: 700, w: 1, h: 1, rooms: ['canteen'], durable: true },
   counter: { name: 'Counter', about: 'A kitchen counter. A canteen needs one.', cost: 300, w: 1, h: 1, rooms: ['canteen'], durable: true },
   soapSet: { name: 'Soap opera decor', about: 'A pub of dark wood: the bar with its stools, a table by the window and a red curtain, where everybody meets every day. Soap operas are made on it.', note: 'The set of a soap opera studio', unlock: 'soapOperaFormat', cost: 12_000, w: 3, h: 2, rooms: ['tvSoapStudio'] },
@@ -380,9 +382,9 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   printer: { name: 'Printer', about: 'A big copier and printer, after the designer’s photo, for the posters and leaflets of your campaigns. With one in an office, every marketing campaign costs 10% less.', note: 'Campaigns −10%', cost: 3_500, w: 3, h: 1, rooms: ['office'], boosts: [{ kind: 'campaignCost', amount: DECOR.printer }] },
   filingCabinet: { name: 'Filing cabinet', about: 'A grey steel cabinet of three drawers with hanging files, after the designer’s photo. It keeps the paperwork out of sight and makes the room a little nicer.', cost: 250, w: 1, h: 1, rooms: DESK_ROOMS, durable: true, comfort: true },
   bin: { name: 'Bin', about: 'A waste paper bin. A room with one gets dirty a fifth more slowly.', note: 'Dirt −20%', cost: 30, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, boosts: [{ kind: 'dirt', amount: DECOR.bin }] },
-  dresser: { name: 'Dresser with certificates', about: 'A low cabinet of dark wood with the company’s framed certificates and a trophy on it. It makes the room a little nicer.', cost: 900, w: 2, h: 1, rooms: ['managementOffice', 'ceoOffice', 'reception', 'meetingRoom'], durable: true, comfort: true },
+  dresser: { name: 'Dresser with certificates', about: 'A low cabinet of dark wood with the company’s framed certificates and a trophy on it. It makes the room a little nicer.', cost: 900, w: 2, h: 1, rooms: ['managementOffice', 'ceoOffice', 'reception', 'meetingRoom'], durable: true, comfort: true, level: 10 },
   dishwasher: { name: 'Dishwasher', about: 'A dishwasher. A canteen with one gets dirty half as fast.', note: 'Canteen dirt −50%', cost: 1_400, w: 1, h: 1, rooms: ['canteen'], boosts: [{ kind: 'dirt', amount: DECOR.dishwasher, roomType: 'canteen' }] },
-  aquarium: { name: 'Aquarium', about: 'A tank of tropical fish among green plants, on a low white cabinet, after the designer’s photo. Watching them calms anyone down: it counts as much as three plants.', note: 'Comfort ×3', cost: 2_200, w: 2, h: 1, rooms: ['office', 'managementOffice', 'ceoOffice', 'reception', 'canteen', 'meetingRoom'], durable: true, comfort: 3 },
+  aquarium: { name: 'Aquarium', about: 'A tank of tropical fish among green plants, on a low white cabinet, after the designer’s photo. Watching them calms anyone down: it counts as much as three plants.', note: 'Comfort ×3', cost: 2_200, w: 2, h: 1, rooms: ['office', 'managementOffice', 'ceoOffice', 'reception', 'canteen', 'meetingRoom'], durable: true, comfort: 3, level: 13 },
   till: { name: 'Till', about: 'A counter with a cash register, where someone from Sales rings up what the shop sells. One person works here; the better their grade, the more they sell.', note: 'A place for one person', cost: 1_200, w: 2, h: 1, rooms: ['giftShop'], durable: true },
   shoppingBasket: { name: 'Shopping baskets', about: 'A stack of baskets by the door. A gift shop needs them before it opens.', cost: 100, w: 1, h: 1, rooms: ['giftShop'], durable: true },
   clothingRack: { name: 'Clothing rack', about: 'A rail of T-shirts and hoodies with the names of your shows and hosts.', note: 'Holds 50 clothes', cost: 600, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'clothes', units: 50 } },

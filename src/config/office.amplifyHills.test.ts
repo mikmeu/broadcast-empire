@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { xpForLevel } from '../config/levels';
 import { BUILDINGS, buildableAt, buildingFor, coreOf, coreSpace, hallOf, inRoom, onFloor, outerWalls, receptionOf, westOf, widthOf, type Rect } from './office';
 import { SITES } from '../office/sites';
 import { layoutOf, layoutOfMap } from '../office/townLayout';
@@ -201,7 +202,7 @@ describe('the save of a company in Amplify Hills (version 67)', () => {
   });
 
   it('moves the reception to the new hall, and puts its furniture in it again, each piece keeping its id', () => {
-    let s = before('highlands');
+    let s = { ...before('highlands'), xp: xpForLevel(10) }; // the couch and the dresser open at levels 6 and 10 (#520)
     for (const type of ['couch', 'planter', 'dresser'] as const) s = must(autoPlaceFurniture(s, 'reception', type));
     const was = s.rooms.find((r) => r.roomId === 'reception')!;
     const { state } = load(s, 66);

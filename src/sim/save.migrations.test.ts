@@ -10,7 +10,8 @@ import type { GameState, Person, Show } from './state';
 import { tick, advance } from './tick';
 import { AUTOMATION, DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
-import { xpForLevel } from '../config/levels';
+import { levelOf, xpForLevel } from '../config/levels';
+import { MILESTONE_LIST } from '../config/milestones';
 import { toDay } from './calendar';
 import { withoutRecordRooms, addMissingEquipment, autoPlaceFurniture } from './fixtures';
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
@@ -915,5 +916,52 @@ describe('saves from before events needed a marketing team (#568)', () => {
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.ownEvents.map((e) => e.team)).toEqual([null, null]);
     expect(advance(loaded.state, 2).ownEvents[0]!.status).toBe('held');
+  });
+});
+
+// Version 113 (0.24.0, #520).
+describe('saves from before the new milestones (#520)', () => {
+  const older = () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.record;
+    s.xp = 0;
+    s.level = 0;
+    s.milestones = [];
+    return s;
+  };
+
+  it('count what the old game still shows, and start the rest at 0', () => {
+    const s = older();
+    const host = s.employees.find((e: any) => e.role === 'host');
+    host.conduct = { since: 1, coachedUntil: null, cleared: true };
+    s.employees.push({ ...host, id: 'boss', role: 'manager', department: 'sales', contract: undefined });
+    s.ownEvents = [{ id: 'ev', status: 'held', review: null, day: 1 }, { id: 'ev2', status: 'planned', day: s.day + 9 }];
+    s.campaigns = [{ id: 'm1', medium: 'billboards' }];
+    s.campaignHistory = [{ targetId: 't', medium: 'virals', endDay: 1 }, { targetId: 't', medium: 'billboards', endDay: 2 }];
+    s.lawsuits = [{ id: 'l1', side: 'by' }];
+    const loaded = fromSaveFile({ version: 113, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.record).toEqual({ merchSold: 0, lawsuitsSettled: 0, eventsHeld: 1, campaignMedia: ['billboards', 'virals'], managersHired: ['sales'], suedRival: true, coachings: 1, gradeUps: [] });
+  });
+
+  it('give the new milestones a game has met on the day it loads, with their XP and without a message', () => {
+    const s = older();
+    s.listeners = 2_500_000;
+    s.helicopter = { id: 'h' };
+    const loaded = fromSaveFile({ version: 113, savedAt: 1, state: s as never });
+    const ids = loaded.state.milestones.map((m) => m.id);
+    expect(ids).toEqual(expect.arrayContaining(['audience2m', 'trafficHelicopter']));
+    expect(loaded.state.milestones.find((m) => m.id === 'audience2m')!.day).toBe(loaded.state.day);
+    expect(loaded.state.xp).toBe(MILESTONE_LIST.filter((m) => ids.includes(m.id)).reduce((sum, m) => sum + m.xp, 0));
+    expect(loaded.state.messages.some((m) => /Milestone reached: (Two million|Eye in the sky)/.test(m.text))).toBe(false);
+  });
+
+  it('never drop a company a level: XP is raised to what its level takes now', () => {
+    const s = older();
+    s.level = 12;
+    s.xp = 100;
+    const loaded = fromSaveFile({ version: 113, savedAt: 1, state: s as never });
+    expect(loaded.state.xp).toBeGreaterThanOrEqual(xpForLevel(12));
+    expect(levelOf(loaded.state.xp)).toBeGreaterThanOrEqual(12);
   });
 });

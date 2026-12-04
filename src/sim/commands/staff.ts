@@ -46,6 +46,7 @@ export function hire(state: GameState, candidateId: Id, shows: number = HOST_CON
     // A new salesperson goes to the job with fewer people, deals on a tie (0.21.0, #360).
     const salesJob = candidate.role === 'sales' ? (draft.employees.filter(onBrands).length < draft.employees.filter(onDeals).length ? 'brands' : 'deals') : undefined;
     const host = candidate.role === 'host';
+    if (candidate.role === 'manager' && department && !draft.record.managersHired.includes(department)) draft.record.managersHired.push(department);
     draft.employees.push({
       ...person,
       ...(salesJob && { salesJob }),
@@ -272,6 +273,7 @@ export function promote(state: GameState, employeeId: Id): ActionResult {
     delete employee.contract; // managers have none
     delete employee.seniority; // nor grades
     employee.department = department;
+    if (!draft.record.managersHired.includes(department)) draft.record.managersHired.push(department);
     employee.desk = null;
     employee.location = null;
     employee.salary = Math.max(employee.salary, salaryFor('manager', employee.skill, employee.fame, draft));
@@ -298,6 +300,7 @@ export function raiseGrade(draft: GameState, employee: Employee): string | null 
   const blocked = seniorityBlocker(employee);
   if (blocked) return blocked;
   employee.seniority = nextSeniority(employee)!;
+  if (!draft.record.gradeUps.includes(employee.seniority)) draft.record.gradeUps.push(employee.seniority);
   freshWork(draft, [employee.id]);
   employee.salary = Math.max(employee.salary, goingRate(employee, draft));
   return null;

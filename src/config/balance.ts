@@ -1753,6 +1753,24 @@ export const MILESTONES = {
   prestige: 100,
   /** Dividends paid for the three dividend milestones. */
   dividends: [1_000_000, 10_000_000, 100_000_000] as const,
+  // --- Added in 0.24.0 (#520) ---
+  /** TV viewers for "A million viewers"; listeners and viewers together for the two and three million. */
+  viewers: 1_000_000,
+  audience: [2_000_000, 3_000_000] as const,
+  /** Units of merchandise sold, for the six merchandise milestones. */
+  merch: [1_000, 5_000, 25_000, 150_000, 500_000, 2_000_000] as const,
+  /** Mediors, seniors, and the two sizes of "mediors or seniors". */
+  grades: { few: 5, many: 25, most: 50 },
+  /** The show contract that is the longest (HOST_CONTRACTS.lengths), and the fewest hosts for "every host on it". */
+  longContract: 500,
+  longContractHosts: 3,
+  /** Average morale and the staff it takes, for "good spirits" and "high spirits" (the 90 is `happyMorale`). */
+  morale: [{ staff: 10, morale: 70 }, { staff: 20, morale: 80 }] as const,
+  /** Events held, and lawsuits settled. */
+  events: [5, 10, 25] as const,
+  lawsuits: [1, 5, 25] as const,
+  /** What the company is worth (`companyValue`). */
+  value: [5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000] as const,
   /**
    * What Uncle Tabby sends for a level (XP.levelPay) is multiplied by this. Hard got 0.5 when the gift was €20,000 a
    * level; at €5,000 (#432) half was too little to get through the second year, so hard gets the full gift (#474).
@@ -1764,9 +1782,9 @@ export const MILESTONES = {
 
 export const COMPANY_XP = {
   /** Company XP in total at which levels 1 to 10 are reached (index 0 is level 1). */
-  totals: [30, 40, 70, 110, 170, 250, 350, 480, 640, 850] as readonly number[],
-  /** Past level 10 each step is this much bigger than the one before. */
-  growth: 1.25,
+  totals: [30, 40, 70, 110, 170, 250, 350, 700, 1000, 1400] as readonly number[],
+  /** Past level 10 each step is this much bigger than the one before. Levels 8 to 10 and this were slowed in 0.24.0 (#520): the new milestones add XP, and a game should reach level 11 around 1978 and level 13 around 1985. */
+  growth: 1.15,
   /** XP for a month that ends in the black (after the first profit, which is a milestone of its own). */
   blackMonth: 5,
   /** XP for each award the company wins. */

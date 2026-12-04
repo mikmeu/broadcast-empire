@@ -46,6 +46,7 @@ export function coachBlocker(state: GameState, host: Employee, desked: Desks): s
 export function startCoaching(draft: GameState, host: Employee, desked: Desks): void {
   const psychologist = freePsychologists(draft, desked)[0]!;
   host.conduct = { ...host.conduct!, coachedUntil: draft.day + PSYCHOLOGY.coachDays, coachId: psychologist.id };
+  draft.record.coachings += 1;
   addMessage(draft, 'info', `${psychologist.name} is coaching ${host.name} for ${PSYCHOLOGY.coachDays} days, until ${formatDate(host.conduct.coachedUntil!)}. ${host.name} stays on the air.`, undefined, 'staff', 'production', 'staffNews');
 }
 

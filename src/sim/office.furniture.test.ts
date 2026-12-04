@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { xpForLevel } from '../config/levels';
 import { DAYS_PER_YEAR, FURNITURE_WORTH } from '../config/balance';
 import { CORE, FLOOR, FURNITURE, RECEPTION, type RoomType } from '../config/office';
 import { buildRoom, moveFurniture, placeFurniture, reshapeRoom, rotateFurniture, sellFurniture, upgradeEquipment, type ActionResult } from './actions';
@@ -170,7 +171,7 @@ describe('furniture and the room panel (Phase 13e)', () => {
       placed = ok(placeFurniture(placed, id, 'planter', 2, 4));
       // A couch beside the door that would lie across it when turned.
       const { s: manager, id: office } = withRoom('managementOffice');
-      const couch = ok(placeFurniture(manager, office, 'couch', 3, 3));
+      const couch = ok(placeFurniture({ ...manager, xp: xpForLevel(6) }, office, 'couch', 3, 3)); // the couch opens at level 6 (#520)
       expect(error(rotateFurniture(couch, office, pieces(couch, office)[0]!.id))).toMatch(/no room to turn/);
     });
 

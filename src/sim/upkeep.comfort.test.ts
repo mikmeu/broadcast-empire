@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { xpForLevel } from '../config/levels';
 import { BARE, COMFORT, MORALE } from '../config/balance';
 import type { FurnitureType, RoomType } from '../config/office';
 import { setRoomType, type ActionResult } from './actions';
@@ -45,7 +46,7 @@ describe('comfort', () => {
 
   it('a couch, a TV and a radio in the canteen count for everyone it has a seat for', () => {
     // One table: a seat for some, not for all.
-    let s = ok(addMissingEquipment(rent(station(), 'G', 'canteen'), 'G'));
+    let s = ok(addMissingEquipment(rent({ ...station(), xp: xpForLevel(6) }, 'G', 'canteen'), 'G')); // the couch opens at level 6 (#520)
     const share = canteenCoverage(s);
     expect(share).toBeGreaterThan(0);
     expect(share).toBeLessThan(1);
@@ -113,7 +114,7 @@ describe('a bare room (#515)', () => {
 
   it('counts an aquarium as both comfort points', () => {
     const { s, office, room } = bareStation();
-    const withAquarium = place(s, office, 'aquarium', 'bin');
+    const withAquarium = place({ ...s, xp: xpForLevel(13) }, office, 'aquarium', 'bin'); // the aquarium opens at level 13 (#520)
     expect(bareness(withAquarium.rooms.find((r) => r.roomId === room.roomId)!)).toEqual({ comfort: 0, bin: false });
   });
 

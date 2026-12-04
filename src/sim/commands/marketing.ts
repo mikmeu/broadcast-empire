@@ -89,6 +89,7 @@ export function launchCampaign(draft: GameState, input: CampaignInput): { id: Id
     id, name: input.name.trim(), targetId: input.targetId, medium: input.medium, regions: [...input.regions], team: [...input.team], dailyBudget: input.dailyBudget,
     startDay: draft.day, endDay: draft.day + input.weeks * 7, weeks: input.weeks, expected: { low: forecast.low, high: forecast.high }, result: drawResult(draft, id, input.medium),
   });
+  if (!draft.record.campaignMedia.includes(input.medium)) draft.record.campaignMedia.push(input.medium);
   freshWork(draft, input.team);
   return { id };
 }

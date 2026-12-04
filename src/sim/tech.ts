@@ -2,6 +2,7 @@
 // equipment tiers. Rivals always use the tier that is current for the year.
 
 import { DAYS_PER_YEAR, FURNITURE_WORTH, RESEARCH, TIERS } from '../config/balance';
+import { levelOf } from '../config/levels';
 import { getGenre, type GenreId } from '../config/genres';
 import { furnitureSpec, STUDIO_REQUIREMENTS, type FurnitureType } from '../config/office';
 import { DECADES, TECHS, getTech, unlockingTech, type Tech, type TechEffects, type TechId, type TechLine } from '../config/tech';
@@ -106,6 +107,7 @@ export function saleBlocker(state: GameState, type: FurnitureType): string | nul
   const spec = furnitureSpec(type);
   if (spec.retired) return `The ${spec.name.toLowerCase()} is no longer sold.`;
   if (spec.unlock && !ownsTech(state, spec.unlock)) return `Research ${getTech(spec.unlock).name} first.`;
+  if (spec.level && levelOf(state.xp) < spec.level) return `Opens at company level ${spec.level}.`;
   return null;
 }
 

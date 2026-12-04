@@ -386,10 +386,12 @@ describe('the test players train, coach and promote (#455)', () => {
     const show = s.shows.find((sh) => s.employees.find((e) => e.id === sh.hostId)?.name === 'Star Host')!;
     expect(show).toBeDefined();
     const before = start.shows.find((sh) => sh.id === show.id)!;
-    expect(s.employees.some((e) => e.id === before.hostId)).toBe(false);
+    // One host in five holds the company to the contract (#551): paid to its end, off the air, and no fine. Which one it is follows from the game's ids, so a change to the pace of the game (#520) can move it.
+    const old = s.employees.find((e) => e.id === before.hostId);
+    expect(old === undefined || old.contract?.held === true).toBe(true);
     expect(s.channels.some((c) => c.schedule.includes(show.id))).toBe(true);
     const next = tryDays(growthBot, s, 2, () => false, [star]);
-    expect(next.ledger.severance > 0 || next.monthlyReports.some((r) => r.severance > 0)).toBe(true);
+    expect(old !== undefined || next.ledger.severance > 0 || next.monthlyReports.some((r) => r.severance > 0)).toBe(true);
   }, 120_000);
 
   it('promotes a strong production person to head of production, and the show is covered again', () => {

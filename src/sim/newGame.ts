@@ -79,6 +79,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     campaigns: [],
     promotion: {},
     campaignHistory: [],
+    record: { merchSold: 0, lawsuitsSettled: 0, eventsHeld: 0, campaignMedia: [], managersHired: [], suedRival: false, coachings: 0, gradeUps: [] },
     loan: null,
     floorsUnlocked: 1,
     licensesIssued: initialIssued(0),
