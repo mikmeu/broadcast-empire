@@ -827,3 +827,18 @@ describe('saves from before host contracts (#550)', () => {
     expect(loaded.state.messages.filter((m) => m.text.startsWith('Hosts have contracts now'))).toHaveLength(1);
   });
 });
+
+// Version 105 (0.24.0, #551).
+describe('saves from before contract fines (#551)', () => {
+  it('get a ledger line for fines received, on the ledger and every monthly report, and no host is held', () => {
+    const state = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete state.ledger.contractFines;
+    state.monthlyReports = [{ ...state.ledger, year: 1970, month: 1, net: 0, balance: 0 }];
+    delete state.monthlyReports[0].contractFines;
+    const loaded = fromSaveFile({ version: 104, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ledger.contractFines).toBe(0);
+    expect(loaded.state.monthlyReports[0]!.contractFines).toBe(0);
+    expect(loaded.state.employees.some((e) => e.contract?.held)).toBe(false);
+  });
+});

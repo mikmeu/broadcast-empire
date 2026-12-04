@@ -69,7 +69,7 @@ export function needsAttention(game: GameState, employee: Employee): boolean {
   if (employee.role === 'host')
     return (
       isUnsafe(employee) ||
-      (showLoad(game, employee.id) === 0 && employee.talentUntil == null) ||
+      (showLoad(game, employee.id) === 0 && employee.talentUntil == null && !employee.contract?.held) ||
       game.poachOffers.some((offer) => offer.hostId === employee.id) ||
       game.awards.raises.some((request) => request.hostId === employee.id) ||
       employee.leaving !== null

@@ -28,7 +28,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 104;
+export const SAVE_VERSION = 105;
 
 export interface SaveFile {
   version: number;
@@ -1181,6 +1181,13 @@ const MIGRATIONS: Record<number, Migration> = {
     if (hosts.length > 0) {
       addMessage(s, 'info', 'Hosts have contracts now: 90, 180, 365 or 500 shows, a show a day. Fourteen days before one ends, the host asks for new terms, most often more pay. Renew it on the Staff screen, or let it run out and they leave at no cost. Yours have been given a year at most, their ends spread over it. An HR manager can renew them for you.', undefined, 'staff');
     }
+    return s;
+  },
+  // Breaking a host's contract (0.24.0, #551): a ledger line for the fines hosts pay you. No host is held to a contract in an old game.
+  104: (old) => {
+    const s = structuredClone(old) as any;
+    s.ledger.contractFines ??= 0;
+    for (const report of s.monthlyReports ?? []) report.contractFines ??= 0;
     return s;
   },
 };

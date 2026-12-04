@@ -203,7 +203,8 @@ export function outlook(state: GameState): { income: number; sponsors: number; f
 export function monthlyNet(ledger: Ledger): number {
   return (
     ledger.revenue +
-    ledger.gifts -
+    ledger.gifts +
+    ledger.contractFines -
     bills(ledger) -
     ledger.purchases -
     ledger.severance -

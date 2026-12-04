@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { HOST_CONTRACTS } from '../config/balance';
-import { endContract, hire, promote, renewContract, type ActionResult } from './actions';
+import { HOST_CONTRACTS, SEVERANCE_MONTHS } from '../config/balance';
+import { endContract, fire, hire, promote, renewContract, setBackupHost, updateShow, type ActionResult } from './actions';
+import { backupBlocker } from './backup';
 import { sensibleBot } from './bots';
-import { askFor, contractsToRenew, payForLength, runHostContracts, showsLeft } from './hostContracts';
+import { hostTaken } from './broadcast';
+import { askFor, breakFine, contractsToRenew, holds, payForLength, runHostContracts, showsLeft } from './hostContracts';
 import { createInitialState } from './newGame';
+import { rivalPoachAttempt } from './poaching';
+import { Rng } from './rng';
+import { freeHands } from './staffing';
+import { talentBlocker, trainingBlocker } from './staff';
+import { thoughtsOf } from './thoughts';
 import type { GameState } from './state';
 import { getGenre, hasHost } from '../config/genres';
 import { advance, tick } from './tick';
@@ -129,5 +136,128 @@ describe('host contracts (#550)', () => {
 
   it('a new game starts with the HR switch off', () => {
     expect(createInitialState(1).automation.contracts).toBe(false);
+  });
+});
+
+describe('breaking a host contract (#551)', () => {
+  /** A station whose first host has `left` shows left and a pay of 3,000, on a day where the hold chance comes out as asked. */
+  function withHost(left: number, held: boolean) {
+    for (let i = 0; i < 200; i++) {
+      const s = station();
+      s.day += i;
+      s.money = 1_000_000;
+      const host = hostOf(s);
+      host.salary = 3_000;
+      host.leaving = null;
+      host.contract = { shows: 365, endsOn: s.day + left };
+      if (holds(s, host) === held) return { s, host };
+    }
+    throw new Error('no such day');
+  }
+
+  it('the fine is half the pay for the shows left, at most six months of pay, and nothing without a contract or past its end', () => {
+    const s = station();
+    const host = hostOf(s);
+    host.salary = 3_000;
+    host.contract = { shows: 365, endsOn: s.day + 60 };
+    expect(breakFine(host, s.day)).toBe(3_000);
+    expect(breakFine(host, s.day + 30)).toBe(1_500);
+    host.contract.endsOn = s.day + 400;
+    expect(breakFine(host, s.day)).toBe(3_000 * HOST_CONTRACTS.breakMaxMonths);
+    expect(breakFine(host, s.day + 400)).toBe(0);
+    expect(breakFine(host, s.day + 500)).toBe(0);
+    delete host.contract;
+    expect(breakFine(host, s.day)).toBe(0);
+  });
+
+  it('a host with fewer shows left than the notice period never holds you to the contract', () => {
+    const s = station();
+    const host = hostOf(s);
+    host.contract = { shows: 365, endsOn: s.day + HOST_CONTRACTS.noticeDays - 1 };
+    for (let i = 0; i < 100; i++, s.day++, host.contract.endsOn++) expect(holds(s, host)).toBe(false);
+  });
+
+  it('about one host in five holds you to the contract', () => {
+    const s = station();
+    const host = hostOf(s);
+    host.contract = { shows: 365, endsOn: s.day + 500 };
+    let held = 0;
+    for (let i = 0; i < 1_000; i++, s.day++, host.contract.endsOn++) if (holds(s, host)) held++;
+    expect(held).toBeGreaterThan(150);
+    expect(held).toBeLessThan(250);
+  });
+
+  it('firing within the contract costs the fine and a month of severance, booked as severance', () => {
+    const { s, host } = withHost(60, false);
+    const fired = ok(fire(s, host.id));
+    expect(fired.employees.some((e) => e.id === host.id)).toBe(false);
+    expect(s.money - fired.money).toBe(3_000 + 3_000 * SEVERANCE_MONTHS);
+    expect(fired.ledger.severance).toBe(3_000 + 3_000 * SEVERANCE_MONTHS);
+  });
+
+  it('a host who holds you to it comes off their shows, is paid to the end, presents nothing, and cannot be fired', () => {
+    const { s, host } = withHost(60, true);
+    expect(s.shows.some((x) => x.hostId === host.id)).toBe(true);
+    const held = ok(fire(s, host.id));
+    const same = held.employees.find((e) => e.id === host.id)!;
+    expect(same.contract!.held).toBe(true);
+    expect(held.money).toBe(s.money);
+    expect(held.shows.some((x) => x.hostId === host.id)).toBe(false);
+    expect(held.messages.some((m) => m.text.includes('holds you to their contract'))).toBe(true);
+    expect(fire(held, host.id).ok).toBe(false);
+    expect(contractsToRenew({ ...held, employees: [{ ...same, contract: { ...same.contract!, ask: 3_000 } }] } as GameState)).toHaveLength(0);
+    // Paid until the last day, then gone, with no renewal asked.
+    const later = advance(held, 59);
+    expect(later.employees.some((e) => e.id === host.id)).toBe(true);
+    expect(later.employees.find((e) => e.id === host.id)!.contract!.ask).toBeUndefined();
+    const over = advance(held, 61);
+    expect(over.employees.some((e) => e.id === host.id)).toBe(false);
+  });
+
+  it('a host with a contract nearly over cannot hold you to it; one for cause costs no fine; one without a contract costs severance only', () => {
+    const { s, host } = withHost(5, false);
+    const near = ok(fire(s, host.id));
+    expect(s.money - near.money).toBe(Math.round(3_000 * 5 * 0.5 / 30) + 3_000 * SEVERANCE_MONTHS);
+    const loose = structuredClone(s);
+    delete loose.employees.find((e) => e.id === host.id)!.contract;
+    expect(loose.money - ok(fire(loose, host.id)).money).toBe(3_000 * SEVERANCE_MONTHS);
+  });
+
+  describe('a held host does nothing else', () => {
+    const held = () => {
+      const { s, host } = withHost(100, true);
+      const done = ok(fire(s, host.id));
+      return { s: done, host: done.employees.find((e) => e.id === host.id)! };
+    };
+
+    it('cannot present a show or sit on a jury, be a back-up, or go on a course, into the talent programme or be promoted', () => {
+      const { s, host } = held();
+      const show = s.shows.find((x) => x.hostId === null)!;
+      const result = updateShow(s, show.id, { name: show.name, genre: show.genre, hostId: host.id, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, studioId: show.studioId });
+      expect(result.ok).toBe(false);
+      expect(!result.ok && result.error).toMatch(/held to their contract/);
+      expect(hostTaken(s, host)).toBe(true);
+      const other = s.employees.find((e) => e.role === 'host' && e.id !== host.id);
+      if (other) {
+        expect(setBackupHost(s, other.id, host.id).ok).toBe(false);
+        other.backupId = host.id;
+        expect(backupBlocker(s, other)).toMatch(/held to their contract/);
+      }
+      for (const blocker of [trainingBlocker(s, host), talentBlocker(s, host)]) expect(blocker).toMatch(/held to their contract/);
+      expect(freeHands(s).some((f) => f.employee.id === host.id)).toBe(false);
+    });
+
+    it('is not poached and has a thought of their own', () => {
+      const { s, host } = held();
+      host.fame = 90;
+      host.courtedOn = null;
+      for (let i = 0; i < 30; i++) {
+        s.poachOffers = [];
+        rivalPoachAttempt(s, new Rng(i));
+        expect(s.poachOffers.some((o) => o.hostId === host.id)).toBe(false);
+      }
+      expect(thoughtsOf(s, host).some((t) => t.kind === 'held')).toBe(true);
+      expect(thoughtsOf(s, host).some((t) => t.kind === 'noShow')).toBe(false);
+    });
   });
 });

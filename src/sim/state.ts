@@ -220,6 +220,8 @@ export interface HostContract {
   endsOn: number;
   ask?: number;
   ending?: true;
+  /** Set when you fired the host within the contract and they held you to it (0.24.0, #551): paid to `endsOn`, presenting nothing. */
+  held?: true;
 }
 
 /** The state of a host who is unsafe to work with, or was (see `Employee.conduct`). */
@@ -1111,6 +1113,8 @@ export interface Ledger {
   dividends: number;
   /** What Uncle Tabby sent for milestones: not income from the business, but it is money in. */
   gifts: number;
+  /** What hosts paid you for leaving for a rival within their contract (0.24.0, #551): money in, but not revenue. */
+  contractFines: number;
 }
 
 export interface MonthlyReport extends Ledger {
@@ -1440,6 +1444,7 @@ export const emptyLedger = (): Ledger => ({
   helicopter: 0,
   dividends: 0,
   gifts: 0,
+  contractFines: 0,
 });
 
 /** Returns a fresh id and advances the counter. Only call on a draft state. */

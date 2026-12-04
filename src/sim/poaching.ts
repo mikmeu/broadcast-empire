@@ -2,7 +2,7 @@
 // player's famous hosts an offer, and the player can sign a rival's host.
 
 import { HOST_CONTRACTS, MORALE, POACH, PRESTIGE } from '../config/balance';
-import { newContract } from './hostContracts';
+import { breakFine, newContract } from './hostContracts';
 import { getGenre, hasHost, type GenreId } from '../config/genres';
 import { formatDate } from './calendar';
 import { channelRegions } from './broadcast';
@@ -59,7 +59,7 @@ export function rivalPoachAttempt(draft: GameState, rng: Rng): void {
   const cut = 1 - PRESTIGE.poachCut * prestigePull(draft);
   if (draft.poachOffers.length > 0 || roll >= POACH.monthlyChance * 2 * cut) return;
   // A host whose offer you matched is left alone for a while, by every rival.
-  const targets = draft.employees.filter((e) => e.role === 'host' && e.fame >= POACH.minFame && !e.leaving && (e.courtedOn == null || e.courtedOn + POACH.restDays <= draft.day));
+  const targets = draft.employees.filter((e) => e.role === 'host' && e.fame >= POACH.minFame && !e.leaving && !e.contract?.held && (e.courtedOn == null || e.courtedOn + POACH.restDays <= draft.day));
   if (targets.length === 0) return;
   const aiming = draft.rivals
     .filter((r) => rivalStance(r) !== 'ignores' && canAfford(r, 0))
@@ -215,7 +215,14 @@ export function hostLeaves(draft: GameState, hostId: string): void {
   }
   if (!rival) return;
   const show = joinRival(rival, host.name, host.fame, hostMedium(host.specialties));
-  addMessage(draft, 'danger', `${host.name} has left for ${rival.name}${show ? ` and now presents “${show.name}”` : ''}.${draft.shows.some((s) => s.hostId === null && hasHost(getGenre(s.genre))) ? ' A show of yours has no host now.' : ''}`, undefined, undefined, 'staff');
+  // A host who leaves within their contract pays you for the shows left on it (0.24.0, #551). The rival's money is not touched.
+  const fine = breakFine(host, draft.day);
+  if (fine > 0) {
+    draft.money += fine;
+    draft.ledger.contractFines += fine;
+  }
+  const paid = fine > 0 ? ` They broke their contract and pay you ${formatEuro(fine)}.` : '';
+  addMessage(draft, 'danger', `${host.name} has left for ${rival.name}${show ? ` and now presents “${show.name}”` : ''}.${paid}${draft.shows.some((s) => s.hostId === null && hasHost(getGenre(s.genre))) ? ' A show of yours has no host now.' : ''}`, undefined, undefined, 'staff');
 }
 
 /** Daily: hosts whose offer wasn't matched in time give notice, and those whose notice is over leave. */
