@@ -86,7 +86,8 @@ describe('a first licence at home outside Coaxia (#428, #429, #487)', () => {
     const state = playAt(home, 42, growthBot, THREE_YEARS, 'easy');
     expect(state.bankrupt).toBe(false);
     expect(state.day).toBe(THREE_YEARS);
-  });
+    // A whole three-year game: on CI it ran 14 to 15 seconds of the 15 allowed (the host contracts of #550 take 3 ms of it, measured).
+  }, 40_000);
 
   it.each(HOMES)('the plan for %s reaches more of its own people than Bot FM’s plan, or as many', (home) => {
     const reached = (plan: readonly string[]) =>
