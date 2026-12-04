@@ -180,6 +180,7 @@ export function FinanceScreen() {
 /** What a case is called in the first column (0.24.0, #552): a show, a host who was fired, or the rival you are suing. */
 function caseName(game: GameState, lawsuit: Lawsuit): string {
   if (lawsuit.source !== 'contract') return lawsuit.showName;
+  if (lawsuit.side !== 'by' && lawsuit.rivalId) return `${game.rivals.find((r) => r.id === lawsuit.rivalId)?.name ?? 'A rival'} v. you (${lawsuit.showName})`;
   if (lawsuit.side !== 'by') return `${lawsuit.showName} (fired)`;
   return `You v. ${game.rivals.find((r) => r.id === lawsuit.rivalId)?.name ?? 'a rival'} (${lawsuit.showName})`;
 }

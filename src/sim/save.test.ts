@@ -34,4 +34,10 @@ describe('save migrations', () => {
     expect(state.seed).toBe(7);
     expect(state.candidates.length).toBeGreaterThan(0);
   });
+
+  it('loads a version 106 save with no agreed hosts (#553)', () => {
+    const { agreedHosts: _gone, ...old } = createInitialState(1);
+    const { state } = fromSaveFile({ version: 106, savedAt: 5, state: old });
+    expect(state.agreedHosts).toEqual([]);
+  });
 });

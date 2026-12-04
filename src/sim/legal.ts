@@ -17,7 +17,7 @@ import type { From } from './inbox';
 import type { Desks } from './office';
 import { Rng } from './rng';
 import { helperRate } from './upkeep';
-import { addMessage, newId, type ContractClaim, type Employee, type GameState, type Id, type Lawsuit, type LawsuitSource, type Show } from './state';
+import { addMessage, newId, type ContractClaim, type Employee, type GameState, type Id, type Lawsuit, type LawsuitSource, type Rival, type Show } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -145,6 +145,23 @@ export function maybeSued(draft: GameState, host: Employee): void {
   fileContractCase(draft, host.name, claim);
 }
 
+/** Opens a case against the company by a rival whose host it signed within their contract (0.24.0, #553). If the rival wins, or you settle, it gets the money. */
+export function fileRivalCase(draft: GameState, rival: Pick<Rival, 'id' | 'name'>, hostName: string, claim: number): void {
+  const lawsuit: Lawsuit = { id: newId(draft, 'ls'), showId: null, showName: hostName, source: 'contract', rivalId: rival.id, claim, filedOn: draft.day, courtOn: draft.day + LEGAL.courtDays, channelId: null };
+  draft.lawsuits.push(lawsuit);
+  addMessage(
+    draft,
+    'danger',
+    `${rival.name} is suing you over ${hostName}, who was still under contract: they claim ${formatEuro(claim)}. The case is heard on ${formatDate(lawsuit.courtOn)}. Settle before then, or go to court and take the chance. Settling and the lawsuits are on the Finance screen.`,
+    undefined,
+    'finance',
+    fromLegal(null),
+  );
+}
+
+/** Who brought a contract case against you: the host (a fired one) or the rival (one signed within their contract). */
+const claimant = (draft: GameState, lawsuit: Lawsuit) => (lawsuit.rivalId ? (draft.rivals.find((r) => r.id === lawsuit.rivalId)?.name ?? 'The rival') : lawsuit.showName);
+
 /** A claim on the rival a host left for, open for LEGAL.contract.claimDays (0.24.0, #552). */
 export function openClaim(draft: GameState, hostName: string, rivalId: Id, claim: number): ContractClaim | null {
   if (claim <= 0) return null;
@@ -203,12 +220,16 @@ export function hearLawsuits(draft: GameState, desked: Desks): void {
     }
     const lost = draw < lossChance(draft, desked);
     if (lawsuit.source === 'contract') {
+      const rival = lawsuit.rivalId ? draft.rivals.find((r) => r.id === lawsuit.rivalId) : undefined;
+      if (lawsuit.rivalId && !rival) continue; // taken over by the court day: the case is dropped and costs nothing
+      const who = claimant(draft, lawsuit);
       if (lost) {
         spend(draft, lostCost(lawsuit), 'legal');
-        addMessage(draft, 'danger', `We lost the case brought by ${lawsuit.showName}. The court gave the ${formatEuro(lawsuit.claim)} claim and ${formatEuro(lawsuit.claim * LEGAL.costs)} in costs against us.`, undefined, 'finance', fromLegal(null));
+        if (rival) rival.money += lawsuit.claim;
+        addMessage(draft, 'danger', `We lost the case brought by ${who}. The court gave the ${formatEuro(lawsuit.claim)} claim and ${formatEuro(lawsuit.claim * LEGAL.costs)} in costs against us.`, undefined, 'finance', fromLegal(null));
       } else {
         spend(draft, wonCost(lawsuit), 'legal');
-        addMessage(draft, 'good', `We won the case brought by ${lawsuit.showName}. The claim was thrown out; the costs were ${formatEuro(lawsuit.claim * LEGAL.costs)}.`, undefined, 'finance', fromLegal(null));
+        addMessage(draft, 'good', `We won the case brought by ${who}. The claim was thrown out; the costs were ${formatEuro(lawsuit.claim * LEGAL.costs)}.`, undefined, 'finance', fromLegal(null));
       }
     } else if (lost) {
       spend(draft, lostCost(lawsuit), 'legal');
@@ -240,6 +261,8 @@ export function settleLawsuit(draft: GameState, lawsuitId: Id, desked: Desks): {
   const price = settlement(draft, desked, lawsuit);
   if (draft.money < price) return { error: `Not enough money (${formatEuro(price)} needed).` };
   spend(draft, price, 'legal');
+  const rival = lawsuit.rivalId ? draft.rivals.find((r) => r.id === lawsuit.rivalId) : undefined;
+  if (rival) rival.money += price;
   draft.lawsuits = draft.lawsuits.filter((l) => l.id !== lawsuitId);
   addMessage(draft, 'info', `The case against ${lawsuit.source === 'contract' ? lawsuit.showName : `“${lawsuit.showName}”`} is settled for ${formatEuro(price)}.`, undefined, 'finance', fromLegal(lawsuit.channelId));
 }
