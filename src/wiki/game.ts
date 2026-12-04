@@ -1071,6 +1071,7 @@ export const GAME_ARTICLES = {
           `Fire a host before the contract ends and you pay a fine, ${percent(HOST_CONTRACTS.breakShare)} of their pay for the shows left, at most ${HOST_CONTRACTS.breakMaxMonths} months of pay, and a month of severance on top. A host who is unsafe to work with goes for cause, and costs nothing.`,
           `With ${HOST_CONTRACTS.noticeDays} shows or more left, one host in five holds you to the contract instead. You pay them until the last day, and they present nothing: they come off their shows, cannot be a back-up or go on a course, and cannot be fired. Then they leave, and nothing is asked for.`,
           'A host who leaves for a rival before the end pays you the same kind of fine, for the shows left on the day they go. It comes in as “Contract fines received” in the Finance window, apart from your revenue.',
+          'A fired host may also sue you for the same again, and a rival that lures a host away can be sued by you: see [[lawsuits]].',
         ],
       },
       {
@@ -2544,7 +2545,7 @@ export const GAME_ARTICLES = {
     category: 'money',
     summary: 'Why your shows get sued, what a lost case costs, and how lawyers help.',
     facts: [
-      ['Sued for', 'Libel (talk, news) or an injury (reality TV)'],
+      ['Sued for', 'Libel (talk, news), an injury (reality TV) or breach of a host contract'],
       ['Heard', `${LEGAL.courtDays} days after it is filed`],
       ['Settle for', `${percent(LEGAL.settle.alone)} of the claim, ${percent(LEGAL.settle.lawyer)} with a lawyer`],
     ],
@@ -2564,6 +2565,13 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'Contract cases',
+        body: [
+          `A host you fire before their contract ends may sue you: ${percent(LEGAL.contract.sueChance)} do, when ${HOST_CONTRACTS.noticeDays} shows or more are left and they do not hold you to it ([[host-contracts]]). They claim the same again as the fine, so a lost case comes to the full pay for the shows left, and ${percent(LEGAL.costs)} in costs. You can settle or go to court, as with any case. It costs the channel no reputation.`,
+          `When a rival lures a host away within their contract ([[poaching]]), you can sue it for ${LEGAL.contract.claimDays} days, with a lawyer at a desk. The claim is the fine the host paid you. The case is heard ${LEGAL.courtDays} days later, and you win ${percent(1 - LEGAL.loss + LEGAL.lawyerCut)} of them with one lawyer, ${percent(1 - LEGAL.loss + 2 * LEGAL.lawyerCut)} with two (for lawyers who are at their best). The rival pays from its own money, never more than it has, and it is booked as “Contract fines received”. Lose and you pay ${percent(LEGAL.costs)} of the claim in costs. You cannot settle a case you brought, and one against a rival that has been taken over is dropped.`,
+        ],
+      },
+      {
         heading: 'Lawyers',
         body: [
           `A lawyer works at a workstation in an office ([[staff]]). Each one at a desk takes ${LEGAL.lawyerCut * 100} points off the chance of losing, down to ${percent(LEGAL.minLoss)}, and no more than ${LEGAL.lawyers} lawyers count. A weaker or unhappy lawyer helps less ([[morale]]). Lawyers belong to the support staff.`,
@@ -2577,7 +2585,7 @@ export const GAME_ARTICLES = {
         ],
       },
     ],
-    seeAlso: ['shows', 'staff', 'money'],
+    seeAlso: ['shows', 'staff', 'money', 'host-contracts', 'poaching'],
   },
 
   dividends: {

@@ -842,3 +842,14 @@ describe('saves from before contract fines (#551)', () => {
     expect(loaded.state.employees.some((e) => e.contract?.held)).toBe(false);
   });
 });
+
+// Version 106 (0.24.0, #552).
+describe('saves from before contract cases (#552)', () => {
+  it('get an empty list of claims on rivals', () => {
+    const state = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete state.contractClaims;
+    const loaded = fromSaveFile({ version: 105, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.contractClaims).toEqual([]);
+  });
+});

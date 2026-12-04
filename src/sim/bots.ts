@@ -57,6 +57,7 @@ import {
   rewriteShow,
   scheduleShow,
   settleCase,
+  sueRival,
   planEvent,
   bookThemeWeek,
   setChannelManager,
@@ -110,7 +111,7 @@ import { channelRegionRevenue, keptRegions, takeoversForSale, takeoverTerms, wea
 import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findFreeSpot, needsDesk, wearsOut } from './office';
 import { masterControlRoom, withEveryCable } from './control';
 import { candidatePlans, proposeBeside, proposeRoom, roomError } from './rooms';
-import { lossChance, settlement } from './legal';
+import { lossChance, settlement, winChance } from './legal';
 import { isCoached, unsafeHost } from './conduct';
 import { showListeners, sponsorRefusal } from './sales';
 import { fairPrice, onDemandTitles, roundPrice, serverRacks } from './streaming';
@@ -1157,8 +1158,11 @@ function defendShows(state: GameState): GameState {
   }
   const desked = employeesWithDesk(s);
   for (const lawsuit of s.lawsuits) {
+    if (lawsuit.side === 'by') continue; // a case it brought goes to court
     if (lossChance(s, desked) > 0.5 && s.money > settlement(s, desked, lawsuit) * 2) s = attempt(s, (x) => settleCase(x, lawsuit.id));
   }
+  // It sues the rival that lured a host away while its chance of winning is above a half (#552).
+  if (winChance(s, desked) > 0.5) for (const claim of s.contractClaims) s = attempt(s, (x) => sueRival(x, claim.id));
   return s;
 }
 

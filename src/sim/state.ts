@@ -433,18 +433,32 @@ export interface Merchandise {
   deliveries: Deliveries;
 }
 
+/** A claim on a rival whose offer took a host away within their contract (0.24.0, #552). With a lawyer at a desk it can be sued for until `until`. */
+export interface ContractClaim {
+  id: Id;
+  hostName: string;
+  rivalId: Id;
+  claim: number;
+  until: number;
+}
+
 /** careful: fewer lawsuits and a smaller audience; bold: more of both. See LEGAL in config/balance.ts. */
 export type Tone = 'careful' | 'normal' | 'bold';
 
 /** What a lawsuit is about (0.19.0). Music copyright and the regulator's fines add theirs here. */
-export type LawsuitSource = 'libel' | 'injury';
+export type LawsuitSource = 'libel' | 'injury' | 'contract';
 
-/** A lawsuit against one of the player's shows (0.19.0). See sim/legal.ts. */
+/** A lawsuit against one of the player's shows (0.19.0), or over a host's contract (0.24.0, #552). See sim/legal.ts. */
 export interface Lawsuit {
   id: Id;
-  showId: Id;
-  /** The show's name as it was when it was sued: the show may be gone by the court day. */
+  /** The show that is sued; null for a contract case. */
+  showId: Id | null;
+  /** The show's name as it was when it was sued: the show may be gone by the court day. For a contract case, the host's name. */
   showName: string;
+  /** A case the player brought, against a rival (0.24.0, #552). Missing: a case against the player. */
+  side?: 'by';
+  /** The rival a case by the player is against. */
+  rivalId?: Id;
   source: LawsuitSource;
   /** What is claimed, in euros. */
   claim: number;
@@ -1346,6 +1360,8 @@ export interface GameState {
   streaming: Streaming | null;
   /** The lawsuits that are open (0.19.0): settle them, or they are heard on the court day. See sim/legal.ts. */
   lawsuits: Lawsuit[];
+  /** The rivals you can still sue for luring a host away within their contract (0.24.0, #552): the host, the rival, the claim, and the last day. */
+  contractClaims: ContractClaim[];
   /** The level-ups so far this month (0.19.0), told in the monthly report: how many, the added wages a month, and the last name. */
   levelUps: { count: number; raise: number; name: string | null };
   /** Complaints to the broadcasting authority (0.19.0): the open ones, and the decided ones of the last year. See sim/regulator.ts. */

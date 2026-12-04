@@ -177,7 +177,7 @@ const TALK_START = 40_000;
 /** Days between two hints, so a company that qualifies for several hears them one at a time. */
 export const HINT_PAUSE = 7;
 /** Hints about something with a deadline, or that is costing money now: these don't wait their turn. */
-const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'unsafe-host', 'host-contract', 'regulator', 'ad-law'];
+const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law'];
 /**
  * Urgent hints that the TV channel itself sets off: a license or rights auction for the new medium, and titles
  * running low while she says to keep the library stocked. These wait until the chapter on television is done.
@@ -260,7 +260,8 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   awards: (s) => s.awards.nominations?.some((n) => n.ownerId === PLAYER) ?? false,
   security: (s) => targets(s).length > 0 && guardCapacity(s, employeesWithDesk(s)) === 0,
   calls: (s) => votingOpen(s) && s.channels.some((c) => c.schedule.some((id) => takesVotes(s.shows.find((x) => x.id === id)?.genre ?? ''))),
-  lawsuit: (s) => s.lawsuits.length > 0,
+  lawsuit: (s) => s.lawsuits.some((l) => l.source !== 'contract'),
+  'contract-case': (s) => s.lawsuits.some((l) => l.source === 'contract') || s.contractClaims.length > 0,
   'unsafe-host': (s) => unsafeHost(s) !== undefined,
   'host-contract': (s) => contractsToRenew(s).length > 0,
   regulator: (s) => s.complaints.length > 0,

@@ -8,6 +8,7 @@ import { furnitureSpec, ROOM_TYPE_NAMES, inText, type FurnitureType } from '../.
 import { salaryFor, spend } from '../economy';
 import { refuseRaise } from '../awards';
 import { formatDate } from '../calendar';
+import { maybeSued } from '../legal';
 import { breakFine, holds, lengthBlocker, newContract, payForLength, renewBlocker, renewHost } from '../hostContracts';
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
@@ -291,6 +292,8 @@ export function fire(state: GameState, employeeId: Id): ActionResult {
       }
       const fine = breakFine(employee, draft.day);
       spend(draft, fine + employee.salary * SEVERANCE_MONTHS, 'severance');
+      // A host fired within the contract may sue for the same again (0.24.0, #552).
+      if (employee.role === 'host') maybeSued(draft, employee);
     }
     removeEmployee(draft, employeeId);
   });

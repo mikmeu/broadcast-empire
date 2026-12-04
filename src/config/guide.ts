@@ -762,6 +762,15 @@ export const HINTS: readonly Line[] = [
     to: 'finance',
   },
   {
+    id: 'contract-case',
+    wiki: 'lawsuits',
+    speaker: 'penny',
+    when: 'The first time a host contract ends up in court: a fired host sues you, or a rival lures a host away and you can sue it.',
+    title: 'A contract case',
+    say: 'A broken contract can end in court. A host you fired early may sue you: settle, or take the chance. And when a rival lures a host away, a lawyer at a desk can sue it for you. Both are on the Finance screen.',
+    to: 'finance',
+  },
+  {
     id: 'unsafe-host',
     wiki: 'staff',
     speaker: 'penny',

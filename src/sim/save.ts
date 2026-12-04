@@ -28,7 +28,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 105;
+export const SAVE_VERSION = 106;
 
 export interface SaveFile {
   version: number;
@@ -1188,6 +1188,12 @@ const MIGRATIONS: Record<number, Migration> = {
     const s = structuredClone(old) as any;
     s.ledger.contractFines ??= 0;
     for (const report of s.monthlyReports ?? []) report.contractFines ??= 0;
+    return s;
+  },
+  // 0.24.0 (#552): contract cases. Every case so far is a show's, and there are no claims on rivals yet.
+  105: (old) => {
+    const s = structuredClone(old) as any;
+    s.contractClaims ??= [];
     return s;
   },
 };

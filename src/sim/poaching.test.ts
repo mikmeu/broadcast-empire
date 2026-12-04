@@ -144,6 +144,28 @@ describe('a host who leaves for a rival pays a contract fine (#551)', () => {
   });
 });
 
+describe('a host who leaves for a rival opens a claim on it (#552)', () => {
+  it('opens a claim for the fine, open for 90 days, and the mail says where to sue', () => {
+    const s = station();
+    const host = s.employees.find((e) => e.role === 'host')!;
+    host.salary = 3_000;
+    host.leaving = { on: s.day, rivalId: s.rivals[0]!.id };
+    host.contract = { shows: 365, endsOn: s.day + 60 };
+    hostLeaves(s, host.id);
+    expect(s.contractClaims).toEqual([{ id: expect.any(String), hostName: host.name, rivalId: s.rivals[0]!.id, claim: 3_000, until: s.day + 90 }]);
+    expect(s.messages.some((m) => m.text.includes('you can sue'))).toBe(true);
+  });
+
+  it('opens none for a host without a contract', () => {
+    const s = station();
+    const host = s.employees.find((e) => e.role === 'host')!;
+    host.leaving = { on: s.day, rivalId: s.rivals[0]!.id };
+    delete host.contract;
+    hostLeaves(s, host.id);
+    expect(s.contractClaims).toEqual([]);
+  });
+});
+
 describe('rivals poach on purpose (#413)', () => {
   /** A radio channel of yours with two famous hosts (one on a quiet show, one on a big one), a weekly report, and every rival's radio channel meeting it. */
   function aimed(roll = 0) {
