@@ -32,10 +32,10 @@ describe('news about a window (Phase 12c)', () => {
 
     // A campaign on its last day: the next morning's news is about Marketing.
     const state = structuredClone(unlockAll(days[60]!));
-    state.campaigns.push({ id: 'c-test', targetId: state.channels[0]!.id, audience: 'all', weeklyBudget: 0, marketerId: 'nobody', endDay: state.day + 1, weeks: 4, repeat: false });
+    state.campaigns.push({ id: 'c-test', targetId: state.channels[0]!.id, name: 'Test', medium: 'billboards', regions: ['capital'], team: ['nobody'], dailyBudget: 0, startDay: state.day - 27, endDay: state.day + 1, weeks: 4, expected: { low: 0, high: 0 }, result: 1 });
     const ended = newAlerts(state, tick(state)).filter((m) => m.about === 'marketing');
     expect(ended).toHaveLength(1);
-    expect(ended[0]!.text).toMatch(/campaign for “.+” has ended/);
+    expect(ended[0]!.text).toMatch(/campaign “.+” for “.+” has ended/);
   });
 
   it('gives each of them a pop-up of its own, the day it comes in', () => {

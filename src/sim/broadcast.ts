@@ -825,7 +825,7 @@ export function simulateDay(state: GameState): DayResult {
                   program.fame,
                   program.freshness,
                   channel.reputation[regionId] ?? 0,
-                  promotionFor(state, program.promotedIds, audience.id),
+                  promotionFor(state, program.promotedIds, regionId, audience.id),
                   program.bonus,
                 ) * (channel.signal?.[regionId] ?? 1),
             ),
@@ -928,7 +928,7 @@ export function slotFactors(state: GameState, channelId: Id, desked = employeesW
         weight += w;
         sum.fit += w * program.fit[audience.id];
         sum.reputation += w * (ours.reputation[regionId] ?? 0);
-        sum.promotion += w * promotionFor(state, program.promotedIds, audience.id);
+        sum.promotion += w * promotionFor(state, program.promotedIds, regionId, audience.id);
         sum.signal += w * (ours.signal?.[regionId] ?? 1);
         for (const rc of rivals.filter((r) => r.regionIds.includes(regionId))) {
           const p = rc.programs[slot];

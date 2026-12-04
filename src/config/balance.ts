@@ -2,7 +2,7 @@
 
 import type { SportsEventKind } from './events';
 import type { GenreGroup, GenreId } from './genres';
-import type { Medium, RegionId } from './world';
+import type { AudienceId, Medium, RegionId } from './world';
 import type { Personality } from './rivals';
 
 // --- Time ---
@@ -464,15 +464,69 @@ export const STUDIO_LETS = {
 
 // --- Marketing ---
 
+/** How a campaign reaches people (0.24.0, #519, #566). */
+export type CampaignMedium = 'newspaperSmall' | 'newspaperPage' | 'billboards' | 'busShelters' | 'onlineAds' | 'virals' | 'conferences' | 'popUp' | 'guerrilla';
+
+export interface CampaignMediumSpec {
+  name: string;
+  /** The lowest grade of marketer who may lead it. */
+  grade: 'junior' | 'medior' | 'senior';
+  /** What it costs against the plain price: a higher factor needs more money for the same strength. */
+  cost: number;
+  /** How many people it reaches, 1 at most: the share of the strength it builds. */
+  reach: number;
+  /** How far the real result may stray from the forecast, as a share (the result is drawn within ± this). */
+  spread: number;
+  /** The audiences it speaks to best; the others get `MARKETING.offLean` of the strength. */
+  leans: readonly AudienceId[];
+  /** What it needs: the Internet tech, or the target's merchandise in storage. */
+  needs?: 'internet' | 'merchandise';
+  about: string;
+}
+
+const EVERYONE: readonly AudienceId[] = ['teens', 'students', 'professionals', 'workers', 'families', 'seniors'];
+
+export const CAMPAIGN_MEDIA: Record<CampaignMedium, CampaignMediumSpec> = {
+  newspaperSmall: { name: 'Newspaper, small ad', grade: 'junior', cost: 0.5, reach: 0.5, spread: 0.15, leans: ['seniors', 'professionals'], about: 'Cheap and sure, and few see it.' },
+  newspaperPage: { name: 'Newspaper, full page', grade: 'junior', cost: 1.2, reach: 0.9, spread: 0.15, leans: ['seniors', 'professionals'], about: 'Dull but sure.' },
+  billboards: { name: 'Billboards', grade: 'medior', cost: 1.5, reach: 1, spread: 0.25, leans: EVERYONE, about: 'Everyone passes them.' },
+  busShelters: { name: 'Bus shelters', grade: 'medior', cost: 0.8, reach: 0.7, spread: 0.25, leans: ['students', 'workers'], about: 'People who wait for a bus.' },
+  onlineAds: { name: 'Online ads', grade: 'junior', cost: 0.7, reach: 0.8, spread: 0.2, leans: ['teens', 'students', 'professionals'], needs: 'internet', about: 'Needs the Internet.' },
+  virals: { name: 'Virals', grade: 'medior', cost: 0.6, reach: 1, spread: 0.5, leans: ['teens', 'students'], needs: 'internet', about: 'Cheap, and it may go either way. Needs the Internet.' },
+  conferences: { name: 'Conferences', grade: 'junior', cost: 0.9, reach: 0.5, spread: 0.2, leans: ['professionals'], about: 'A few of the right people.' },
+  popUp: { name: 'Pop-up store', grade: 'senior', cost: 1.3, reach: 0.9, spread: 0.3, leans: ['families', 'teens'], needs: 'merchandise', about: 'Needs merchandise of the target in storage.' },
+  guerrilla: { name: 'Guerrilla', grade: 'senior', cost: 0.6, reach: 1, spread: 0.5, leans: ['teens', 'students'], about: 'Cheap, and it may go either way.' },
+};
+
+export const CAMPAIGN_MEDIUM_IDS = Object.keys(CAMPAIGN_MEDIA) as CampaignMedium[];
+
 export const MARKETING = {
   /** Highest promotion one campaign can reach (on top of 1 in the appeal formula). */
   maxPromotion: 0.5,
-  /** Weekly budget for full strength; strength grows with the square root of the budget. */
-  fullBudget: 10_000,
-  budgets: [1_000, 2_500, 5_000, 10_000],
-  durations: [4, 8, 12],
-  /** "All audiences" campaigns reach each audience at this strength. */
-  allAudiences: 0.6,
+  /** What a campaign spends a day: the lowest, the highest and the step. */
+  dailyBudget: { min: 50, max: 3_000, step: 50 },
+  /** How long a campaign runs, in weeks. */
+  runtime: { min: 1, max: 16 },
+  /** A day's budget for full strength in one region, before the medium's cost factor; strength grows with the square root of the budget. */
+  regionCost: 300,
+  /** The longest name of a campaign. */
+  nameLength: 40,
+  /** The most marketers in a team. */
+  teamSize: 3,
+  /** Each marketer after the best adds this share of their own skill. */
+  helperRate: 0.2,
+  /** A team never works above this, however many help. */
+  teamCap: 1.3,
+  /** A campaign is at its strongest until this week; after it people get used to it: the strength falls by `wearOut` a week, to `wornFloor` at the lowest. */
+  peakWeek: 6,
+  wearOut: 0.08,
+  wornFloor: 0.4,
+  /** The same medium for the same target within `days` works at `factor` on the day it ends, and recovers in a straight line to 1. */
+  seenBefore: { days: 730, factor: 0.5 },
+  /** A medium gives the audiences it does not lean to this share of its strength. */
+  offLean: 0.5,
+  /** How much of the lift on appeal turns into listeners: the rest goes to the other channels' shares. */
+  listenerShare: 0.6,
   /** Daily rate at which promotion moves toward its target, and fades afterwards. */
   buildRate: 0.1,
   fadeRate: 0.03,
@@ -1089,8 +1143,6 @@ export const GRADES = {
     salesJob: { till: 'junior', orders: 'junior', deals: 'medior', brands: 'senior', airtime: 'senior' } as Record<'till' | 'orders' | 'deals' | 'brands' | 'airtime', 'junior' | 'medior' | 'senior'>,
     /** The factor on someone's work for each grade they are short for their sales job. */
     shortFactor: 0.85,
-    /** The most a marketer may run a week, by grade. */
-    campaign: { junior: 2_500, medior: 5_000, senior: 10_000 } as Record<'junior' | 'medior' | 'senior', number>,
     /** The share of quality lost in a channel's best slot without a senior producer (5% broke six early-game guards of the test players, 2.5% four, 1% two). */
     bestSlot: 0.01,
   },

@@ -3,7 +3,7 @@ import { GRADES } from '../config/balance';
 import { promoteGrade } from './actions';
 import { salaryFor } from './economy';
 import { generatePerson } from './generate';
-import { campaignCap, goingRate, gradesFor, gradesShort, isSenior, nextSeniority, salesJobFactor, seniorityBlocker, wantedSeniority } from './grades';
+import { goingRate, mayLead, gradesFor, gradesShort, isSenior, nextSeniority, salesJobFactor, seniorityBlocker, wantedSeniority } from './grades';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import { Rng } from './rng';
@@ -161,9 +161,11 @@ describe('work by grade (#559)', () => {
     expect(salesJobFactor({ role: 'production', seniority: 'junior', salesJob: undefined })).toBe(1);
   });
 
-  it('caps a campaign by the marketer’s grade, and not at all without one', () => {
-    expect([campaignCap({ seniority: 'junior' }), campaignCap({ seniority: 'medior' }), campaignCap({ seniority: 'senior' })]).toEqual([2_500, 5_000, 10_000]);
-    expect(campaignCap({})).toBe(Infinity);
+  it('lets a marketer lead the media of their grade and below, and any without a grade (#566)', () => {
+    expect(['newspaperSmall', 'billboards', 'guerrilla'].map((m) => mayLead({ seniority: 'junior' }, m as never))).toEqual([true, false, false]);
+    expect(['newspaperSmall', 'billboards', 'guerrilla'].map((m) => mayLead({ seniority: 'medior' }, m as never))).toEqual([true, true, false]);
+    expect(['newspaperSmall', 'billboards', 'guerrilla'].map((m) => mayLead({ seniority: 'senior' }, m as never))).toEqual([true, true, true]);
+    expect(mayLead({}, 'guerrilla')).toBe(true);
   });
 
   it('counts a senior, or someone without a grade, as senior', () => {

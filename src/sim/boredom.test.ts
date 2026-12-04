@@ -303,12 +303,12 @@ describe('boredom (#560)', () => {
       expect(ok(setSalesJob(s, sales.id, 'till')).employees.find((x) => x.id === sales.id)!.quitting).toBeNull();
     });
 
-    it('starts for a marketer on a new campaign, and not on an extended one', () => {
+    it('starts for a marketer on a new campaign', () => {
       const s = station();
       const e = person(s, 'marketing', { sameWorkSince: 0, skill: 60 });
       const target = s.channels[0]!.id;
       s.day = 600;
-      const started = startCampaign(s, { targetId: target, audience: 'all', weeklyBudget: 1_000, weeks: 4 });
+      const started = startCampaign(s, { name: 'Test', targetId: target, medium: 'newspaperSmall', regions: ['capital'], team: [e.id], dailyBudget: 150, weeks: 4 });
       // Without a desk the marketer cannot run it: the work is only new once they do.
       if (started.ok) expect(started.state.employees.find((x) => x.id === e.id)!.sameWorkSince).toBe(600);
       else expect(e.sameWorkSince).toBe(0);

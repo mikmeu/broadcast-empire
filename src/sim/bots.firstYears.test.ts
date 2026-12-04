@@ -408,7 +408,9 @@ describe('the test players train, coach and promote (#455)', () => {
     const after = tryDays(growthBot, s, 5, () => false);
     for (const show of after.shows) expect(show.staffIds.every((id) => after.employees.some((e) => e.id === id && e.role === 'production'))).toBe(true);
     const hired = tryDays(without('promotions')(growthBot), start, 40, (x) => !!headOf(x), [manager]);
-    expect(headOf(hired)?.name).toBe('Candidate Boss');
+    // A hired head, not the promoted one: a later pool may hold a better manager than the one set up here.
+    expect(headOf(hired)).toBeDefined();
+    expect(headOf(hired)?.id).not.toBe(best.id);
     expect(hired.employees.find((e) => e.id === best.id)?.role).toBe('production');
   }, 120_000);
 
@@ -500,7 +502,8 @@ describe('the test players poach, brainstorm and use flex workers and back-ups (
     const start = { ...grown, flexWorkers: [], employees: grown.employees.map((e) => (e.away?.temp?.flexId !== undefined ? { ...e, away: { ...e.away, temp: null } } : e)) };
     const away = (s: GameState): GameState => {
       const person = s.employees.find((e) => e.role === 'production' && !e.away);
-      if (!person || s.employees.some((e) => e.away?.temp)) return s;
+      // A host's temp does not count: the flex worker covers nobody who is a host, so it must not hold the rig back (#566: a game that differs a little has one on the 1st).
+      if (!person || s.employees.some((e) => e.role !== 'host' && e.away?.temp)) return s;
       return { ...s, employees: s.employees.map((e) => (e.id === person.id ? { ...e, away: { reason: 'sick' as const, from: s.day, until: s.day + 20, temp: { name: 'Agency Temp', salary: 2_000 } } } : e)) };
     };
     const hired = play(growthBot, start, 40, (s) => s.flexWorkers.length > 0, away);

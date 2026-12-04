@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { hire, startCampaign, type ActionResult, extendCampaign, setCampaignRepeat } from './actions';
+import { hire, startCampaign, stopCampaign, type ActionResult } from './actions';
 import { autoPlaceFurniture, withoutRecordRooms } from './fixtures';
 import { simulateDay } from './broadcast';
 import { sensibleBot } from './bots';
-import { runCampaigns } from './marketing';
+import { campaignForecast, campaignOutcome, campaignRng, campaignStrength, promotionFor, runCampaigns, seenBeforeFactor, wearOutFactor } from './marketing';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { deskFor, deskRoomFor, employeesWithDesk } from './office';
+import { removeEmployee } from './staff';
 import type { GameState, Person } from './state';
 import { tick, advance } from './tick';
-import { MARKETING } from '../config/balance';
+import { CAMPAIGN_MEDIA, MARKETING, type CampaignMedium } from '../config/balance';
 
 function ok(result: ActionResult): GameState & { lastId?: string } {
   if (!result.ok) throw new Error(result.error);
@@ -23,7 +24,7 @@ const station = () => structuredClone(unlockAll(sensibleBot(createInitialState(1
 /** Adds a made-up candidate to the pool, so tests don't depend on the random pool. */
 function withCandidate(state: GameState, person: Partial<Person> & Pick<Person, 'role'>): GameState & { lastId?: string } {
   const s = structuredClone(state);
-  const candidate: Person = { id: `p-test-${s.candidates.length}`, name: 'Test Person', skill: 80, salary: 2_000, specialties: [], fame: 0, department: null, ...person };
+  const candidate: Person = { id: `p-test-${s.nextId++}`, name: 'Test Person', skill: 80, salary: 2_000, specialties: [], fame: 0, department: null, ...person };
   s.candidates.push(candidate);
   return Object.assign(s, { lastId: candidate.id });
 }
@@ -36,14 +37,21 @@ function hireTest(state: GameState, person: Partial<Person> & Pick<Person, 'role
   return Object.assign(ok(autoPlaceFurniture(ok(hire(s, id)), room, deskFor(person.role))), { lastId: id });
 }
 
+/** A campaign for the first channel, in all its regions, with the given team. */
+const input = (s: GameState, team: string[], extra: Partial<Parameters<typeof startCampaign>[1]> = {}) => ({
+  name: 'Test campaign', targetId: s.channels[0]!.id, medium: 'newspaperSmall' as CampaignMedium, regions: s.licenses.filter((l) => l.channelId === s.channels[0]!.id).map((l) => l.regionId),
+  team, dailyBudget: 350, weeks: 4, ...extra,
+});
+
 describe('marketing', () => {
   it('needs a marketer, costs its budget and raises listeners, then fades', () => {
     let s = tick(station());
     const channelId = s.channels[0]!.id;
-    const input = { targetId: channelId, audience: 'all' as const, weeklyBudget: 10_000, weeks: 4 };
-    expect(error(startCampaign(s, input))).toMatch(/marketer/);
+    expect(error(startCampaign(s, input(s, [])))).toMatch(/team/);
 
-    s = ok(startCampaign(hireTest(s, { role: 'marketing', skill: 100 }), input));
+    const hired = hireTest(s, { role: 'marketing', skill: 100, seniority: 'senior' });
+    const marketer = hired.lastId!;
+    s = ok(startCampaign(hired, input(hired, [marketer], { medium: 'billboards', dailyBudget: 1_500 })));
     const listeners = (state: GameState) => simulateDay(state).channels[0]!.slots.reduce((sum, x) => sum + x.listeners, 0);
     const before = listeners(s);
     const money = s.money;
@@ -51,108 +59,281 @@ describe('marketing', () => {
       runCampaigns(s, employeesWithDesk(s));
       s.day += 1;
     }
-    expect(s.money).toBeCloseTo(money - 40_000);
+    expect(s.money).toBeCloseTo(money - 1_500 * 28);
     expect(s.campaigns).toEqual([]);
-    expect(listeners(s)).toBeGreaterThan(before * 1.1);
+    expect(listeners(s)).toBeGreaterThan(before * 1.05);
 
-    const peak = s.promotion[channelId]!.workers!;
+    const region = s.licenses.find((l) => l.channelId === channelId)!.regionId;
+    const peak = s.promotion[channelId]![region]!.workers!;
     runCampaigns(s, employeesWithDesk(s));
-    expect(s.promotion[channelId]!.workers!).toBeLessThan(peak);
+    expect(s.promotion[channelId]![region]!.workers!).toBeLessThan(peak);
   });
 });
 
-describe('campaign sizes by grade (#559)', () => {
-  const input = (s: GameState, weeklyBudget: number) => ({ targetId: s.channels[0]!.id, audience: 'all' as const, weeklyBudget, weeks: 4 });
-  const marketer = (seniority: 'junior' | 'medior' | 'senior') => hireTest(tick(station()), { role: 'marketing', skill: 100, seniority });
-
-  it('refuses a junior more than €2,500 a week, and tells why', () => {
-    const s = marketer('junior');
-    expect(error(startCampaign(s, input(s, 5_000)))).toMatch(/No free marketer may run €5,000 a week.*Promote one/);
-    expect(startCampaign(s, input(s, 2_500)).ok).toBe(true);
-  });
-
-  it('lets a medior run €5,000 but not €10,000, and a senior anything', () => {
-    const medior = marketer('medior');
-    expect(startCampaign(medior, input(medior, 5_000)).ok).toBe(true);
-    expect(startCampaign(medior, input(medior, 10_000)).ok).toBe(false);
-    const senior = marketer('senior');
-    expect(startCampaign(senior, input(senior, 10_000)).ok).toBe(true);
-  });
-
-  it('gives a big campaign to the free marketer whose grade allows it, not the most skilled', () => {
-    let s = hireTest(tick(station()), { role: 'marketing', skill: 95, seniority: 'junior' });
-    const junior = s.lastId!;
-    s = hireTest(s, { role: 'marketing', skill: 60, seniority: 'senior' });
-    const senior = s.lastId!;
-    expect(ok(startCampaign(s, input(s, 2_500))).campaigns[0]!.marketerId).toBe(junior);
-    expect(ok(startCampaign(s, input(s, 10_000))).campaigns[0]!.marketerId).toBe(senior);
-  });
-});
-
-describe('repeating campaigns need a Marketing manager (#511)', () => {
-  /** A marketer and a head of Marketing at work, and a campaign. `head` false: no head. */
-  function running(head: boolean): GameState {
+describe('campaigns by medium, region, team and runtime (#566)', () => {
+  const withMarketers = (...people: Partial<Person>[]) => {
     let s = tick(station());
-    s = hireTest(s, { role: 'marketing', skill: 100 });
-    if (head) s = hireTest(s, { role: 'manager', department: 'marketing', skill: 80 });
-    return ok(startCampaign(s, { targetId: s.channels[0]!.id, audience: 'all', weeklyBudget: MARKETING.budgets[0]!, weeks: 4 }));
-  }
+    const ids: string[] = [];
+    for (const person of people) {
+      const hired = hireTest(s, { role: 'marketing', skill: 80, ...person });
+      s = hired;
+      ids.push(hired.lastId!);
+    }
+    return { s, ids };
+  };
 
-  it('cannot be set to repeat without a head of Marketing at work, but can be switched off', () => {
-    let s = running(false);
-    const id = s.campaigns[0]!.id;
-    expect(error(setCampaignRepeat(s, id, true))).toMatch(/only with a Marketing manager at work.*hire one/);
-    const free = hireTest(tick(station()), { role: 'marketing', skill: 100 });
-    expect(error(startCampaign(free, { targetId: free.channels[0]!.id, audience: 'all', weeklyBudget: MARKETING.budgets[0]!, weeks: 4, repeat: true }))).toMatch(/Marketing manager/);
-    s = ok(setCampaignRepeat(s, id, false));
-    expect(s.campaigns[0]!.repeat).toBe(false);
+  describe('what a medium needs', () => {
+    it('is led by a team whose best marketer has the grade of the medium', () => {
+      const { s, ids } = withMarketers({ seniority: 'junior' });
+      expect(error(startCampaign(s, input(s, ids, { medium: 'billboards' })))).toMatch(/medior marketer or better.*Promote one/);
+      expect(error(startCampaign(s, input(s, ids, { medium: 'guerrilla' })))).toMatch(/senior marketer or better/);
+      expect(startCampaign(s, input(s, ids, { medium: 'conferences' })).ok).toBe(true);
+    });
+
+    it('is led by the best of the team: a senior with a junior can run a pop-up store’s grade', () => {
+      const { s, ids } = withMarketers({ seniority: 'junior' }, { seniority: 'senior' });
+      expect(startCampaign(s, input(s, ids, { medium: 'guerrilla' })).ok).toBe(true);
+    });
+
+    it('gives a marketer without a grade (an old test person) any medium', () => {
+      const { s, ids } = withMarketers({});
+      expect(startCampaign(s, input(s, ids, { medium: 'guerrilla' })).ok).toBe(true);
+    });
+
+    it('opens online ads and virals with the Internet tech, and nothing else', () => {
+      const { s, ids } = withMarketers({ seniority: 'senior' });
+      s.techs = s.techs.filter((t) => t !== 'internet');
+      expect(error(startCampaign(s, input(s, ids, { medium: 'onlineAds' })))).toMatch(/Internet/);
+      expect(error(startCampaign(s, input(s, ids, { medium: 'virals' })))).toMatch(/Internet/);
+      s.techs.push('internet');
+      expect(startCampaign(s, input(s, ids, { medium: 'onlineAds' })).ok).toBe(true);
+      expect(startCampaign(s, input(s, ids, { medium: 'virals' })).ok).toBe(true);
+    });
+
+    it('opens a pop-up store for a show with its merchandise in storage', () => {
+      const { s, ids } = withMarketers({ seniority: 'senior' });
+      const show = s.shows[0]!;
+      expect(error(startCampaign(s, input(s, ids, { medium: 'popUp', targetId: show.id })))).toMatch(/merchandise in storage/);
+      s.merch.items.push({ id: 'mi-test', kind: 'poster', subject: show.id, season: 1, name: 'Poster', units: 40, paid: 0, sold: [] });
+      expect(startCampaign(s, input(s, ids, { medium: 'popUp', targetId: show.id })).ok).toBe(true);
+      // The merchandise of another show does not open it.
+      expect(error(startCampaign(s, input(s, ids, { medium: 'popUp', targetId: s.shows[1]!.id })))).toMatch(/this show’s merchandise/);
+    });
   });
 
-  it('starts again by itself with a head at work', () => {
-    let s = running(true);
-    const id = s.campaigns[0]!.id;
-    const end = s.campaigns[0]!.endDay;
-    s = ok(setCampaignRepeat(s, id, true));
-    s = advance(s, 4 * 7 + 1);
-    expect(s.campaigns[0]!.endDay).toBe(end + 28);
+  describe('what a campaign is made of', () => {
+    it('needs a name that is not empty or too long', () => {
+      const { s, ids } = withMarketers({});
+      expect(error(startCampaign(s, input(s, ids, { name: '  ' })))).toMatch(/name/);
+      expect(error(startCampaign(s, input(s, ids, { name: 'x'.repeat(MARKETING.nameLength + 1) })))).toMatch(/up to/);
+    });
+
+    it('runs only where the target broadcasts, and in at least one region', () => {
+      const { s, ids } = withMarketers({});
+      expect(error(startCampaign(s, input(s, ids, { regions: [] })))).toMatch(/at least one region/);
+      expect(error(startCampaign(s, input(s, ids, { regions: ['highlands'] })))).toMatch(/where its target broadcasts/);
+    });
+
+    it('takes one to three marketers, each with a desk and none busy', () => {
+      const { s, ids } = withMarketers({}, {}, {});
+      expect(startCampaign(s, input(s, ids)).ok).toBe(true);
+      expect(error(startCampaign(s, input(s, [...ids, 'a fourth'])))).toMatch(/one to 3/);
+      const running = ok(startCampaign(s, input(s, [ids[0]!])));
+      expect(error(startCampaign(running, input(running, [ids[0]!, ids[1]!])))).toMatch(/desk and run no other/);
+      expect(startCampaign(running, input(running, [ids[1]!])).ok).toBe(true);
+      expect(error(startCampaign(s, input(s, [ids[0]!, ids[0]!])))).toMatch(/desk and run no other/);
+    });
+
+    it('keeps the budget and the runtime in range', () => {
+      const { s, ids } = withMarketers({});
+      expect(startCampaign(s, input(s, ids, { dailyBudget: MARKETING.dailyBudget.min })).ok).toBe(true);
+      expect(error(startCampaign(s, input(s, ids, { dailyBudget: 25 })))).toMatch(/daily budget/);
+      expect(error(startCampaign(s, input(s, ids, { dailyBudget: 3_050 })))).toMatch(/daily budget/);
+      expect(error(startCampaign(s, input(s, ids, { dailyBudget: 120 })))).toMatch(/daily budget/);
+      expect(startCampaign(s, input(s, ids, { weeks: 16 })).ok).toBe(true);
+      expect(error(startCampaign(s, input(s, ids, { weeks: 17 })))).toMatch(/1 to 16 weeks/);
+      expect(error(startCampaign(s, input(s, ids, { weeks: 0 })))).toMatch(/1 to 16 weeks/);
+    });
+
+    it('needs the money for the first week', () => {
+      const { s, ids } = withMarketers({});
+      s.money = 350 * 7 - 1;
+      expect(error(startCampaign(s, input(s, ids)))).toMatch(/Not enough money/);
+    });
+
+    it('is paid by the day, and stopping it ends the cost', () => {
+      const { s, ids } = withMarketers({});
+      const running = ok(startCampaign(s, input(s, ids)));
+      const money = running.money;
+      runCampaigns(running, employeesWithDesk(running));
+      expect(running.money).toBeCloseTo(money - 350);
+      const stopped = ok(stopCampaign(running, running.campaigns[0]!.id));
+      expect(stopped.campaigns).toEqual([]);
+      expect(stopped.campaignHistory).toHaveLength(1);
+    });
   });
 
-  it('ends when the head goes, and says why; the setting is kept meanwhile', () => {
-    let s = running(true);
-    const id = s.campaigns[0]!.id;
-    s = ok(setCampaignRepeat(s, id, true));
-    s.employees = s.employees.filter((e) => e.role !== 'manager');
-    expect(s.campaigns[0]!.repeat).toBe(true);
-    s = advance(s, 4 * 7 + 1);
-    expect(s.campaigns).toEqual([]);
-    const texts = s.messages.map((m) => m.text);
-    expect(texts.some((t) => /no Marketing manager is at work to do it/.test(t))).toBe(true);
-    expect(texts.some((t) => /has ended: no Marketing manager was at work to start it again/.test(t))).toBe(true);
+  describe('how strong it is', () => {
+    it('grows with the budget (by its square root) and shrinks as regions are added', () => {
+      const { s, ids } = withMarketers({ seniority: 'senior', skill: 100 });
+      const desked = employeesWithDesk(s);
+      const plan = { ...input(s, ids, { medium: 'billboards' }), regions: ['capital' as const] };
+      const small = campaignStrength(s, { ...plan, dailyBudget: 100 }, desked);
+      const big = campaignStrength(s, { ...plan, dailyBudget: 400 }, desked);
+      expect(big / small).toBeCloseTo(2, 1);
+      const wide = campaignStrength(s, { ...plan, dailyBudget: 100, regions: ['capital', 'north', 'coast', 'heartland'] }, desked);
+      expect(wide).toBeLessThan(small);
+      // At the full price of the region's medium the budget stops buying more.
+      expect(campaignStrength(s, { ...plan, dailyBudget: 3_000 }, desked)).toBeCloseTo(campaignStrength(s, { ...plan, dailyBudget: 1_000 }, desked));
+    });
+
+    it('is worth more with more reach, and a better marketer, and a team helps a little', () => {
+      const { s, ids } = withMarketers({ skill: 100 }, { skill: 50 });
+      const desked = employeesWithDesk(s);
+      const plan = { ...input(s, [ids[0]!]), dailyBudget: 3_000, regions: ['capital' as const] };
+      expect(campaignStrength(s, { ...plan, medium: 'newspaperPage' }, desked)).toBeGreaterThan(campaignStrength(s, plan, desked));
+      expect(campaignStrength(s, plan, desked)).toBeGreaterThan(campaignStrength(s, { ...plan, team: [ids[1]!] }, desked));
+      const team = campaignStrength(s, { ...plan, team: ids }, desked);
+      expect(team).toBeGreaterThan(campaignStrength(s, plan, desked));
+      expect(team).toBeLessThan(campaignStrength(s, plan, desked) * (1 + MARKETING.helperRate));
+    });
+
+    it('wears out after its peak, down to a floor', () => {
+      expect(wearOutFactor(1)).toBe(1);
+      expect(wearOutFactor(MARKETING.peakWeek)).toBe(1);
+      expect(wearOutFactor(MARKETING.peakWeek + 1)).toBeCloseTo(1 - MARKETING.wearOut);
+      expect(wearOutFactor(MARKETING.peakWeek + 2)).toBeLessThan(wearOutFactor(MARKETING.peakWeek + 1));
+      expect(wearOutFactor(16)).toBe(MARKETING.wornFloor);
+    });
+
+    it('is weaker when the target saw the same medium within two years, and recovers in a straight line', () => {
+      const { s } = withMarketers({});
+      const id = s.channels[0]!.id;
+      s.campaignHistory = [{ targetId: id, medium: 'billboards', endDay: s.day }];
+      expect(seenBeforeFactor(s, id, 'billboards')).toBeCloseTo(MARKETING.seenBefore.factor);
+      expect(seenBeforeFactor(s, id, 'billboards', s.day + 365)).toBeCloseTo((1 + MARKETING.seenBefore.factor) / 2, 1);
+      expect(seenBeforeFactor(s, id, 'billboards', s.day + MARKETING.seenBefore.days)).toBe(1);
+      expect(seenBeforeFactor(s, id, 'virals')).toBe(1);
+      expect(seenBeforeFactor(s, s.shows[0]!.id, 'billboards')).toBe(1);
+    });
+
+    it('is kept in the history for two years only', () => {
+      const { s, ids } = withMarketers({});
+      s.money = 1e9;
+      let running = ok(startCampaign(s, input(s, ids, { weeks: 1 })));
+      running = advance(running, 8);
+      expect(running.campaigns).toEqual([]);
+      expect(running.campaignHistory).toHaveLength(1);
+      running = advance(running, MARKETING.seenBefore.days);
+      expect(running.campaignHistory).toEqual([]);
+    });
   });
 
-  it('a campaign that repeated before keeps going without a head, until it is switched off', () => {
-    let s = running(false);
-    s.campaigns[0]!.repeat = true;
-    s.campaigns[0]!.keepsRepeating = true;
-    const end = s.campaigns[0]!.endDay;
-    expect(setCampaignRepeat(s, s.campaigns[0]!.id, true).ok).toBe(true);
-    s = advance(s, 4 * 7 + 1);
-    expect(s.campaigns[0]!.endDay).toBe(end + 28);
-    s = ok(setCampaignRepeat(s, s.campaigns[0]!.id, false));
-    expect(s.campaigns[0]!.keepsRepeating).toBeUndefined();
-    expect(error(setCampaignRepeat(s, s.campaigns[0]!.id, true))).toMatch(/Marketing manager/);
+  describe('promotion per region', () => {
+    it('counts only in the region it was built in', () => {
+      const { s } = withMarketers({});
+      const id = s.channels[0]!.id;
+      s.promotion = { [id]: { capital: { teens: 0.2 } } };
+      expect(promotionFor(s, [id], 'capital', 'teens')).toBeCloseTo(0.2);
+      expect(promotionFor(s, [id], 'north', 'teens')).toBe(0);
+      expect(promotionFor(s, [id], 'capital', 'seniors')).toBe(0);
+    });
+
+    it('builds in each region of a campaign and leans to the audiences of its medium', () => {
+      const { s, ids } = withMarketers({ skill: 100 });
+      const running = ok(startCampaign(s, input(s, ids, { dailyBudget: 1_000 })));
+      for (let i = 0; i < 20; i++) runCampaigns(running, employeesWithDesk(running));
+      const id = running.channels[0]!.id;
+      const levels = running.promotion[id]!.capital!;
+      expect(levels.seniors!).toBeGreaterThan(levels.teens!);
+      expect(levels.seniors! / levels.teens!).toBeCloseTo(1 / MARKETING.offLean, 1);
+    });
+  });
+
+  describe('the draw', () => {
+    it('is the same for the same seed and campaign, and inside the medium’s margin', () => {
+      const { s, ids } = withMarketers({});
+      const a = ok(startCampaign(s, input(s, ids, { medium: 'conferences' }))).campaigns[0]!;
+      const b = ok(startCampaign(structuredClone(s), input(s, ids, { medium: 'conferences' }))).campaigns[0]!;
+      expect(a.result).toBe(b.result);
+      expect(Math.abs(a.result - 1)).toBeLessThanOrEqual(CAMPAIGN_MEDIA.conferences.spread);
+      expect(campaignRng(s, a.id).next()).toBe(campaignRng(s, a.id).next());
+      const other = { ...s, seed: s.seed + 1 };
+      expect(campaignRng(other, a.id).next()).not.toBe(campaignRng(s, a.id).next());
+    });
+
+    it('does not move the main random stream', () => {
+      const { s, ids } = withMarketers({});
+      const state = s.rngState;
+      expect(ok(startCampaign(s, input(s, ids))).rngState).toBe(state);
+    });
+  });
+
+  describe('the forecast', () => {
+    it('is a range around the middle, wider for a risky medium, and grows with the budget', () => {
+      const { s, ids } = withMarketers({ skill: 100, seniority: 'senior' });
+      const desked = employeesWithDesk(s);
+      const safe = campaignForecast(s, input(s, ids, { medium: 'newspaperPage' }), desked);
+      const risky = campaignForecast(s, input(s, ids, { medium: 'virals' }), desked);
+      expect(safe.low).toBeLessThanOrEqual(safe.high);
+      expect((risky.high - risky.low) / risky.mid).toBeGreaterThan((safe.high - safe.low) / safe.mid);
+      expect(campaignForecast(s, input(s, ids, { dailyBudget: 1_000 }), desked).mid).toBeGreaterThan(campaignForecast(s, input(s, ids, { dailyBudget: 100 }), desked).mid);
+    });
+
+    it('is shown on the campaign and holds what it brought when it ends, inside the margin', () => {
+      const { s, ids } = withMarketers({ skill: 100 });
+      const running = ok(startCampaign(s, input(s, ids)));
+      const campaign = running.campaigns[0]!;
+      expect(campaign.expected.high).toBeGreaterThanOrEqual(campaign.expected.low);
+      expect(campaignOutcome(campaign)).toBeGreaterThanOrEqual(campaign.expected.low - 1);
+      expect(campaignOutcome(campaign)).toBeLessThanOrEqual(campaign.expected.high + 1);
+      const done = advance(running, 4 * 7 + 1);
+      const texts = done.messages.map((m) => m.text);
+      expect(texts.some((t) => /ends in a week/.test(t))).toBe(true);
+      expect(texts.some((t) => /“Test campaign” for .* has ended. It brought about .* listeners a slot; .* to .* were expected/.test(t))).toBe(true);
+    });
+
+    it('lands near what a seeded game really gains', () => {
+      let { s, ids } = withMarketers({ skill: 100, seniority: 'senior' });
+      s = advance(s, 7);
+      const listeners = (state: GameState) => simulateDay(state).channels[0]!.slots.reduce((sum, x) => sum + x.listeners, 0);
+      const plan = input(s, ids, { medium: 'billboards', dailyBudget: 1_500, weeks: 4 });
+      const forecast = campaignForecast(s, plan, employeesWithDesk(s));
+      const base = s.promotion;
+      s = ok(startCampaign(s, plan));
+      s.campaigns[0]!.result = 1;
+      let extra = 0;
+      for (let d = 0; d < 28; d++) {
+        const without = structuredClone(s);
+        without.promotion = structuredClone(base);
+        extra += listeners(s) - listeners(without);
+        runCampaigns(s, employeesWithDesk(s));
+        s.day += 1;
+      }
+      // The forecast is per slot, on average.
+      const measured = extra / 28 / simulateDay(s).channels[0]!.slots.length;      expect(measured).toBeGreaterThan(0);
+      expect(forecast.mid / measured).toBeGreaterThan(0.6);
+      expect(forecast.mid / measured).toBeLessThan(1.6);
+    });
+  });
+
+  describe('when staff leave', () => {
+    it('goes on without a marketer who leaves the team, and ends when nobody is left', () => {
+      const { s, ids } = withMarketers({}, {});
+      const running = ok(startCampaign(s, input(s, ids)));
+      removeEmployee(running, ids[0]!);
+      expect(running.campaigns[0]!.team).toEqual([ids[1]!]);
+      removeEmployee(running, ids[1]!);
+      expect(running.campaigns).toEqual([]);
+      expect(running.campaignHistory).toHaveLength(1);
+    });
   });
 });
 
 // From version013.
 {
-  function ok(result: ActionResult): GameState & { lastId?: string } {
-    if (!result.ok) throw new Error(result.error);
-    return Object.assign(result.state, { lastId: result.id });
-  }
-
   /** A radio station from the sensible test player, a month on the air, with everything open and money to spare. */
-  const station = (days = 30): GameState => {
+  const aStation = (days = 30): GameState => {
     // Without the library and post room the bot keeps its records in (0.18.0): the tests below build rooms where the game proposes them.
     const s = structuredClone(withoutRecordRooms(unlockAll(advance(sensibleBot(createInitialState(1)), days))));
     s.money = 3_000_000;
@@ -160,37 +341,17 @@ describe('repeating campaigns need a Marketing manager (#511)', () => {
     return s;
   };
 
-  /** Hires a made-up person straight from the pool. */
-  function hirePerson(state: GameState, person: Partial<Person> & Pick<Person, 'role'>): GameState & { lastId?: string } {
-    const s = structuredClone(state);
-    const id = `p-${s.nextId++}`;
-    s.candidates.push({ id, name: 'Test Person', skill: 80, salary: 2_000, specialties: [], fame: 0, department: null, ...person });
-    return Object.assign(ok(hire(s, id)), { lastId: id });
-  }
-
   describe('version 0.13.0', () => {
-    describe('campaigns that go on (R90)', () => {
-      it('a campaign can be made longer, and one that repeats starts again when it ends', () => {
-        let s = station();
-        s = hirePerson(s, { role: 'marketing' });
-        s = ok(autoPlaceFurniture(s, s.rooms.find((r) => r.type === 'office')!.roomId, 'workstation'));
-        s = ok(startCampaign(s, { targetId: s.channels[0]!.id, audience: 'all', weeklyBudget: MARKETING.budgets[0]!, weeks: 4 }));
-        const id = s.campaigns[0]!.id;
-        const end = s.campaigns[0]!.endDay;
-        s = ok(extendCampaign(s, id, 4));
-        expect(s.campaigns[0]!.endDay).toBe(end + 28);
-        expect(extendCampaign(s, id, 3).ok).toBe(false);
-        // Starting again by itself is a Marketing manager's work (0.24.0, #511).
-        s.employees.push({ ...structuredClone(s.employees[0]!), id: 'head', name: 'Head', role: 'manager', department: 'marketing', skill: 80, desk: null, away: null, trainingUntil: null, leaving: null });
-        s = ok(autoPlaceFurniture(s, s.rooms.find((r) => r.type === deskRoomFor('manager'))?.roomId ?? s.rooms[0]!.roomId, deskFor('manager')));
-        s = ok(setCampaignRepeat(s, id, true));
-        s = advance(s, 8 * 7 + 1);
-        expect(s.campaigns).toHaveLength(1);
-        expect(s.campaigns[0]!.endDay).toBe(end + 28 + 28);
-        s = ok(setCampaignRepeat(s, id, false));
-        const notices = advance(s, 4 * 7 + 1).messages.map((m) => m.text);
-        expect(notices.some((t) => /ends in a week/.test(t))).toBe(true);
-        expect(notices.some((t) => /has ended/.test(t))).toBe(true);
+    describe('campaigns that end (R90)', () => {
+      it('a campaign gives its notice a week before and ends on its day, and does not start again', () => {
+        let s = aStation();
+        const hired = hireTest(s, { role: 'marketing' });
+        s = ok(startCampaign(hired, input(hired, [hired.lastId!])));
+        const notices = advance(s, 4 * 7 + 1);
+        expect(notices.campaigns).toEqual([]);
+        const texts = notices.messages.map((m) => m.text);
+        expect(texts.some((t) => /ends in a week/.test(t))).toBe(true);
+        expect(texts.some((t) => /has ended/.test(t))).toBe(true);
       });
     });
   });

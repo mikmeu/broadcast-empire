@@ -139,7 +139,10 @@ function follow(state: GameState, stepId: string): GameState {
       return tick(state);
     }
     case 'campaign':
-      return done(state, startCampaign(state, { targetId: state.channels[0]!.id, audience: 'all', weeklyBudget: MARKETING.budgets[0]!, weeks: MARKETING.durations[0]! }));
+      return done(state, startCampaign(state, {
+        name: 'Hello Coaxia', targetId: state.channels[0]!.id, medium: 'newspaperSmall', regions: state.licenses.filter((l) => l.channelId === state.channels[0]!.id).map((l) => l.regionId),
+        team: [state.employees.find((e) => e.role === 'marketing')!.id], dailyBudget: MARKETING.dailyBudget.min, weeks: 4,
+      }));
     case 'finish':
       return acknowledge(state, 'finish');
     default:
@@ -306,7 +309,7 @@ describe('sales and marketing in the first weeks (Phase 12f)', () => {
     }
     expect(state.milestones.some((m) => m.id === 'firstSponsor')).toBe(true);
     expect(state.campaigns).toHaveLength(1);
-    expect(state.campaigns[0]).toMatchObject({ weeklyBudget: MARKETING.budgets[0], audience: 'all', targetId: state.channels[0]!.id });
+    expect(state.campaigns[0]).toMatchObject({ dailyBudget: MARKETING.dailyBudget.min, medium: 'newspaperSmall', targetId: state.channels[0]!.id });
     // Still within the first half year, and with money in the bank.
     expect(state.day).toBeLessThan(150);
     expect(state.money).toBeGreaterThan(0);

@@ -301,7 +301,13 @@ export function unassign(draft: GameState, employeeId: Id): void {
     if (channel.managerId === employeeId) channel.managerId = null;
     if (channel.engineerId === employeeId) channel.engineerId = null;
   }
-  draft.campaigns = draft.campaigns.filter((c) => c.marketerId !== employeeId);
+  // A marketer who leaves a team goes on without them; a campaign with nobody left ends (0.24.0, #566).
+  for (const campaign of draft.campaigns) {
+    if (!campaign.team.includes(employeeId)) continue;
+    campaign.team = campaign.team.filter((id) => id !== employeeId);
+    if (campaign.team.length === 0) draft.campaignHistory.push({ targetId: campaign.targetId, medium: campaign.medium, endDay: draft.day });
+  }
+  draft.campaigns = draft.campaigns.filter((c) => c.team.length > 0);
   const seller = draft.employees.find((e) => e.id === employeeId);
   if (seller?.brands?.length) addMessage(draft, 'warning', `${seller.name} no longer works on ${seller.brands.join(', ')}. Nobody does until a salesperson on brands takes over.`, undefined, 'sales');
   if (seller) {

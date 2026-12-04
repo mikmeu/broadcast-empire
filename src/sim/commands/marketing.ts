@@ -1,74 +1,72 @@
 // Marketing campaigns, theme weeks and the events the player plans.
 
-import { GRADES, MARKETING, SOCIAL, OWN_EVENT_LIMITS, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
+import { CAMPAIGN_MEDIA, MARKETING, SOCIAL, OWN_EVENT_LIMITS, type CampaignMedium, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
+import type { RegionId } from '../../config/world';
 import { freshWork } from '../boredom';
 import { themeWeekBlocker, themeWeekCost } from '../themeWeekBooking';
 import { channelRegions } from '../broadcast';
 import { spend, weeklyCost } from '../economy';
+import { mayLead } from '../grades';
 import { ownEventBlocker, ownEventCost, venueName, type EventVenue } from '../ownEvents';
-import { automatingManager, automationWaiting } from '../automation';
-import { freeMarketer } from '../marketing';
+import { campaignForecast, drawResult, freeMarketer, freeMarketers, mediumBlocker, rememberCampaign } from '../marketing';
 import { employeesWithDesk } from '../office';
 import { isUnlocked, lockedReason } from '../unlocks';
-import { newId, type CampaignAudience, type GameState, type Id } from '../state';
+import { newId, type GameState, type Id } from '../state';
 import { type ActionResult, act, fail, formatEuro } from './core';
 
 export interface CampaignInput {
+  name: string;
   /** A channel or show id. */
   targetId: Id;
-  audience: CampaignAudience;
-  weeklyBudget: number;
+  medium: CampaignMedium;
+  regions: RegionId[];
+  /** One to three free marketers. */
+  team: Id[];
+  dailyBudget: number;
   weeks: number;
-  /** Start again by itself when it ends. */
-  repeat?: boolean;
 }
 
-/** Starts a campaign, run by the most skilled marketer who isn't running one yet. */
+/** Why a campaign cannot start as it is put together, or null: the plan's checks, apart from the money. */
+export function campaignBlocker(draft: GameState, input: CampaignInput): string | null {
+  if (!isUnlocked(draft, 'marketing')) return lockedReason('marketing');
+  const name = input.name.trim();
+  if (!name) return 'Give the campaign a name.';
+  if (name.length > MARKETING.nameLength) return `A name can be up to ${MARKETING.nameLength} letters.`;
+  const isTarget = draft.channels.some((c) => c.id === input.targetId) || draft.shows.some((s) => s.id === input.targetId);
+  if (!isTarget) return 'Choose a channel or show to promote.';
+  if (!CAMPAIGN_MEDIA[input.medium]) return 'Choose a medium.';
+  const locked = mediumBlocker(draft, input.medium, input.targetId);
+  if (locked) return locked;
+  if (input.regions.length === 0) return 'Choose at least one region.';
+  const reach = draft.channels.some((c) => c.id === input.targetId) ? channelRegions(draft, input.targetId) : draft.channels.flatMap((c) => channelRegions(draft, c.id));
+  if (new Set(input.regions).size !== input.regions.length || input.regions.some((r) => !reach.includes(r))) return 'A campaign can only run where its target broadcasts.';
+  if (input.team.length < 1 || input.team.length > MARKETING.teamSize) return `A team is one to ${MARKETING.teamSize} marketers.`;
+  const desked = employeesWithDesk(draft);
+  const free = new Set(freeMarketers(draft, desked).map((e) => e.id));
+  if (new Set(input.team).size !== input.team.length || input.team.some((id) => !free.has(id))) return 'Every marketer must have a desk and run no other campaign or account.';
+  const grade = CAMPAIGN_MEDIA[input.medium].grade;
+  if (!input.team.some((id) => mayLead(draft.employees.find((e) => e.id === id)!, input.medium))) return `${CAMPAIGN_MEDIA[input.medium].name} needs a ${grade} marketer or better on the team. Promote one on the Staff screen.`;
+  const { min, max, step } = MARKETING.dailyBudget;
+  if (!Number.isInteger(input.dailyBudget) || input.dailyBudget < min || input.dailyBudget > max || input.dailyBudget % step !== 0) return `Choose a daily budget from ${formatEuro(min)} to ${formatEuro(max)}.`;
+  if (!Number.isInteger(input.weeks) || input.weeks < MARKETING.runtime.min || input.weeks > MARKETING.runtime.max) return `A campaign runs ${MARKETING.runtime.min} to ${MARKETING.runtime.max} weeks.`;
+  return null;
+}
+
+/** Starts a campaign (0.24.0, #566): its forecast is worked out and its result drawn now, once. */
 export function startCampaign(state: GameState, input: CampaignInput): ActionResult {
   return act(state, (draft) => {
-    if (!isUnlocked(draft, 'marketing')) return fail(lockedReason('marketing'));
-    const isTarget = draft.channels.some((c) => c.id === input.targetId) || draft.shows.some((s) => s.id === input.targetId);
-    if (!isTarget) return fail('Choose a channel or show to promote.');
-    if (!MARKETING.budgets.includes(input.weeklyBudget)) return fail('Choose one of the weekly budgets.');
-    if (!MARKETING.durations.includes(input.weeks)) return fail('Choose one of the campaign lengths.');
-    if (draft.money < weeklyCost(draft, input.weeklyBudget)) return fail('Not enough money for the first week of the campaign.');
+    const blocker = campaignBlocker(draft, input);
+    if (blocker) return fail(blocker);
+    if (draft.money < weeklyCost(draft, input.dailyBudget) * 7) return fail('Not enough money for the first week of the campaign.');
     const desked = employeesWithDesk(draft);
-    const marketer = freeMarketer(draft, desked, input.weeklyBudget);
-    if (!marketer) {
-      // A free marketer exists, but none of them may run this much (0.24.0, #559).
-      if (freeMarketer(draft, desked)) return fail(`No free marketer may run ${formatEuro(input.weeklyBudget)} a week: a junior runs up to ${formatEuro(GRADES.work.campaign.junior)}, a medior up to ${formatEuro(GRADES.work.campaign.medior)}. Promote one on the Staff screen.`);
-      return fail('Every marketer is busy, or none has a desk. Hire marketing staff to run more campaigns.');
-    }
-    // Starting again by itself is the Marketing manager's work (0.24.0, #511).
-    if (input.repeat && !automatingManager(draft, 'marketing', desked)) return fail(`A campaign starts again by itself only with a Marketing manager at work. ${automationWaiting(draft, 'marketing', desked) ?? ''}`.trim());
     const id = newId(draft, 'm');
-    draft.campaigns.push({ id, ...input, repeat: input.repeat ?? false, marketerId: marketer.id, endDay: draft.day + input.weeks * 7 });
-    freshWork(draft, [marketer.id]);
+    const forecast = campaignForecast(draft, input, desked);
+    draft.campaigns.push({
+      id, name: input.name.trim(), targetId: input.targetId, medium: input.medium, regions: [...input.regions], team: [...input.team], dailyBudget: input.dailyBudget,
+      startDay: draft.day, endDay: draft.day + input.weeks * 7, weeks: input.weeks, expected: { low: forecast.low, high: forecast.high }, result: drawResult(draft, id, input.medium),
+    });
+    freshWork(draft, input.team);
     return id;
-  });
-}
-
-/** Makes a running campaign longer by one of the campaign lengths; it goes on at the same budget. */
-export function extendCampaign(state: GameState, campaignId: Id, weeks: number): ActionResult {
-  return act(state, (draft) => {
-    const campaign = draft.campaigns.find((c) => c.id === campaignId);
-    if (!campaign) return fail('That campaign isn’t running.');
-    if (!MARKETING.durations.includes(weeks)) return fail('Choose one of the campaign lengths.');
-    campaign.endDay += weeks * 7;
-  });
-}
-
-/** Has a running campaign start again by itself when it ends, or not. */
-export function setCampaignRepeat(state: GameState, campaignId: Id, repeat: boolean): ActionResult {
-  return act(state, (draft) => {
-    const campaign = draft.campaigns.find((c) => c.id === campaignId);
-    if (!campaign) return fail('That campaign isn’t running.');
-    // Switching it off always works; on needs a Marketing manager at work, unless it repeated before there was one.
-    if (repeat && !campaign.keepsRepeating && !automatingManager(draft, 'marketing', employeesWithDesk(draft))) {
-      return fail(`A campaign starts again by itself only with a Marketing manager at work. ${automationWaiting(draft, 'marketing') ?? ''}`.trim());
-    }
-    campaign.repeat = repeat;
-    if (!repeat) delete campaign.keepsRepeating;
   });
 }
 
@@ -98,7 +96,9 @@ export function closeSocialAccount(state: GameState, channelId: Id): ActionResul
 
 export function stopCampaign(state: GameState, campaignId: Id): ActionResult {
   return act(state, (draft) => {
-    if (!draft.campaigns.some((c) => c.id === campaignId)) return fail('That campaign isn’t running.');
+    const campaign = draft.campaigns.find((c) => c.id === campaignId);
+    if (!campaign) return fail('That campaign isn’t running.');
+    rememberCampaign(draft, campaign);
     draft.campaigns = draft.campaigns.filter((c) => c.id !== campaignId);
   });
 }

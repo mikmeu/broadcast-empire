@@ -371,7 +371,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A first campaign',
     say: 'Start small. Promote the channel to everyone, on the smallest budget, for a few weeks, and watch what the ratings do. A campaign costs money every week it runs, so never start one you cannot pay for.',
-    how: ['Open Marketing.', 'Under “New campaign”, leave it on your channel, all audiences, the smallest budget and the shortest run.', 'Press “Start campaign”.'],
+    how: ['Open Marketing.', 'Under “New campaign”, name it, keep your channel, a small newspaper ad, all its regions, the smallest budget and a short run.', 'Press “Start campaign”.'],
     to: 'marketing',
   },
   {

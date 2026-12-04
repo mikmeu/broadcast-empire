@@ -76,7 +76,7 @@ import {
 } from './actions';
 import { contractsToRenew, showsLeft } from './hostContracts';
 import { roomAdvice } from './roomAdvice';
-import { bestSlotOf, callInSlots, channelSpecialization, hasCapacity, hostSkill, lacksSenior } from './broadcast';
+import { bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior } from './broadcast';
 import { isLicensed } from './content';
 import { takesVotes, votesWanted, votingOpen } from './calls';
 import { buyOut, letStudio, sellShow } from './commands/deals';
@@ -1421,7 +1421,7 @@ function seniorsToBestSlot(state: GameState): GameState {
 /**
  * Monthly (0.24.0, #561): whoever has done the same work for two years (BOREDOM.after) gets new work, the way a player would. Producers, writers
  * and editors swap shows with someone of their role on another show; engineers swap stations; salespeople swap jobs when both have the grade for
- * the new one. Marketers are left alone (their campaigns start again). A station with one show cannot rotate. `leftOut('rotation')` turns it off.
+ * the new one. Marketers are left alone (their campaigns run on). A station with one show cannot rotate. `leftOut('rotation')` turns it off.
  */
 function rotateStaff(state: GameState): GameState {
   if (leftOut('rotation') || !isFirstOfMonth(state.day)) return state;
@@ -1615,7 +1615,10 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   }
   if (!leftOut('marketing') && month >= 6 && s.money > 150_000 && !has('marketing')) s = ensureDesks(hireBest(s, 'marketing', 1));
   if (!leftOut('marketing') && has('marketing') && s.campaigns.length === 0 && s.money > 200_000) {
-    s = attempt(s, (x) => startCampaign(x, { targetId: x.channels[0]!.id, audience: 'all', weeklyBudget: 2_500, weeks: 8 }));
+    // A small newspaper ad in all of the first channel's regions, led by the best free marketer: about what the old €2,500 a week was.
+    const marketer = freeMarketer(s, employeesWithDesk(s), 'newspaperSmall');
+    const target = s.channels[0]!;
+    if (marketer) s = attempt(s, (x) => startCampaign(x, { name: 'Bot campaign', targetId: target.id, medium: 'newspaperSmall', regions: channelRegions(x, target.id), team: [marketer.id], dailyBudget: 350, weeks: 8 }));
   }
 
   const first = s.channels[0]!;

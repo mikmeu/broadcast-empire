@@ -44,6 +44,8 @@ import {
   ISSUES,
   LOAN,
   MANAGER,
+  CAMPAIGN_MEDIA,
+  CAMPAIGN_MEDIUM_IDS,
   MARKETING,
   SOCIAL,
   MAX_PLAYER_CHANNELS,
@@ -988,14 +990,14 @@ export const GAME_ARTICLES = {
           `Production, sales and marketing staff have three grades: **junior** under skill ${GRADES.three.medior}, **medior** from ${GRADES.three.medior}, **senior** from ${GRADES.three.senior}. Writers, editors, engineers, journalists, meteorologists, schedulers, researchers, lawyers and call agents have two: junior, and senior from skill ${GRADES.two.senior}. Hosts, managers and support staff have none.`,
           `Each grade is paid more than the going rate for the skill: medior ${percent(GRADES.raise.three.medior - 1)} more and senior ${percent(GRADES.raise.three.senior - 1)} more for the first three jobs, senior ${percent(GRADES.raise.two.senior - 1)} more for the others. New people in the hiring pool come at the grade their skill asks for, and the pool shows it.`,
           `When someone's skill grows past their grade, they want a promotion: they lose ${GRADES.ambition} [[morale]] for each grade they are short, and say so. The Staff window shows a "Promote" button; it asks you first, shows the new pay and moves them up one grade at a time. There is no way back down. A head of HR can promote for you ([[managers]]): switch on "Promote staff by themselves" in the Staff window.`,
-          `The grade also decides the work. In sales the till and the storage room suit anyone, deals ask for a medior, brands and airtime for a senior. Someone a grade short for their job works at ${percent(GRADES.work.shortFactor)} for each, so a junior on brands works at ${percent(GRADES.work.shortFactor ** 2)}. A marketer's grade caps the campaign: a junior runs up to €${GRADES.work.campaign.junior.toLocaleString('en-IE')} a week, a medior up to €${GRADES.work.campaign.medior.toLocaleString('en-IE')}, a senior any budget. And on each channel, the show in the slot with the most people tuned in loses ${percent(GRADES.work.bestSlot)} of its quality when none of its producers is senior: the show's page says so. Shows you buy and reruns are left alone.`,
+          `The grade also decides the work. In sales the till and the storage room suit anyone, deals ask for a medior, brands and airtime for a senior. Someone a grade short for their job works at ${percent(GRADES.work.shortFactor)} for each, so a junior on brands works at ${percent(GRADES.work.shortFactor ** 2)}. The medium of a campaign asks for a grade: a junior can lead a newspaper ad, online ads or a conference, a medior billboards, bus shelters or virals, a senior a pop-up store or guerrilla marketing ([[marketing]]). And on each channel, the show in the slot with the most people tuned in loses ${percent(GRADES.work.bestSlot)} of its quality when none of its producers is senior: the show's page says so. Shows you buy and reruns are left alone.`,
         ],
       },
       {
         heading: 'Boredom',
         body: [
           `Producers, writers, editors, audio engineers, salespeople and marketers get bored of doing the same work. ${BOREDOM.after / 365} to ${(BOREDOM.after + BOREDOM.spread) / 365} years after it began (it differs for each person) they start to lose [[morale]], growing to ${BOREDOM.max} points over a year. They say so, and the Staff window tags them "Bored" with the day their work began.`,
-          `New work starts the count again: a new person on a show (or a new genre for everyone on it), a different station for an engineer, a different sales job or a new brand, a new campaign or social media account for a marketer, and a promotion to a higher grade. A repeated or extended campaign does not count, nor does a revamp of a show.`,
+          `New work starts the count again: a new person on a show (or a new genre for everyone on it), a different station for an engineer, a different sales job or a new brand, a new campaign or social media account for a marketer, and a promotion to a higher grade. A revamp of a show does not count.`,
           `A TV screen or a radio bought for a canteen less than ${BOREDOM.reliefDays} days ago takes ${percent(BOREDOM.relief)} off boredom, as far as the canteen serves the staff. Only the newest one counts.`,
           `**Bore-out.** Boredom makes people ill: up to ${BOREOUT.sick} times as often at full boredom, on top of low morale. And someone who has been bored for ${BOREOUT.after} days while their morale is under ${BOREOUT.below} may hand in a ${BOREOUT.noticeDays}-day notice (about ${BOREOUT.perYear} chances a year). The Staff window tags them with the day they leave. New work or a promotion, including one to head of a department, takes the notice back. A raise does not. If you do nothing, they leave and their work needs someone new.`,
         ],
@@ -1207,7 +1209,7 @@ export const GAME_ARTICLES = {
           `Some of the work you do by hand a manager can do for you (since 0.24.0). Their level has to be open to hire them: Marketing managers at level ${UNLOCKS.marketingManager.level}, Sales managers at level ${UNLOCKS.salesManager.level}, and a new kind, the head of **HR**, at level ${UNLOCKS.hrManager.level}. They have no team to help: HR has none at all, so no meetings and no boost. And they work for you only with a desk, at work (a stand-in’s skill counts if they are away), and with a skill above ${AUTOMATION.skillAbove}.`,
           `**Sales:** for each item of the gift shop you can say “buy again when under so many units”, and how many boxes ([[money|gift shop]]). What is in the house and on its way together is counted, so nothing is ordered twice while a van is coming. The boxes cost what they cost you, and come by the same van. Nothing is bought if it would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank. A switch in the Sales window also has them sign sponsor offers by themselves ([[sponsors]]): the best rate first, each on the show with the most listeners that can take it, if it had the minimum yesterday. Exclusive offers and offers with strings are signed too. Strings cost the show appeal and its host morale, so read the mail they send each day.`,
           'The Sales manager sends one mail a day of what was bought and signed.',
-          '**Marketing:** a campaign starts again by itself when it ends only with a Marketing manager at work ([[marketing]]). Without one it ends, and the news says why. A campaign that already repeated before 0.24.0 goes on until you stop it.',
+          '**Marketing:** a campaign no longer starts again: the same medium for the same target works less well for two years ([[marketing]]). A campaign that was running before 0.24.0 ran on as a small newspaper ad and ends with its time.',
           '**HR:** a switch in the Staff window takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place ([[staff]]). Not for someone whose temp you sent away, nor for a host whose back-up stands in.',
           'A switch keeps its setting while its manager is missing. The window says why the work waits.',
         ],
@@ -2509,15 +2511,32 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('marketing'),
-          'A campaign promotes one channel or one show to one audience, or to all of them. While it runs, what it promotes becomes more appealing to that audience ([[ratings]]); afterwards the effect fades over a few weeks.',
-          `Each **marketer** runs one campaign at a time, and needs a desk. A campaign costs ${list(MARKETING.budgets.map((b) => euro(b)))} a week, for ${list(MARKETING.durations.map(String))} weeks, paid day by day. A junior marketer runs up to ${euro(GRADES.work.campaign.junior)} a week and a medior up to ${euro(GRADES.work.campaign.medior)}; a bigger campaign needs a senior.`,
-          'A running campaign can be made longer in the Marketing window. Setting it to start again by itself when it ends is the work of a Marketing manager ([[managers]]): it goes on for as long as the money is there for its first week, and ends, with the news saying why, if no Marketing manager is at work. A week before a campaign ends the news says so, unless it starts again.',
+          'A campaign promotes one channel or one show in the regions you choose. While it runs, what it promotes becomes more appealing there ([[ratings]]); afterwards the effect fades over a few weeks. Promotion is kept per region.',
+          `You put a campaign together in the Marketing window: a **name**, a **target**, a **medium**, the **regions** (only where the target broadcasts), a **team** of one to ${MARKETING.teamSize} marketers, a **daily budget** (${euro(MARKETING.dailyBudget.min)} to ${euro(MARKETING.dailyBudget.max)}, paid day by day) and a **runtime** of ${MARKETING.runtime.min} to ${MARKETING.runtime.max} weeks. Each marketer needs a desk and is in one campaign or account at a time.`,
+          'Before you start, the window shows the **forecast**: the extra listeners it should bring in a slot, on average over its run, from low to high. What it really brings is drawn once, when it starts, and lies within that margin. When it ends, the news says what it brought and what was expected. Nothing starts again by itself, and a campaign cannot be extended: run something new.',
+        ],
+      },
+      {
+        heading: 'Media',
+        body: [
+          'The medium decides what a campaign costs, how many people it reaches, who it speaks to and how sure it is. It also decides the grade the team needs: its best marketer must be at least that grade ([[staff]]).',
+          {
+            table: {
+              head: ['Medium', 'Grade', 'Cost', 'Reach', 'Margin', 'Speaks to'],
+              rows: CAMPAIGN_MEDIUM_IDS.map((id) => {
+                const m = CAMPAIGN_MEDIA[id];
+                return [m.name + (m.needs === 'internet' ? ' (Internet)' : m.needs === 'merchandise' ? ' (merchandise in storage)' : ''), m.grade, `×${m.cost}`, percent(m.reach), `±${percent(m.spread)}`, m.leans.length >= 6 ? 'everyone' : m.leans.join(', ')];
+              }),
+            },
+          },
         ],
       },
       {
         heading: 'How strong',
         body: [
-          `At ${euro(MARKETING.fullBudget)} a week a campaign adds up to ${percent(MARKETING.maxPromotion)} to appeal. Smaller budgets do more per euro: a quarter of the money buys half the effect. A better marketer gets more out of the same budget. A campaign for all audiences reaches each of them at ${percent(MARKETING.allAudiences)} strength.`,
+          `A campaign adds up to ${percent(MARKETING.maxPromotion)} to appeal at most. Its strength is the medium's reach, times what the budget buys (it grows with the square root: a region costs ${euro(MARKETING.regionCost)} a day at full strength, times the medium's cost, so more regions need more money), times the team: the best marketer's skill, and ${percent(MARKETING.helperRate)} of each other's, up to ${percent(MARKETING.teamCap)}. A better marketer gets more out of the same budget.`,
+          `It is strongest until week ${MARKETING.peakWeek}. After that people get used to it, and it loses ${percent(MARKETING.wearOut)} a week, down to ${percent(MARKETING.wornFloor)}. And if the same target saw the same medium in the last ${MARKETING.seenBefore.days / 365} years, it works at ${percent(MARKETING.seenBefore.factor)} on the day the last one ended, back to full in a straight line over those years.`,
+          'Online ads and virals need the Internet ([[research]]); a pop-up store needs merchandise of the show (for a channel, of one of your shows) in storage.',
         ],
       },
       {

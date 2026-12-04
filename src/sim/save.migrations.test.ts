@@ -242,7 +242,7 @@ describe('saves from before Phase 5g', () => {
       const { state } = fromSaveFile(old);
       expect(state.weekAgo).toEqual({});
       expect(state.ledger).toMatchObject({ sponsorRevenue: 0, fees: 0 });
-      expect(state.campaigns[0]).toMatchObject({ weeks: 2, repeat: false });
+      expect(state.campaigns[0]).toMatchObject({ weeks: 2, medium: 'newspaperSmall' });
     });
   });
 }
@@ -758,7 +758,8 @@ describe('saves from before the managers who take work over (#511)', () => {
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false, promotions: false });
     expect(loaded.state.merch.items[0]!.restock).toBeUndefined();
-    expect(loaded.state.campaigns.map((c) => [c.repeat, c.keepsRepeating])).toEqual([[true, true], [false, undefined]]);
+    // Campaigns are put together by medium since save 111 (#566): they no longer start again.
+    expect(loaded.state.campaigns.map((c) => [c.team, c.medium])).toEqual([[['x'], 'newspaperSmall'], [['y'], 'newspaperSmall']]);
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 
@@ -851,5 +852,43 @@ describe('saves from before contract cases (#552)', () => {
     const loaded = fromSaveFile({ version: 105, savedAt: 1, state: state as never });
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.contractClaims).toEqual([]);
+  });
+});
+
+// Version 110 (0.24.0, #566).
+describe('saves from before campaigns by medium, region and team (#566)', () => {
+  const older = () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const channel = s.channels[0];
+    s.campaigns = [{ id: 'm1', targetId: channel.id, audience: 'all', weeklyBudget: 3_500, marketerId: 'x', endDay: s.day + 20, weeks: 4, repeat: true }];
+    s.promotion = { [channel.id]: { teens: 0.2, seniors: 0.1 } };
+    delete s.campaignHistory;
+    return s;
+  };
+
+  it('turn a running campaign into a small newspaper ad in its target’s regions, and say so once', () => {
+    const loaded = fromSaveFile({ version: 110, savedAt: 1, state: older() as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const [campaign] = loaded.state.campaigns;
+    expect(campaign).toMatchObject({ id: 'm1', medium: 'newspaperSmall', team: ['x'], dailyBudget: 500, weeks: 4, result: 1 });
+    expect(campaign!.name).toBe(`Campaign for ${loaded.state.channels[0]!.name}`);
+    expect(campaign!.regions).toEqual(loaded.state.licenses.filter((l) => l.channelId === loaded.state.channels[0]!.id).map((l) => l.regionId));
+    expect(campaign!.expected.low).toBeLessThanOrEqual(campaign!.expected.high);
+    expect(campaign).not.toHaveProperty('repeat');
+    expect(loaded.state.campaignHistory).toEqual([]);
+    expect(loaded.state.messages.filter((m) => /put together by medium now/.test(m.text))).toHaveLength(1);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('copy what a target has to each region it broadcasts in', () => {
+    const loaded = fromSaveFile({ version: 110, savedAt: 1, state: older() as never });
+    expect(loaded.state.promotion[loaded.state.channels[0]!.id]).toEqual({ capital: { teens: 0.2, seniors: 0.1 } });
+  });
+
+  it('say nothing when no campaign runs', () => {
+    const s = older();
+    s.campaigns = [];
+    const loaded = fromSaveFile({ version: 110, savedAt: 1, state: s as never });
+    expect(loaded.state.messages.some((m) => /put together by medium now/.test(m.text))).toBe(false);
   });
 });

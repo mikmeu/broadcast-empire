@@ -7,14 +7,15 @@ import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './conte
 import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres';
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
-import { ACTIVE_REGIONS, BOREDOM, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
+import { campaignForecast } from './marketing';
+import { ACTIVE_REGIONS, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
 import { birthAt } from './life';
 import type { RegionId } from '../config/world';
 import { PERSONALITIES, type Personality } from '../config/rivals';
 import { DEFAULT_SETUP, createInitialState } from './newGame';
 import { defaultLook, isLook } from '../config/looks';
 import { furnitureSpec, BUILDINGS, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, ROOM_TYPE_NAMES, inText, plotsOf, receptionOf, type FurnitureType, type RoomType } from '../config/office';
-import { buildingOf, findFreeSpot, fitError, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
+import { buildingOf, employeesWithDesk, findFreeSpot, fitError, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
 import { headquartersMissing, licensedChannels, masterControlRoom, wireAll } from './control';
 import { itemValue, ownedTier } from './tech';
 import { BUILD_COST_PER_TILE, GRACE } from '../config/balance';
@@ -29,7 +30,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 110;
+export const SAVE_VERSION = 111;
 
 export interface SaveFile {
   version: number;
@@ -313,7 +314,7 @@ const MIGRATIONS: Record<number, Migration> = {
       report.fees ??= 0;
     }
     s.weekAgo ??= {};
-    for (const campaign of s.campaigns) {
+    for (const campaign of s.campaigns as unknown as { weeks?: number; endDay: number; repeat?: boolean }[]) {
       campaign.weeks ??= Math.max(1, Math.ceil((campaign.endDay - s.day) / 7));
       campaign.repeat ??= false;
     }
@@ -1236,6 +1237,36 @@ const MIGRATIONS: Record<number, Migration> = {
   109: (old) => {
     const s = structuredClone(old) as any;
     for (const e of s.employees ?? []) e.quitting ??= null;
+    return s;
+  },
+  // Campaigns by medium, region and team (0.24.0, #566): a campaign that runs becomes a small newspaper ad in the regions of its target, led by its marketer, at a
+  // seventh of its weekly budget a day. It does not start again. Promotion is kept per region: what a target has is copied to each region it broadcasts in.
+  110: (old) => {
+    const s = structuredClone(old) as any;
+    const regionsOf = (targetId: string): RegionId[] => {
+      const channels = (s.channels ?? []).some((c: any) => c.id === targetId) ? [targetId] : (s.channels ?? []).map((c: any) => c.id);
+      const held = [...new Set<RegionId>((s.licenses ?? []).filter((l: any) => channels.includes(l.channelId) && ACTIVE_REGIONS.includes(l.regionId)).map((l: any) => l.regionId))];
+      return held.length > 0 ? held : [...ACTIVE_REGIONS];
+    };
+    s.campaignHistory = [];
+    for (const [id, levels] of Object.entries<any>(s.promotion ?? {})) {
+      s.promotion[id] = Object.fromEntries(regionsOf(id).map((region) => [region, { ...levels }]));
+    }
+    const old_ = s.campaigns ?? [];
+    s.campaigns = [];
+    for (const c of old_) {
+      const target = (s.channels ?? []).find((x: any) => x.id === c.targetId) ?? (s.shows ?? []).find((x: any) => x.id === c.targetId);
+      const campaign = {
+        id: c.id, name: `Campaign for ${target?.name ?? 'a cancelled show'}`, targetId: c.targetId, medium: 'newspaperSmall' as const, regions: regionsOf(c.targetId), team: [c.marketerId],
+        dailyBudget: Math.round(c.weeklyBudget / 7), startDay: c.endDay - c.weeks * 7, endDay: c.endDay, weeks: c.weeks, expected: { low: 0, high: 0 }, result: 1,
+      };
+      const mid = campaignForecast(s as GameState, { ...campaign, medium: 'newspaperSmall' }, employeesWithDesk(s as GameState)).mid;
+      campaign.expected = { low: Math.round(mid * (1 - CAMPAIGN_MEDIA.newspaperSmall.spread)), high: Math.round(mid * (1 + CAMPAIGN_MEDIA.newspaperSmall.spread)) };
+      s.campaigns.push(campaign);
+    }
+    if (s.campaigns.length > 0) {
+      addMessage(s, 'info', 'Campaigns are put together by medium now: a medium, the regions, a team and a daily budget. Campaigns that were running go on to their end as small newspaper ads in the regions of their target. A campaign no longer starts again by itself, and runs for a time from one to sixteen weeks: the same medium for the same target works less well within two years.', undefined, 'marketing');
+    }
     return s;
   },
 };

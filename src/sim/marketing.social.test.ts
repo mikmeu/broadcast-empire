@@ -58,7 +58,7 @@ describe('social media accounts', () => {
     days(state, 120);
     const grown = channel.social!.following;
     expect(grown).toBeGreaterThan(0.4);
-    expect(promotionFor(state, [channel.id], 'teens')).toBeGreaterThan(promotionFor(state, [channel.id], 'seniors'));
+    expect(promotionFor(state, [channel.id], 'capital', 'teens')).toBeGreaterThan(promotionFor(state, [channel.id], 'capital', 'seniors'));
 
     removeEmployee(state, channel.social!.marketerId!);
     expect(channel.social!.marketerId).toBeNull();
@@ -90,8 +90,9 @@ describe('social media accounts', () => {
     const base = researched(withMarketer(station()));
     const id = base.channels[0]!.id;
     const withAccount = ok(openSocialAccount(base, id));
-    expect(error(startCampaign(withAccount, { targetId: id, audience: 'all', weeklyBudget: 1_000, weeks: 4 }))).toMatch(/marketer/);
-    const withCampaign = ok(startCampaign(base, { targetId: id, audience: 'all', weeklyBudget: 1_000, weeks: 4 }));
+    const plan = { name: 'Test', targetId: id, medium: 'newspaperSmall' as const, regions: ['capital' as const], team: [base.employees.find((e) => e.role === 'marketing')!.id], dailyBudget: 150, weeks: 4 };
+    expect(error(startCampaign(withAccount, plan))).toMatch(/marketer/);
+    const withCampaign = ok(startCampaign(base, plan));
     expect(error(openSocialAccount(withCampaign, id))).toMatch(/marketer/);
   });
 
@@ -99,11 +100,11 @@ describe('social media accounts', () => {
     const s = researched(station());
     const id = s.channels[0]!.id;
     s.channels[0]!.social = { marketerId: null, following: 1 };
-    s.promotion[id] = { teens: MARKETING.maxPromotion };
-    expect(promotionFor(s, [id], 'teens')).toBe(MARKETING.maxPromotion);
+    s.promotion[id] = { capital: { teens: MARKETING.maxPromotion } };
+    expect(promotionFor(s, [id], 'capital', 'teens')).toBe(MARKETING.maxPromotion);
     s.promotion = {};
-    expect(promotionFor(s, [id], 'teens')).toBeLessThanOrEqual(SOCIAL.maxPromotion * 1.3 + 1e-9);
-    expect(promotionFor(s, [id], 'teens')).toBeGreaterThan(0);
+    expect(promotionFor(s, [id], 'capital', 'teens')).toBeLessThanOrEqual(SOCIAL.maxPromotion * 1.3 + 1e-9);
+    expect(promotionFor(s, [id], 'capital', 'teens')).toBeGreaterThan(0);
   });
 
   it('closing one loses the following', () => {

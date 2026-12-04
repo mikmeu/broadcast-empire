@@ -998,11 +998,8 @@ function promotionWarning(game: GameState, employee: Employee, department: Depar
   const leaves: string[] = [];
   const shows = game.shows.filter((s) => s.hostId === employee.id || [...(s.jury ?? []), ...s.staffIds, ...s.writerIds, ...s.editorIds].includes(employee.id));
   if (shows.length > 0) leaves.push(shows.map((s) => `“${s.name}”`).join(', '));
-  const campaign = game.campaigns.find((c) => c.marketerId === employee.id);
-  if (campaign) {
-    const target = game.channels.find((c) => c.id === campaign.targetId)?.name ?? game.shows.find((s) => s.id === campaign.targetId)?.name;
-    leaves.push(target ? `the campaign for ${target}, which ends` : 'their campaign, which ends');
-  }
+  const campaign = game.campaigns.find((c) => c.team.includes(employee.id));
+  if (campaign) leaves.push(campaign.team.length > 1 ? `the team of “${campaign.name}”` : `“${campaign.name}”, which ends`);
   if (employee.brands?.length) leaves.push(`the brands ${employee.brands.join(', ')}`);
   const desk = employeesWithDesk(game).get(employee.id);
   if (desk) leaves.push(`their desk in ${roomName(game, desk.roomId)}`);
@@ -1021,7 +1018,7 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
     case 'channelManager':
       return manages ? <Tag>Runs {manages}</Tag> : <Tag tone="warning">Unassigned</Tag>;
     case 'marketing':
-      return game.campaigns.some((c) => c.marketerId === employee.id) ? <Tag>Running a campaign</Tag> : <Tag>Free</Tag>;
+      return game.campaigns.some((c) => c.team.includes(employee.id)) ? <Tag>Running {game.campaigns.find((c) => c.team.includes(employee.id))!.name}</Tag> : <Tag>Free</Tag>;
     case 'sales':
       if (onDeals(employee)) return <Tag>On deals</Tag>;
       if (onAirtime(employee)) return <Tag>On airtime</Tag>;
