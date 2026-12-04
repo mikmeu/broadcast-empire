@@ -95,8 +95,8 @@ describe('version 0.12.0: balance (R85)', () => {
     const without = outlook(s);
     expect(without.campaigns).toBe(0);
     s.campaigns = [
-      { id: 'c1', targetId: s.channels[0]!.id, audience: 'all', weeklyBudget: 7_000, marketerId: 'm', endDay: s.day + 10, weeks: 4, repeat: false },
-      { id: 'c2', targetId: s.channels[0]!.id, audience: 'all', weeklyBudget: 700, marketerId: 'm', endDay: s.day + 400, weeks: 4, repeat: false },
+      { id: 'c1', name: 'One', targetId: s.channels[0]!.id, medium: 'billboards', regions: ['capital'], team: ['m'], dailyBudget: 1_000, startDay: s.day, endDay: s.day + 10, weeks: 4, expected: { low: 0, high: 0 }, result: 1 },
+      { id: 'c2', name: 'Two', targetId: s.channels[0]!.id, medium: 'billboards', regions: ['capital'], team: ['m'], dailyBudget: 100, startDay: s.day, endDay: s.day + 400, weeks: 4, expected: { low: 0, high: 0 }, result: 1 },
     ];
     const ahead = outlook(s);
     expect(ahead.campaigns).toBeCloseTo(1_000 * 10 + (100 * 365.25) / 12, 6);

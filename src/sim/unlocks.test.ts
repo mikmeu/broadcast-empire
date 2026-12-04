@@ -105,12 +105,12 @@ describe('what a new company can do (Phase 12e)', () => {
     const s = station();
     const channel = s.channels[0]!;
     expect(error(research(s, 'stereoBroadcast' as never))).toBe(lockedReason('research'));
-    expect(error(startCampaign(s, { targetId: channel.id, audience: 'all', weeklyBudget: 2_500, weeks: 8 }))).toBe(lockedReason('marketing'));
+    expect(error(startCampaign(s, { name: 'Test', targetId: channel.id, medium: 'newspaperSmall', regions: ['capital'], team: [], dailyBudget: 350, weeks: 8 }))).toBe(lockedReason('marketing'));
     expect(error(planEvent(s, { channelId: channel.id, name: 'Gig', kind: 'concert', venue: 'small', hostId: null, day: s.day + 30 }))).toBe(lockedReason('events'));
     expect(error(placeRightsBid(s, 'none', 1))).toBe(lockedReason('content'));
     // With everything open the same moves get past the lock, to whatever else stands in their way.
     const open = unlockAll(s);
-    expect(error(startCampaign(open, { targetId: channel.id, audience: 'all', weeklyBudget: 2_500, weeks: 8 }))).toMatch(/marketer/);
+    expect(error(startCampaign(open, { name: 'Test', targetId: channel.id, medium: 'newspaperSmall', regions: ['capital'], team: [], dailyBudget: 350, weeks: 8 }))).toMatch(/team/);
     expect(error(placeRightsBid(open, 'none', 1))).toMatch(/closed/);
   });
 });

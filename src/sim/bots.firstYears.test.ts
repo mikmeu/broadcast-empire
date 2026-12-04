@@ -500,7 +500,8 @@ describe('the test players poach, brainstorm and use flex workers and back-ups (
     const start = { ...grown, flexWorkers: [], employees: grown.employees.map((e) => (e.away?.temp?.flexId !== undefined ? { ...e, away: { ...e.away, temp: null } } : e)) };
     const away = (s: GameState): GameState => {
       const person = s.employees.find((e) => e.role === 'production' && !e.away);
-      if (!person || s.employees.some((e) => e.away?.temp)) return s;
+      // A host's temp does not count: the flex worker covers nobody who is a host, so it must not hold the rig back (#566: a game that differs a little has one on the 1st).
+      if (!person || s.employees.some((e) => e.role !== 'host' && e.away?.temp)) return s;
       return { ...s, employees: s.employees.map((e) => (e.id === person.id ? { ...e, away: { reason: 'sick' as const, from: s.day, until: s.day + 20, temp: { name: 'Agency Temp', salary: 2_000 } } } : e)) };
     };
     const hired = play(growthBot, start, 40, (s) => s.flexWorkers.length > 0, away);

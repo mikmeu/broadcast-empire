@@ -63,7 +63,7 @@ describe('Promotion to head of a department (0.17.0, #49)', () => {
 
   it('ends the campaign a marketer runs', () => {
     const s = hirePerson(station(), { role: 'marketing' });
-    s.campaigns.push({ id: 'c-test', targetId: s.channels[0]!.id, audience: 'all', weeklyBudget: 1_000, marketerId: s.lastId!, endDay: s.day + 28, weeks: 4, repeat: false });
+    s.campaigns.push({ id: 'c-test', targetId: s.channels[0]!.id, name: 'Test', medium: 'billboards', regions: ['capital'], team: [s.lastId!], dailyBudget: 150, startDay: s.day, endDay: s.day + 28, weeks: 4, expected: { low: 0, high: 0 }, result: 1 });
     expect(ok(promote(s, s.lastId!)).campaigns.some((c) => c.id === 'c-test')).toBe(false);
   });
 

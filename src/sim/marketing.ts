@@ -114,7 +114,7 @@ export function mediumBlocker(state: GameState, medium: CampaignMedium, targetId
   return null;
 }
 
-/** The player's listeners last week per region, for a channel or a show: a show gets the share of its slots. */
+/** The player's listeners per region in the last day, for a channel or a show, on average in a slot: a show's are those of the slots it airs in. */
 export function targetListeners(state: GameState, targetId: Id): Partial<Record<RegionId, number>> {
   const out: Partial<Record<RegionId, number>> = {};
   for (const channel of state.lastDay?.channels ?? []) {
@@ -125,14 +125,15 @@ export function targetListeners(state: GameState, targetId: Id): Partial<Record<
     }
     const total = Object.values(channel.regionListeners).reduce((sum, n) => sum + (n ?? 0), 0);
     if (total <= 0) continue;
-    const slots = channel.slots.filter((s) => s.showId === targetId).reduce((sum, s) => sum + s.listeners, 0);
+    const aired = channel.slots.filter((s) => s.showId === targetId);
+    const slots = aired.reduce((sum, s) => sum + s.listeners, 0) / Math.max(1, aired.length);
     if (slots <= 0) continue;
     for (const [region, n] of Object.entries(channel.regionListeners) as [RegionId, number][]) out[region] = (out[region] ?? 0) + (slots * n) / total;
   }
   return out;
 }
 
-/** What a campaign should bring: the extra listeners a day, on average over its run, low to high. `mid` is the figure the margin is cut around. */
+/** What a campaign should bring: the extra listeners in a slot, on average over its run, low to high. `mid` is the figure the margin is cut around. */
 export function campaignForecast(state: GameState, plan: CampaignPlan, desked: Desks): { low: number; high: number; mid: number } {
   const weeks = plan.weeks ?? 1;
   const base = targetListeners(state, plan.targetId);
@@ -158,7 +159,7 @@ export const campaignRng = (state: Pick<GameState, 'seed'>, campaignId: Id): Rng
 export const drawResult = (state: Pick<GameState, 'seed'>, campaignId: Id, medium: CampaignMedium): number =>
   1 + (campaignRng(state, campaignId).next() * 2 - 1) * CAMPAIGN_MEDIA[medium].spread;
 
-/** What a finished campaign brought, in extra listeners a day: the middle of its forecast times its result. */
+/** What a finished campaign brought, in extra listeners a slot: the middle of its forecast times its result. */
 export const campaignOutcome = (campaign: Pick<Campaign, 'expected' | 'result'>): number => Math.round(((campaign.expected.low + campaign.expected.high) / 2) * campaign.result);
 
 /** Promotion a channel's social media account gives an audience: its following, how far it reaches them, and the marketing tech. */
@@ -257,7 +258,7 @@ export function runCampaigns(draft: GameState, desked: Desks): void {
     }
     if (left > 0) continue;
     const brought = campaignOutcome(campaign);
-    addMessage(draft, 'info', `The campaign “${campaign.name}” for “${campaignTargetName(draft, campaign.targetId)}” has ended. It brought about ${brought.toLocaleString('en-GB')} listeners a day; ${campaign.expected.low.toLocaleString('en-GB')} to ${campaign.expected.high.toLocaleString('en-GB')} were expected. Its effect will slowly fade.`, undefined, 'marketing');
+    addMessage(draft, 'info', `The campaign “${campaign.name}” for “${campaignTargetName(draft, campaign.targetId)}” has ended. It brought about ${brought.toLocaleString('en-GB')} listeners a slot; ${campaign.expected.low.toLocaleString('en-GB')} to ${campaign.expected.high.toLocaleString('en-GB')} were expected. Its effect will slowly fade.`, undefined, 'marketing');
     rememberCampaign(draft, campaign);
   }
   draft.campaigns = draft.campaigns.filter((c) => draft.day + 1 < c.endDay);

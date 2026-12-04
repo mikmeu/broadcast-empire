@@ -195,7 +195,7 @@ function NewCampaign({ game }: { game: GameState }) {
           <div className="preview">
             {forecast ? (
               <>
-                <span className="stat">+{formatCount(forecast.low)} to +{formatCount(forecast.high)} listeners a day, on average</span>
+                <span className="stat">+{formatCount(forecast.low)} to +{formatCount(forecast.high)} listeners in a slot, on average</span>
                 <div className="muted small">
                   Total cost {formatMoney(weeklyPrice * weeks)}, paid daily{hasPrinter(game) && ', 10% less for your printer'} · peaks in week {Math.min(weeks, MARKETING.peakWeek)}{weeks > MARKETING.peakWeek ? `, then wears out` : ''}
                 </div>
@@ -231,11 +231,11 @@ function CampaignRow({ game, campaignId }: { game: GameState; campaignId: string
         <span>{campaign.regions.map(regionName).join(', ')}</span>·<span>team: {team.join(', ')}</span>
       </div>
       <div className="row muted small">
-        <span>Should bring +{formatCount(campaign.expected.low)} to +{formatCount(campaign.expected.high)} listeners a day</span>
+        <span>Should bring +{formatCount(campaign.expected.low)} to +{formatCount(campaign.expected.high)} listeners in a slot</span>
         {campaign.weeks > MARKETING.peakWeek && <span>·peaks in week {MARKETING.peakWeek}</span>}
       </div>
       <div className="row">
-        <button className="link danger" onClick={() => run((s) => stopCampaign(s, campaign.id))} title={`It would have brought about ${formatCount(campaignOutcome(campaign))} listeners a day`}>Stop campaign</button>
+        <button className="link danger" onClick={() => run((s) => stopCampaign(s, campaign.id))} title={`It would have brought about ${formatCount(campaignOutcome(campaign))} listeners in a slot`}>Stop campaign</button>
       </div>
     </article>
   );

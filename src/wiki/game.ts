@@ -2513,7 +2513,7 @@ export const GAME_ARTICLES = {
           lockLine('marketing'),
           'A campaign promotes one channel or one show in the regions you choose. While it runs, what it promotes becomes more appealing there ([[ratings]]); afterwards the effect fades over a few weeks. Promotion is kept per region.',
           `You put a campaign together in the Marketing window: a **name**, a **target**, a **medium**, the **regions** (only where the target broadcasts), a **team** of one to ${MARKETING.teamSize} marketers, a **daily budget** (${euro(MARKETING.dailyBudget.min)} to ${euro(MARKETING.dailyBudget.max)}, paid day by day) and a **runtime** of ${MARKETING.runtime.min} to ${MARKETING.runtime.max} weeks. Each marketer needs a desk and is in one campaign or account at a time.`,
-          'Before you start, the window shows the **forecast**: the extra listeners a day it should bring, on average over its run, from low to high. What it really brings is drawn once, when it starts, and lies within that margin. When it ends, the news says what it brought and what was expected. Nothing starts again by itself, and a campaign cannot be extended: run something new.',
+          'Before you start, the window shows the **forecast**: the extra listeners it should bring in a slot, on average over its run, from low to high. What it really brings is drawn once, when it starts, and lies within that margin. When it ends, the news says what it brought and what was expected. Nothing starts again by itself, and a campaign cannot be extended: run something new.',
         ],
       },
       {
