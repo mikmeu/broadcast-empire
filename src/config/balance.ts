@@ -766,7 +766,9 @@ export const OFF_AIR_WARNING = { days: 7 };
 /**
  * What the pieces for an office do (0.16.0); one piece of a kind counts per
  * room. A production calendar makes the production staff in its office get
- * `calendar` more done and a sales chart the sales staff `salesChart`; a
+ * `calendar` more done and a sales chart the sales staff `salesChart`, a campaign board the marketing
+ * staff `campaignBoard` and a research whiteboard the researchers
+ * `researchBoard`; a
  * printer in any office takes `printer` off the cost of every campaign; a bin
  * slows the dirt of its room by `bin` and a dishwasher a canteen's by
  * `dishwasher`; a flip chart in a meeting room makes its meetings lift morale
@@ -774,7 +776,7 @@ export const OFF_AIR_WARNING = { days: 7 };
  * engineer `recordingBooth` better; record shelves in a radio studio make the
  * music shows made there `recordShelves` better (0.18.0).
  */
-export const DECOR = { calendar: 0.05, salesChart: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05 };
+export const DECOR = { calendar: 0.05, salesChart: 0.05, campaignBoard: 0.05, researchBoard: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05 };
 
 /**
  * Mods (0.21.0): what a furniture file made by a player may hold (src/mods/furnitureFile.ts). `fileBytes` and

@@ -71,6 +71,20 @@ describe('recommendations for the rooms (#515)', () => {
     expect(roomAdvice(withCalendar).rows.some((r) => r.piece === 'calendar')).toBe(false);
   });
 
+  it('recommends the campaign board and the research whiteboard where marketing and research staff sit, and not elsewhere (#546)', () => {
+    const s = station();
+    const production = officeOf(s, 'production');
+    for (const [role, piece] of [['marketing', 'campaignBoard'], ['researcher', 'researchBoard']] as const) {
+      expect(roomAdvice(s).rows.some((r) => r.piece === piece)).toBe(false);
+      const t = structuredClone(s);
+      t.employees.find((e) => e.role === 'production')!.role = role;
+      const where = officeOf(t, role);
+      expect(roomAdvice(t).rows.filter((r) => r.piece === piece).map((r) => r.roomId)).toEqual([where]);
+      expect(roomAdvice(place(t, where, piece)).rows.some((r) => r.piece === piece)).toBe(false);
+    }
+    expect(production).toBeTruthy();
+  });
+
   it('reads the boosts, so a piece from a mod counts, and never names a retired or a locked one', () => {
     const s = station();
     const production = officeOf(s, 'production');

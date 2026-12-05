@@ -701,6 +701,8 @@ export const GAME_ARTICLES = {
               rows: [
                 [FURNITURE.calendar.name, 'An office', `The production staff who work there get ${percent(DECOR.calendar)} more done`],
                 [FURNITURE.salesChart.name, 'An office', `The sales staff who work there work ${percent(DECOR.salesChart)} better`],
+                [FURNITURE.campaignBoard.name, 'An office', `The marketing staff who work there work ${percent(DECOR.campaignBoard)} better`],
+                [FURNITURE.researchBoard.name, 'An office', `The researchers who work there get ${percent(DECOR.researchBoard)} more done`],
                 [FURNITURE.printer.name, 'An office', `Every marketing campaign costs ${percent(DECOR.printer)} less; one printer is enough`],
                 [FURNITURE.bin.name, 'Any room', `The room gets dirty ${percent(DECOR.bin)} more slowly`],
                 [FURNITURE.dishwasher.name, 'A canteen', `The canteen gets dirty ${percent(DECOR.dishwasher)} more slowly`],
