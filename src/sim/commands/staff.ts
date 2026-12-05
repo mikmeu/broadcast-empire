@@ -1,27 +1,38 @@
 // The staff: hiring, training, meetings, desks, poaching and pay.
 
-import { LIFE, MORALE, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
+import { HOST_CONTRACTS, LEGAL, LIFE, MORALE, POACH, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
 import { coachBlocker, isUnsafe, startCoaching } from '../conduct';
 import { personName } from '../generate';
 import { assignFlex, flexBlocker, lifeRng, tempBlocker, tempPrice } from '../life';
 import { furnitureSpec, ROOM_TYPE_NAMES, inText, type FurnitureType } from '../../config/office';
 import { salaryFor, spend } from '../economy';
 import { refuseRaise } from '../awards';
+import { formatDate } from '../calendar';
+import { fileRivalCase, maybeSued } from '../legal';
+import { breakFine, holds, lengthBlocker, newContract, payForLength, renewBlocker, renewHost } from '../hostContracts';
 import { workableBrands } from '../sales';
 import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
+import { seatingPlan, splitTeams } from '../seating';
+import { freshWork, takeBackNotice } from '../boredom';
+import { goingRate, nextSeniority, seniorityBlocker } from '../grades';
 import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
-import { DEPARTMENT_NAMES, brandLimit, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
-import { addHeadline, addMessage, newId, type FlexFocus, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
+import { DEPARTMENT_NAMES, brandLimit, heldBlocker, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
+import { addHeadline, addMessage, newId, type Automation, type Employee, type FlexFocus, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
 import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, payStrikeBonus } from '../morale';
 import { TEAMS } from '../teams';
 import { type ActionResult, act, fail, formatEuro } from './core';
 
-export function hire(state: GameState, candidateId: Id): ActionResult {
+/** Takes on a candidate. A host is signed for `shows` shows, a show a day (0.24.0, #550); the pay goes by the length (see HOST_CONTRACTS.lengthPay). */
+export function hire(state: GameState, candidateId: Id, shows: number = HOST_CONTRACTS.defaultShows): ActionResult {
   return act(state, (draft) => {
     const candidate = draft.candidates.find((c) => c.id === candidateId);
     if (!candidate) return fail('That candidate is no longer available.');
+    if (candidate.role === 'host') {
+      const wrong = lengthBlocker(shows);
+      if (wrong) return fail(wrong);
+    }
     const blocked = hireBlocker(draft, candidate.role, candidate.department);
     if (blocked) return fail(blocked);
     const department = candidate.department;
@@ -34,8 +45,45 @@ export function hire(state: GameState, candidateId: Id): ActionResult {
     if (rival) addHeadline(draft, `${candidate.name} turns down ${rival.name} for you.`);
     // A new salesperson goes to the job with fewer people, deals on a tie (0.21.0, #360).
     const salesJob = candidate.role === 'sales' ? (draft.employees.filter(onBrands).length < draft.employees.filter(onDeals).length ? 'brands' : 'deals') : undefined;
-    draft.employees.push({ ...person, ...(salesJob && { salesJob }), hiredOn: draft.day, xp: 0, level: 1, morale: MORALE.neutral, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null, away: null });
+    const host = candidate.role === 'host';
+    if (candidate.role === 'manager' && department && !draft.record.managersHired.includes(department)) draft.record.managersHired.push(department);
+    draft.employees.push({
+      ...person,
+      ...(salesJob && { salesJob }),
+      ...(host && { salary: payForLength(person.salary, shows), contract: newContract(draft, shows) }),
+      hiredOn: draft.day,
+      sameWorkSince: draft.day,
+      xp: 0,
+      level: 1,
+      morale: MORALE.neutral,
+      location: null,
+      desk: null,
+      trainingUntil: null,
+      courseIn: null,
+      leaving: null,
+      talentUntil: null,
+      away: null,
+    });
     return candidate.id;
+  });
+}
+
+/** Renews a host's contract once it is up for renewal (0.24.0, #550): they are paid what they asked for this length, and the new contract starts where the old one ends. */
+export function renewContract(state: GameState, hostId: Id, shows: number): ActionResult {
+  return act(state, (draft) => {
+    const host = draft.employees.find((e) => e.id === hostId);
+    const blocked = renewBlocker(host, shows);
+    if (blocked) return fail(blocked);
+    renewHost(host!, shows);
+  });
+}
+
+/** Lets a host's contract run out (0.24.0, #550): they stay until its last day and leave at no cost. Renewing it later still works. */
+export function endContract(state: GameState, hostId: Id): ActionResult {
+  return act(state, (draft) => {
+    const host = draft.employees.find((e) => e.id === hostId);
+    if (!host?.contract || host.role !== 'host') return fail('That host has no contract to end.');
+    host.contract.ending = true;
   });
 }
 
@@ -46,6 +94,7 @@ export function setSalesJob(state: GameState, employeeId: Id, job: SalesJob): Ac
     if (!employee || employee.role !== 'sales') return fail('Only a salesperson has a job to set.');
     // A different kind of desk: the place they were given as their own is not theirs any more.
     if (deskOf({ role: 'sales', salesJob: job }) !== deskOf(employee)) employee.desk = null;
+    if ((employee.salesJob ?? 'deals') !== job) freshWork(draft, [employee.id]);
     employee.salesJob = job;
     if (job === 'brands') employee.brands ??= [];
     else delete employee.brands;
@@ -67,6 +116,8 @@ export function setBrands(state: GameState, employeeId: Id, brands: string[]): A
     const limit = brandLimit(salesGrade(draft, employee, employeesWithDesk(draft)));
     if (names.length > limit) return fail(`${employee.name} can work on ${limit} brand${limit === 1 ? '' : 's'} at a grade of ${salesGrade(draft, employee, employeesWithDesk(draft))}.`);
     for (const other of draft.employees) if (other.id !== employee.id && other.brands) other.brands = other.brands.filter((b) => !names.includes(b));
+    // A brand they did not work on before is new work.
+    if (names.some((b) => !employee.brands?.includes(b))) freshWork(draft, [employee.id]);
     employee.brands = names;
   });
 }
@@ -76,9 +127,23 @@ export function hireTemp(state: GameState, employeeId: Id): ActionResult {
   return act(state, (draft) => {
     const employee = draft.employees.find((e) => e.id === employeeId);
     if (!employee) return fail('That person doesn’t work here.');
-    const blocked = tempBlocker(draft, employee);
+    const blocked = engageTemp(draft, employee);
     if (blocked) return fail(blocked);
-    employee.away!.temp = { name: personName(lifeRng(draft, employee.id, 'temp')), salary: tempPrice(employee) };
+  });
+}
+
+/** Puts an agency temp on someone who is away (0.24.0, #511: the HR manager does it through this too). Returns why not, or null. */
+export function engageTemp(draft: GameState, employee: Employee): string | null {
+  const blocked = tempBlocker(draft, employee);
+  if (blocked) return blocked;
+  employee.away!.temp = { name: personName(lifeRng(draft, employee.id, 'temp')), salary: tempPrice(employee) };
+  return null;
+}
+
+/** Sets what the managers do by themselves (0.24.0, #511). The switch keeps its setting while its manager is missing. */
+export function setAutomation(state: GameState, which: Exclude<keyof Automation, 'campaignBudget'>, on: boolean): ActionResult {
+  return act(state, (draft) => {
+    draft.automation[which] = on;
   });
 }
 
@@ -102,6 +167,7 @@ export function setBackupHost(state: GameState, hostId: Id, backupId: Id | null)
       const backup = draft.employees.find((e) => e.id === backupId);
       if (!backup || backup.role !== 'host') return fail('A back-up has to be a host.');
       if (backup.id === host.id) return fail('A host cannot be their own back-up.');
+      if (backup.contract?.held) return fail(`${backup.name} is held to their contract and presents nothing.`);
     }
     host.backupId = backupId;
   });
@@ -202,8 +268,12 @@ export function promote(state: GameState, employeeId: Id): ActionResult {
     if (blocked) return fail(blocked);
     const department = promotionDepartment(employee.role)!;
     unassign(draft, employee.id);
+    takeBackNotice(draft, employee); // a promotion keeps a bored person (0.24.0, #561)
     employee.role = 'manager';
+    delete employee.contract; // managers have none
+    delete employee.seniority; // nor grades
     employee.department = department;
+    if (!draft.record.managersHired.includes(department)) draft.record.managersHired.push(department);
     employee.desk = null;
     employee.location = null;
     employee.salary = Math.max(employee.salary, salaryFor('manager', employee.skill, employee.fame, draft));
@@ -211,12 +281,55 @@ export function promote(state: GameState, employeeId: Id): ActionResult {
   });
 }
 
+/**
+ * Promotes someone one grade (0.24.0, #558): junior to medior, or to senior, never past the grade their skill wants. They are paid at
+ * least the going rate of the new grade. There is no way down. The HR manager promotes through this too (see automation.ts).
+ */
+export function promoteGrade(state: GameState, employeeId: Id): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee) return fail('That person doesn’t work here.');
+    const blocked = raiseGrade(draft, employee);
+    if (blocked) return fail(blocked);
+    addMessage(draft, 'good', `${employee.name} is promoted to ${employee.seniority}, at ${formatEuro(employee.salary)}/mo.`, undefined, 'staff');
+  });
+}
+
+/** Moves someone up a grade and pays them for it, without a message (the HR manager does it through this too). Returns why not, or null. */
+export function raiseGrade(draft: GameState, employee: Employee): string | null {
+  const blocked = seniorityBlocker(employee);
+  if (blocked) return blocked;
+  employee.seniority = nextSeniority(employee)!;
+  if (!draft.record.gradeUps.includes(employee.seniority)) draft.record.gradeUps.push(employee.seniority);
+  freshWork(draft, [employee.id]);
+  employee.salary = Math.max(employee.salary, goingRate(employee, draft));
+  return null;
+}
+
 export function fire(state: GameState, employeeId: Id): ActionResult {
   return act(state, (draft) => {
     const employee = draft.employees.find((e) => e.id === employeeId);
     if (!employee) return fail('That person doesn’t work here.');
-    // A host who is unsafe to work with is let go for cause: no severance (0.22.0, #259).
-    if (!isUnsafe(employee)) spend(draft, employee.salary * SEVERANCE_MONTHS, 'severance');
+    const held = heldBlocker(employee);
+    if (held) return fail(`${held} You cannot fire them: they leave on that day.`);
+    // A host who is unsafe to work with is let go for cause: no fine, no severance, no hold (0.22.0, #259).
+    if (!isUnsafe(employee)) {
+      // Within the contract (0.24.0, #551): one host in five holds you to it, paid to the end and presenting nothing; the rest are let go for a fine and a month's severance.
+      if (employee.role === 'host' && !employee.leaving && holds(draft, employee)) {
+        unassign(draft, employee.id);
+        draft.poachOffers = draft.poachOffers.filter((o) => o.hostId !== employee.id);
+        draft.awards.raises = draft.awards.raises.filter((r) => r.hostId !== employee.id);
+        delete employee.contract!.ask;
+        delete employee.contract!.ending;
+        employee.contract!.held = true;
+        addMessage(draft, 'warning', `${employee.name} holds you to their contract. You pay them until ${formatDate(employee.contract!.endsOn)} and they present nothing.`, undefined, 'staff');
+        return;
+      }
+      const fine = breakFine(employee, draft.day);
+      spend(draft, fine + employee.salary * SEVERANCE_MONTHS, 'severance');
+      // A host fired within the contract may sue for the same again (0.24.0, #552).
+      if (employee.role === 'host') maybeSued(draft, employee);
+    }
     removeEmployee(draft, employeeId);
   });
 }
@@ -343,6 +456,22 @@ export function seatGroup(state: GameState, roomId: string, role: Role): ActionR
   });
 }
 
+/**
+ * Seats the departments together (0.24.0, #515): everyone at a workstation who has no place of their own gets one,
+ * each team in as few offices as there are places for. Places you gave yourself stay.
+ */
+export function seatTeams(state: GameState): ActionResult {
+  return act(state, (draft) => {
+    if (splitTeams(draft, employeesWithDesk(draft)).length === 0) return fail('Your teams sit together already.');
+    const plan = seatingPlan(draft);
+    if (plan.size === 0) return fail('There are no free workstations to move anyone to.');
+    for (const e of draft.employees) {
+      const desk = plan.get(e.id);
+      if (desk) e.desk = desk;
+    }
+  });
+}
+
 /** Keeps a host a rival wants by paying them what the rival offered. */
 export function matchPoachOffer(state: GameState, offerId: Id): ActionResult {
   return act(state, (draft) => {
@@ -395,12 +524,37 @@ export function poachHost(state: GameState, rivalChannelId: Id, slot: number): A
     if (draft.money < target.fee) return fail(`Not enough money (${formatEuro(target.fee)} signing fee).`);
     spend(draft, target.fee, 'severance');
     const { show, rival } = target;
+    const hostName = show.hostName;
     const id = rivalHostEmployee(draft, show.hostName, show.hostFame, show.genre, target.skill, target.salary);
     draft.lastPoachDay = draft.day;
     addHeadline(draft, `${show.hostName} leaves ${rival.name} to join your channels.`);
     const rng = new Rng(draft.rngState);
     replaceRivalHost(show, rng);
     draft.rngState = rng.state;
+    // Signed within their contract with the rival (0.24.0, #553): the rival may sue. Drawn from the new host's own stream.
+    if (target.claim > 0 && lifeRng(draft, id, 'rival-sues').next() < LEGAL.contract.rivalSueChance) fileRivalCase(draft, rival, hostName, target.claim);
+    return id;
+  });
+}
+
+/**
+ * Agrees to sign a rival's host when their contract with the rival ends (0.24.0, #553). You pay half the signing fee now, which cannot be
+ * called off, and the pay is fixed today. They keep presenting for the rival until then. It counts as a signing for the cooldown.
+ */
+export function agreeRivalHost(state: GameState, rivalChannelId: Id, slot: number): ActionResult {
+  return act(state, (draft) => {
+    const target = poachTargets(draft).find((t) => t.channel.id === rivalChannelId && t.slot === slot);
+    if (!target) return fail('That host can’t be signed.');
+    const wait = poachCooldown(draft);
+    if (wait > 0) return fail(`Word gets around: wait ${wait} more day${wait === 1 ? '' : 's'} before approaching another rival host.`);
+    const fee = Math.round(target.fee * POACH.waitFeeShare);
+    if (draft.money < fee) return fail(`Not enough money (${formatEuro(fee)} for the agreement).`);
+    spend(draft, fee, 'severance');
+    const { show, rival } = target;
+    const id = newId(draft, 'ag');
+    draft.agreedHosts.push({ id, name: show.hostName, fame: show.hostFame, genre: show.genre, skill: target.skill, salary: target.salary, rivalId: rival.id, rivalName: rival.name, on: target.endsOn });
+    draft.lastPoachDay = draft.day;
+    addMessage(draft, 'info', `${show.hostName} will join you on ${formatDate(target.endsOn)}, when their contract with ${rival.name} ends, on ${formatEuro(target.salary)} a month.`, undefined, 'staff');
     return id;
   });
 }

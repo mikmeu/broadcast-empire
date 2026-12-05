@@ -10,6 +10,7 @@ import { addMissingEquipment, autoPlaceFurniture, setUpPostRoom } from './fixtur
 import { RECEPTION, type RoomType } from '../config/office';
 import { proposeRoom } from './rooms';
 import { hostSkill, showLoad } from './broadcast';
+import { withEveryCable } from './control';
 import { runningResult } from './economy';
 import { DUE, GUIDE_TEAM, HINT_NEEDS, HINT_PAUSE, acknowledge, guideFinished, guideView, setGuide, skipWelcome, stepDone } from './guide';
 import { createInitialState } from './newGame';
@@ -66,8 +67,11 @@ function follow(state: GameState, stepId: string): GameState {
     // Every channel goes out through a master control room, and a technician works its desk (0.16.0).
     case 'mcr': {
       const room = built('masterControl');
-      return done(state, addMissingEquipment(room.state, room.id!));
+      // The fixture draws the cables too; the player draws them on the next step (#516).
+      return { ...done(state, addMissingEquipment(room.state, room.id!)), wires: [] };
     }
+    case 'cables':
+      return withEveryCable(state);
     // The cheapest, as her steps say.
     case 'technician-hire':
       return done(state, hire(state, [...state.candidates.filter((c) => c.role === 'technician')].sort((a, b) => a.salary - b.salary)[0]!.id));
@@ -135,7 +139,10 @@ function follow(state: GameState, stepId: string): GameState {
       return tick(state);
     }
     case 'campaign':
-      return done(state, startCampaign(state, { targetId: state.channels[0]!.id, audience: 'all', weeklyBudget: MARKETING.budgets[0]!, weeks: MARKETING.durations[0]! }));
+      return done(state, startCampaign(state, {
+        name: 'Hello Coaxia', targetId: state.channels[0]!.id, medium: 'newspaperSmall', regions: state.licenses.filter((l) => l.channelId === state.channels[0]!.id).map((l) => l.regionId),
+        team: [state.employees.find((e) => e.role === 'marketing')!.id], dailyBudget: MARKETING.dailyBudget.min, weeks: 4,
+      }));
     case 'finish':
       return acknowledge(state, 'finish');
     default:
@@ -231,14 +238,14 @@ describe('Penny’s first weeks', () => {
     expect(guideView(state)).toMatchObject({ kind: 'step', line: { id: 'ceo-office' } });
     state = follow(follow(state, 'ceo-office'), 'reception');
     expect(guideView(state)).toMatchObject({ kind: 'step', line: { id: 'studio' } });
-    for (const id of ['studio', 'equipment', 'mcr', 'office', 'management']) state = follow(state, id);
+    for (const id of ['studio', 'equipment', 'mcr', 'cables', 'office', 'management']) state = follow(state, id);
     // The manager is hired and the channel exists: Penny goes on to the hosts.
     expect(guideView(state)).toMatchObject({ kind: 'step', line: { id: 'hosts' }, progress: { have: 0, need: GUIDE_TEAM.hosts } });
   });
 
   it('counts along on the steps that take several clicks', () => {
     let state = started();
-    for (const id of ['look-around', 'ceo-office', 'reception', 'studio', 'equipment', 'mcr', 'office', 'management', 'manager', 'hosts']) state = follow(state, id);
+    for (const id of ['look-around', 'ceo-office', 'reception', 'studio', 'equipment', 'mcr', 'cables', 'office', 'management', 'manager', 'hosts']) state = follow(state, id);
     expect(guideView(state)).toMatchObject({ kind: 'step', line: { id: 'hosts' }, progress: { have: 1, need: GUIDE_TEAM.hosts, of: 'hosts hired' } });
   });
 
@@ -302,7 +309,7 @@ describe('sales and marketing in the first weeks (Phase 12f)', () => {
     }
     expect(state.milestones.some((m) => m.id === 'firstSponsor')).toBe(true);
     expect(state.campaigns).toHaveLength(1);
-    expect(state.campaigns[0]).toMatchObject({ weeklyBudget: MARKETING.budgets[0], audience: 'all', targetId: state.channels[0]!.id });
+    expect(state.campaigns[0]).toMatchObject({ dailyBudget: MARKETING.dailyBudget.min, medium: 'newspaperSmall', targetId: state.channels[0]!.id });
     // Still within the first half year, and with money in the bank.
     expect(state.day).toBeLessThan(150);
     expect(state.money).toBeGreaterThan(0);
@@ -474,5 +481,17 @@ describe('older saves', () => {
     const loaded = fromSaveFile(JSON.parse(JSON.stringify(old(followPenny(started()).state)))).state;
     expect(loaded.guide).toEqual({ stage: 'off', seen: [], quiet: 0 });
     expect(guideView(loaded)).toBeNull();
+  });
+});
+
+describe('the lawsuit hints (#552)', () => {
+  it('the lawsuit hint keeps to show cases, and contract-case fires for a contract case or a claim', () => {
+    const s = createInitialState(1);
+    const contractCase = { id: 'ls1', showId: null, showName: 'Ana Ruiz', source: 'contract' as const, claim: 5_000, filedOn: 0, courtOn: 60, channelId: null };
+    expect(DUE.lawsuit!({ ...s, lawsuits: [contractCase] })).toBe(false);
+    expect(DUE['contract-case']!({ ...s, lawsuits: [contractCase] })).toBe(true);
+    expect(DUE['contract-case']!({ ...s, contractClaims: [{ id: 'cc1', hostName: 'Ana Ruiz', rivalId: 'r1', claim: 5_000, until: 90 }] })).toBe(true);
+    expect(DUE['contract-case']!(s)).toBe(false);
+    expect(DUE.lawsuit!({ ...s, lawsuits: [{ ...contractCase, source: 'libel' as const, showId: 'sx' }] })).toBe(true);
   });
 });

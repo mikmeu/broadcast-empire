@@ -1,19 +1,24 @@
 import { showEarnings } from '../../sim/insight';
 import { useState } from 'react';
-import { ADS, BRANDS, DAYS_PER_YEAR, MERCH, MERCH_LINES, RELATIONS, SALES, SPONSOR_TERMS } from '../../config/balance';
+import { ADS, AUTOMATION, BRANDS, DAYS_PER_YEAR, GRADES, GROUP_NAMES, MERCH, MERCH_GROUPS, MERCH_KINDS, MERCH_NAME_MAX, RELATIONS, SALES, SEASON, SHIRT_FAME, SPONSOR_TERMS, type MerchKind, type MerchSubject } from '../../config/balance';
 import { groupOf } from '../../config/names';
 import { AUDIENCES } from '../../config/world';
-import { acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, declineOffer, renegotiateContract, setBrands, setSalesJob } from '../../sim/actions';
+import { acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, clearShelf, createItem, declineOffer, deleteItem, placeItem, renameItem, renegotiateContract, setAutomation, setBrands, setItemPrice, setRestock, setSalesJob } from '../../sim/actions';
+import { automationWaiting, needsRestock, restockBlocker } from '../../sim/automation';
 import { formatDate } from '../../sim/calendar';
 import { buyOutCost, channelName } from '../../sim/deals';
-import { buyBlocker } from '../../sim/commands/merch';
+import { deliveriesStuck, hasGoodsOnTheWay, onTheWay } from '../../sim/deliveries';
+import { DeliveriesPanel } from './DeliveriesPanel';
+import { buyBlocker, createBlocker, findItem, kindsFor, priceBlocker } from '../../sim/commands/merch';
 import { toCalendarDate } from '../../sim/calendar';
-import { LINE_NAMES, boxPrice, inStorage, lineTerms, onShow, orderPackers, ordersBlocker, packingBlocker, sellsMerchandise, shopHolds, shops, showHype, storageHolds, tillStaff, weeklyDemand } from '../../sim/merchandise';
+import { boxPrice, fairUnitPrice, groupHolds, groupOnShow, highestPrice, inStorage, kindLabel, kindsOfShow, onShow, orderPackers, ordersBlocker, packingBlocker, priceVerdict, shelfPieces, shops, showHype, showOfItem, soldThisWeek, storageHolds, tillStaff, unitPrice, weeklyDemand, type ShelfPiece } from '../../sim/merchandise';
+import { busyLine } from '../../sim/busySpells';
 import { isUnlocked, lockedReason } from '../../sim/unlocks';
 import { employeesWithDesk, type Desks } from '../../sim/office';
 import { activeBrands, brandHolder, hasFreeShow, pointsForLevel, refusedShows, relationOf, renegotiatedMinimum, renegotiationBlocker, showForOffer, showListeners, showsForOffer, sponsorRate, unworkedBrands, workableBrands } from '../../sim/sales';
+import { salesJobFactor } from '../../sim/grades';
 import { airtimeChannels, brandLimit, dealsPower, onAirtime, onBrands, onDeals, onOrders, onTill, salesGrade } from '../../sim/staff';
-import type { GameState, Makegood, SalesJob, ShowSale, SponsorContract, SponsorOffer, StudioLet } from '../../sim/state';
+import type { GameState, MerchItem, Makegood, SalesJob, ShowSale, SponsorContract, SponsorOffer, StudioLet } from '../../sim/state';
 import { Empty, Meter, Panel, Tag } from '../components';
 import { formatCount, formatMoney, formatPercent } from '../format';
 import { SponsorLogo } from '../SponsorLogo';
@@ -53,6 +58,7 @@ export function SalesScreen() {
             A sponsor pays a higher ad rate on one show. If the show’s average daily listeners over the contract fall
             below the minimum, you pay the penalty.
           </p>
+          {isUnlocked(game, 'salesManager') && <SponsorSwitch game={game} />}
           {salesStaff.length === 0 ? (
             <Empty>Hire sales staff on the Staff screen to receive sponsor offers.</Empty>
           ) : (
@@ -131,67 +137,232 @@ function DealsPanel({ game }: { game: GameState }) {
   );
 }
 
-/** The gift shop (0.21.0, #362): what the pieces hold, and for each show of your own its fans, hype, demand and the boxes of each line to buy. */
-function MerchandisePanel({ game, desked }: { game: GameState; desked: Desks }) {
+/** The next season of a tape kind that has no item yet (a box set: the first season of the next set). */
+function nextSeason(game: GameState, kind: MerchKind, subjectId: string): number {
+  const step = kind === 'boxSet' ? SEASON.boxSet : 1;
+  let season = 1;
+  while (findItem(game, kind, subjectId, season)) season += step;
+  return season;
+}
+
+/** One item of the shop: its name (you can change it), what is left, what a box costs and what it sells for, and boxes to buy. */
+function ItemRow({ game, item }: { game: GameState; item: MerchItem }) {
   const run = useGameStore((s) => s.run);
-  const shows = game.shows.filter(sellsMerchandise);
-  const shop = shops(game).length > 0;
+  const [name, setName] = useState(item.name);
+  const [boxes, setBoxes] = useState(1);
   const year = toCalendarDate(game.day).year;
+  const show = showOfItem(game, item);
+  const reason = buyBlocker(game, item.id, boxes);
+  const price = unitPrice(game, item);
+  const commitName = () => {
+    if (name.trim() && name.trim() !== item.name) run((s) => renameItem(s, item.id, name));
+    else setName(item.name);
+  };
+  const group = MERCH_KINDS[item.kind].group;
+  const pieces = shelfPieces(game).filter((p) => p.group === group);
+  const onPieces = pieces.filter((p) => p.piece.goods === item.id);
+  const free = pieces.filter((p) => p.piece.goods !== item.id);
+  const holdsText = (piece: ShelfPiece) => {
+    const there = game.merch.items.find((i) => i.id === piece.piece.goods);
+    return `${piece.label} · ${there ? there.name : 'empty'}`;
+  };
+  return (
+    <div className="merch-item small">
+      <div className="merch-line">
+        <span className="merch-label">Item</span>
+        <input type="text" value={name} maxLength={MERCH_NAME_MAX} aria-label="Item name" onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+        <span className="muted">{kindLabel(item.kind, year, show)}</span>
+        {item.units <= 0 && !hasGoodsOnTheWay(game, item) && <button className="link danger" onClick={() => run((s) => deleteItem(s, item.id))}>Delete</button>}
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Shelf</span>
+        {onPieces.length === 0 && <Tag tone="warning">On no shelf: it sells by order only</Tag>}
+        {onPieces.map((p) => (
+          <span key={p.piece.id}>
+            {p.label} <button className="link" aria-label={`Take ${item.name} off ${p.label}`} onClick={() => run((s) => clearShelf(s, p.piece.id))}>take off</button>
+          </span>
+        ))}
+        {pieces.length === 0 ? (
+          <span className="muted">The shop has no piece for it yet.</span>
+        ) : free.length > 0 && (
+          <select value="" aria-label={`Put ${item.name} on a shelf`} onChange={(e) => e.target.value && run((s) => placeItem(s, item.id, e.target.value))}>
+            <option value="">{onPieces.length === 0 ? 'Put on a shelf…' : 'Add another shelf…'}</option>
+            {free.map((p) => <option key={p.piece.id} value={p.piece.id}>{holdsText(p)}</option>)}
+          </select>
+        )}
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Price</span>
+        {price === null ? <span className="muted">no tapes yet</span> : <ItemPrice game={game} item={item} price={price} />}
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Stock</span>
+        <span>{Math.round(onShow(game, item))} on show · {Math.round(item.units - onShow(game, item))} in storage{onTheWay(game, item.id) > 0 && ` · ${Math.round(onTheWay(game, item.id))} on the way`}</span>
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Sales</span>
+        <span>{formatCount(Math.round(soldThisWeek(item)))} sold this week · about {formatCount(Math.round(weeklyDemand(game, item)))} a week wanted</span>
+      </div>
+      <div className="merch-line">
+        <span className="merch-label">Buy</span>
+        <input type="number" min={1} step={1} value={boxes} aria-label="Boxes to buy" style={{ width: '4.5rem' }} onChange={(e) => setBoxes(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+        <button className="link" disabled={reason !== null} title={reason ?? undefined} onClick={() => run((s) => buyBoxes(s, item.id, boxes))}>
+          Buy {boxes === 1 ? '1 box' : `${boxes} boxes`}
+        </button>
+        <span className="muted">a box is {formatMoney(Math.round(boxPrice(game, item) ?? 0))}</span>
+      </div>
+      {isUnlocked(game, 'salesManager') && <RestockLine game={game} item={item} />}
+    </div>
+  );
+}
+
+/** When the Sales manager buys boxes of an item again (0.24.0, #511): under a number of units, in the house and on the way together, a number of boxes. */
+function RestockLine({ game, item }: { game: GameState; item: MerchItem }) {
+  const run = useGameStore((s) => s.run);
+  const waiting = automationWaiting(game, 'sales') ?? (item.restock && needsRestock(game, item) ? restockBlocker(game, item) : null);
+  const set = (restock: { under: number; boxes: number } | null) => run((s) => setRestock(s, item.id, restock));
+  const whole = (value: string) => Math.max(1, Math.floor(Number(value) || 1));
+  return (
+    <div className="merch-line">
+      <span className="merch-label">Restock</span>
+      <label>
+        <input type="checkbox" checked={!!item.restock} aria-label={`Buy ${item.name} again by itself`} onChange={(e) => set(e.target.checked ? { under: AUTOMATION.restockUnder, boxes: AUTOMATION.restockBoxes } : null)} /> Buy again when under
+      </label>
+      <input type="number" min={1} step={1} disabled={!item.restock} value={item.restock?.under ?? AUTOMATION.restockUnder} aria-label="Units to buy again under" style={{ width: '4.5rem' }} onChange={(e) => item.restock && set({ ...item.restock, under: whole(e.target.value) })} />
+      <span className="muted">units, then</span>
+      <input type="number" min={1} step={1} disabled={!item.restock} value={item.restock?.boxes ?? AUTOMATION.restockBoxes} aria-label="Boxes to buy again" style={{ width: '4.5rem' }} onChange={(e) => item.restock && set({ ...item.restock, boxes: whole(e.target.value) })} />
+      <span className="muted">boxes</span>
+      {item.restock && waiting && <span className="muted">· waiting: {waiting}</span>}
+    </div>
+  );
+}
+
+/** The price of an item: − and + with a typed value, advice when it is far from what sells, and a way back to the fair price (which is not shown). */
+function ItemPrice({ game, item, price }: { game: GameState; item: MerchItem; price: number }) {
+  const run = useGameStore((s) => s.run);
+  const [typed, setTyped] = useState<string | null>(null);
+  const fair = fairUnitPrice(game, item) ?? price;
+  const { min, step } = MERCH.price;
+  const max = highestPrice(fair);
+  const set = (value: number) => {
+    setTyped(null);
+    run((s) => setItemPrice(s, item.id, Math.min(max, Math.max(min, Math.round(value / step) * step))));
+  };
+  const verdict = priceVerdict(price, fair);
+  return (
+    <>
+      <span className="row price-field">
+        <button type="button" aria-label="Lower the price" disabled={price <= min} onClick={() => set(price - step)}>−</button>
+        <input
+          type="number"
+          inputMode="decimal"
+          min={min}
+          max={max}
+          step={step}
+          value={typed ?? String(price)}
+          aria-label={`Price of ${item.name}`}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            const value = Number(e.target.value);
+            if (e.target.value !== '' && priceBlocker(game, item.id, value) === null) run((s) => setItemPrice(s, item.id, value));
+          }}
+          onBlur={() => setTyped(null)}
+        />
+        <button type="button" aria-label="Raise the price" disabled={price >= max} onClick={() => set(price + step)}>+</button>
+        <span className="muted">euros</span>
+      </span>
+      {verdict === 'dear' && <Tag tone="warning">Too dear: few will buy</Tag>}
+      {verdict === 'cheap' && <Tag tone="warning">Too cheap: it looks poor</Tag>}
+      {item.price !== undefined && <button className="link" onClick={() => run((s) => setItemPrice(s, item.id, null))}>Use the fair price</button>}
+    </>
+  );
+}
+
+/** The items of one show, channel or host, and the kinds it can still make an item of (a closed one says why). */
+function SubjectCard({ game, type, id, title, note }: { game: GameState; type: MerchSubject; id: string; title: string; note?: React.ReactNode }) {
+  const run = useGameStore((s) => s.run);
+  const year = toCalendarDate(game.day).year;
+  const items = game.merch.items.filter((i) => i.subject === id && MERCH_KINDS[i.kind].subject === type);
+  const show = type === 'show' ? game.shows.find((s) => s.id === id) : undefined;
+  const makeable = kindsFor(game, type, id).map((kind) => ({ kind, season: nextSeason(game, kind, id) })).filter(({ kind, season }) => kind === 'seasonTape' || kind === 'boxSet' || !findItem(game, kind, id, season));
+  return (
+    <article className="deal-card">
+      <header>
+        <h3>{title}</h3>
+        {note}
+      </header>
+      {show && (
+        <div className="row">
+          <span className="small">Fans</span> <Meter value={show.fans ?? 0} tone="yellow" label={`${Math.round((show.fans ?? 0) * 100)}% of the fans it can have`} />
+          <span className="small">Hype</span> <Meter value={showHype(show)} tone="yellow" label={`${Math.round(showHype(show) * 100)}% hype`} />
+        </div>
+      )}
+      {items.map((item) => <ItemRow key={item.id} game={game} item={item} />)}
+      {makeable.map(({ kind, season }) => {
+        const reason = createBlocker(game, kind, id, season);
+        const label = kind === 'seasonTape' ? `season ${season} tape` : kind === 'boxSet' ? `box set of seasons ${season}–${season + SEASON.boxSet - 1}` : kindLabel(kind, year, show).toLowerCase();
+        return (
+          <div key={kind} className="row small">
+            <button className="link" disabled={reason !== null} title={reason ?? undefined} onClick={() => run((s) => createItem(s, id, kind, season, ''))}>New {label}</button>
+            {reason && <span className="muted">{reason}</span>}
+          </div>
+        );
+      })}
+    </article>
+  );
+}
+
+/** The gift shop (0.21.0, #362; items 0.24.0, #521): what the pieces hold, and the items of your shows, channels and hosts, with the boxes to buy. */
+function MerchandisePanel({ game, desked }: { game: GameState; desked: Desks }) {
+  const shows = game.shows.filter((s) => kindsOfShow(s).length > 0);
+  const hosts = game.employees.filter((e) => e.role === 'host');
+  const shop = shops(game).length > 0;
   const tills = tillStaff(game, desked).length;
   const packers = orderPackers(game, desked).length;
   const blocker = ordersBlocker(game);
+  const [view, setView] = useState<'items' | 'deliveries'>('items');
+  const stuck = deliveriesStuck(game);
+  const busy = busyLine(game);
   return (
     <Panel title="Merchandise" help="money">
+      {isUnlocked(game, 'merchandise') && shop && (
+        <div className="segmented" role="tablist" aria-label="Merchandise view">
+          <button type="button" role="tab" aria-selected={view === 'items'} className={view === 'items' ? 'active' : ''} onClick={() => setView('items')}>Items</button>
+          <button type="button" role="tab" aria-selected={view === 'deliveries'} className={view === 'deliveries' ? 'active' : ''} onClick={() => setView('deliveries')}>
+            Deliveries{stuck && <span className="dot" title="Goods wait in the post room, or the parcel pile is full" />}
+          </button>
+        </div>
+      )}
+      {view === 'deliveries' && isUnlocked(game, 'merchandise') && shop ? <DeliveriesPanel game={game} /> : <>
       <p className="muted small">
-        Goods of your own shows, sold at the till of the gift shop and by order. You buy boxes of {MERCH.box} for a show and a line up front; what a show sells follows its devoted fans and its hype, so a cult show can outsell a big one nobody cares about. Boxes left on a cancelled show clear at {formatPercent(MERCH.clearance)} of what they cost.
+        What the shows of your own sell depends on the genre: mixtapes and CDs, season tapes and box sets, clothing, posters, toys and board games. Each channel sells a mug, and a host above fame {SHIRT_FAME} a T-shirt. News sells nothing of its own. You make an item, give it a name and buy it in boxes of {MERCH.box} up front; what sells follows the fans and the hype, so a cult show can outsell a big one nobody cares about. Goods left when a show, channel or host goes clear at {formatPercent(MERCH.clearance)} of what they cost.
       </p>
       {!isUnlocked(game, 'merchandise') ? (
         <Empty>{lockedReason('merchandise')}</Empty>
       ) : !shop ? (
-        <Empty>Build a gift shop on the ground floor, with a till, baskets and a piece for each line, on the Office screen.</Empty>
+        <Empty>Build a gift shop on the ground floor, with a till, baskets and a piece for each kind of goods, on the Office screen.</Empty>
       ) : (
         <>
           <div className="small">
-            {MERCH_LINES.map((line) => `${LINE_NAMES[line]}: ${Math.round(onShow(game, line))} of ${shopHolds(game, line)} on show`).join(' · ')} · {Math.round(inStorage(game))} in storage (room for {storageHolds(game)})
+            {MERCH_GROUPS.map((group) => `${GROUP_NAMES[group]}: ${Math.round(groupOnShow(game, group))} of ${groupHolds(game, group)} on show`).join(' · ')} · {Math.round(inStorage(game))} in storage (room for {storageHolds(game)})
           </div>
           <div className="small">
             {tills === 0 ? <Tag tone="warning">Nobody is on the till</Tag> : `${tills} on the till`} · {packers > 0 ? `${packers} on orders` : (blocker ?? 'Nobody is on orders')}
           </div>
+          {busy && <div className="small">{busy}</div>}
         </>
       )}
-      {shows.length === 0 ? (
-        <Empty>No show of your own yet.</Empty>
-      ) : (
-        shows.map((show) => (
-          <article key={show.id} className="deal-card">
-            <header>
-              <h3>{show.name}</h3>
-              <span className="muted small">about {formatCount(Math.round(weeklyDemand(game, show)))} units a week wanted</span>
-            </header>
-            <div className="row">
-              <span className="small">Fans</span> <Meter value={show.fans ?? 0} tone="yellow" label={`${Math.round((show.fans ?? 0) * 100)}% of the fans it can have`} />
-              <span className="small">Hype</span> <Meter value={showHype(show)} tone="yellow" label={`${Math.round(showHype(show) * 100)}% hype`} />
-            </div>
-            {MERCH_LINES.map((line) => {
-              const terms = lineTerms(line, year, show);
-              const left = Math.round(show.stock?.[line]?.units ?? 0);
-              const reason = buyBlocker(game, show.id, line);
-              return (
-                <div key={line} className="row small">
-                  <span>{terms ? `${LINE_NAMES[line]}${line === 'tapes' ? ` (${terms.name})` : ''}` : `${LINE_NAMES[line]}: none yet`}</span>
-                  <span className="muted">{left} left{terms ? ` · box ${formatMoney(Math.round(boxPrice(game, show, line)!))}, sells ${formatMoney(terms.price)} a unit` : ''}</span>
-                  {terms && (
-                    <>
-                      <button className="link" disabled={reason !== null} title={reason ?? undefined} onClick={() => run((s) => buyBoxes(s, show.id, line, 1))}>Buy 1 box</button>
-                      <button className="link" disabled={buyBlocker(game, show.id, line, 5) !== null} title={buyBlocker(game, show.id, line, 5) ?? undefined} onClick={() => run((s) => buyBoxes(s, show.id, line, 5))}>Buy 5</button>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </article>
-        ))
+      {isUnlocked(game, 'merchandise') && (
+        <>
+          {shows.map((show) => <SubjectCard key={show.id} game={game} type="show" id={show.id} title={show.name} />)}
+          {game.channels.map((channel) => <SubjectCard key={channel.id} game={game} type="channel" id={channel.id} title={`${channel.name}: the channel`} />)}
+          {hosts.map((host) => (
+            <SubjectCard key={host.id} game={game} type="host" id={host.id} title={`${host.name}: host`} note={<span className="muted small">fame {Math.round(host.fame)}</span>} />
+          ))}
+          {shows.length === 0 && game.channels.length === 0 && hosts.length === 0 && <Empty>No show of your own yet.</Empty>}
+        </>
       )}
+      </>}
     </Panel>
   );
 }
@@ -267,7 +438,7 @@ function TeamPanel({ game, desked }: { game: GameState; desked: Desks }) {
     <Panel title="Sales team" help="sponsors">
       <p className="muted small">
         People on deals bring the offers, sell shows and let studios. People on airtime find buyers for the ad minutes that go unsold on {ADS.sellers.channelsEach} channels each, the biggest first. People on brands work on the sponsors under contract: one brand under a grade of {BRANDS.bands[0]!.from}, {BRANDS.bands[0]!.brands} from {BRANDS.bands[0]!.from}, {BRANDS.bands[1]!.brands} from{' '}
-        {BRANDS.bands[1]!.from}. A free person on brands takes a brand by themselves.
+        {BRANDS.bands[1]!.from}. A free person on brands takes a brand by themselves. Deals ask for a medior, brands and airtime for a senior: someone a grade short works at {formatPercent(GRADES.work.shortFactor)} for each.
       </p>
       {unworked.length > 0 && <Tag tone="warning">Nobody works on {unworked.join(', ')}</Tag>}
       {staff.length === 0 ? (
@@ -285,13 +456,18 @@ function TeamPanel({ game, desked }: { game: GameState; desked: Desks }) {
               </header>
               <div className="row">
                 <select value={e.salesJob ?? 'deals'} aria-label={`Job of ${e.name}`} onChange={(ev) => run((s) => setSalesJob(s, e.id, ev.target.value as SalesJob))}>
-                  <option value="deals">Deals</option>
-                  <option value="brands">Brands</option>
-                  <option value="airtime">Airtime</option>
+                  <option value="deals">Deals ({GRADES.work.salesJob.deals})</option>
+                  <option value="brands">Brands ({GRADES.work.salesJob.brands})</option>
+                  <option value="airtime">Airtime ({GRADES.work.salesJob.airtime})</option>
                   <option value="till">On the till</option>
                   <option value="orders">On orders</option>
                 </select>
               </div>
+              {salesJobFactor(e) < 1 && (
+                <Tag tone="warning">
+                  A {e.seniority} on {e.salesJob ?? 'deals'} works at {formatPercent(salesJobFactor(e))}
+                </Tag>
+              )}
               {onAirtime(e) && (
                 <div className="small">
                   {looked.has(e.id) ? `Sells the ad minutes of ${looked.get(e.id)!.join(', ')}.` : desked.has(e.id) ? 'No channel to sell for.' : 'Needs a workstation.'}
@@ -369,6 +545,25 @@ function Terms({ offer }: { offer: SponsorOffer | SponsorContract }) {
         <dd>{formatMoney(offer.penalty)}</dd>
       </div>
     </dl>
+  );
+}
+
+/** The Sales manager signs offers by themselves (0.24.0, #511). */
+function SponsorSwitch({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const waiting = automationWaiting(game, 'sales');
+  return (
+    <label className="settings-row">
+      <input type="checkbox" checked={game.automation.sponsors} onChange={(e) => run((s) => setAutomation(s, 'sponsors', e.target.checked))} />
+      <span>
+        Sign offers by themselves
+        <span className="muted small">
+          {' '}
+          · your Sales manager signs each offer a show can take that had at least the minimum yesterday, best rate first, on the show with the most listeners. That includes exclusive offers and offers with strings: strings cost the show appeal and its host morale.
+          {waiting ? ` ${waiting}` : ''}
+        </span>
+      </span>
+    </label>
   );
 }
 

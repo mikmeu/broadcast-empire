@@ -5,7 +5,6 @@
 // broadcast.ts import this file), and they are called only inside functions.
 
 import { MEETINGS } from '../config/balance';
-import { engineerRota } from './broadcast';
 import { employeesWithDesk } from './office';
 import type { Department, Employee, GameState, Id, Meeting, Role, TeamId } from './state';
 
@@ -64,9 +63,9 @@ const crewCache = new WeakMap<object, { key: readonly unknown[]; crews: Readonly
  * The production staff who meet with a channel manager, with the channel they
  * meet for, by the person's id. Someone belongs to a channel whose manager is
  * at a desk when they work on a show on its schedule: as its production staff,
- * writer or video editor, or as the audio engineer who looks after it. On
- * shows of more than one such channel, to the one with most of their shows,
- * the first channel on a tie. Everyone else on the production team meets with
+ * or writer or video editor. On shows of more than one such channel, to the one
+ * with most of their shows, the first channel on a tie. An audio engineer
+ * belongs to the channel they are put on (0.24.0). Everyone else on the production team meets with
  * the manager of Production.
  *
  * Built once for a state (cached on its arrays), since the broadcast asks it
@@ -87,15 +86,13 @@ function buildCrews(state: GameState): Map<Id, Id> {
   const desked = employeesWithDesk(state);
   const led = state.channels.filter((c) => c.managerId !== null && desked.has(c.managerId) && state.employees.some((e) => e.id === c.managerId && e.role === 'channelManager'));
   if (led.length === 0) return crews;
-  const engineers = engineerRota(state, desked);
   const production = new Set(teamMembers(state, 'production').map((e) => e.id));
   const shows = new Map<Id, Map<Id, number>>();
   for (const channel of led) {
     for (const showId of new Set(channel.schedule)) {
       const show = showId ? state.shows.find((s) => s.id === showId) : undefined;
       if (!show) continue;
-      const engineer = engineers.get(show.id)?.engineer.id;
-      for (const id of new Set([...show.staffIds, ...show.writerIds, ...show.editorIds, ...(engineer ? [engineer] : [])])) {
+      for (const id of new Set([...show.staffIds, ...show.writerIds, ...show.editorIds])) {
         if (!production.has(id)) continue;
         const counts = shows.get(id) ?? new Map<Id, number>();
         counts.set(channel.id, (counts.get(channel.id) ?? 0) + 1);
@@ -108,6 +105,11 @@ function buildCrews(state: GameState): Map<Id, Id> {
     let best: Id | null = null;
     for (const channel of led) if ((counts.get(channel.id) ?? 0) > (best ? counts.get(best)! : 0)) best = channel.id;
     if (best) crews.set(id, best);
+  }
+  // An audio engineer meets for their own station, even when it has no produced show yet (0.24.0, #512).
+  for (const channel of led) {
+    const engineer = channel.engineerId ? state.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer') : undefined;
+    if (engineer && production.has(engineer.id)) crews.set(engineer.id, channel.id);
   }
   return crews;
 }

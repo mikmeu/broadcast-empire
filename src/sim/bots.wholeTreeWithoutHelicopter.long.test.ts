@@ -22,6 +22,7 @@ describe('the whole tree without the helicopter (#470)', () => {
     expect(s.day).toBe(end);
     expect(s.helicopter).toBeFalsy();
     expect(s.techs).toHaveLength(TECHS.length);
-  // The same game as bots.wholeTree.long.test.ts: 200 s (600 s on GitHub).
-  }, slow(200_000));
+  // The same game as bots.wholeTree.long.test.ts: 300 s (900 s on GitHub). It ran past 600 s there once the bots
+  // took deliveries into account (#523).
+  }, slow(300_000));
 });

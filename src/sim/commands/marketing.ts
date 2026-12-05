@@ -1,61 +1,97 @@
-// Marketing campaigns and the events the player stages.
+// Marketing campaigns, theme weeks and the events the player plans.
 
-import { MARKETING, OWN_EVENTS, SOCIAL, OWN_EVENT_LIMITS, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
+import { CAMPAIGN_MEDIA, MARKETING, SOCIAL, OWN_EVENT_LIMITS, type CampaignMedium, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
+import type { RegionId } from '../../config/world';
+import { freshWork } from '../boredom';
 import { themeWeekBlocker, themeWeekCost } from '../themeWeekBooking';
 import { channelRegions } from '../broadcast';
 import { spend, weeklyCost } from '../economy';
-import { ownEventBlocker, ownEventCost, ownEventPrestige, venueName, type EventVenue } from '../ownEvents';
-import { freeMarketer } from '../marketing';
+import { mayLead } from '../grades';
+import { ownEventBlocker, ownEventCost, venueName, type EventVenue } from '../ownEvents';
+import { staffEvents } from '../ownEventBooking';
+import { campaignForecast, drawResult, freeMarketer, freeMarketers, mediumBlocker, rememberCampaign } from '../marketing';
 import { employeesWithDesk } from '../office';
 import { isUnlocked, lockedReason } from '../unlocks';
-import { addHeadline, addMessage, newId, type CampaignAudience, type GameState, type Id } from '../state';
-import { type ActionResult, act, fail } from './core';
+import { newId, type GameState, type Id } from '../state';
+import { type ActionResult, act, fail, formatEuro } from './core';
 
 export interface CampaignInput {
+  name: string;
   /** A channel or show id. */
   targetId: Id;
-  audience: CampaignAudience;
-  weeklyBudget: number;
+  medium: CampaignMedium;
+  regions: RegionId[];
+  /** One to three free marketers. */
+  team: Id[];
+  dailyBudget: number;
   weeks: number;
-  /** Start again by itself when it ends. */
-  repeat?: boolean;
 }
 
-/** Starts a campaign, run by the most skilled marketer who isn't running one yet. */
+/** The regions a target broadcasts in: a channel's own, or all of the player's channels' for a show. */
+export function targetRegions(state: GameState, targetId: Id): RegionId[] {
+  if (state.channels.some((c) => c.id === targetId)) return channelRegions(state, targetId);
+  return [...new Set(state.channels.flatMap((c) => channelRegions(state, c.id)))];
+}
+
+/** Sets the most the Marketing manager spends a day on one campaign (0.24.0, #567). */
+export function setCampaignBudget(state: GameState, dailyBudget: number): ActionResult {
+  return act(state, (draft) => {
+    const { min, max, step } = MARKETING.dailyBudget;
+    if (!Number.isInteger(dailyBudget) || dailyBudget < min || dailyBudget > max || dailyBudget % step !== 0) return fail(`Choose a budget from ${formatEuro(min)} to ${formatEuro(max)}.`);
+    draft.automation.campaignBudget = dailyBudget;
+  });
+}
+
+/** Why a campaign cannot start as it is put together, or null: the plan's checks, apart from the money. */
+export function campaignBlocker(draft: GameState, input: CampaignInput): string | null {
+  if (!isUnlocked(draft, 'marketing')) return lockedReason('marketing');
+  const name = input.name.trim();
+  if (!name) return 'Give the campaign a name.';
+  if (name.length > MARKETING.nameLength) return `A name can be up to ${MARKETING.nameLength} letters.`;
+  const isTarget = draft.channels.some((c) => c.id === input.targetId) || draft.shows.some((s) => s.id === input.targetId);
+  if (!isTarget) return 'Choose a channel or show to promote.';
+  if (!CAMPAIGN_MEDIA[input.medium]) return 'Choose a medium.';
+  const locked = mediumBlocker(draft, input.medium, input.targetId);
+  if (locked) return locked;
+  if (input.regions.length === 0) return 'Choose at least one region.';
+  const reach = targetRegions(draft, input.targetId);
+  if (new Set(input.regions).size !== input.regions.length || input.regions.some((r) => !reach.includes(r))) return 'A campaign can only run where its target broadcasts.';
+  if (input.team.length < 1 || input.team.length > MARKETING.teamSize) return `A team is one to ${MARKETING.teamSize} marketers.`;
+  const desked = employeesWithDesk(draft);
+  const free = new Set(freeMarketers(draft, desked).map((e) => e.id));
+  if (new Set(input.team).size !== input.team.length || input.team.some((id) => !free.has(id))) return 'Every marketer must have a desk and run no other campaign or account.';
+  const grade = CAMPAIGN_MEDIA[input.medium].grade;
+  if (!input.team.some((id) => mayLead(draft.employees.find((e) => e.id === id)!, input.medium))) return `${CAMPAIGN_MEDIA[input.medium].name} needs a ${grade} marketer or better on the team. Promote one on the Staff screen.`;
+  const { min, max, step } = MARKETING.dailyBudget;
+  if (!Number.isInteger(input.dailyBudget) || input.dailyBudget < min || input.dailyBudget > max || input.dailyBudget % step !== 0) return `Choose a daily budget from ${formatEuro(min)} to ${formatEuro(max)}.`;
+  if (!Number.isInteger(input.weeks) || input.weeks < MARKETING.runtime.min || input.weeks > MARKETING.runtime.max) return `A campaign runs ${MARKETING.runtime.min} to ${MARKETING.runtime.max} weeks.`;
+  return null;
+}
+
+/** Starts a campaign (0.24.0, #566): its forecast is worked out and its result drawn now, once. */
 export function startCampaign(state: GameState, input: CampaignInput): ActionResult {
   return act(state, (draft) => {
-    if (!isUnlocked(draft, 'marketing')) return fail(lockedReason('marketing'));
-    const isTarget = draft.channels.some((c) => c.id === input.targetId) || draft.shows.some((s) => s.id === input.targetId);
-    if (!isTarget) return fail('Choose a channel or show to promote.');
-    if (!MARKETING.budgets.includes(input.weeklyBudget)) return fail('Choose one of the weekly budgets.');
-    if (!MARKETING.durations.includes(input.weeks)) return fail('Choose one of the campaign lengths.');
-    if (draft.money < weeklyCost(draft, input.weeklyBudget)) return fail('Not enough money for the first week of the campaign.');
-    const desked = employeesWithDesk(draft);
-    const marketer = freeMarketer(draft, desked);
-    if (!marketer) return fail('Every marketer is busy, or none has a desk. Hire marketing staff to run more campaigns.');
-    const id = newId(draft, 'm');
-    draft.campaigns.push({ id, ...input, repeat: input.repeat ?? false, marketerId: marketer.id, endDay: draft.day + input.weeks * 7 });
-    return id;
+    const launched = launchCampaign(draft, input);
+    if (launched.refused) return fail(launched.refused);
+    return launched.id;
   });
 }
 
-/** Makes a running campaign longer by one of the campaign lengths; it goes on at the same budget. */
-export function extendCampaign(state: GameState, campaignId: Id, weeks: number): ActionResult {
-  return act(state, (draft) => {
-    const campaign = draft.campaigns.find((c) => c.id === campaignId);
-    if (!campaign) return fail('That campaign isn’t running.');
-    if (!MARKETING.durations.includes(weeks)) return fail('Choose one of the campaign lengths.');
-    campaign.endDay += weeks * 7;
+/** Starts the campaign with the checks, the forecast and the drawn result of the button (0.24.0, #567: the Marketing manager starts them through it too). */
+export function launchCampaign(draft: GameState, input: CampaignInput): { id: Id; refused?: undefined } | { id?: undefined; refused: string } {
+  const blocker = campaignBlocker(draft, input);
+  if (blocker) return { refused: blocker };
+  if (draft.money < weeklyCost(draft, input.dailyBudget) * 7) return { refused: 'Not enough money for the first week of the campaign.' };
+  const desked = employeesWithDesk(draft);
+  const id = newId(draft, 'm');
+  const forecast = campaignForecast(draft, input, desked);
+  draft.campaigns.push({
+    id, name: input.name.trim(), targetId: input.targetId, medium: input.medium, regions: [...input.regions], team: [...input.team], dailyBudget: input.dailyBudget,
+    startDay: draft.day, endDay: draft.day + input.weeks * 7, weeks: input.weeks, expected: { low: forecast.low, high: forecast.high }, result: drawResult(draft, id, input.medium),
   });
-}
-
-/** Has a running campaign start again by itself when it ends, or not. */
-export function setCampaignRepeat(state: GameState, campaignId: Id, repeat: boolean): ActionResult {
-  return act(state, (draft) => {
-    const campaign = draft.campaigns.find((c) => c.id === campaignId);
-    if (!campaign) return fail('That campaign isn’t running.');
-    campaign.repeat = repeat;
-  });
+  if (!draft.record.campaignMedia.includes(input.medium)) draft.record.campaignMedia.push(input.medium);
+  freshWork(draft, input.team);
+  return { id };
 }
 
 /** Opens a social media account for a channel, run by the most skilled free marketer (0.18.0). */
@@ -69,6 +105,7 @@ export function openSocialAccount(state: GameState, channelId: Id): ActionResult
     const marketer = freeMarketer(draft, employeesWithDesk(draft));
     if (!marketer) return fail('Every marketer is busy, or none has a desk. Hire marketing staff to run an account.');
     channel.social = { marketerId: marketer.id, following: 0 };
+    freshWork(draft, [marketer.id]);
   });
 }
 
@@ -83,7 +120,9 @@ export function closeSocialAccount(state: GameState, channelId: Id): ActionResul
 
 export function stopCampaign(state: GameState, campaignId: Id): ActionResult {
   return act(state, (draft) => {
-    if (!draft.campaigns.some((c) => c.id === campaignId)) return fail('That campaign isn’t running.');
+    const campaign = draft.campaigns.find((c) => c.id === campaignId);
+    if (!campaign) return fail('That campaign isn’t running.');
+    rememberCampaign(draft, campaign);
     draft.campaigns = draft.campaigns.filter((c) => c.id !== campaignId);
   });
 }
@@ -112,26 +151,40 @@ export function cancelThemeWeek(state: GameState, weekId: Id): ActionResult {
   });
 }
 
-/** Stages a concert, gala or telethon on a channel at a venue, with a host who gets the fame: reputation, fame for the host, and prestige. */
-export function stageEvent(state: GameState, channelId: Id, kind: OwnEventKind, venue: EventVenue, hostId: Id | null): ActionResult {
+/** Plans an event on a channel for a day, at a venue, with a host who gets the fame (0.24.0, #535). It is paid now; the rewards come on the day. */
+export function planEvent(state: GameState, input: { channelId: Id; name: string; kind: OwnEventKind; venue: EventVenue; hostId: Id | null; day: number; broadcastOn?: Id | null }): ActionResult {
   return act(state, (draft) => {
     if (!isUnlocked(draft, 'events')) return fail(lockedReason('events'));
-    const channel = draft.channels.find((c) => c.id === channelId);
+    const channel = draft.channels.find((c) => c.id === input.channelId);
     if (!channel) return fail('That channel doesn’t exist.');
-    const blocker = ownEventBlocker(draft, channel, kind, venue, hostId);
+    const name = input.name.trim();
+    if (!name) return fail('Give the event a name.');
+    if (name.length > OWN_EVENT_LIMITS.nameLength) return fail(`A name can be up to ${OWN_EVENT_LIMITS.nameLength} letters.`);
+    const broadcastOn = input.broadcastOn ?? null;
+    const blocker = ownEventBlocker(draft, channel, input.kind, input.venue, input.hostId, input.day, broadcastOn);
     if (blocker) return fail(blocker);
-    const spec = OWN_EVENTS[kind];
-    spend(draft, ownEventCost(draft, channel, kind, venue, hostId).total, 'events');
-    for (const regionId of channelRegions(draft, channel.id)) {
-      channel.reputation[regionId] = Math.min(OWN_EVENT_LIMITS.maxReputation, (channel.reputation[regionId] ?? 0) + spec.reputation);
-    }
-    const host = draft.employees.find((e) => e.id === hostId);
-    if (host) host.fame = Math.min(100, host.fame + spec.fame);
-    const prestige = ownEventPrestige(draft, channel, kind);
-    draft.prestige += prestige;
-    channel.lastEvent = { day: draft.day, kind, venue, hostId: host?.id ?? null };
-    const where = venueName(draft, venue);
-    addHeadline(draft, `${channel.name} stages a ${spec.name.toLowerCase()} at ${where}${host ? `, presented by ${host.name}` : ''}.`);
-    addMessage(draft, 'good', `The ${spec.name.toLowerCase()} at ${where} was a success: ${channel.name}’s reputation is up${host ? `, ${host.name} is more famous` : ''}, and you earned ${prestige} prestige.`, undefined, undefined, 'marketing');
+    const second = draft.channels.find((c) => c.id === broadcastOn) ?? null;
+    const cost = ownEventCost(draft, channel, input.kind, input.venue, input.hostId, second);
+    spend(draft, cost.total, 'events');
+    const id = newId(draft, 'ev');
+    draft.ownEvents.push({
+      id, name, kind: input.kind, channelId: channel.id, channelName: channel.name, venue: input.venue, venueName: venueName(draft, input.venue),
+      hostId: input.hostId, broadcastOn, broadcastName: second?.name ?? null, day: input.day, regions: channelRegions(draft, channel.id), cost, status: 'planned', result: null, review: null,
+      // The team is put together in the last weeks before the day (#568); a day that is within them gets it now.
+      team: { senior: null, medior: null, junior: null },
+    });
+    staffEvents(draft, employeesWithDesk(draft));
+    return id;
+  });
+}
+
+/** Cancels a planned event up to the day before it: what was paid is given back in full, and it leaves the list. */
+export function cancelEvent(state: GameState, eventId: Id): ActionResult {
+  return act(state, (draft) => {
+    const event = draft.ownEvents.find((e) => e.id === eventId);
+    if (!event || event.status !== 'planned') return fail('That event isn’t planned.');
+    if (event.day <= draft.day) return fail('That event is today; it can’t be cancelled.');
+    spend(draft, -event.cost.total, 'events');
+    draft.ownEvents = draft.ownEvents.filter((e) => e !== event);
   });
 }

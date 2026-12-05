@@ -13,7 +13,7 @@ export type Speaker = 'tabby' | 'penny';
 export type Presenter = 'lotta' | 'sonny';
 
 /** The window, and for the broadcasting window the section, that a line is about. */
-export type GuideDestination = 'floor' | 'catalog' | 'staff' | 'sales' | 'marketing' | 'research' | 'finance' | 'milestones' | 'licenses' | 'broadcast:channels' | 'broadcast:schedule' | 'broadcast:content' | 'broadcast:ratings' | 'broadcast:streaming' | 'broadcast:planner' | 'garage';
+export type GuideDestination = 'floor' | 'catalog' | 'staff' | 'sales' | 'marketing' | 'events' | 'research' | 'finance' | 'milestones' | 'licenses' | 'broadcast:channels' | 'broadcast:schedule' | 'broadcast:content' | 'broadcast:ratings' | 'broadcast:streaming' | 'broadcast:planner' | 'garage';
 
 export interface Line<Who extends string = Speaker> {
   id: string;
@@ -141,8 +141,16 @@ export const STEPS: readonly Line[] = [
     wiki: 'headquarters',
     speaker: 'penny',
     title: 'Master control',
-    say: 'A studio makes the programme. It still has to reach the antenna on the roof, and every channel goes out through a master control room: a long desk and a wall of monitors. Build one. A narrow room is enough. There is nothing to lay: the cables lay themselves. Cables, in the menu, shows them, and a red one is a channel that cannot go out.',
-    how: ['Press “Room” at the bottom left and choose “Master control room”.', 'Press “Build”.', 'In the Furnishing tray that opens, pick the master control desk and the wall of monitors, and click a free spot for each.', 'To see the cables, press “Cables” in the menu on the left. Green carries a channel on the air, red one that can’t go out, grey nothing.'],
+    say: 'A studio makes the programme. It still has to reach the antenna on the roof, and every channel goes out through a master control room: a long desk and a wall of monitors. Build one. A narrow room is enough. Then it has to be connected, and that is yours to do.',
+    how: ['Press “Room” at the bottom left and choose “Master control room”.', 'Press “Build”.', 'In the Furnishing tray that opens, pick the master control desk and the wall of monitors, and click a free spot for each.'],
+  },
+  {
+    id: 'cables',
+    wiki: 'headquarters',
+    speaker: 'penny',
+    title: 'Cables',
+    say: 'Open Cables, in the menu. Draw a line from the studio to master control, and from there to the antenna. Nothing travels on good intentions.',
+    how: ['Press “Cables” in the menu on the left.', 'Drag from the radio studio to the master control room, and from there to the antenna. Or click one, then the other.', 'Or click the plugs over the equipment in the office: one, then the other.', 'A line that is drawn turns green once a channel goes out on it. A grey one carries nothing yet. A red one cannot go out.', 'Later, a TV studio needs a line from each camera to its video mixer, and from both mixers to master control. A line you draw by mistake is taken away with “Remove”.'],
   },
   {
     id: 'office',
@@ -363,7 +371,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A first campaign',
     say: 'Start small. Promote the channel to everyone, on the smallest budget, for a few weeks, and watch what the ratings do. A campaign costs money every week it runs, so never start one you cannot pay for.',
-    how: ['Open Marketing.', 'Under “New campaign”, leave it on your channel, all audiences, the smallest budget and the shortest run.', 'Press “Start campaign”.'],
+    how: ['Open Marketing.', 'Under “New campaign”, name it, keep your channel, a small newspaper ad, all its regions, the smallest budget and a short run.', 'Press “Start campaign”.'],
     to: 'marketing',
   },
   {
@@ -467,6 +475,14 @@ export const HINTS: readonly Line[] = [
     title: 'Master control',
     say: 'Your channel is off the air before it has begun. Everything you broadcast goes out through a master control room: a long desk and a wall of monitors, and a technician to sit at it. Build one, and your channel reaches the antenna.',
     to: 'floor',
+  },
+  {
+    id: 'cable-loose',
+    wiki: 'headquarters',
+    speaker: 'penny',
+    when: 'The first time a cable is left to draw after a show has been on the air before: new equipment starts unconnected.',
+    title: 'Something is not plugged in',
+    say: 'Something is not plugged in. Look at Cables: whatever has no line is talking to itself.',
   },
   {
     id: 'audiences',
@@ -586,6 +602,15 @@ export const HINTS: readonly Line[] = [
     to: 'staff',
   },
   {
+    id: 'bore-out',
+    wiki: 'staff',
+    speaker: 'penny',
+    when: 'The first time someone hands in their notice out of boredom.',
+    title: 'Bored stiff',
+    say: 'Someone has handed in their notice. They have done the same work for years, and they are unhappy. Give them a new show, a new job or a promotion within the month, and they stay. It is on the Staff screen.',
+    to: 'staff',
+  },
+  {
     id: 'away',
     wiki: 'staff',
     speaker: 'penny',
@@ -637,7 +662,7 @@ export const HINTS: readonly Line[] = [
     when: 'Once the money above the reserve covers a concert.',
     title: 'An event of your own',
     say: 'You have money to spare. Stage a concert. It lifts your reputation, it makes your best host famous, and it earns prestige, which is the other score your uncle brags about.',
-    to: 'marketing',
+    to: 'events',
   },
   {
     id: 'event-hall',
@@ -728,12 +753,30 @@ export const HINTS: readonly Line[] = [
     say: 'Viewers will pay to vote now. A call centre with agents takes the calls, and every vote answered is money. Too few agents and the calls go unanswered, and the regulator hears about it.',
   },
   {
+    id: 'host-contract',
+    wiki: 'host-contracts',
+    speaker: 'penny',
+    when: 'The first time a host’s contract comes up for renewal.',
+    title: 'A contract is nearly up',
+    say: 'A host’s contract is nearly up. Renew it, most likely for more pay, or let it run out and they leave at no cost. It is on the Staff screen.',
+    to: 'staff',
+  },
+  {
     id: 'lawsuit',
     wiki: 'lawsuits',
     speaker: 'penny',
     when: 'The first time one of the company’s shows is sued.',
     title: 'You are being sued',
     say: 'One of your shows is being sued. You can settle now, for less than the claim, or go to court and take the chance. A lawyer on the staff lowers the chance of losing, and makes settling cheaper. The case is on the Finance screen.',
+    to: 'finance',
+  },
+  {
+    id: 'contract-case',
+    wiki: 'lawsuits',
+    speaker: 'penny',
+    when: 'The first time a host contract ends up in court: a fired host sues you, or a rival lures a host away and you can sue it.',
+    title: 'A contract case',
+    say: 'A broken contract can end in court. A host you fired early may sue you: settle, or take the chance. And when a rival lures a host away, a lawyer at a desk can sue it for you. Both are on the Finance screen.',
     to: 'finance',
   },
   {

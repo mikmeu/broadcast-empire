@@ -1,19 +1,23 @@
 import { FEATURES, UNLOCKS } from '../config/unlocks';
-import { levelOf } from '../config/levels';
+import { levelOf, xpForLevel } from '../config/levels';
+import { catchUpMilestones } from './milestones';
+import { wantedSeniority } from './grades';
+import { VENUES } from '../config/venues';
 import { MILESTONE_LIST } from '../config/milestones';
 import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './content';
 import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres';
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
-import { ACTIVE_REGIONS, DAYS_PER_YEAR, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
+import { campaignForecast } from './marketing';
+import { ACTIVE_REGIONS, AUTOMATION, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
 import { birthAt } from './life';
 import type { RegionId } from '../config/world';
 import { PERSONALITIES, type Personality } from '../config/rivals';
 import { DEFAULT_SETUP, createInitialState } from './newGame';
 import { defaultLook, isLook } from '../config/looks';
 import { furnitureSpec, BUILDINGS, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, ROOM_TYPE_NAMES, inText, plotsOf, receptionOf, type FurnitureType, type RoomType } from '../config/office';
-import { buildingOf, findFreeSpot, fitError, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
-import { headquartersMissing, licensedChannels, masterControlRoom } from './control';
+import { buildingOf, employeesWithDesk, findFreeSpot, fitError, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
+import { headquartersMissing, licensedChannels, masterControlRoom, wireAll } from './control';
 import { itemValue, ownedTier } from './tech';
 import { BUILD_COST_PER_TILE, GRACE } from '../config/balance';
 import { TECHS, getTech, techFor, unlockingTech, type TechId } from '../config/tech';
@@ -27,7 +31,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 94;
+export const SAVE_VERSION = 114;
 
 export interface SaveFile {
   version: number;
@@ -311,7 +315,7 @@ const MIGRATIONS: Record<number, Migration> = {
       report.fees ??= 0;
     }
     s.weekAgo ??= {};
-    for (const campaign of s.campaigns) {
+    for (const campaign of s.campaigns as unknown as { weeks?: number; endDay: number; repeat?: boolean }[]) {
       campaign.weeks ??= Math.max(1, Math.ceil((campaign.endDay - s.day) / 7));
       campaign.repeat ??= false;
     }
@@ -1001,6 +1005,303 @@ const MIGRATIONS: Record<number, Migration> = {
   },
   // A flex worker's standing choice (0.23.1, #499): `FlexWorker.focus` is optional, and a flex worker without one stands in for anyone but a host, as before.
   93: (old) => structuredClone(old),
+  // Merchandise items (0.24.0, #521): the three lines become items you name. The shelf pieces get new names; each show's stock of a line becomes an
+  // item of a kind its genre still sells, and what it no longer sells (news, talk, clothes of a kids' show, all gifts) becomes mugs of the channel
+  // that airs the show, else of the first channel, else it is paid back at cost. Stock that lands on one item adds its units and cost. `daysAired`
+  // was never saved: a show with fans of 0.4 or more, or with tapes, has had its first seasons. The old ids and genre lists are frozen here.
+  94: (old) => {
+    const s = structuredClone(old) as any;
+    const renamed: Record<string, string> = { shelfBags: 'mugShelf', displayCans: 'posterStand', displayFlowers: 'toyShelf' };
+    for (const room of s.rooms) for (const f of room.furniture) f.type = renamed[f.type] ?? f.type;
+    for (const f of s.storage ?? []) f.type = renamed[f.type] ?? f.type;
+    const tapeKind: Record<string, string> = { top40: 'mixtape', rock: 'mixtape', classical: 'mixtape', radioDrama: 'seasonTape', soap: 'seasonTape', sitcom: 'seasonTape', reality: 'seasonTape', talentShow: 'seasonTape', kids: 'seasonTape' };
+    const clothingGenres = ['soap', 'sitcom', 'reality', 'talentShow'];
+    const items: any[] = [];
+    const add = (kind: string, subject: string, season: number, name: string, units: number, paid: number) => {
+      const found = items.find((i) => i.kind === kind && i.subject === subject && i.season === season);
+      if (found) {
+        found.units += units;
+        found.paid += paid;
+      } else items.push({ id: newId(s, 'mi'), kind, subject, season, name, units, paid });
+    };
+    for (const show of s.shows) {
+      const stock = show.stock ?? {};
+      const hadTapes = (stock.tapes?.units ?? 0) > 0;
+      show.daysAired = (show.fans ?? 0) >= 0.4 || hadTapes ? 90 : 0;
+      const channel = s.channels.find((c: any) => c.schedule.includes(show.id)) ?? s.channels[0];
+      const toMug = (units: number, paid: number) => {
+        if (channel) add('mug', channel.id, 1, `${channel.name}: mug`, units, paid);
+        else s.money += paid;
+      };
+      for (const line of ['tapes', 'clothes', 'gifts'] as const) {
+        const { units = 0, paid = 0 } = stock[line] ?? {};
+        if (units <= 0) continue;
+        if (line === 'tapes' && tapeKind[show.genre]) {
+          const kind = tapeKind[show.genre]!;
+          add(kind, show.id, 1, `${show.name}: ${kind === 'mixtape' ? 'mixtape' : 'season 1'}`, units, paid);
+        } else if (line === 'clothes' && clothingGenres.includes(show.genre)) add('clothing', show.id, 1, `${show.name}: clothing`, units, paid);
+        else toMug(units, paid);
+      }
+      delete show.stock;
+    }
+    s.merch = { items };
+    return s;
+  },
+  // Shelves and prices (0.24.0, #522): each piece of the gift shop holds one item you pick, and an item has a price you set and a week of sales.
+  // The pieces are filled as the shop was: per shelf group, each piece takes the item of its group with the most units not yet on a shelf, up to what
+  // the pieces before it held. Nobody has set a price, so everything sells at the fair price as before. Goods left with no shelf are said in a message.
+  // The groups, the capacities and the kinds are frozen here.
+  95: (old) => {
+    const s = structuredClone(old) as any;
+    const groupOfKind: Record<string, string> = { mixtape: 'tapes', seasonTape: 'tapes', boxSet: 'tapes', clothing: 'clothes', shirt: 'clothes', poster: 'posters', toy: 'toys', boardGame: 'toys', mug: 'mugs' };
+    const pieces: Record<string, { group: string; units: number }> = {
+      clothingRack: { group: 'clothes', units: 50 }, clothingTable: { group: 'clothes', units: 100 }, mugShelf: { group: 'mugs', units: 100 },
+      posterStand: { group: 'posters', units: 50 }, toyShelf: { group: 'toys', units: 50 }, tapeShelf: { group: 'tapes', units: 100 },
+    };
+    for (const item of s.merch.items) item.sold = [];
+    const unplaced = new Map<string, number>(s.merch.items.map((i: any) => [i.id, i.units]));
+    for (const room of s.rooms.filter((r: any) => r.type === 'giftShop')) {
+      for (const piece of room.furniture) {
+        const holds = pieces[piece.type];
+        if (!holds) continue;
+        const best = s.merch.items.filter((i: any) => groupOfKind[i.kind] === holds.group && (unplaced.get(i.id) ?? 0) > 0).sort((a: any, b: any) => unplaced.get(b.id)! - unplaced.get(a.id)!)[0];
+        if (!best) continue;
+        piece.goods = best.id;
+        unplaced.set(best.id, Math.max(0, unplaced.get(best.id)! - holds.units));
+      }
+    }
+    const off = s.merch.items.filter((i: any) => i.units > 0 && !s.rooms.some((r: any) => r.type === 'giftShop' && r.furniture.some((f: any) => f.goods === i.id)));
+    if (off.length > 0) {
+      addMessage(s, 'warning', `Each piece of the gift shop now holds one item you pick. These stand on no shelf and sell only by order: ${off.map((i: any) => i.name).join(', ')}. Put them on a shelf in the Merchandise tab.`, undefined, undefined, undefined, 'salesReports');
+    }
+    return s;
+  },
+  // Deliveries (0.24.0, #523): boxes come on vans and the post room sorts them into storage; orders go through the post room and the afternoon
+  // van. Nothing is on its way yet, and all stock stays where it is. A game with a gift shop is told where the goods go now.
+  96: (old) => {
+    const s = structuredClone(old) as any;
+    s.merch.deliveries = { ordered: [], unsorted: [], parcels: [] };
+    if (s.rooms.some((r: any) => r.type === 'giftShop')) {
+      addMessage(s, 'warning', 'Boxes you buy now come on a delivery van the next day, and the clerks of the post room sort them into storage with the time their letters leave over: a post room with a clerk is needed. Orders go out through the post room and the afternoon van. The Deliveries tab in Merchandise shows the flow and where it is stuck.', undefined, undefined, undefined, 'salesReports');
+    }
+    return s;
+  },
+  // One audio engineer per radio station (0.24.0, #512): the engineers were set over shows by listeners. Now each is put on a station, once, here: the
+  // most skilled on the station with the most listeners on the last day, then the next; the stations go in their own order without a last day.
+  97: (old) => {
+    const s = structuredClone(old) as any;
+    const heard = (c: any) => (s.lastDay?.channels ?? []).filter((d: any) => d.isPlayer && d.channelId === c.id).reduce((sum: number, d: any) => sum + d.slots.reduce((x: number, slot: any) => x + (slot.listeners ?? 0), 0), 0);
+    const stations = s.channels.filter((c: any) => c.medium === 'radio').map((c: any, i: number) => ({ c, i, heard: heard(c) }));
+    stations.sort((a: any, b: any) => b.heard - a.heard || a.i - b.i);
+    const engineers = s.employees.filter((e: any) => e.role === 'engineer').sort((a: any, b: any) => (b.skill ?? 0) - (a.skill ?? 0));
+    stations.forEach(({ c }: any, i: number) => {
+      if (engineers[i]) c.engineerId = engineers[i].id;
+    });
+    if (engineers.length > stations.length) {
+      addMessage(s, 'warning', 'An audio engineer now works for one radio station, which you choose in its channel screen. Some of your engineers have no station and do nothing until you give them one.');
+    }
+    return s;
+  },
+  // Events get a list of their own (0.24.0, #535): `Channel.lastEvent` becomes a held event named after its kind, with nothing paid, and is deleted.
+  98: (old) => {
+    const s = structuredClone(old) as any;
+    const kinds: Record<string, string> = { concert: 'Concert', gala: 'Gala', telethon: 'Telethon' };
+    s.ownEvents = [];
+    for (const c of s.channels) {
+      const last = c.lastEvent;
+      delete c.lastEvent;
+      if (!last) continue;
+      const room = s.rooms.find((r: any) => r.roomId === last.venue);
+      s.ownEvents.push({
+        id: `ev${s.nextId++}`, name: `${c.name} ${kinds[last.kind] ?? 'Event'}`, kind: last.kind, channelId: c.id, channelName: c.name, venue: last.venue,
+        venueName: room?.name ?? (VENUES as Record<string, { name: string }>)[last.venue]?.name ?? 'an event hall', hostId: last.hostId ?? null, day: last.day,
+        regions: s.licenses.filter((l: any) => l.channelId === c.id).map((l: any) => l.regionId).filter((r: string, i: number, all: string[]) => all.indexOf(r) === i),
+        cost: { rent: 0, catering: 0, host: 0, total: 0 }, status: 'held', result: null,
+      });
+    }
+    s.ownEvents.sort((a: any, b: any) => a.day - b.day);
+    return s;
+  },
+  // Kinds by channel and a second channel to broadcast on (0.24.0, #536): the telethon is the charity event; no event is broadcast elsewhere yet, so no fee was paid.
+  // Names the player gave stay, and so do planned events of a kind their channel can no longer hold.
+  99: (old) => {
+    const s = structuredClone(old) as any;
+    for (const e of s.ownEvents ?? []) {
+      if (e.kind === 'telethon') e.kind = 'charity';
+      e.broadcastOn = null;
+      e.broadcastName = null;
+      e.cost = { ...e.cost, broadcast: 0 };
+    }
+    return s;
+  },
+  // Bars, food stalls and toilets for an event in your own hall (0.24.0, #538): an event gets a review once it is held. Events already planned in your own hall
+  // count under the new rule, and one mail says so.
+  100: (old) => {
+    const s = structuredClone(old) as any;
+    for (const e of s.ownEvents ?? []) e.review = null;
+    const own = (s.ownEvents ?? []).filter((e: any) => e.status === 'planned' && !['small', 'medium', 'large'].includes(e.venue));
+    if (own.length > 0) {
+      addMessage(s, 'warning', `A new rule for events in your own hall: its audience needs bars, food stalls and toilets on the hall’s floor, one bar for every 20 seats, one stall for every 30 and one toilet for every 10. Without them the review is worse, and the event brings less reputation, fame and prestige. It counts for ${own.length === 1 ? 'the event you have planned' : 'the events you have planned'} there too. The Events window shows what each hall has; cancelling is still refunded in full.`, undefined, undefined, 'marketing');
+    }
+    return s;
+  },
+  // Managers who take work over (0.24.0, #511): the switches start off, no item restocks, and a campaign that repeats keeps repeating until it is stopped, with or
+  // without a Marketing manager. The heads of Marketing, Sales and HR open by the company's level; managers already hired stay.
+  101: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { sponsors: false, temps: false };
+    for (const c of s.campaigns ?? []) if (c.repeat) c.keepsRepeating = true;
+    const level = levelOf(s.xp ?? 0);
+    for (const feature of ['marketingManager', 'salesManager', 'hrManager'] as const) {
+      if (level >= UNLOCKS[feature].level && !s.unlocked.includes(feature)) s.unlocked.push(feature);
+    }
+    return s;
+  },
+  // Cables you draw yourself (0.24.0, #516): every cable the building needs is drawn in an older game, so loading takes nobody off the air, and one mail says
+  // the cables are yours from now on. A company already at level 13 gets the button that connects a studio.
+  102: (old) => {
+    const s = structuredClone(old) as any;
+    s.wires = [];
+    wireAll(s);
+    if (levelOf(s.xp ?? 0) >= UNLOCKS.connectStudio.level && !s.unlocked.includes('connectStudio')) s.unlocked.push('connectStudio');
+    if (s.wires.length > 0) {
+      addMessage(s, 'info', 'Cables are yours to draw now. The Cables window is a drawing board: drag a line from every camera to its control room, from there to master control, and from there up to the antenna. A studio or a channel that is not connected cannot go out. The cables your building has are drawn already, so nothing changes today; new equipment starts unconnected.', undefined, 'cables');
+    }
+    return s;
+  },
+  // Host contracts (0.24.0, #550): every host gets a contract of 365 shows with 30 to 365 left, spread by their id so that no pile of renewals
+  // comes on the day the game loads. The HR manager's switch for renewing starts off, and one mail says what a contract is.
+  103: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { sponsors: false, temps: false, ...s.automation, contracts: false };
+    const hosts = (s.employees ?? []).filter((e: any) => e.role === 'host');
+    for (const e of hosts) {
+      let hash = 2166136261;
+      for (const c of String(e.id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619) >>> 0;
+      const span = HOST_CONTRACTS.defaultShows - HOST_CONTRACTS.migrationMinLeft + 1;
+      e.contract = { shows: HOST_CONTRACTS.defaultShows, endsOn: s.day + HOST_CONTRACTS.migrationMinLeft + (hash % span) };
+    }
+    if (hosts.length > 0) {
+      addMessage(s, 'info', 'Hosts have contracts now: 90, 180, 365 or 500 shows, a show a day. Fourteen days before one ends, the host asks for new terms, most often more pay. Renew it on the Staff screen, or let it run out and they leave at no cost. Yours have been given a year at most, their ends spread over it. An HR manager can renew them for you.', undefined, 'staff');
+    }
+    return s;
+  },
+  // Breaking a host's contract (0.24.0, #551): a ledger line for the fines hosts pay you. No host is held to a contract in an old game.
+  104: (old) => {
+    const s = structuredClone(old) as any;
+    s.ledger.contractFines ??= 0;
+    for (const report of s.monthlyReports ?? []) report.contractFines ??= 0;
+    return s;
+  },
+  // 0.24.0 (#552): contract cases. Every case so far is a show's, and there are no claims on rivals yet.
+  105: (old) => {
+    const s = structuredClone(old) as any;
+    s.contractClaims ??= [];
+    return s;
+  },
+  // 0.24.0 (#553): rival hosts you agreed to sign when their contract ends. There are none yet.
+  106: (old) => {
+    const s = structuredClone(old) as any;
+    s.agreedHosts ??= [];
+    return s;
+  },
+  // Grades (0.24.0, #558): everyone in a job with grades gets the grade their skill wants, at the pay they have. The HR manager's switch for promoting starts off.
+  107: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { sponsors: false, temps: false, contracts: false, ...s.automation, promotions: false };
+    let graded = 0;
+    for (const person of [...(s.employees ?? []), ...(s.candidates ?? [])]) {
+      const wanted = wantedSeniority(person);
+      if (wanted) person.seniority = wanted;
+    }
+    for (const e of s.employees ?? []) if (e.seniority) graded++;
+    if (graded > 0) {
+      addMessage(s, 'info', 'Your staff now have grades: junior, medior and senior. Anyone whose skill grows past their grade wants a promotion, and is paid more for it. Promote them on the Staff screen.', undefined, 'staff');
+    }
+    return s;
+  },
+  // Boredom (0.24.0, #560): everyone in a job with changing work starts counting from a year ago, or from the day they were hired if that is later, so nobody loses morale on the day the game loads.
+  108: (old) => {
+    const s = structuredClone(old) as any;
+    let counted = 0;
+    for (const e of s.employees ?? []) {
+      if (!BOREDOM.roles.includes(e.role)) continue;
+      e.sameWorkSince = Math.max(e.hiredOn ?? s.day, s.day - 365);
+      counted++;
+    }
+    if (counted > 0) {
+      addMessage(s, 'info', 'Staff who do the same work for years get bored now. Give them a new show, job or campaign, or promote them. A new TV or radio in the canteen helps for a while.', undefined, 'staff');
+    }
+    return s;
+  },
+  // Bore-out (0.24.0, #561): nobody has handed in a notice yet.
+  109: (old) => {
+    const s = structuredClone(old) as any;
+    for (const e of s.employees ?? []) e.quitting ??= null;
+    return s;
+  },
+  // Campaigns by medium, region and team (0.24.0, #566): a campaign that runs becomes a small newspaper ad in the regions of its target, led by its marketer, at a
+  // seventh of its weekly budget a day. It does not start again. Promotion is kept per region: what a target has is copied to each region it broadcasts in.
+  110: (old) => {
+    const s = structuredClone(old) as any;
+    const regionsOf = (targetId: string): RegionId[] => {
+      const channels = (s.channels ?? []).some((c: any) => c.id === targetId) ? [targetId] : (s.channels ?? []).map((c: any) => c.id);
+      const held = [...new Set<RegionId>((s.licenses ?? []).filter((l: any) => channels.includes(l.channelId) && ACTIVE_REGIONS.includes(l.regionId)).map((l: any) => l.regionId))];
+      return held.length > 0 ? held : [...ACTIVE_REGIONS];
+    };
+    s.campaignHistory = [];
+    for (const [id, levels] of Object.entries<any>(s.promotion ?? {})) {
+      s.promotion[id] = Object.fromEntries(regionsOf(id).map((region) => [region, { ...levels }]));
+    }
+    const old_ = s.campaigns ?? [];
+    s.campaigns = [];
+    for (const c of old_) {
+      const target = (s.channels ?? []).find((x: any) => x.id === c.targetId) ?? (s.shows ?? []).find((x: any) => x.id === c.targetId);
+      const campaign = {
+        id: c.id, name: `Campaign for ${target?.name ?? 'a cancelled show'}`, targetId: c.targetId, medium: 'newspaperSmall' as const, regions: regionsOf(c.targetId), team: [c.marketerId],
+        dailyBudget: Math.round(c.weeklyBudget / 7), startDay: c.endDay - c.weeks * 7, endDay: c.endDay, weeks: c.weeks, expected: { low: 0, high: 0 }, result: 1,
+      };
+      const mid = campaignForecast(s as GameState, { ...campaign, medium: 'newspaperSmall' }, employeesWithDesk(s as GameState)).mid;
+      campaign.expected = { low: Math.round(mid * (1 - CAMPAIGN_MEDIA.newspaperSmall.spread)), high: Math.round(mid * (1 + CAMPAIGN_MEDIA.newspaperSmall.spread)) };
+      s.campaigns.push(campaign);
+    }
+    if (s.campaigns.length > 0) {
+      addMessage(s, 'info', 'Campaigns are put together by medium now: a medium, the regions, a team and a daily budget. Campaigns that were running go on to their end as small newspaper ads in the regions of their target. A campaign no longer starts again by itself, and runs for a time from one to sixteen weeks: the same medium for the same target works less well within two years.', undefined, 'marketing');
+    }
+    return s;
+  },
+  // The Marketing manager starts campaigns (0.24.0, #567): the switch starts off, and he spends up to AUTOMATION.campaignBudget a day on one.
+  111: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { sponsors: false, temps: false, contracts: false, promotions: false, ...s.automation, campaigns: false, campaignBudget: AUTOMATION.campaignBudget };
+    return s;
+  },
+  // Events need a marketing team (0.24.0, #568): an event planned before needs none.
+  112: (old) => {
+    const s = structuredClone(old) as any;
+    for (const e of s.ownEvents ?? []) e.team = null;
+    return s;
+  },
+  // Way more milestones (0.24.0, #520): the game now counts what it forgot (units of merchandise sold, cases settled, events held, campaign media, managers
+  // hired). What the old game still shows is counted from it; the rest starts at 0. The new milestones a game has already met are given quietly, with their XP,
+  // and no company drops a level when the levels after 7 get slower: its XP is raised to what its level takes on the new scale.
+  113: (old) => {
+    const s = structuredClone(old) as any;
+    const hosts = (s.employees ?? []).filter((e: any) => e.role === 'host');
+    s.record = {
+      merchSold: 0,
+      lawsuitsSettled: 0,
+      eventsHeld: (s.ownEvents ?? []).filter((e: any) => e.status === 'held').length,
+      campaignMedia: [...new Set<string>([...(s.campaigns ?? []).map((c: any) => c.medium), ...(s.campaignHistory ?? []).map((h: any) => h.medium)])],
+      managersHired: [...new Set<string>((s.employees ?? []).filter((e: any) => e.role === 'manager' && e.department).map((e: any) => e.department))],
+      suedRival: (s.lawsuits ?? []).some((l: any) => l.side === 'by'),
+      gradeUps: [],
+      coachings: hosts.some((e: any) => e.conduct && (e.conduct.cleared || e.conduct.coachedUntil !== null)) ? 1 : 0,
+    };
+    catchUpMilestones(s as GameState);
+    s.xp = Math.max(s.xp ?? 0, xpForLevel(s.level ?? 0));
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */

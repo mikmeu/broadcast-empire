@@ -1,8 +1,8 @@
 // All balance and tuning numbers live here (see prompt.md, "How to use this document").
 
 import type { SportsEventKind } from './events';
-import type { GenreId } from './genres';
-import type { Medium, RegionId } from './world';
+import type { GenreGroup, GenreId } from './genres';
+import type { AudienceId, Medium, RegionId } from './world';
 import type { Personality } from './rivals';
 
 // --- Time ---
@@ -191,6 +191,8 @@ export const JOURNALIST_CANDIDATES = 2;
 export const METEOROLOGIST_CANDIDATES = 2;
 /** Psychologists in the hiring pool each month (0.22.0, #259), drawn after the meteorologists. */
 export const PSYCHOLOGIST_CANDIDATES = 1;
+/** The heads of HR in the hiring pool each month (0.24.0, #511). */
+export const HR_CANDIDATES = 1;
 /**
  * Psychologists and the host who is unsafe to work with (0.22.0, #259). A psychologist at a desk cuts the chance a reality
  * show is sued for an injury by `injuryCut` (the best one counts, less for a weak or unhappy one). Once in `everyYears`
@@ -224,6 +226,8 @@ export const LEGAL = {
   costs: 0.1,
   reputation: 0.03,
   settle: { alone: 0.5, lawyer: 0.35 },
+  /** Host contracts (0.24.0, #552): a fired host sues with `sueChance`; you can sue the rival that lured a host away for `claimDays` days. */
+  contract: { sueChance: 0.25, claimDays: 90, rivalSueChance: 0.5 },
 };
 /**
  * The broadcasting authority (0.19.0). Three rules: no film for adults (`adultShare` of the films on the market)
@@ -274,11 +278,11 @@ export const ADS = {
   sellers: { channelsEach: 2, minutes: 1.5 },
 };
 /**
- * Audio engineers (0.15.0). Each looks after `showsEach` produced radio
- * shows, those with the most listeners first; the best engineering makes a
- * show lose `slower` less of its freshness each day it airs.
+ * Audio engineers (0.15.0). The one you put on a radio station looks after
+ * all its produced shows (0.24.0); the best engineering makes a show lose
+ * `slower` less of its freshness each day it airs.
  */
-export const ENGINEERS = { showsEach: 3, slower: 0.5 };
+export const ENGINEERS = { slower: 0.5 };
 /** Music schedulers in the hiring pool each month (0.18.0), drawn after the recruiters. */
 export const SCHEDULER_CANDIDATES = 2;
 /** Guards in the hiring pool each month (0.18.0), drawn after the music schedulers. */
@@ -460,15 +464,69 @@ export const STUDIO_LETS = {
 
 // --- Marketing ---
 
+/** How a campaign reaches people (0.24.0, #519, #566). */
+export type CampaignMedium = 'newspaperSmall' | 'newspaperPage' | 'billboards' | 'busShelters' | 'onlineAds' | 'virals' | 'conferences' | 'popUp' | 'guerrilla';
+
+export interface CampaignMediumSpec {
+  name: string;
+  /** The lowest grade of marketer who may lead it. */
+  grade: 'junior' | 'medior' | 'senior';
+  /** What it costs against the plain price: a higher factor needs more money for the same strength. */
+  cost: number;
+  /** How many people it reaches, 1 at most: the share of the strength it builds. */
+  reach: number;
+  /** How far the real result may stray from the forecast, as a share (the result is drawn within ± this). */
+  spread: number;
+  /** The audiences it speaks to best; the others get `MARKETING.offLean` of the strength. */
+  leans: readonly AudienceId[];
+  /** What it needs: the Internet tech, or the target's merchandise in storage. */
+  needs?: 'internet' | 'merchandise';
+  about: string;
+}
+
+const EVERYONE: readonly AudienceId[] = ['teens', 'students', 'professionals', 'workers', 'families', 'seniors'];
+
+export const CAMPAIGN_MEDIA: Record<CampaignMedium, CampaignMediumSpec> = {
+  newspaperSmall: { name: 'Newspaper, small ad', grade: 'junior', cost: 0.5, reach: 0.5, spread: 0.15, leans: ['seniors', 'professionals'], about: 'Cheap and sure, and few see it.' },
+  newspaperPage: { name: 'Newspaper, full page', grade: 'junior', cost: 1.2, reach: 0.9, spread: 0.15, leans: ['seniors', 'professionals'], about: 'Dull but sure.' },
+  billboards: { name: 'Billboards', grade: 'medior', cost: 1.5, reach: 1, spread: 0.25, leans: EVERYONE, about: 'Everyone passes them.' },
+  busShelters: { name: 'Bus shelters', grade: 'medior', cost: 0.8, reach: 0.7, spread: 0.25, leans: ['students', 'workers'], about: 'People who wait for a bus.' },
+  onlineAds: { name: 'Online ads', grade: 'junior', cost: 0.7, reach: 0.8, spread: 0.2, leans: ['teens', 'students', 'professionals'], needs: 'internet', about: 'Needs the Internet.' },
+  virals: { name: 'Virals', grade: 'medior', cost: 0.6, reach: 1, spread: 0.5, leans: ['teens', 'students'], needs: 'internet', about: 'Cheap, and it may go either way. Needs the Internet.' },
+  conferences: { name: 'Conferences', grade: 'junior', cost: 0.9, reach: 0.5, spread: 0.2, leans: ['professionals'], about: 'A few of the right people.' },
+  popUp: { name: 'Pop-up store', grade: 'senior', cost: 1.3, reach: 0.9, spread: 0.3, leans: ['families', 'teens'], needs: 'merchandise', about: 'Needs merchandise of the target in storage.' },
+  guerrilla: { name: 'Guerrilla', grade: 'senior', cost: 0.6, reach: 1, spread: 0.5, leans: ['teens', 'students'], about: 'Cheap, and it may go either way.' },
+};
+
+export const CAMPAIGN_MEDIUM_IDS = Object.keys(CAMPAIGN_MEDIA) as CampaignMedium[];
+
 export const MARKETING = {
   /** Highest promotion one campaign can reach (on top of 1 in the appeal formula). */
   maxPromotion: 0.5,
-  /** Weekly budget for full strength; strength grows with the square root of the budget. */
-  fullBudget: 10_000,
-  budgets: [1_000, 2_500, 5_000, 10_000],
-  durations: [4, 8, 12],
-  /** "All audiences" campaigns reach each audience at this strength. */
-  allAudiences: 0.6,
+  /** What a campaign spends a day: the lowest, the highest and the step. */
+  dailyBudget: { min: 50, max: 3_000, step: 50 },
+  /** How long a campaign runs, in weeks. */
+  runtime: { min: 1, max: 16 },
+  /** A day's budget for full strength in one region, before the medium's cost factor; strength grows with the square root of the budget. */
+  regionCost: 300,
+  /** The longest name of a campaign. */
+  nameLength: 40,
+  /** The most marketers in a team. */
+  teamSize: 3,
+  /** Each marketer after the best adds this share of their own skill. */
+  helperRate: 0.2,
+  /** A team never works above this, however many help. */
+  teamCap: 1.3,
+  /** A campaign is at its strongest until this week; after it people get used to it: the strength falls by `wearOut` a week, to `wornFloor` at the lowest. */
+  peakWeek: 6,
+  wearOut: 0.08,
+  wornFloor: 0.4,
+  /** The same medium for the same target within `days` works at `factor` on the day it ends, and recovers in a straight line to 1. */
+  seenBefore: { days: 730, factor: 0.5 },
+  /** A medium gives the audiences it does not lean to this share of its strength. */
+  offLean: 0.5,
+  /** How much of the lift on appeal turns into listeners: the rest goes to the other channels' shares. */
+  listenerShare: 0.6,
   /** Daily rate at which promotion moves toward its target, and fades afterwards. */
   buildRate: 0.1,
   fadeRate: 0.03,
@@ -708,7 +766,9 @@ export const OFF_AIR_WARNING = { days: 7 };
 /**
  * What the pieces for an office do (0.16.0); one piece of a kind counts per
  * room. A production calendar makes the production staff in its office get
- * `calendar` more done and a sales chart the sales staff `salesChart`; a
+ * `calendar` more done and a sales chart the sales staff `salesChart`, a campaign board the marketing
+ * staff `campaignBoard` and a research whiteboard the researchers
+ * `researchBoard`; a
  * printer in any office takes `printer` off the cost of every campaign; a bin
  * slows the dirt of its room by `bin` and a dishwasher a canteen's by
  * `dishwasher`; a flip chart in a meeting room makes its meetings lift morale
@@ -716,7 +776,7 @@ export const OFF_AIR_WARNING = { days: 7 };
  * engineer `recordingBooth` better; record shelves in a radio studio make the
  * music shows made there `recordShelves` better (0.18.0).
  */
-export const DECOR = { calendar: 0.05, salesChart: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05 };
+export const DECOR = { calendar: 0.05, salesChart: 0.05, campaignBoard: 0.05, researchBoard: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05 };
 
 /**
  * Mods (0.21.0): what a furniture file made by a player may hold (src/mods/furnitureFile.ts). `fileBytes` and
@@ -835,9 +895,59 @@ export const HELICOPTER = {
   newsGenres: ['news', 'tvNews'] as readonly GenreId[],
 };
 
-/** The three lines of merchandise (0.21.0): tapes (cassettes, VHS, DVD), clothes and gifts. */
-export type MerchLine = 'tapes' | 'clothes' | 'gifts';
-export const MERCH_LINES: readonly MerchLine[] = ['tapes', 'clothes', 'gifts'];
+/**
+ * The kinds of merchandise item (0.24.0, #521): what a show, a channel or a host can sell. The three lines of 0.21.0 (tapes,
+ * clothes, gifts) are gone: each kind belongs to a shelf group, the pieces of the gift shop that hold it.
+ */
+export type MerchKind = 'mixtape' | 'seasonTape' | 'boxSet' | 'clothing' | 'poster' | 'toy' | 'boardGame' | 'mug' | 'shirt';
+export const MERCH_KIND_LIST: readonly MerchKind[] = ['mixtape', 'seasonTape', 'boxSet', 'clothing', 'poster', 'toy', 'boardGame', 'mug', 'shirt'];
+
+/** What a piece of the shop holds: tapes, clothes, posters, toys and games, mugs. */
+export type MerchGroup = 'tapes' | 'clothes' | 'posters' | 'toys' | 'mugs';
+export const MERCH_GROUPS: readonly MerchGroup[] = ['tapes', 'clothes', 'posters', 'toys', 'mugs'];
+export const GROUP_NAMES: Readonly<Record<MerchGroup, string>> = { tapes: 'Tapes', clothes: 'Clothes', posters: 'Posters', toys: 'Toys and games', mugs: 'Mugs' };
+
+/** Whose an item is: a show's, the channel's (its logo) or a host's (their face). */
+export type MerchSubject = 'show' | 'channel' | 'host';
+
+/**
+ * The kinds of item. `pay` and `price` are what a unit costs you and sells for (the tapes follow MERCH_ERAS and
+ * MIXTAPE_ERAS instead); `fit` is how well it suits the genres that sell it (default 1, `kids` its own).
+ */
+export const MERCH_KINDS: Readonly<Record<MerchKind, { name: string; group: MerchGroup; subject: MerchSubject; pay: number; price: number; fit: number; kidsFit?: number }>> = {
+  mixtape: { name: 'Mixtape', group: 'tapes', subject: 'show', pay: 0, price: 0, fit: 1 },
+  seasonTape: { name: 'Season tape', group: 'tapes', subject: 'show', pay: 0, price: 0, fit: 1, kidsFit: 0.8 },
+  boxSet: { name: 'Box set', group: 'tapes', subject: 'show', pay: 0, price: 0, fit: 0.3 },
+  clothing: { name: 'Clothing', group: 'clothes', subject: 'show', pay: 6, price: 15, fit: 0.8 },
+  poster: { name: 'Poster', group: 'posters', subject: 'show', pay: 2, price: 6, fit: 1 },
+  toy: { name: 'Toy', group: 'toys', subject: 'show', pay: 4, price: 10, fit: 1.6 },
+  boardGame: { name: 'Board game', group: 'toys', subject: 'show', pay: 8, price: 20, fit: 1.2 },
+  mug: { name: 'Mug', group: 'mugs', subject: 'channel', pay: 3, price: 8, fit: 1 },
+  shirt: { name: 'T-shirt', group: 'clothes', subject: 'host', pay: 6, price: 15, fit: 1 },
+};
+
+/** What each genre's shows sell (the channel's mug and the host's T-shirt are not here). A genre not listed, and any bought title, sells nothing of its own. */
+export const MERCH_BY_GENRE: Readonly<Partial<Record<GenreId, readonly MerchKind[]>>> = {
+  top40: ['mixtape'],
+  rock: ['mixtape'],
+  classical: ['mixtape'],
+  radioDrama: ['seasonTape', 'boxSet'],
+  soap: ['seasonTape', 'boxSet', 'clothing', 'poster'],
+  sitcom: ['seasonTape', 'boxSet', 'clothing', 'poster'],
+  reality: ['seasonTape', 'boxSet', 'clothing', 'poster'],
+  talentShow: ['seasonTape', 'boxSet', 'clothing', 'poster'],
+  kids: ['seasonTape', 'boxSet', 'toy'],
+  gameShow: ['boardGame'],
+};
+
+/** Days on the air that make a season (about 3 months), and the seasons in a box set. */
+export const SEASON = { days: 90, boxSet: 4 };
+
+/** A host's T-shirt sells once their fame reaches this (about 167,000 listeners). */
+export const SHIRT_FAME = 40;
+
+/** The longest name an item can be given. */
+export const MERCH_NAME_MAX = 40;
 
 /**
  * Merchandise (0.20.0, a gift shop from 0.21.0). A show the station makes itself sells goods you buy up front,
@@ -852,20 +962,19 @@ export const MERCH_LINES: readonly MerchLine[] = ['tapes', 'clothes', 'gifts'];
 export const MERCH = {
   /** Units in a box. */
   box: 50,
-  /** What you pay for a unit and what it sells for; tapes follow MERCH_ERAS. */
-  lines: { clothes: { pay: 6, price: 15 }, gifts: { pay: 3, price: 8 } } as Readonly<Record<'clothes' | 'gifts', { pay: number; price: number }>>,
+  /** A box set sells for this many times a season tape, and is wanted this part as much as one (see MERCH_KINDS.boxSet.fit). */
+  boxSetPrice: 2.5,
+  /** Of a show's season tapes, the newest counts fully and each older one this part of the next. */
+  olderSeason: 0.5,
+  /** A mug sells to the channel's average reputation in place of fans, with this devotion and neutral hype. A host's shirt sells to fame / 100 in place of fans. */
+  mugDevotion: 0.3,
+  neutralHype: 0.5,
   /** Units a day for one show at fans 1, devotion 1, hype 0.5 and `listeners.per` listeners. */
   base: 16,
   listeners: { per: 20_000, cap: 400_000, floor: 0.15 },
   /** How devoted the fans of a genre are, so how much they buy; else `devotionOther`. */
-  devotion: { kids: 1.2, sitcom: 1, soap: 1, rock: 1, talk: 0.7, tvTalk: 0.7, top40: 0.4, morningShow: 0.3, news: 0.2, tvNews: 0.2 } as Readonly<Record<string, number>>,
+  devotion: { kids: 1.2, sitcom: 1, soap: 1, rock: 1, talk: 0.7, top40: 0.4, morningShow: 0.3, news: 0.2, tvNews: 0.2 } as Readonly<Record<string, number>>,
   devotionOther: 0.5,
-  /** How well a line suits the show: kids sell gifts (toys) best, radio sells clothes and cassettes, TV tapes. */
-  fit: {
-    kids: { tapes: 0.8, clothes: 0.6, gifts: 1.6 },
-    tv: { tapes: 1, clothes: 0.8, gifts: 0.8 },
-    radio: { tapes: 1, clothes: 1.2, gifts: 0.6 },
-  } as Readonly<Record<string, Record<MerchLine, number>>>,
   /** A day on air moves the fans this part of the way to the quality; a day off air loses `fade`. */
   grow: 1 / 120,
   fade: 1 / 240,
@@ -899,9 +1008,31 @@ export const MERCH = {
   graceDays: 30,
   /** The old daily share, for a game in its days of grace: of a slot's revenue at full fans and quality 1. */
   oldShare: { genre: { kids: 0.2, sitcom: 0.12, soap: 0.08 } as Readonly<Record<string, number>>, medium: { tv: 0.05, radio: 0.04 } as Readonly<Record<string, number>>, minQuality: 0.4 },
+  /**
+   * The price of an item (0.24.0, #522): you set it in steps of `step`, from `min` up to `maxTimes` the fair price. The demand is full at the fair
+   * price and falls in a straight line to nothing at `spread` (a share of the fair price) above and below it. A price that far off, or past
+   * `warn`, gets a tag.
+   */
+  price: { step: 0.5, min: 0.5, maxTimes: 3, spread: 0.5, warn: 0.25 },
   /** Shoppers at a display piece: at most `perPiece`, as sales yesterday allow (one per `unitsPerShopper`). */
   shoppers: { perPiece: 2, unitsPerShopper: 40, hours: [10, 17] as readonly [number, number] },
 };
+
+/**
+ * Busy spells of the gift shop (0.24.0, #524). From Black Friday to Christmas Day the fans want `christmas` times as much, till and orders
+ * alike. On the day of an event in your own event hall and the day after, the walk-ins want `event` times as much (orders by post do not
+ * change). The two do not add up: the higher factor counts. The mail ahead goes out `warnDays` days before Black Friday.
+ */
+export const BUSY = { christmas: 2, event: 1.5, eventDays: 2, warnDays: 7 };
+
+/**
+ * Deliveries (0.24.0, #523). Boxes you buy come on the vans of the next day: a morning van and an afternoon van, each with at most
+ * `vanBoxes` boxes. The clerks of the post room sort them into storage with the time their letters leave over (each person's worth of
+ * spare letter time sorts `unitsPerPerson` units), the parcels of orders first. A parcel pile holds `pile` units; the afternoon van takes
+ * the sorted parcels out and the money comes then. The office clock shows the vans at `morning` and `afternoon` o'clock, staying `stay` hours.
+ * Goods that wait in the post room longer than `stuckDays` days light the dot on the Merchandise tab.
+ */
+export const DELIVERY = { vanBoxes: 20, unitsPerPerson: 5, pile: 500, stuckDays: 3, morning: 9, afternoon: 14, stay: 0.5 };
 
 /**
  * Tapes by era and medium (0.21.0): from the year on, what a tape sells for, and how much is wanted (1 = a normal
@@ -915,6 +1046,16 @@ export const MERCH_ERAS: readonly { from: number; radio: { name: string; price: 
   { from: 1992, radio: { name: 'cassettes', price: 8, demand: 1 }, tv: { name: 'VHS tapes', price: 15, demand: 1 } },
   { from: 1998, radio: { name: 'cassettes', price: 6, demand: 0.4 }, tv: { name: 'DVDs', price: 18, demand: 1.2 } },
   { from: 2010, radio: { name: 'cassettes', price: 4, demand: 0.1 }, tv: { name: 'DVDs', price: 10, demand: 0.6 } },
+];
+
+/** Mixtapes (0.24.0, #521): cassettes at first, CDs from 1988. What they sell for, and how much is wanted (1 = a normal demand). */
+export const MIXTAPE_ERAS: readonly { from: number; name: string; price: number; demand: number }[] = [
+  { from: 1970, name: 'mixtapes', price: 8, demand: 0.6 },
+  { from: 1978, name: 'mixtapes', price: 8, demand: 0.8 },
+  { from: 1985, name: 'mixtapes', price: 8, demand: 1 },
+  { from: 1988, name: 'CDs', price: 12, demand: 1 },
+  { from: 1998, name: 'CDs', price: 12, demand: 0.8 },
+  { from: 2010, name: 'CDs', price: 12, demand: 0.1 },
 ];
 
 /** What a tape costs you against what it sells for. */
@@ -969,6 +1110,72 @@ export const COMFORT = {
   maxPieces: 4,
   /** Morale points for working on a floor with complete toilets. */
   toilets: 2,
+};
+
+/**
+ * A bare room (0.24.0, #515): a workroom should have `comfort` comfort points and a bin. Each one missing
+ * costs `perMissing` morale, so a room with none of the three costs 3 × `perMissing`. Nothing before the
+ * company has `from` staff, so a first station is left alone.
+ */
+export const BARE = { from: 10, comfort: 2, perMissing: 2 };
+
+/**
+ * A team scattered over rooms (0.24.0, #515): someone at a workstation who has fewer than `mates` of their
+ * team in the room (or fewer than all of them, when the team has fewer at workstations) loses `penalty` morale.
+ * Nothing before the company has `from` staff.
+ */
+export const TOGETHER = { from: 10, mates: 3, penalty: 3 };
+
+/**
+ * Grades (0.24.0, #518, #558). Production, sales and marketing have three: junior under skill `three.medior`, medior from there, senior from
+ * `three.senior`. The other specialist jobs have two: junior under `two.senior`, senior from there. `raise` is what a grade's pay is of the going rate.
+ * Someone below the grade their skill wants loses `ambition` morale for each grade they are short.
+ */
+export const GRADES = {
+  three: { medior: 60, senior: 80 },
+  two: { senior: 75 },
+  raise: {
+    three: { junior: 1, medior: 1.1, senior: 1.25 },
+    two: { junior: 1, senior: 1.15 },
+  },
+  ambition: 4,
+  /** Work by grade (0.24.0, #518, #559). */
+  work: {
+    /** The grade a sales job asks for. */
+    salesJob: { till: 'junior', orders: 'junior', deals: 'medior', brands: 'senior', airtime: 'senior' } as Record<'till' | 'orders' | 'deals' | 'brands' | 'airtime', 'junior' | 'medior' | 'senior'>,
+    /** The factor on someone's work for each grade they are short for their sales job. */
+    shortFactor: 0.85,
+    /** The share of quality lost in a channel's best slot without a senior producer (5% broke six early-game guards of the test players, 2.5% four, 1% two). */
+    bestSlot: 0.01,
+  },
+};
+
+/**
+ * Boredom (0.24.0, #518, #560). Someone who does the same work for `after` days, and up to `spread` more (drawn for each person), gets bored: it
+ * costs morale points that grow evenly to `max` over `grows` days. A TV screen or radio bought for a canteen less than `reliefDays` ago takes
+ * `relief` of it off, as far as the canteen serves the staff. Only these `roles` have work to change.
+ */
+export const BOREDOM = {
+  after: 730,
+  spread: 365,
+  grows: 365,
+  max: 8,
+  reliefDays: 90,
+  relief: 0.5,
+  roles: ['production', 'writer', 'editor', 'engineer', 'sales', 'marketing'] as readonly string[],
+};
+
+/**
+ * Bore-out (0.24.0, #518, #561). Boredom makes people ill: up to `sick` times as often at full boredom, on top of low morale's factor. Once boredom
+ * has lasted `after` days (half a year, Mike's answer) and morale is under `below`, someone hands in notice with a chance of `perYear` a year, drawn
+ * daily, and leaves `noticeDays` later unless they get new work or a promotion.
+ */
+export const BOREOUT = {
+  sick: 1.5,
+  after: 183,
+  below: 45,
+  perYear: 2,
+  noticeDays: 30,
 };
 
 export const MORALE = {
@@ -1299,7 +1506,7 @@ export const BREAKING = {
 
 // --- The player's own events ---
 
-export type OwnEventKind = 'concert' | 'gala' | 'telethon';
+export type OwnEventKind = 'concert' | 'awardShow' | 'gala' | 'charity' | 'qa' | 'symposium' | 'debate' | 'ceremony';
 
 /**
  * Events the player stages on a channel. Cost and prestige are per region the
@@ -1315,9 +1522,38 @@ export const PRESTIGE = { full: 200, poachCut: 0.6, hostDiscount: 0.1 };
 
 export const OWN_EVENTS: Record<OwnEventKind, { name: string; costPerRegion: number; reputation: number; fame: number; prestigePerRegion: number }> = {
   concert: { name: 'Concert', costPerRegion: 30_000, reputation: 0.05, fame: 5, prestigePerRegion: 1 },
+  qa: { name: 'Q&A', costPerRegion: 30_000, reputation: 0.05, fame: 5, prestigePerRegion: 1 },
+  symposium: { name: 'Symposium', costPerRegion: 60_000, reputation: 0.07, fame: 7, prestigePerRegion: 2 },
+  ceremony: { name: 'Ceremony', costPerRegion: 80_000, reputation: 0.09, fame: 9, prestigePerRegion: 3 },
   gala: { name: 'Gala', costPerRegion: 100_000, reputation: 0.1, fame: 10, prestigePerRegion: 4 },
-  telethon: { name: 'Telethon', costPerRegion: 300_000, reputation: 0.18, fame: 18, prestigePerRegion: 15 },
+  debate: { name: 'Political debate', costPerRegion: 120_000, reputation: 0.12, fame: 12, prestigePerRegion: 5 },
+  awardShow: { name: 'Award show', costPerRegion: 150_000, reputation: 0.12, fame: 12, prestigePerRegion: 6 },
+  charity: { name: 'Charity event', costPerRegion: 300_000, reputation: 0.18, fame: 18, prestigePerRegion: 15 },
 };
+
+/**
+ * Which events a channel can hold (0.24.0, #536), by what it specialises in (3 of its 5 slots in one group of genres) and its medium.
+ * A channel that specialises in nothing holds the 'none' kinds of its medium. The specialisation counts when you plan: a schedule that
+ * changes later does not stop an event that is planned.
+ */
+export const EVENT_KINDS: { specialization: Partial<Record<GenreGroup, OwnEventKind[]>>; none: Record<'radio' | 'tv', OwnEventKind[]> } = {
+  specialization: {
+    Music: ['concert', 'awardShow'],
+    'News & Talk': ['qa', 'symposium', 'debate'],
+    Entertainment: ['gala', 'awardShow'],
+    Fiction: ['gala'],
+    Factual: ['gala'],
+    Sports: ['ceremony'],
+  },
+  none: { tv: ['concert', 'gala', 'charity'], radio: ['concert'] },
+};
+
+/**
+ * An event can be broadcast on a second channel of the player's (#536): a Music channel on another TV channel, a News & Talk channel on one
+ * of the other medium. The second channel pays `feePerRegion` per region of its own, and its evening slot draws `lift` times the appeal that
+ * day, if a real show is on in it. That is all it gets: no reputation, fame or prestige, and no use of its events of the year.
+ */
+export const EVENT_BROADCAST = { feePerRegion: 5_000, lift: 1.25, slot: 3 };
 /**
  * What an event costs (0.22.0, #404), per region the channel broadcasts in: the venue's rent and the catering add up to
  * the `costPerRegion` of the event. In your own event hall there is no rent, and the catering is `homeCatering` of
@@ -1325,8 +1561,24 @@ export const OWN_EVENTS: Record<OwnEventKind, { name: string; costPerRegion: num
  */
 export const EVENT_COSTS = { rentShare: 0.4, homeCatering: 0.6, hostMonths: 1 };
 
-/** A channel can stage one event per this many days, and an event can't lift reputation above the cap. */
-export const OWN_EVENT_LIMITS = { cooldownDays: 365, maxReputation: 1.5 };
+/**
+ * A channel can plan `perYear` events in a calendar year (#535), from `noticeDays` days to `monthsAhead` months ahead;
+ * a name is up to `nameLength` letters, a past event is kept `keepYears` years, and an e-mail a week before
+ * (`warnDays`) says what would stop an event. An event can't lift reputation above the cap.
+ */
+// The team (0.24.0, #568): a senior, a medior and a junior marketer, put together `teamDays` before the day and busy until it. `teamShare` is what the team's
+// average skill (0 to 100) does to the rewards: from `low` times the standard at skill 0 to `high` times at skill 100.
+export const OWN_EVENT_LIMITS = {
+  perYear: 2, noticeDays: 7, monthsAhead: 12, nameLength: 40, keepYears: 10, warnDays: 7, maxReputation: 1.5,
+  teamDays: 28, team: ['senior', 'medior', 'junior'] as const, teamShare: { low: 0.8, high: 1.2 },
+};
+
+/**
+ * What an event in your own hall needs (0.24.0, #538), by its seats: one bar for every `seatsPerBar` seats, one food stall for every
+ * `seatsPerStall` and one working toilet on the hall's floor for every `seatsPerToilet`, rounded up. With none of it the rewards are `floor`
+ * of the full ones; they rise with the share of the needs that are met. A review below `mixed` is poor, and nothing short is good.
+ */
+export const EVENT_NEEDS = { seatsPerBar: 20, seatsPerStall: 30, seatsPerToilet: 10, floor: 0.5, mixed: 0.5, queuePerPiece: 3 };
 
 // --- Theme weeks (0.20.0) ---
 
@@ -1438,6 +1690,53 @@ export const POACH = {
   poolRaise: 1.15,
   /** …and signs with the rival on this day of the month if you haven't hired them (0.23.0, #415). */
   poolDay: 15,
+  /** Rivals go after a manager (a channel manager, or the head of a department but Talent) whose skill is above this (0.24.0, #511). */
+  managerSkill: 70,
+  /** Agreeing to sign a rival host when their contract ends costs this share of the signing fee, paid at once (0.24.0, #553). */
+  waitFeeShare: 0.5,
+};
+
+// --- Managers who automate (0.24.0, #511) ---
+
+export const AUTOMATION = {
+  /** A manager automates their part of the work when their skill at work is above this. */
+  skillAbove: 50,
+  /** The Sales manager buys nothing if it would leave less cash than this many days of running costs. */
+  reserveDays: 7,
+  /** What an item restocks at, until the player says otherwise: under this many units, buy this many boxes. */
+  restockUnder: 25,
+  restockBoxes: 1,
+  /** The Marketing manager runs a campaign this many weeks: the peak week, so it ends before it wears out (0.24.0, #567). */
+  campaignWeeks: 6,
+  /** He starts a campaign only for a target whose promotion has faded below this, on average over its regions and audiences. */
+  promotedBelow: 0.1,
+  /** The most he spends a day on one campaign until the player says otherwise (the dial on the Marketing screen). */
+  campaignBudget: 1_000,
+};
+
+// --- Host contracts (0.24.0, #517 part 1, #550) ---
+
+export const HOST_CONTRACTS = {
+  /** The lengths a host can be signed for, in shows (one a day). */
+  lengths: [90, 180, 365, 500] as readonly number[],
+  /** The length when none is chosen: the tutorial, rival hosts, and games from before contracts. */
+  defaultShows: 365,
+  /** Days before the end the host asks for new terms. */
+  noticeDays: 14,
+  /** What a host is paid at each length, against the price of a year: a longer contract costs more. */
+  lengthPay: { 90: 0.9, 180: 0.95, 365: 1, 500: 1.1 } as Record<number, number>,
+  /** The raise a host asks for is drawn between nothing and this share of the higher of their pay and the going rate… */
+  maxRaise: 0.1,
+  /** …except that this share of hosts ask for no more than they have now. */
+  noRaiseChance: 0.25,
+  /** A game from before contracts: every host has at least this many shows left, and at most a year. */
+  migrationMinLeft: 30,
+  /** Breaking a contract costs this share of the pay for the shows left (0.24.0, #551)… */
+  breakShare: 0.5,
+  /** …at most this many months of pay. */
+  breakMaxMonths: 6,
+  /** The chance a host you fire within their contract holds you to it: paid to the end, presenting nothing. Only with `noticeDays` shows or more left. */
+  holdChance: 0.2,
 };
 
 // --- Milestones (the list is in config/milestones.ts) ---
@@ -1456,6 +1755,24 @@ export const MILESTONES = {
   prestige: 100,
   /** Dividends paid for the three dividend milestones. */
   dividends: [1_000_000, 10_000_000, 100_000_000] as const,
+  // --- Added in 0.24.0 (#520) ---
+  /** TV viewers for "A million viewers"; listeners and viewers together for the two and three million. */
+  viewers: 1_000_000,
+  audience: [2_000_000, 3_000_000] as const,
+  /** Units of merchandise sold, for the six merchandise milestones. */
+  merch: [1_000, 5_000, 25_000, 150_000, 500_000, 2_000_000] as const,
+  /** Mediors, seniors, and the two sizes of "mediors or seniors". */
+  grades: { few: 5, many: 25, most: 50 },
+  /** The show contract that is the longest (HOST_CONTRACTS.lengths), and the fewest hosts for "every host on it". */
+  longContract: 500,
+  longContractHosts: 3,
+  /** Average morale and the staff it takes, for "good spirits" and "high spirits" (the 90 is `happyMorale`). */
+  morale: [{ staff: 10, morale: 70 }, { staff: 20, morale: 80 }] as const,
+  /** Events held, and lawsuits settled. */
+  events: [5, 10, 25] as const,
+  lawsuits: [1, 5, 25] as const,
+  /** What the company is worth (`companyValue`). */
+  value: [5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000] as const,
   /**
    * What Uncle Tabby sends for a level (XP.levelPay) is multiplied by this. Hard got 0.5 when the gift was €20,000 a
    * level; at €5,000 (#432) half was too little to get through the second year, so hard gets the full gift (#474).
@@ -1467,9 +1784,9 @@ export const MILESTONES = {
 
 export const COMPANY_XP = {
   /** Company XP in total at which levels 1 to 10 are reached (index 0 is level 1). */
-  totals: [30, 40, 70, 110, 170, 250, 350, 480, 640, 850] as readonly number[],
-  /** Past level 10 each step is this much bigger than the one before. */
-  growth: 1.25,
+  totals: [30, 40, 70, 110, 170, 250, 350, 700, 1000, 1400] as readonly number[],
+  /** Past level 10 each step is this much bigger than the one before. Levels 8 to 10 and this were slowed in 0.24.0 (#520): the new milestones add XP, and a game should reach level 11 around 1978 and level 13 around 1985. */
+  growth: 1.15,
   /** XP for a month that ends in the black (after the first profit, which is a milestone of its own). */
   blackMonth: 5,
   /** XP for each award the company wins. */

@@ -1,13 +1,15 @@
 // The panel of the selected room, with its pieces and who works there.
 
 import { useEffect, useRef, useState } from 'react';
-import { CLEANLINESS, FURNITURE_WORTH, MERCH_LINES } from '../../../config/balance';
-import { LINE_NAMES, onShow, ordersBlocker, shopHolds, storageNextToShop } from '../../../sim/merchandise';
+import { CLEANLINESS, FURNITURE_WORTH, GROUP_NAMES, MERCH_GROUPS, MERCH_KINDS } from '../../../config/balance';
+import { groupHolds, groupOnShow, ordersBlocker, shelfPieces, storageNextToShop } from '../../../sim/merchandise';
 import { furnitureSpec, CONTROL_ROOM_KIT, REMOTE_DESKS, ROOM_TYPE_NAMES, inText, isStudioType, type FurnitureType, type RoomType } from '../../../config/office';
 import { NAME_LENGTH } from '../../../sim/newGame';
-import { COMFORT, CONTROL_ROOM, WEATHER } from '../../../config/balance';
+import { BARE, COMFORT, CONTROL_ROOM, EVENT_NEEDS, WEATHER } from '../../../config/balance';
+import { reviewOf } from '../../../sim/eventReview';
+import { ReviewLine } from '../../EventNeeds';
 import { studioServed, weatherRate, weatherStudioOf } from '../../../sim/weather';
-import { assignDesk, buyOut, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
+import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
 import { joinPlan } from '../../../sim/rooms';
 import { buyOutCost, letBlocker, letFee, letOf, tenantFor } from '../../../sim/deals';
 import { isUnlocked } from '../../../sim/unlocks';
@@ -16,7 +18,7 @@ import { adjacentRooms, borrowedDesks, controlRoomOf, countOf, isTvStudio, tvCon
 import type { Furniture, GameState, Id, RentedRoom } from '../../../sim/state';
 import { formatDate, toCalendarDate } from '../../../sim/calendar';
 import { equipmentLevel, outdatedItems, resaleValue, saleBlocker, worthAt } from '../../../sim/tech';
-import { canteenSeats, hasToilets, roomComfort } from '../../../sim/upkeep';
+import { bareCost, bareness, canteenSeats, hasToilets, roomComfort, workplaces } from '../../../sim/upkeep';
 import { meetingSeats } from '../../../sim/morale';
 import { Avatar } from '../../Avatar';
 import { Meter, Panel, Tag } from '../../components';
@@ -162,6 +164,38 @@ export function PieceWindow({ game, room, item }: { game: GameState; room: Rente
  * the list that opens under it; the places that are nobody's can go to a
  * whole job at once, so that a department gets the room to itself.
  */
+/** The pieces of the gift shop that hold goods (0.24.0, #522), numbered as in the Merchandise tab: what stands on each, and a menu to change it. */
+function ShopShelves({ game, room, onShow }: { game: GameState; room: RentedRoom; onShow: (furnitureId: Id) => void }) {
+  const run = useGameStore((s) => s.run);
+  const pieces = shelfPieces(game).filter((p) => p.room.roomId === room.roomId);
+  if (pieces.length === 0) return null;
+  return (
+    <div className="workplaces">
+      <h3>Shelves</h3>
+      <ol>
+        {pieces.map((p) => {
+          const item = game.merch.items.find((i) => i.id === p.piece.goods);
+          const choices = game.merch.items.filter((i) => MERCH_KINDS[i.kind].group === p.group);
+          return (
+            <li key={p.piece.id}>
+              <div className="workplace">
+                <button className="place-number" onClick={() => onShow(p.piece.id)} title="Show this piece in the office" aria-label={`${p.label}: show it in the office`}>{p.number}</button>
+                <span className="place-who">
+                  <strong>{p.label}</strong> <span className="muted small">· {item ? item.name : 'empty'}</span>
+                </span>
+                <select value={p.piece.goods ?? ''} aria-label={`What stands on ${p.label}`} onChange={(e) => run((s) => (e.target.value ? placeItem(s, e.target.value, p.piece.id) : clearShelf(s, p.piece.id)))}>
+                  <option value="">Empty</option>
+                  {choices.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                </select>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 function Workplaces({ game, room, onShow }: { game: GameState; room: RentedRoom; onShow: (furnitureId: Id) => void }) {
   const run = useGameStore((s) => s.run);
   const seating = useOfficeView((s) => s.seating);
@@ -309,6 +343,18 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
   /** What the checklist still asks for. */
   const missing = requirements.filter(([type, count]) => countOf(kit, type) < count);
   const comfort = roomComfort(room);
+  /** What a bare room lacks, if people work here and the company is big enough for it to count (0.24.0, #515). */
+  const bare = bareness(room);
+  const lackingCost = bareCost(room);
+  const desked = lackingCost > 0 ? employeesWithDesk(game) : null;
+  const lacking =
+    desked && game.employees.length >= BARE.from && game.employees.some((e) => workplaces(game, e, desked).some((r) => r.roomId === roomId))
+      ? {
+          ...bare,
+          cost: lackingCost,
+          what: [bare.comfort > 0 && `${bare.comfort === 1 ? 'one comfort point' : `${bare.comfort} comfort points`} (a plant)`, bare.bin && 'a bin'].filter(Boolean).join(' and '),
+        }
+      : null;
   /** A TV studio's own control room (0.16.0), and whether a piece is one that stands there. */
   const control = isTvStudio(room.type) ? controlRoomOf(game, roomId) : undefined;
   const tvKit = (type: FurnitureType) => isTvStudio(room.type) && CONTROL_ROOM_KIT.includes(type);
@@ -362,7 +408,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         {room.type === 'giftShop' && (
           <>
             <dt>Goods</dt>
-            <dd>{MERCH_LINES.map((line) => `${LINE_NAMES[line]}: ${Math.round(onShow(game, line))} on show of ${shopHolds(game, line)}`).join(' · ')}</dd>
+            <dd>{MERCH_GROUPS.map((group) => `${GROUP_NAMES[group]}: ${Math.round(groupOnShow(game, group))} on show of ${groupHolds(game, group)}`).join(' · ')}</dd>
           </>
         )}
         {room.type === 'storageRoom' && (
@@ -418,6 +464,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
       )}
 
       {room.type && WORKPLACE_WORDS[room.type] && (room.type !== 'canteen' || room.furniture.some((f) => f.type === 'stove')) && <Workplaces game={game} room={room} onShow={onSelectFurniture} />}
+      {room.type === 'giftShop' && <ShopShelves game={game} room={room} onShow={onSelectFurniture} />}
       {room.type === 'ceoOffice' && (
         <p className="muted small">
           {room.furniture.some((f) => f.type === 'ceoDesk') ? `This is your own office, ${game.playerName}: you work at the desk here.` : 'This is your own office. With a CEO’s desk in it, you work here instead of standing in the hall.'}
@@ -444,6 +491,13 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
             })}
           </ul>
           {missing.length === 0 && <Tag tone="good">{room.type === 'eventHall' ? (game.techs.includes('talentShowFormat') ? 'Ready for events and talent shows' : 'Ready for events') : room.type && isStudioType(room.type) ? 'Ready to broadcast' : 'Ready to use'}</Tag>}
+          {room.type === 'eventHall' && (
+            <div>
+              <h3>For its audience</h3>
+              <p className="muted small">Not on the checklist, but the review of an event here depends on it: one bar for every {EVENT_NEEDS.seatsPerBar} seats, one food stall for every {EVENT_NEEDS.seatsPerStall} and one working toilet on this floor for every {EVENT_NEEDS.seatsPerToilet}.</p>
+              <ReviewLine review={reviewOf(game, room)} expect={false} />
+            </div>
+          )}
           {room.type === 'radioTalkStudio' && !requirements.some(([type]) => type === 'talkTable') && (
             <p className="muted small">The mixing desk here seats the guests, so this studio needs no talk table.</p>
           )}
@@ -565,6 +619,12 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         <p className="muted small">
           Comfort +{comfort} morale{room.type === 'canteen' ? ' for everyone the canteen has a seat for' : room.type === 'reception' ? ': none, nobody works here' : ' for the people who work here'}
           {room.type !== 'reception' && ` (${COMFORT.maxPieces} pieces count at most).`}
+        </p>
+      )}
+
+      {lacking && (
+        <p className="small">
+          <Tag tone={lacking.comfort >= BARE.comfort && lacking.bin ? 'danger' : 'warning'}>{lacking.comfort >= BARE.comfort && lacking.bin ? 'Dreadful' : 'Bare'}</Tag> It lacks {lacking.what}: −{lacking.cost} morale for the people who work here.
         </p>
       )}
 

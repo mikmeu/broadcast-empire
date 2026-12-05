@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CALL_AGENT_CANDIDATES, CLERK_CANDIDATES, GUARD_CANDIDATES, JOURNALIST_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, POACH, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, SCHEDULER_CANDIDATES, RECRUITING, TALENT_MANAGER_CANDIDATES } from '../config/balance';
+import { CALL_AGENT_CANDIDATES, CLERK_CANDIDATES, GUARD_CANDIDATES, HR_CANDIDATES, JOURNALIST_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, POACH, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, SCHEDULER_CANDIDATES, RECRUITING, TALENT_MANAGER_CANDIDATES } from '../config/balance';
 import { buildRoom, hire, promote, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { isFirstOfMonth, toCalendarDate } from './calendar';
@@ -69,17 +69,20 @@ describe('Recruiters (0.17.0, R123)', () => {
       const recruited = pool(s, 42, 6);
       // The game's own stream of chance is where it was; the side stream is thrown away.
       expect(recruited.rngState).toBe(plain.rngState);
-      expect(recruited.people.slice(0, plain.people.length)).toEqual(plain.people);
+      // The head of HR (0.24.0, #511) is drawn after everyone else, the recruited people too.
+      const rest = plain.people.slice(0, -HR_CANDIDATES);
+      expect(recruited.people.slice(0, rest.length)).toEqual(rest);
+      expect(recruited.people.slice(-HR_CANDIDATES).map((p) => p.department)).toEqual(Array(HR_CANDIDATES).fill('hr'));
       expect(recruited.people).toHaveLength(plain.people.length + 6);
       // (The music schedulers of 0.18.0 come right after the recruiters, the guards after them, and the lawyers of 0.19.0 after the guards.)
-      const roles = plain.people.map((p) => p.role).slice(0, -SCHEDULER_CANDIDATES - GUARD_CANDIDATES - LAWYER_CANDIDATES - CALL_AGENT_CANDIDATES - JOURNALIST_CANDIDATES - METEOROLOGIST_CANDIDATES - PSYCHOLOGIST_CANDIDATES);
+      const roles = rest.map((p) => p.role).slice(0, -SCHEDULER_CANDIDATES - GUARD_CANDIDATES - LAWYER_CANDIDATES - CALL_AGENT_CANDIDATES - JOURNALIST_CANDIDATES - METEOROLOGIST_CANDIDATES - PSYCHOLOGIST_CANDIDATES);
       expect(roles.slice(-RECRUITER_CANDIDATES)).toEqual(Array(RECRUITER_CANDIDATES).fill('recruiter'));
       const before = roles.slice(0, -RECRUITER_CANDIDATES);
       expect(before.slice(-TALENT_MANAGER_CANDIDATES)).toEqual(Array(TALENT_MANAGER_CANDIDATES).fill('talentManager'));
       expect(before.slice(-TALENT_MANAGER_CANDIDATES - CLERK_CANDIDATES, -TALENT_MANAGER_CANDIDATES)).toEqual(Array(CLERK_CANDIDATES).fill('clerk'));
       expect(plain.people.every((p) => p.foundFor === null)).toBe(true);
       // Hosts first, then the jobs the company has, never a department's manager.
-      const extra = recruited.people.slice(plain.people.length);
+      const extra = recruited.people.slice(plain.people.length - HR_CANDIDATES, -HR_CANDIDATES);
       expect(extra[0]!.role).toBe('host');
       const employed = new Set(s.employees.map((e) => e.role));
       expect(extra.every((p) => p.role === 'host' || (employed.has(p.role) && p.role !== 'manager'))).toBe(true);

@@ -20,11 +20,13 @@ export interface Venue {
 export const VENUES: Record<VenueSize, Venue> = {
   small: { id: 'small', name: 'The Dial Room', region: 'capital', about: 'A club hall in Coaxia, with a stage the size of a kitchen table and a bar that never closes. Fits a concert.' },
   medium: { id: 'medium', name: 'Aerial Fields Assembly Hall', region: 'heartland', about: 'A town hall with a balcony and a velvet curtain, where weddings and galas have been held since 1952. Fits a gala.' },
-  large: { id: 'large', name: 'Skywave Arena', region: 'coast', about: 'A glass arena by the sea, with a roof that opens when it doesn’t rain. Fits a telethon.' },
+  large: { id: 'large', name: 'Skywave Arena', region: 'coast', about: 'A glass arena by the sea, with a roof that opens when it doesn’t rain. Fits a charity event.' },
 };
 
 /** The smallest venue each kind of event can be held at: a venue takes its own kind and every smaller one. */
-export const EVENT_SIZE: Record<OwnEventKind, VenueSize> = { concert: 'small', gala: 'medium', telethon: 'large' };
+export const EVENT_SIZE: Record<OwnEventKind, VenueSize> = {
+  concert: 'small', qa: 'small', symposium: 'medium', ceremony: 'medium', gala: 'medium', debate: 'medium', awardShow: 'medium', charity: 'large',
+};
 
 /** Whether a venue of this size is big enough for the kind of event. */
 export const venueFits = (size: VenueSize, kind: OwnEventKind): boolean => VENUE_SIZES.indexOf(size) >= VENUE_SIZES.indexOf(EVENT_SIZE[kind]);

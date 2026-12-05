@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { POACH, RIVALRY } from '../config/balance';
-import { LINES, STEPS } from '../config/guide';
+import { HINTS, LINES, STEPS } from '../config/guide';
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
 import { TO_RECORD } from '../config/voiceOver';
 import { buildRoom, hire, type ActionResult } from './actions';
@@ -48,7 +48,8 @@ function room(state: GameState, type: RoomType, ...extra: FurnitureType[]): Game
 
 /** A writers' room with places for `n` writers, and `n` writers of this skill at them. Their ids are `writers`. */
 function writers(state: GameState, n: number, skill = 80): GameState & { writers: string[] } {
-  let s = room(state, 'writersRoom', ...Array<FurnitureType>(n).fill('writingDesk'));
+  // The checklist already places the first place.
+  let s = room(state, 'writersRoom', ...Array<FurnitureType>(Math.max(0, n - 1)).fill('writingDesk'));
   const ids: string[] = [];
   for (let i = 0; i < n; i++) {
     s = hirePerson(s, { role: 'writer', skill });
@@ -136,14 +137,21 @@ describe('version 0.15.0', () => {
 
 // From version017.
 describe('Penny points out the cables (0.17.0, #46)', () => {
-  it('says in the master control step that the cables lay themselves and that Cables shows them', () => {
+  it('says in the master control step that it has to be connected, and the next step sends her to Cables (#516)', () => {
     const mcr = STEPS.find((line) => line.id === 'mcr')!;
-    expect(mcr.say).toMatch(/the cables lay themselves/);
-    expect(mcr.say).toMatch(/Cables, in the menu, shows them/);
-    expect(mcr.say).toMatch(/a red one is a channel that cannot go out/);
-    expect(mcr.how?.at(-1)).toMatch(/“Cables” in the menu on the left/);
-    // The words changed in 0.21.0 (the window is in the menu), and were recorded again for it.
+    expect(mcr.say).toMatch(/Then it has to be connected, and that is yours to do\.$/);
+    expect(mcr.say).not.toMatch(/lay themselves/);
+    expect(STEPS[STEPS.indexOf(mcr) + 1]!.id).toBe('cables');
+    expect(STEPS.find((line) => line.id === 'cables')!.say).toMatch(/Open Cables, in the menu/);
+    // The words changed in 0.24.0; the recordings are in.
     expect(TO_RECORD.mcr).toBeUndefined();
+    expect(TO_RECORD.cables).toBeUndefined();
+    expect(TO_RECORD['cable-loose']).toBeUndefined();
+  });
+
+  it('is told about a loose cable once a show has been on the air (#516)', () => {
+    const hint = HINTS.find((line) => line.id === 'cable-loose')!;
+    expect(hint.say).toMatch(/Something is not plugged in/);
   });
 });
 

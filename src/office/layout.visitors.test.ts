@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { AUDIENCE_PER_SEATING, RECEPTION, type FurnitureType, type RoomType } from '../config/office';
 import { CHARACTERS, characterFor } from './assets';
-import { DAY, airtimes, receptionistName, tripsOf } from './day';
+import { toCalendarDate, toDay, daysInMonth } from '../sim/calendar';
+import { DAY, airtimes, busWalkFor, eventSeat, eventServer, receptionistName, tripsOf } from './day';
 import { DAY_BEATS, audienceBlocks, serviceOf, beatOfHour, hourOfBeat, peopleAt, showsOnAir, slotAt, whereabouts } from './layout';
-import { buildRoom, setRoomType, stageEvent, type ActionResult } from '../sim/actions';
+import { buildRoom, setRoomType, type ActionResult } from '../sim/actions';
 import { eventHosts } from '../sim/ownEvents';
 import { proposeRoom } from '../sim/rooms';
 import { unlockAll } from '../sim/unlocks';
-import { addMissingEquipment, autoPlaceFurniture, rentRoom } from '../sim/fixtures';
+import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, rentRoom, stockHall } from '../sim/fixtures';
 import { sensibleBot } from '../sim/bots';
 import { createInitialState } from '../sim/newGame';
-import { buildingOf } from '../sim/office';
+import { buildingOf, footprint } from '../sim/office';
 import type { GameState } from '../sim/state';
 import { tick } from '../sim/tick';
 
@@ -126,41 +127,342 @@ describe('who is in the office besides the staff', () => {
     }
   });
 
-  it('on the evening of an event in an event hall its seats fill, its host stands on the stage and a technician is at the control desk (#404)', () => {
+});
+
+describe('an event plays out in the hall for the whole office day (#537)', () => {
+  const everyone = (s: GameState, hour: number) => [...peopleAt(s, beatOfHour(hour)).values()];
+
+  /** The station with an event hall (two blocks of seating, a control room), and the planned event of its host for the 25th of the month `s.day` is in. */
+  function hallWithEvent(withToilets = false) {
     let s = unlockAll(station());
     const plan = proposeRoom(s, 1, 'eventHall')!;
     const built = buildRoom(s, { ...plan, type: 'eventHall' });
     if (!built.ok) throw new Error(built.error);
     const hall = built.id!;
     s = ok(addMissingEquipment(built.state, hall));
+    if (withToilets) {
+      const toilets = buildRoom(s, { ...proposeRoom(s, 1, 'toilets')!, type: 'toilets' });
+      if (!toilets.ok) throw new Error(toilets.error);
+      s = ok(addMissingEquipment(toilets.state, toilets.id!));
+    }
     const channel = s.channels[0]!;
     const host = eventHosts(s, channel)[0]!;
-    const held = ok(stageEvent(s, channel.id, 'concert', hall, host.id));
-    const seated = (state: GameState, hour: number) => everyone(state, beatOfHour(hour)).filter((p) => p.id.startsWith('visitor-audience') && p.roomId === hall);
+    const { year, month } = toCalendarDate(s.day);
+    const first = toDay(year, month, 1);
+    const event = ownEventFixture({ day: first + 24, status: 'planned', channelId: channel.id, venue: hall, venueName: 'the hall', hostId: host.id, name: 'Spring Gala' });
+    const base: GameState = { ...s, day: first, ownEvents: [event] };
+    return { s: base, hall, host, first, event, channel };
+  }
+  const audienceOf = (s: GameState, hall: string, hour: number) => everyone(s, hour).filter((p) => p.id.startsWith('visitor-audience') && p.roomId === hall);
 
-    // Nobody comes on an ordinary day, or in the morning of the event.
-    expect(seated(s, 20)).toHaveLength(0);
-    expect(seated(held, 10)).toHaveLength(0);
-    expect(seated(held, 18)).toHaveLength(0);
-    expect(seated({ ...held, day: held.day + 1 }, 20)).toHaveLength(0);
-    // From 19:00 until the day ends every seat is taken: two blocks of ten.
-    for (const hour of [19, 20, 21.5]) {
-      const audience = seated(held, hour);
-      expect(audience, String(hour)).toHaveLength(2 * AUDIENCE_PER_SEATING);
-      for (const p of audience) expect(p).toMatchObject({ roomId: hall, activity: 'sit', role: 'visitor' });
-      expect(new Set(audience.map((p) => p.name)).size).toBe(audience.length);
+  it('is seen on every day of its month, from the first to the last, and not in the month before or after', () => {
+    const { s, hall, first } = hallWithEvent();
+    const last = first + daysInMonth(first) - 1;
+    const full = 2 * AUDIENCE_PER_SEATING;
+    for (const day of [first, first + 10, first + 24, last]) expect(audienceOf({ ...s, day }, hall, 12), `day ${day}`).toHaveLength(full);
+    for (const day of [first - 1, last + 1]) expect(audienceOf({ ...s, day }, hall, 12), `day ${day}`).toHaveLength(0);
+    // Held or planned makes no difference to the picture, and a visit says the name the player gave.
+    const held = { ...s, ownEvents: s.ownEvents.map((e) => ({ ...e, status: 'held' as const })) };
+    expect(audienceOf(held, hall, 12)).toHaveLength(full);
+    const p = audienceOf(s, hall, 12)[0]!;
+    expect(whereabouts(s, p)).toBe('In the audience of “Spring Gala”.');
+  });
+
+  it('the audience comes on three morning buses, sits through the acts, and leaves in groups after the last', () => {
+    const { s, hall } = hallWithEvent();
+    const full = 2 * AUDIENCE_PER_SEATING;
+    const count = (hour: number) => audienceOf(s, hall, hour).length;
+    expect(count(8)).toBe(0);
+    // They fill the seats bus by bus: more at every bus, all of them by the first act.
+    const filling = [8.5, 9.5, 10.5, 11.5].map(count);
+    expect(filling[0]).toBe(0);
+    expect(filling.slice(1).every((n, i) => n >= filling[i]!)).toBe(true);
+    expect(filling.some((n) => n > 0 && n < full)).toBe(true);
+    for (const hour of [12, 15, 19, 20.25]) {
+      const audience = audienceOf(s, hall, hour);
+      expect(audience, String(hour)).toHaveLength(full);
+      for (const v of audience) expect(v).toMatchObject({ activity: 'sit', role: 'visitor', status: 'visiting' });
+      expect(new Set(audience.map((v) => v.name)).size).toBe(full);
     }
-    // The host is on the stage, and a technician at the control desk of the room next door.
-    const people = peopleAt(held, beatOfHour(20));
-    expect(people.get(host.id)).toMatchObject({ roomId: hall, status: 'onAir' });
-    const control = people.get([...people.values()].find((p) => p.role === 'technician')!.id)!;
-    expect(control.roomId).not.toBe(hall);
-    expect(control.status).toBe('onAir');
-    // They come by bus half an hour before, with the names they have in their seats, and nobody leaves before the day ends.
-    const trips = tripsOf(held, 0, audienceBlocks(held)).filter((t) => t.id.startsWith(`audience-${hall}-event`));
-    expect(trips).toHaveLength(2 * AUDIENCE_PER_SEATING);
-    expect(trips.every((t) => t.way === 'in' && t.travel === 'bus' && t.at === DAY.eventFrom - DAY.audienceBefore)).toBe(true);
-    expect(new Set(trips.map((t) => t.name))).toEqual(new Set(seated(held, 20).map((p) => p.name)));
-    expect(tripsOf(s, 0, audienceBlocks(s)).filter((t) => t.id.startsWith(`audience-${hall}`))).toHaveLength(0);
+    // They go in groups over several beats, and all are out by 21:30.
+    const leaving = [20.25, 20.5, 20.75, 21, 21.25, 21.5].map(count);
+    expect(leaving[0]).toBe(full);
+    expect(leaving.every((n, i) => i === 0 || n <= leaving[i - 1]!)).toBe(true);
+    expect(leaving.filter((n) => n < full && n > 0).length).toBeGreaterThanOrEqual(2);
+    expect(leaving.at(-1)).toBe(0);
+  });
+
+  it('the trips by bus match the seats: in at the arrival of the seat, out when it empties, with the names of those in the seats', () => {
+    const { s, hall } = hallWithEvent();
+    const trips = tripsOf(s, 0, audienceBlocks(s)).filter((t) => t.id.startsWith(`audience-${hall}-event`));
+    expect(trips.filter((t) => t.way === 'in')).toHaveLength(2 * AUDIENCE_PER_SEATING);
+    expect(trips.filter((t) => t.way === 'out')).toHaveLength(2 * AUDIENCE_PER_SEATING);
+    expect(trips.every((t) => t.travel === 'bus')).toBe(true);
+    const walk = busWalkFor(s);
+    for (const t of trips) {
+      const n = Number(t.id.split('-').at(-1));
+      const seat = eventSeat(n, walk);
+      expect(t.at).toBe(t.way === 'in' ? seat.in : seat.out);
+      expect(t.at).toBeLessThan(21.75);
+    }
+    expect(new Set(trips.map((t) => t.name))).toEqual(new Set(audienceOf(s, hall, 12).map((v) => v.name)));
+    expect(tripsOf({ ...s, day: s.day - 1 }, 0, audienceBlocks(s)).filter((t) => t.id.startsWith(`audience-${hall}`))).toHaveLength(0);
+  });
+
+  it('in a break part of the audience gets up for a while and comes back, to a free place in the hall', () => {
+    const { s, hall } = hallWithEvent();
+    const full = 2 * AUDIENCE_PER_SEATING;
+    const upAt = (hour: number) => audienceOf(s, hall, hour).filter((v) => v.status === 'away');
+    expect(upAt(12)).toHaveLength(0);
+    const up = upAt(13.25);
+    expect(up.length).toBeGreaterThan(0);
+    expect(up.length).toBeLessThan(full);
+    expect(audienceOf(s, hall, 13.25)).toHaveLength(full);
+    // With no toilets they stand on free tiles of the hall, never on top of each other.
+    expect(new Set(up.map((v) => `${v.x}:${v.z}`)).size).toBe(up.length);
+    for (const v of up) expect(whereabouts(s, v)).toBe('Taking a break from “Spring Gala”.');
+    expect(upAt(14.25)).toHaveLength(0);
+    expect(upAt(17.25).length).toBeGreaterThan(0);
+    expect(upAt(18.25)).toHaveLength(0);
+  });
+
+  it('visitors on their break take only toilets that staff leave free', () => {
+    const { s, hall } = hallWithEvent(true);
+    for (let beat = 0; beat < DAY_BEATS; beat++) {
+      const places = [...peopleAt(s, beat).values()].filter((p) => p.status === 'away' && p.activity === 'sit');
+      expect(new Set(places.map((p) => `${p.roomId}:${p.x}:${p.z}`)).size, `beat ${beat}`).toBe(places.length);
+    }
+    const toilets = [13.25, 13.5, 17.25].flatMap((hour) => everyone(s, hour)).filter((v) => v.id.startsWith('visitor-audience') && v.status === 'away');
+    expect(toilets.length).toBeGreaterThan(0);
+    // Some of them go to the toilets on the floor, the rest to the hall.
+    expect(toilets.some((v) => v.roomId !== hall)).toBe(true);
+  });
+
+  it('the host is on the stage in an act and resting in a break, and a technician is at the control desk in an act', () => {
+    const { s, hall, host } = hallWithEvent();
+    const at = (hour: number, id: string) => peopleAt(s, beatOfHour(hour)).get(id);
+    const tech = s.employees.find((e) => e.role === 'technician')!;
+    expect(at(10.25, host.id)?.event).toBeUndefined();
+    for (const hour of [11.5, 15, 19]) {
+      expect(at(hour, host.id), String(hour)).toMatchObject({ roomId: hall, status: 'onAir', event: true });
+      const desk = at(hour, tech.id)!;
+      expect(desk).toMatchObject({ status: 'onAir', event: true });
+      expect(desk.roomId).not.toBe(hall);
+      expect(whereabouts(s, at(hour, host.id)!)).toMatch(/^On the stage in .*, hosting “Spring Gala”\.$/);
+      expect(whereabouts(s, desk)).toMatch(/^At the controls in .* for the event “Spring Gala”\.$/);
+    }
+    for (const hour of [13.5, 17.5]) {
+      expect(at(hour, host.id)?.status, String(hour)).not.toBe('onAir');
+      expect(at(hour, tech.id)?.event, String(hour)).toBeUndefined();
+    }
+    // At work for the whole programme, and home after it.
+    expect(at(10.5, host.id)).toBeDefined();
+    expect(at(21.5, host.id)).toBeUndefined();
+  });
+
+  it('a called-off event, one in another hall and a hall that is let out show nothing', () => {
+    const { s, hall } = hallWithEvent();
+    const full = 2 * AUDIENCE_PER_SEATING;
+    const off = { ...s, ownEvents: s.ownEvents.map((e) => ({ ...e, status: 'calledOff' as const })) };
+    expect(audienceOf(off, hall, 12)).toHaveLength(0);
+    const elsewhere = { ...s, ownEvents: s.ownEvents.map((e) => ({ ...e, venue: 'small' })) };
+    expect(audienceOf(elsewhere, hall, 12)).toHaveLength(0);
+    const let_ = { ...s, studioLets: [{ id: 'l1', roomId: hall, tenant: 'a podcaster', monthly: 1000, startDay: s.day - 1, endDay: s.day + 40, earned: 0 }] };
+    expect(audienceOf(let_, hall, 12)).toHaveLength(0);
+    // Once the let is gone, the event shows again.
+    expect(audienceOf({ ...let_, studioLets: [] }, hall, 12)).toHaveLength(full);
+  });
+
+  it('a host with a show of their own on the air is at that show, and a talent show in the hall has the stage for its slot with the audience seated', () => {
+    const { s, hall, host, channel } = hallWithEvent();
+    const full = 2 * AUDIENCE_PER_SEATING;
+    // The talent show of the channel's first show, in the lunch slot (11:30 to 14): through the first act and the first break.
+    const show = s.shows.find((x) => x.id === channel.schedule.find(Boolean))!;
+    const talent = { ...show, name: 'Stars of Tomorrow', genre: 'talentShow' as const, studioId: hall };
+    const withTalent: GameState = { ...s, shows: s.shows.map((x) => (x.id === show.id ? talent : x)), channels: s.channels.map((c) => (c.id === channel.id ? { ...c, schedule: c.schedule.map((id, slot) => (slot === 1 ? show.id : id === show.id ? null : id)) } : c)) };
+    const audience = audienceOf(withTalent, hall, 13.25);
+    expect(audience).toHaveLength(full);
+    // Nobody gets up while the talent show is on, and they watch it.
+    expect(audience.every((v) => v.status === 'visiting' && v.show === 'Stars of Tomorrow')).toBe(true);
+    const stage = [...peopleAt(withTalent, beatOfHour(12)).values()].filter((p) => p.roomId === hall && p.status === 'onAir');
+    expect(stage.filter((p) => p.event)).toHaveLength(0);
+    // The break after it is the event's again.
+    expect(audienceOf(withTalent, hall, 17.25).some((v) => v.status === 'away')).toBe(true);
+    expect(host.id).toBeTruthy();
+  });
+});
+
+describe('bars, food stalls and queues in the event hall (#538)', () => {
+  const everyone = (s: GameState, hour: number) => [...peopleAt(s, beatOfHour(hour)).values()];
+  /** The audience of the hall's event, wherever they are: in their seats, at a bar or a stall, in the toilets or on a free tile. (No other studio has one here.) */
+  const audienceOf = (s: GameState, _hall: string, hour: number) => everyone(s, hour).filter((p) => p.id.startsWith('visitor-audience'));
+
+  /** The station with an event hall of `extra` more blocks of seating than two, stocked as asked, and an event planned for the 25th of its month. */
+  function hallWith(stock: { bars?: number; stalls?: number; toilets?: number }, extra = 0) {
+    let s = unlockAll(station());
+    s = { ...s, rooms: s.rooms.filter((r) => r.type !== 'toilets') };
+    const built = buildRoom(s, { ...proposeRoom(s, 1, 'eventHall')!, type: 'eventHall' });
+    if (!built.ok) throw new Error(built.error);
+    const hall = built.id!;
+    s = ok(addMissingEquipment(built.state, hall));
+    for (let n = 0; n < extra; n++) s = ok(autoPlaceFurniture(s, hall, 'audienceSeating'));
+    s = stockHall(s, hall, stock);
+    // The default hall is five tiles deep, so a queue is a tile long at most. This one is nine deep, with the bars and the stalls in a row of their own in front of the stage,
+    // each with room for a full queue of three straight out from its front.
+    s = structuredClone(s);
+    const room = s.rooms.find((r) => r.roomId === hall)!;
+    room.h = 9;
+    room.door = { ...room.door, z: room.y + 9 };
+    const row: Record<string, [number, number][]> = { eventBar: [[3, 4], [8, 4]], foodStall: [[6, 4], [5, 6]] };
+    for (const type of ['eventBar', 'foodStall']) room.furniture.filter((f) => f.type === type).forEach((f, i) => Object.assign(f, { x: row[type]![i]![0], y: row[type]![i]![1], turn: 0 }));
+    const channel = s.channels[0]!;
+    const { year, month } = toCalendarDate(s.day);
+    const first = toDay(year, month, 1);
+    const event = ownEventFixture({ day: first + 24, status: 'planned', channelId: channel.id, venue: hall, venueName: 'the hall', hostId: eventHosts(s, channel)[0]!.id, name: 'Spring Gala' });
+    return { s: { ...s, day: first, ownEvents: [event] } as GameState, hall };
+  }
+  const piece = (s: GameState, hall: string, type: FurnitureType) => s.rooms.find((r) => r.roomId === hall)!.furniture.filter((f) => f.type === type);
+
+  it('in a break the audience queues at the bars and the food stalls, at most three at a piece, straight out from the front', () => {
+    const { s, hall } = hallWith({ bars: 2, stalls: 1, toilets: 2 }, 2);
+    const queuing = [13.25, 13.5, 17.25].flatMap((hour) => audienceOf(s, hall, hour).filter((v) => v.stand));
+    expect(queuing.length).toBeGreaterThan(0);
+    expect(queuing.some((v) => v.stand === 'bar')).toBe(true);
+    expect(queuing.some((v) => v.stand === 'stall')).toBe(true);
+    for (const hour of [13.25, 13.5, 17.25]) {
+      const room = s.rooms.find((r) => r.roomId === hall)!;
+      const at = audienceOf(s, hall, hour).filter((v) => v.stand);
+      for (const v of at) {
+        expect(v).toMatchObject({ status: 'away', event: true });
+        expect(whereabouts(s, v)).toMatch(/^Queuing at the (bar|food stall) in .*, in a break from “Spring Gala”\.$/);
+      }
+      // Each piece has at most three in its queue: the tiles in the line out from its front.
+      for (const type of ['eventBar', 'foodStall'] as const) {
+        const pieces = piece(s, hall, type);
+        const queue = at.filter((v) => v.stand === (type === 'eventBar' ? 'bar' : 'stall'));
+        expect(queue.length, `${hour} ${type}`).toBeLessThanOrEqual(3 * pieces.length);
+        for (const v of queue) {
+          const tx = Math.floor(v.x - room.x);
+          const ty = Math.floor(v.z - room.y);
+          // Beside a piece's footprint, in the line out from it: the same column of tiles, within three of its edge.
+          expect(pieces.some((p) => {
+            const w = type === 'eventBar' ? 3 : 2;
+            const turn = p.turn % 2 === 0;
+            const [cols, rows] = turn ? [w, 1] : [1, w];
+            const near = turn ? tx >= p.x && tx < p.x + cols && (ty >= p.y + rows && ty < p.y + rows + 3 || ty < p.y && ty >= p.y - 3) : ty >= p.y && ty < p.y + rows && (tx >= p.x + cols && tx < p.x + cols + 3 || tx < p.x && tx >= p.x - 3);
+            return near;
+          }), `${hour} ${type} queue at ${tx},${ty}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('nobody stands on anyone, or on a piece of furniture, or in a doorway', () => {
+    const { s, hall } = hallWith({ bars: 2, stalls: 2, toilets: 4 }, 2);
+    const room = s.rooms.find((r) => r.roomId === hall)!;
+    for (const hour of [13.25, 13.5, 14, 17.25, 17.5]) {
+      const people = audienceOf(s, hall, hour).filter((v) => v.status === 'away' && v.roomId === hall);
+      expect(new Set(people.map((v) => `${v.x}:${v.z}`)).size, String(hour)).toBe(people.length);
+      for (const v of people) {
+        const tx = Math.floor(v.x - room.x);
+        const ty = Math.floor(v.z - room.y);
+        const covered = room.furniture.some((f) => {
+          const size = footprint(f.type, f.turn);
+          return tx >= f.x && tx < f.x + size.w && ty >= f.y && ty < f.y + size.h;
+        });
+        expect(covered, `${hour} at ${tx},${ty}`).toBe(false);
+      }
+    }
+  });
+
+  it('shares the audience over the bars, the stalls and the toilets, and moves on to the others when a queue is full', () => {
+    const { s, hall } = hallWith({ bars: 1, stalls: 1, toilets: 2 }, 2);
+    // 40 seats, half get up in a break at a time (20, in two staggered groups of 10 at most): everyone ends up at one of the three, or on a free tile.
+    const up = [13.0, 13.25].flatMap((hour) => audienceOf(s, hall, hour).filter((v) => v.status === 'away'));
+    expect(up.some((v) => v.stand === 'bar')).toBe(true);
+    expect(up.some((v) => v.stand === 'stall')).toBe(true);
+    expect(up.some((v) => v.roomId !== hall)).toBe(true);
+    // One bar and one stall hold three each however many want to go, and a queue does fill.
+    expect(Math.max(...[13.0, 13.25].map((hour) => audienceOf(s, hall, hour).filter((v) => v.stand === 'bar').length))).toBe(3);
+    for (const hour of [13.0, 13.25]) {
+      const at = audienceOf(s, hall, hour);
+      expect(at.filter((v) => v.stand === 'bar').length).toBeLessThanOrEqual(3);
+      expect(at.filter((v) => v.stand === 'stall').length).toBeLessThanOrEqual(3);
+      expect(at).toHaveLength(40);
+    }
+  });
+
+  it('a hall with neither piece sends them to the toilets or a free tile, as before', () => {
+    const { s, hall } = hallWith({ toilets: 2 });
+    const up = audienceOf(s, hall, 13.25).filter((v) => v.status === 'away');
+    expect(up.length).toBeGreaterThan(0);
+    expect(up.some((v) => v.stand)).toBe(false);
+    for (const v of up) expect(whereabouts(s, v)).toMatch(/^Taking a break from “Spring Gala”\.$/);
+    expect(audienceOf(s, hall, 13.25)).toHaveLength(2 * AUDIENCE_PER_SEATING);
+  });
+
+  it('a broken bar has no queue and no one behind it', () => {
+    const { s, hall } = hallWith({ bars: 1 });
+    const worn = structuredClone(s);
+    for (const f of worn.rooms.find((r) => r.roomId === hall)!.furniture) if (f.type === 'eventBar') f.condition = 0;
+    for (const hour of [13.25, 13.5, 14, 17.25]) expect(audienceOf(worn, hall, hour).some((v) => v.stand), String(hour)).toBe(false);
+    expect(everyone(worn, 12).some((p) => p.id.startsWith('visitor-server-'))).toBe(false);
+    expect(everyone(s, 12).filter((p) => p.id.startsWith('visitor-server-'))).toHaveLength(1);
+  });
+
+  it('uses every toilet room on the floor, for the audience too', () => {
+    const one = hallWith({ toilets: 2 }, 2);
+    const two = { ...one, s: stockHall(one.s, one.hall, { toilets: 2 }) };
+    expect(two.s.rooms.filter((r) => r.type === 'toilets')).toHaveLength(2);
+    const toiletsAt = (st: GameState) => audienceOf(st, one.hall, 13.25).filter((v) => v.roomId !== one.hall);
+    // More toilets, more visitors in them (the hall takes the rest); and in both rooms.
+    const rooms = new Set(toiletsAt(two.s).map((v) => v.roomId));
+    expect(toiletsAt(two.s).length).toBeGreaterThanOrEqual(toiletsAt(one.s).length);
+    expect(rooms.size).toBeGreaterThanOrEqual(1);
+    for (const v of toiletsAt(two.s)) expect(two.s.rooms.find((r) => r.roomId === v.roomId)!.type).toBe('toilets');
+    // Everyone is in a place of their own, in both.
+    for (const beat of [beatOfHour(13.25), beatOfHour(13.5), beatOfHour(17.25)]) {
+      const sitting = [...peopleAt(two.s, beat).values()].filter((p) => p.status === 'away' && p.activity === 'sit');
+      expect(new Set(sitting.map((p) => `${p.roomId}:${p.x}:${p.z}`)).size).toBe(sitting.length);
+    }
+  });
+
+  it('one person serves behind each bar and stall from the second bus to the end of the last act, by a name made up', () => {
+    const { s, hall } = hallWith({ bars: 2, stalls: 1, toilets: 2 }, 1);
+    const servers = (hour: number) => everyone(s, hour).filter((p) => p.id.startsWith('visitor-server-'));
+    expect(servers(8)).toHaveLength(0);
+    expect(servers(12)).toHaveLength(3);
+    expect(servers(19)).toHaveLength(3);
+    expect(servers(21.25)).toHaveLength(0);
+    const room = s.rooms.find((r) => r.roomId === hall)!;
+    const now = servers(12);
+    expect(new Set(now.map((p) => p.name)).size).toBe(3);
+    expect(now.filter((p) => p.stand === 'bar')).toHaveLength(2);
+    for (const p of now) {
+      expect(p).toMatchObject({ role: 'visitor', roomId: hall, status: 'visiting', event: true, activity: 'work' });
+      expect(whereabouts(s, p)).toMatch(/^Serving at the (bar|food stall) in .*, for “Spring Gala”\.$/);
+      const tx = Math.floor(p.x - room.x);
+      const ty = Math.floor(p.z - room.y);
+      expect(room.furniture.some((f) => f.id === p.id.replace('visitor-server-', '') && tx >= f.x && ty >= f.y)).toBe(true);
+    }
+    // Not staff: they are not on the pay roll, and a day without an event brings none.
+    expect(s.employees.some((e) => now.some((p) => p.name === e.name))).toBe(false);
+    expect(everyone({ ...s, day: s.day - 1 }, 12).some((p) => p.id.startsWith('visitor-server-'))).toBe(false);
+  });
+
+  it('the servers come and go by bus: a trip in and a trip out for each, at the hours they are in the office', () => {
+    const { s, hall } = hallWith({ bars: 2, stalls: 1, toilets: 2 }, 1);
+    const trips = tripsOf(s, 0, audienceBlocks(s)).filter((t) => t.id.startsWith(`server-${hall}-`));
+    expect(trips.filter((t) => t.way === 'in')).toHaveLength(3);
+    expect(trips.filter((t) => t.way === 'out')).toHaveLength(3);
+    expect(trips.every((t) => t.travel === 'bus')).toBe(true);
+    const server = eventServer(busWalkFor(s));
+    for (const t of trips) expect(t.at).toBe(t.way === 'in' ? server.in : server.out);
+    expect(server.out).toBeLessThan(21.75);
+    // Their names are the ones of the people behind the pieces.
+    const names = new Set(everyone(s, 12).filter((p) => p.id.startsWith('visitor-server-')).map((p) => p.name));
+    expect(new Set(trips.map((t) => t.name))).toEqual(names);
+    // None the day before the month of the event.
+    expect(tripsOf({ ...s, day: s.day - 1 }, 0, audienceBlocks(s)).some((t) => t.id.startsWith(`server-${hall}-`))).toBe(false);
   });
 });

@@ -75,6 +75,8 @@ const SURFACE_TOKENS = {
   city: '--o3-city',
   good: '--good',
   bad: '--negative',
+  /** The yellow of the warning mark in the Cables window: the plug of a loose cable (#548). */
+  warn: '--highlight',
 } satisfies Record<string, string>;
 
 export type Surface = keyof typeof SURFACE_TOKENS;

@@ -1,0 +1,243 @@
+// What the managers do by themselves (0.24.0, #511). A Sales, Marketing or HR manager who is hired, has a desk and is good enough
+// takes work off your hands: the Sales manager buys merchandise again and signs sponsors, the Marketing manager starts campaigns
+// again (see runCampaigns in marketing.ts), the HR manager takes on temps. The levels that open them are in config/unlocks.ts.
+// Nothing here draws a random number.
+
+import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, DAYS_PER_YEAR, MARKETING, type CampaignMedium } from '../config/balance';
+import { AUDIENCES, type RegionId } from '../config/world';
+import type { Feature } from '../config/unlocks';
+import { toCalendarDate } from './calendar';
+import { buyBlocker, orderBoxes } from './commands/merch';
+import { launchCampaign, targetRegions, type CampaignInput } from './commands/marketing';
+import { campaignForecast, campaignTargetName, freeMarketers, mediumBlocker, promotionFor, targetListeners } from './marketing';
+import { signOffer } from './commands/content';
+import { engageTemp, raiseGrade } from './commands/staff';
+import { goingRate, mayLead, nextSeniority, seniorityBlocker } from './grades';
+import { standInFor } from './backup';
+import { contractsToRenew, renewBlocker, renewHost } from './hostContracts';
+import { monthlyCosts, weeklyCost } from './economy';
+import { onTheWay } from './deliveries';
+import { boxPrice } from './merchandise';
+import { employeesWithDesk, type Desks } from './office';
+import { showListeners, showsForOffer } from './sales';
+import { managerOf, skillAtWork } from './staff';
+import { isAway, notWorking } from './teams';
+import { isUnlocked, lockedReason } from './unlocks';
+import { addMessage, type Department, type Employee, type GameState, type Id, type MerchItem, type SponsorOffer } from './state';
+
+const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
+
+/** The departments whose head automates something, and the feature that opens each head. */
+export const AUTOMATING: Partial<Record<Department, Feature>> = { sales: 'salesManager', marketing: 'marketingManager', hr: 'hrManager' };
+
+/**
+ * The manager who automates their department's work today, or undefined: their level is open, they have a desk, they are at work (or a stand-in
+ * is, and then the stand-in's skill counts) and their skill at work is above AUTOMATION.skillAbove. A switch keeps its setting without one; the work waits.
+ */
+export function automatingManager(state: GameState, department: Department, desked: Desks): Employee | undefined {
+  const feature = AUTOMATING[department];
+  if (!feature || !isUnlocked(state, feature)) return undefined;
+  const manager = managerOf(state, department, desked);
+  if (!manager || notWorking(state, manager)) return undefined;
+  return skillAtWork(manager) > AUTOMATION.skillAbove ? manager : undefined;
+}
+
+/** Why a department's head does not automate today, in a sentence for the screen; null when they do. */
+export function automationWaiting(state: GameState, department: Department, desked: Desks = employeesWithDesk(state)): string | null {
+  const feature = AUTOMATING[department];
+  const name = department === 'hr' ? 'an HR manager' : `a ${department} manager`;
+  if (!feature) return null;
+  if (!isUnlocked(state, feature)) return lockedReason(feature);
+  const manager = state.employees.find((e) => e.role === 'manager' && e.department === department);
+  if (!manager) return `Waiting for ${name}: hire one.`;
+  if (isAway(state, manager) && !manager.away?.temp) return `Waiting: ${manager.name} is away.`;
+  if (!desked.has(manager.id)) return `Waiting: ${manager.name} has no desk.`;
+  if (skillAtWork(manager) <= AUTOMATION.skillAbove) return `Waiting: ${manager.name} needs a skill above ${AUTOMATION.skillAbove}${isAway(state, manager) ? ' (a stand-in does less)' : ''}.`;
+  return null;
+}
+
+/** Cash the Sales manager leaves in the bank: AUTOMATION.reserveDays of running costs (salaries, rent and licence fees). */
+export function automationReserve(state: GameState): number {
+  const costs = monthlyCosts(state);
+  return ((costs.salaries + costs.rent + costs.licenseFees) * 12 * AUTOMATION.reserveDays) / DAYS_PER_YEAR;
+}
+
+/** Why the Sales manager cannot buy an item's boxes again today, or null when they can: the button's checks, and the reserve. Unlike the button it ignores whether the item is low. */
+export function restockBlocker(state: GameState, item: MerchItem): string | null {
+  if (!item.restock) return 'Restocking is off for this item.';
+  const blocked = buyBlocker(state, item.id, item.restock.boxes);
+  if (blocked) return blocked;
+  const cost = boxPrice(state, item)! * item.restock.boxes;
+  if (state.money - cost < automationReserve(state)) return `That would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank.`;
+  return null;
+}
+
+/** Whether an item is under the level the Sales manager buys at: what is in the house and what is on its way together. */
+export const needsRestock = (state: GameState, item: MerchItem) => !!item.restock && item.units + onTheWay(state, item.id) < item.restock.under;
+
+/** The Sales manager buys boxes of the items that are running low. Returns what they did, for the day's mail. */
+function restockItems(draft: GameState): string[] {
+  if (!isUnlocked(draft, 'merchandise')) return [];
+  const done: string[] = [];
+  for (const item of draft.merch.items) {
+    if (!needsRestock(draft, item) || restockBlocker(draft, item) !== null) continue;
+    const boxes = item.restock!.boxes;
+    const cost = boxPrice(draft, item)! * boxes;
+    if (orderBoxes(draft, item.id, boxes) === null) done.push(`${boxes} box${boxes === 1 ? '' : 'es'} of “${item.name}” for ${formatEuro(cost)}`);
+  }
+  return done;
+}
+
+/** The Sales manager signs sponsor offers: the best rate first, each to the show with the most listeners yesterday that can take it, if it had at least the offer's minimum. */
+function signOffers(draft: GameState): string[] {
+  if (!draft.lastDay) return [];
+  const done: string[] = [];
+  const listeners = showListeners(draft.lastDay);
+  const best = [...draft.offers].sort((a: SponsorOffer, b: SponsorOffer) => b.cpmMultiplier - a.cpmMultiplier || a.id.localeCompare(b.id));
+  for (const offer of best) {
+    const show = showsForOffer(draft, offer)[0];
+    if (!show || (listeners.get(show.id) ?? 0) < offer.minListeners) continue;
+    const terms = [offer.exclusive ? 'exclusive' : '', offer.strings ? `strings: ${offer.strings}` : ''].filter(Boolean).join(', ');
+    if (signOffer(draft, offer.id, show.id) === null) done.push(`${offer.sponsor} with “${show.name}”${terms ? ` (${terms})` : ''}`);
+  }
+  return done;
+}
+
+/** The HR manager takes on an agency temp for everyone who is away with nobody in their place: not for one whose temp you sent away, nor a host whose back-up stands in. */
+function hireTemps(draft: GameState): string[] {
+  const done: string[] = [];
+  for (const e of draft.employees) {
+    if (!isAway(draft, e) || e.away!.temp || e.away!.noFlex) continue;
+    if (e.role === 'host' && standInFor(draft, e)) continue;
+    if (engageTemp(draft, e) === null) done.push(`${e.away!.temp!.name} for ${e.name}`);
+  }
+  return done;
+}
+
+/** The HR manager renews the contracts of the hosts who present a show, at the pay asked and the length they had (0.24.0, #550). Idle hosts are left for you to decide. */
+function renewContracts(draft: GameState): string[] {
+  const done: string[] = [];
+  for (const host of contractsToRenew(draft)) {
+    if (!draft.shows.some((s) => s.hostId === host.id)) continue;
+    const shows = host.contract!.shows;
+    if (renewBlocker(host, shows) === null) done.push(`${host.name} for ${shows} shows at ${formatEuro(renewHost(host, shows))} a month`);
+  }
+  return done;
+}
+
+/** The HR manager promotes everyone whose skill is past their grade, one grade each a day, while the raises leave the reserve in the bank (0.24.0, #558). */
+function promoteGrades(draft: GameState): string[] {
+  const done: string[] = [];
+  for (const e of draft.employees) {
+    if (seniorityBlocker(e) !== null) continue;
+    const next = nextSeniority(e)!;
+    const raise = Math.max(0, goingRate(e, draft, next) - e.salary);
+    if (draft.money - raise * 12 < automationReserve(draft)) continue;
+    if (raiseGrade(draft, e) === null) done.push(`${e.name} to ${next}`);
+  }
+  return done;
+}
+
+const GRADE_ORDER = ['junior', 'medior', 'senior'] as const;
+
+/** How much a target wants a campaign: its listeners yesterday, times how much of the promotion cap it has not got. 0 when it is on the air nowhere or already promoted. */
+function campaignNeed(state: GameState, targetId: Id, regions: readonly RegionId[]): number {
+  const listeners = Object.values(targetListeners(state, targetId)).reduce((sum, n) => sum + (n ?? 0), 0);
+  if (listeners <= 0 || regions.length === 0) return 0;
+  const levels = regions.flatMap((r) => AUDIENCES.map((a) => promotionFor(state, [targetId], r, a.id)));
+  const promoted = levels.reduce((sum, l) => sum + l, 0) / levels.length;
+  return promoted >= AUTOMATION.promotedBelow ? 0 : listeners * (1 - promoted / MARKETING.maxPromotion);
+}
+
+/** The team for a medium: the lowest grade who may lead it, the most skilled of that grade, with free juniors to help. Empty when nobody free may lead. */
+function campaignTeam(free: readonly Employee[], medium: CampaignMedium): Id[] {
+  const leaders = free.filter((e) => mayLead(e, medium)).sort((a, b) => GRADE_ORDER.indexOf(a.seniority ?? 'senior') - GRADE_ORDER.indexOf(b.seniority ?? 'senior') || b.skill - a.skill);
+  const lead = leaders[0];
+  if (!lead) return [];
+  const helpers = free.filter((e) => e.id !== lead.id && e.seniority === 'junior').slice(0, MARKETING.teamSize - 1);
+  return [lead.id, ...helpers.map((e) => e.id)];
+}
+
+/** The daily budget that buys full strength in the regions, rounded up to the step, and held to the range and to the player's dial. */
+function fullBudget(medium: CampaignMedium, regions: number, dial: number): number {
+  const { min, max, step } = MARKETING.dailyBudget;
+  const full = Math.ceil((MARKETING.regionCost * Math.max(1, regions) * CAMPAIGN_MEDIA[medium].cost) / step) * step;
+  return Math.max(min, Math.min(max, dial, full));
+}
+
+/** The best way to promote a target now: the medium with the most forecast listeners per euro, its team and budget, the budget lowered a step at a time until the whole run leaves the reserve. */
+function bestCampaign(state: GameState, targetId: Id, regions: readonly RegionId[], desked: Desks): CampaignInput | null {
+  const free = freeMarketers(state, desked);
+  const weeks = AUTOMATION.campaignWeeks;
+  const targetName = campaignTargetName(state, targetId);
+  const year = toCalendarDate(state.day).year;
+  let best: { input: CampaignInput; value: number } | null = null;
+  for (const medium of CAMPAIGN_MEDIUM_IDS) {
+    if (mediumBlocker(state, medium, targetId)) continue;
+    const team = campaignTeam(free, medium);
+    if (team.length === 0) continue;
+    const { min, step } = MARKETING.dailyBudget;
+    let dailyBudget = fullBudget(medium, regions.length, state.automation.campaignBudget);
+    while (dailyBudget >= min && state.money - weeklyCost(state, dailyBudget) * 7 * weeks < automationReserve(state)) dailyBudget -= step;
+    if (dailyBudget < min) continue;
+    const name = `${targetName} · ${CAMPAIGN_MEDIA[medium].name} ${year}`.slice(0, MARKETING.nameLength);
+    const input: CampaignInput = { name, targetId, medium, regions: [...regions], team, dailyBudget, weeks };
+    const value = campaignForecast(state, input, desked).mid / dailyBudget;
+    if (!best || value > best.value) best = { input, value };
+  }
+  return best?.input ?? null;
+}
+
+/** The Marketing manager starts campaigns for the targets that need them most, while free marketers and money last. Returns what he started, for the day's mail. */
+function startCampaigns(draft: GameState): string[] {
+  if (!isUnlocked(draft, 'marketing')) return [];
+  const desked = employeesWithDesk(draft);
+  const running = new Set(draft.campaigns.map((c) => c.targetId));
+  const targets = [...draft.channels.map((c) => c.id), ...draft.shows.map((s) => s.id)]
+    .filter((id) => !running.has(id))
+    .map((id) => ({ id, regions: targetRegions(draft, id) }))
+    .map((t) => ({ ...t, need: campaignNeed(draft, t.id, t.regions) }))
+    .filter((t) => t.need > 0)
+    .sort((a, b) => b.need - a.need || a.id.localeCompare(b.id));
+  const done: string[] = [];
+  for (const target of targets) {
+    if (freeMarketers(draft, desked).length === 0) break;
+    const input = bestCampaign(draft, target.id, target.regions, desked);
+    if (!input) continue;
+    const forecast = campaignForecast(draft, input, desked);
+    if (launchCampaign(draft, input).refused) continue;
+    done.push(`“${input.name}” for ${campaignTargetName(draft, target.id)}: ${CAMPAIGN_MEDIA[input.medium].name}, ${input.weeks} weeks, ${formatEuro(input.dailyBudget)} a day, +${forecast.low.toLocaleString('en-GB')} to +${forecast.high.toLocaleString('en-GB')} listeners a slot`);
+  }
+  return done;
+}
+
+/** Daily, once the day has turned and the offers are in: each manager who automates does their work, and the Sales and HR managers send one mail of it. */
+export function runAutomation(draft: GameState): void {
+  // The desks are worked out again: people may have left, retired or fallen ill today.
+  const desked = employeesWithDesk(draft);
+  const sales = automatingManager(draft, 'sales', desked);
+  if (sales) {
+    const bought = restockItems(draft);
+    const signed = draft.automation.sponsors ? signOffers(draft) : [];
+    const lines = [bought.length > 0 ? `Bought ${bought.join('; ')}.` : '', signed.length > 0 ? `Signed ${signed.join('; ')}.` : ''].filter(Boolean);
+    if (lines.length > 0) addMessage(draft, 'info', `${sales.name}, head of Sales: ${lines.join(' ')}`, 'routine', 'sales', undefined, 'salesReports');
+  }
+  const marketing = draft.automation.campaigns ? automatingManager(draft, 'marketing', desked) : undefined;
+  if (marketing) {
+    const started = startCampaigns(draft);
+    if (started.length > 0) addMessage(draft, 'info', `${marketing.name}, head of Marketing, started ${started.join('; ')}.`, 'routine', 'marketing');
+  }
+  const hr = draft.automation.temps || draft.automation.contracts || draft.automation.promotions ? automatingManager(draft, 'hr', desked) : undefined;
+  if (hr && draft.automation.temps) {
+    const taken = hireTemps(draft);
+    if (taken.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, took on ${taken.join('; ')} from the agency.`, 'routine', 'staff', undefined, 'staffNews');
+  }
+  if (hr && draft.automation.contracts) {
+    const renewed = renewContracts(draft);
+    if (renewed.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, renewed ${renewed.join('; ')}.`, 'routine', 'staff', undefined, 'staffNews');
+  }
+  if (hr && draft.automation.promotions) {
+    const promoted = promoteGrades(draft);
+    if (promoted.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, promoted ${promoted.join('; ')}.`, 'routine', 'staff', undefined, 'staffNews');
+  }
+}

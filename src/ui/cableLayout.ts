@@ -6,15 +6,16 @@
 import type { ChainKind, ChainLink, ChainPoint } from '../sim/control';
 
 export const DIAGRAM = {
-  pointW: 72,
-  pointH: 34,
-  roomPad: 6,
-  roomLabel: 14,
-  bandLabel: 16,
-  bandGap: 4,
-  rail: 6,
-  lane: 6,
-  margin: 8,
+  // Big enough to read and to hit with a finger (0.24.0, #516: the cables are drawn by hand now).
+  pointW: 120,
+  pointH: 56,
+  roomPad: 8,
+  roomLabel: 20,
+  bandLabel: 22,
+  bandGap: 6,
+  rail: 9,
+  lane: 9,
+  margin: 10,
 };
 
 const KIND_LABEL: Record<ChainKind, string> = {
@@ -50,11 +51,17 @@ export interface DiagramPoint extends Box {
   kind: ChainKind;
   label: string;
   missing: boolean;
+  /** A line it needs is still to be drawn (the drawing marks it). */
+  loose: boolean;
 }
 
 export interface DiagramLine {
   key: string;
+  from: string;
+  to: string;
   status: ChainLink['status'];
+  /** Only a drawn line is shown; the others keep their lane, so nothing moves when one is drawn. */
+  drawn: boolean;
   /** The corners of the line, from the source to the target. */
   path: [number, number][];
 }
@@ -129,8 +136,9 @@ export function layoutChain(
         const box: DiagramPoint = {
           id: p.id,
           kind: p.kind,
-          label: p.missing ? `${KIND_LABEL[p.kind]} (missing)` : KIND_LABEL[p.kind],
+          label: KIND_LABEL[p.kind],
           missing: p.missing,
+          loose: chain.links.some((l) => l.due && l.from === p.id),
           x: x + D.roomPad + n * (D.pointW + D.roomPad),
           y: boxTop + D.roomLabel + D.roomPad,
           w: D.pointW,
@@ -170,7 +178,7 @@ export function layoutChain(
       path.push([ax, railY(bandOf(pa))], [sx, railY(bandOf(pa))], [sx, railY(bandOf(pb))], [bx, railY(bandOf(pb))]);
     }
     path.push([bx, b.y + b.h]);
-    lines.push({ key, status: link.status, path });
+    lines.push({ key, from: link.from, to: link.to, status: link.status, drawn: link.drawn, path });
   }
   return { width, height: y + D.margin, bands, rooms, points, lines };
 }

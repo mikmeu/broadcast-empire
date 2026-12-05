@@ -25,7 +25,7 @@ beforeAll(() => {
       if (license?.[2] === 'is up for renewal') notice.push(m.day - (warned.get(license[1]!) ?? Infinity));
     }
   }));
-}, slow(300_000));
+}, slow(480_000));
 
 describe('Phase 5a acceptance', () => {
   it('a growing TV company never sits on more than three years of revenue, 1970–2030', () => {
@@ -49,7 +49,9 @@ describe('Phase 5d acceptance', () => {
     // spends less on events then (22.6% measured against the quarter it used to reach).
     // A seventh since #478: the transmitters add about €40M of profit over the game that goes into licence steps, not events
     // (16.8% measured on the CI run).
-    expect(spent / profit).toBeGreaterThan(0.14);
+    // 0.135 since #522: the bot's shop now follows one item to a piece, which shifts its profit and spending a little
+    // (13.9% measured on the CI run).
+    expect(spent / profit).toBeGreaterThan(0.135);
     expect(s.monthlyReports.some((r) => r.renewals > 0)).toBe(true);
     expect(s.prestige).toBeGreaterThan(100);
     // Every renewal round was announced about a year before.

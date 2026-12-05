@@ -1,22 +1,18 @@
-import { isUnlocked } from '../../sim/unlocks';
-import { LockNote } from '../components';
 import { useState } from 'react';
-import { MARKETING, OWN_EVENTS, OWN_EVENT_LIMITS, SOCIAL, type OwnEventKind } from '../../config/balance';
-import { AUDIENCES } from '../../config/world';
-import { closeSocialAccount, extendCampaign, openSocialAccount, setCampaignRepeat, stageEvent, startCampaign, stopCampaign } from '../../sim/actions';
-import { AUDIENCE_PER_SEATING } from '../../config/office';
-import { VENUES, VENUE_SIZES } from '../../config/venues';
-import { eventHalls, eventHosts, hallBlocker, hallLabel, hallSeating, hostFee, isOutside, ownEventBlocker, ownEventCooldown, ownEventCost, ownEventPrestige } from '../../sim/ownEvents';
-import { busyMarketers, campaignStrength, campaignTargetName } from '../../sim/marketing';
+import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, MARKETING, SOCIAL, type CampaignMedium } from '../../config/balance';
+import { AUDIENCES, REGIONS, type RegionId } from '../../config/world';
+import { closeSocialAccount, openSocialAccount, setAutomation, setCampaignBudget, startCampaign, stopCampaign, targetRegions } from '../../sim/actions';
+import { automationWaiting } from '../../sim/automation';
+import { campaignForecast, campaignOutcome, campaignTargetName, campaignWeek, freeMarketers, mediumBlocker } from '../../sim/marketing';
 import { hasPrinter, weeklyCost } from '../../sim/economy';
+import { mayLead, SENIORITY_NAMES } from '../../sim/grades';
 import { employeesWithDesk } from '../../sim/office';
-import type { CampaignAudience, GameState } from '../../sim/state';
+import type { GameState, Id } from '../../sim/state';
 import { Empty, Meter, Panel, Tag } from '../components';
-import { formatMoney, formatPercent } from '../format';
+import { formatCount, formatMoney, formatPercent } from '../format';
 import { useGame, useGameStore } from '../store';
 
-const audienceLabel = (audience: CampaignAudience) =>
-  audience === 'all' ? 'All audiences' : AUDIENCES.find((a) => a.id === audience)?.name ?? audience;
+const regionName = (id: RegionId) => REGIONS.find((r) => r.id === id)?.name ?? id;
 
 export function MarketingScreen() {
   const game = useGame();
@@ -35,13 +31,6 @@ export function MarketingScreen() {
           )}
         </Panel>
         <SocialPanel game={game} />
-        {isUnlocked(game, 'events') ? (
-          <EventsPanel game={game} />
-        ) : (
-          <Panel title="Stage an event" help="prestige">
-            <LockNote feature="events" />
-          </Panel>
-        )}
       </div>
     </div>
   );
@@ -92,102 +81,62 @@ function SocialPanel({ game }: { game: GameState }) {
   );
 }
 
-/** Concerts, galas and telethons: big one-off spending for reputation, fame and prestige. */
-function EventsPanel({ game }: { game: GameState }) {
+/** The Marketing manager starts campaigns by himself (0.24.0, #567), up to the budget a day that you set. */
+function CampaignSwitch({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
-  const [chosen, setChannelId] = useState(game.channels[0]?.id ?? '');
-  const [chosenHost, setHostId] = useState<string>('');
-  const [chosenVenue, setVenue] = useState<string>('small');
-  const channel = game.channels.find((c) => c.id === chosen) ?? game.channels[0];
-  if (!channel) return null;
-  const hosts = eventHosts(game, channel);
-  // The host nobody picked is the most famous one; a venue that is gone (a hall sold) is the small one outside.
-  const host = hosts.find((h) => h.id === chosenHost) ?? hosts[0];
-  const halls = eventHalls(game);
-  const venue = isOutside(chosenVenue) || halls.some((h) => h.roomId === chosenVenue) ? chosenVenue : 'small';
-  const wait = ownEventCooldown(game, channel);
-
+  const waiting = automationWaiting(game, 'marketing');
+  const { min, max, step } = MARKETING.dailyBudget;
   return (
-    <Panel title="Stage an event" help="prestige" actions={<span className="muted small">{game.prestige} prestige so far</span>}>
-      <p className="muted small">
-        An event lifts the channel’s reputation in every region it broadcasts in and makes the host you pick more famous.
-        Both fade again over the following months; the prestige stays, and makes hosts want to work for you. One event per channel every {OWN_EVENT_LIMITS.cooldownDays} days. Events pay in prestige, not profit.
-        An outside venue charges rent. In your own event hall there is none, and the catering is cheaper, but a technician must be on the staff.
-      </p>
-      <label>
-        Channel
-        <select value={channel.id} onChange={(e) => setChannelId(e.target.value)}>
-          {game.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+    <div className="stack-sm">
+      <label className="settings-row">
+        <input type="checkbox" checked={game.automation.campaigns} onChange={(e) => run((s) => setAutomation(s, 'campaigns', e.target.checked))} />
+        <span>
+          Start campaigns by themselves
+          <span className="muted small">
+            {' '}
+            · your Marketing manager starts a {AUTOMATION.campaignWeeks}-week campaign for the channel or show with the most listeners and the least promotion left, in the medium that should bring the most for the money, in all its regions, with the lowest grade who may lead it and free juniors to help. He keeps {AUTOMATION.reserveDays} days of running costs in the bank.
+            {waiting ? ` ${waiting}` : ''}
+          </span>
+        </span>
       </label>
       <label>
-        Host
-        <select value={host?.id ?? ''} onChange={(e) => setHostId(e.target.value)} disabled={hosts.length === 0}>
-          {hosts.length === 0 && <option value="">No host</option>}
-          {hosts.map((h) => <option key={h.id} value={h.id}>{h.name} (fame {Math.round(h.fame)}, fee {formatMoney(hostFee(h))})</option>)}
-        </select>
+        Most he spends a day on one campaign: {formatMoney(game.automation.campaignBudget)}
+        <input type="range" min={min} max={max} step={step} value={game.automation.campaignBudget} onChange={(e) => run((s) => setCampaignBudget(s, Number(e.target.value)))} />
       </label>
-      <label>
-        Venue
-        <select value={venue} onChange={(e) => setVenue(e.target.value)}>
-          {VENUE_SIZES.map((size) => <option key={size} value={size}>{VENUES[size].name} ({size}, outside)</option>)}
-          {halls.map((h) => <option key={h.roomId} value={h.roomId}>{hallLabel(h)}, {hallSeating(h) * AUDIENCE_PER_SEATING} seats</option>)}
-        </select>
-      </label>
-      <p className="muted small">
-        {isOutside(venue) ? VENUES[venue].about : hallBlocker(game, halls.find((h) => h.roomId === venue)!) ?? 'Your own hall: no rent to pay.'}
-        {host ? '' : ' No host on this channel’s schedule, so nobody gains fame and there is no fee.'}
-        {wait > 0 && ` Next event possible in ${wait} day${wait === 1 ? '' : 's'}.`}
-      </p>
-      {(Object.keys(OWN_EVENTS) as OwnEventKind[]).map((kind) => {
-        const spec = OWN_EVENTS[kind];
-        const hostId = host?.id ?? null;
-        const blocker = ownEventBlocker(game, channel, kind, venue, hostId);
-        const cost = ownEventCost(game, channel, kind, venue, hostId);
-        return (
-          <article key={kind} className="deal-card">
-            <header>
-              <h3>{spec.name}</h3>
-              <span>{formatMoney(cost.total)}</span>
-            </header>
-            <div className="row muted small">
-              <span>Rent {formatMoney(cost.rent)}</span>·<span>Catering {formatMoney(cost.catering)}</span>·<span>Host {formatMoney(cost.host)}</span>
-            </div>
-            <div className="row muted small">
-              <span>Reputation +{Math.round(spec.reputation * 100)}</span>·<span>Host fame +{spec.fame}</span>·
-              <span>{ownEventPrestige(game, channel, kind)} prestige</span>
-            </div>
-            {blocker && <p className="muted small">{blocker}</p>}
-            <button className="primary" disabled={blocker !== null} title={blocker ?? undefined} onClick={() => run((s) => stageEvent(s, channel.id, kind, venue, hostId))}>
-              Stage the {spec.name.toLowerCase()}
-            </button>
-          </article>
-        );
-      })}
-    </Panel>
+    </div>
   );
 }
 
 function NewCampaign({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
+  const [name, setName] = useState('');
   const [targetId, setTargetId] = useState(game.channels[0]?.id ?? '');
-  const [audience, setAudience] = useState<CampaignAudience>('all');
-  // A new campaign starts small: the smallest budget and the shortest run.
-  const [weeklyBudget, setWeeklyBudget] = useState(MARKETING.budgets[0]!);
-  const [weeks, setWeeks] = useState(MARKETING.durations[0]!);
-  const [repeat, setRepeat] = useState(false);
+  const [medium, setMedium] = useState<CampaignMedium>('newspaperSmall');
+  // Regions the player took off; a new target starts with all of its regions.
+  const [off, setOff] = useState<RegionId[]>([]);
+  const [team, setTeam] = useState<Id[]>([]);
+  // A new campaign starts small: the smallest budget and a short run.
+  const [dailyBudget, setDailyBudget] = useState<number>(MARKETING.dailyBudget.min);
+  const [weeks, setWeeks] = useState<number>(4);
 
   const desked = employeesWithDesk(game);
-  const busy = busyMarketers(game);
   const marketers = game.employees.filter((e) => e.role === 'marketing');
-  const free = marketers.filter((e) => desked.has(e.id) && !busy.has(e.id)).sort((a, b) => b.skill - a.skill);
-  const marketer = free[0];
-  const strength = marketer ? campaignStrength(game, marketer, weeklyBudget, audience, desked) : 0;
+  const free = freeMarketers(game, desked);
+  const freeIds = new Set(free.map((e) => e.id));
+  const reach = targetRegions(game, targetId);
+  const regions = reach.filter((r) => !off.includes(r));
+  const chosen = team.filter((id) => freeIds.has(id));
+  const led = chosen.some((id) => mayLead(game.employees.find((e) => e.id === id)!, medium));
+  const plan = { targetId, medium, regions, team: chosen, dailyBudget, weeks };
+  const ready = !!name.trim() && !!targetId && regions.length > 0 && chosen.length > 0 && led && !mediumBlocker(game, medium, targetId);
+  const forecast = ready ? campaignForecast(game, plan, desked) : null;
+  const weeklyPrice = weeklyCost(game, dailyBudget) * 7;
+  const toggle = <T,>(list: T[], item: T, on: boolean) => (on ? [...list.filter((x) => x !== item), item] : list.filter((x) => x !== item));
 
   return (
     <Panel title="New campaign" help="marketing" actions={<span className="muted small">{free.length} of {marketers.length} marketers free</span>}>
       <p className="muted small">
-        A campaign makes a channel or show more appealing while it runs; the effect fades slowly after it ends. Each
+        A campaign makes a channel or show more appealing in the regions you choose while it runs; the effect fades slowly after it ends. Each
         marketer runs one campaign at a time.
       </p>
       {marketers.length === 0 ? (
@@ -197,12 +146,16 @@ function NewCampaign({ game }: { game: GameState }) {
           className="stack-sm"
           onSubmit={(e) => {
             e.preventDefault();
-            run((s) => startCampaign(s, { targetId, audience, weeklyBudget, weeks, repeat }));
+            run((s) => startCampaign(s, { name, targetId, medium, regions, team: chosen, dailyBudget, weeks }));
           }}
         >
           <label>
+            Name
+            <input type="text" value={name} maxLength={MARKETING.nameLength} placeholder="Campaign name" onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
             Promote
-            <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+            <select value={targetId} onChange={(e) => { setTargetId(e.target.value); setOff([]); }}>
               <optgroup label="Channels">
                 {game.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </optgroup>
@@ -212,50 +165,71 @@ function NewCampaign({ game }: { game: GameState }) {
             </select>
           </label>
           <label>
-            Audience
-            <select value={audience} onChange={(e) => setAudience(e.target.value as CampaignAudience)}>
-              <option value="all">All audiences ({Math.round(MARKETING.allAudiences * 100)}% strength each)</option>
-              {AUDIENCES.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            Medium
+            <select value={medium} onChange={(e) => setMedium(e.target.value as CampaignMedium)}>
+              {CAMPAIGN_MEDIUM_IDS.map((id) => {
+                const reason = mediumBlocker(game, id, targetId);
+                return <option key={id} value={id} disabled={!!reason}>{CAMPAIGN_MEDIA[id].name} ({CAMPAIGN_MEDIA[id].grade}){reason ? ` – ${reason}` : ''}</option>;
+              })}
             </select>
           </label>
+          <p className="muted small">{CAMPAIGN_MEDIA[medium].about} Needs a {CAMPAIGN_MEDIA[medium].grade} marketer or better, and reaches {CAMPAIGN_MEDIA[medium].leans.length >= AUDIENCES.length ? 'everyone' : CAMPAIGN_MEDIA[medium].leans.join(', ')} best. The result may stray ±{Math.round(CAMPAIGN_MEDIA[medium].spread * 100)}% from the forecast.</p>
+          <fieldset className="wrap-row">
+            <legend>Regions</legend>
+            {reach.length === 0 && <span className="muted small">This target is not on the air anywhere yet.</span>}
+            {reach.map((r) => (
+              <label key={r} className="settings-row">
+                <input type="checkbox" checked={!off.includes(r)} onChange={(e) => setOff(toggle(off, r, !e.target.checked))} />
+                <span>{regionName(r)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="wrap-row">
+            <legend>Team (1 to {MARKETING.teamSize})</legend>
+            {free.length === 0 && <span className="muted small">Every marketer is busy or has no desk.</span>}
+            {free.map((e) => (
+              <label key={e.id} className="settings-row">
+                <input
+                  type="checkbox"
+                  checked={chosen.includes(e.id)}
+                  disabled={!chosen.includes(e.id) && chosen.length >= MARKETING.teamSize}
+                  onChange={(ev) => setTeam(toggle(chosen, e.id, ev.target.checked))}
+                />
+                <span>
+                  {e.name} <Tag tone={mayLead(e, medium) ? undefined : 'warning'}>{e.seniority ? SENIORITY_NAMES[e.seniority] : 'Marketer'}</Tag>
+                  <span className="muted small"> · skill {Math.round(e.skill)}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
           <div className="row">
             <label>
-              Weekly budget
-              <select value={weeklyBudget} onChange={(e) => setWeeklyBudget(Number(e.target.value))}>
-                {MARKETING.budgets.map((b) => <option key={b} value={b}>{formatMoney(b)}</option>)}
-              </select>
+              Budget a day: {formatMoney(dailyBudget)}
+              <input type="range" min={MARKETING.dailyBudget.min} max={MARKETING.dailyBudget.max} step={MARKETING.dailyBudget.step} value={dailyBudget} onChange={(e) => setDailyBudget(Number(e.target.value))} />
             </label>
             <label>
-              Length
-              <select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>
-                {MARKETING.durations.map((w) => <option key={w} value={w}>{w} weeks</option>)}
-              </select>
+              Runs {weeks} {weeks === 1 ? 'week' : 'weeks'}
+              <input type="range" min={MARKETING.runtime.min} max={MARKETING.runtime.max} step={1} value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} />
             </label>
           </div>
-          <label className="settings-row">
-            <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
-            <span>
-              Start again when it ends
-              <span className="muted small"> · until you stop it, as long as the money is there</span>
-            </span>
-          </label>
           <div className="preview">
-            {marketer ? (
+            {forecast ? (
               <>
-                <span className="stat">
-                  Up to +{formatPercent(strength)} appeal <Meter value={strength / MARKETING.maxPromotion} tone="yellow" />
-                </span>
+                <span className="stat">+{formatCount(forecast.low)} to +{formatCount(forecast.high)} listeners in a slot, on average</span>
                 <div className="muted small">
-                  Run by {marketer.name} · total cost {formatMoney(weeklyCost(game, weeklyBudget) * weeks)}, paid daily{hasPrinter(game) && ', 10% less for your printer'}
+                  Total cost {formatMoney(weeklyPrice * weeks)}, paid daily{hasPrinter(game) && ', 10% less for your printer'} · peaks in week {Math.min(weeks, MARKETING.peakWeek)}{weeks > MARKETING.peakWeek ? `, then wears out` : ''}
                 </div>
               </>
+            ) : chosen.length > 0 && !led ? (
+              <Tag tone="warning">{CAMPAIGN_MEDIA[medium].name} needs a {CAMPAIGN_MEDIA[medium].grade} marketer or better on the team.</Tag>
             ) : (
-              <span className="muted small">Every marketer is busy or has no desk.</span>
+              <span className="muted small">Name it and choose the regions and a team to see what it should bring.</span>
             )}
           </div>
-          <button className="primary" type="submit" data-guide="start-campaign" disabled={!marketer || !targetId}>Start campaign</button>
+          <button className="primary" type="submit" data-guide="start-campaign" disabled={!ready}>Start campaign</button>
         </form>
       )}
+      <CampaignSwitch game={game} />
     </Panel>
   );
 }
@@ -263,31 +237,26 @@ function NewCampaign({ game }: { game: GameState }) {
 function CampaignRow({ game, campaignId }: { game: GameState; campaignId: string }) {
   const run = useGameStore((s) => s.run);
   const campaign = game.campaigns.find((c) => c.id === campaignId)!;
-  const marketer = game.employees.find((e) => e.id === campaign.marketerId);
+  const team = campaign.team.map((id) => game.employees.find((e) => e.id === id)?.name ?? 'nobody');
+  const week = Math.min(campaign.weeks, campaignWeek(campaign.startDay, game.day));
   return (
     <article className="deal-card">
       <header>
-        <h3>{campaignTargetName(game, campaign.targetId)}</h3>
-        <span className="muted small">{campaign.endDay - game.day} days left{campaign.repeat ? ', then again' : ''}</span>
+        <h3>{campaign.name}</h3>
+        <span className="muted small">week {week} of {campaign.weeks} · {campaign.endDay - game.day} days left</span>
       </header>
       <div className="row muted small">
-        <span>{audienceLabel(campaign.audience)}</span>·<span>{formatMoney(weeklyCost(game, campaign.weeklyBudget))}/week</span>·
-        <span>run by {marketer?.name ?? 'nobody'}</span>
+        <span>{campaignTargetName(game, campaign.targetId)}</span>·<span>{CAMPAIGN_MEDIA[campaign.medium].name}</span>·<span>{formatMoney(weeklyCost(game, campaign.dailyBudget))} a day</span>
       </div>
-      <label className="settings-row">
-        <input type="checkbox" checked={campaign.repeat} onChange={(e) => run((s) => setCampaignRepeat(s, campaign.id, e.target.checked))} />
-        <span>
-          Start again when it ends
-          <span className="muted small"> · {campaign.weeks} weeks at a time</span>
-        </span>
-      </label>
+      <div className="row muted small">
+        <span>{campaign.regions.map(regionName).join(', ')}</span>·<span>team: {team.join(', ')}</span>
+      </div>
+      <div className="row muted small">
+        <span>Should bring +{formatCount(campaign.expected.low)} to +{formatCount(campaign.expected.high)} listeners in a slot</span>
+        {campaign.weeks > MARKETING.peakWeek && <span>·peaks in week {MARKETING.peakWeek}</span>}
+      </div>
       <div className="row">
-        {MARKETING.durations.map((w) => (
-          <button key={w} onClick={() => run((s) => extendCampaign(s, campaign.id, w))} title={`${formatMoney(weeklyCost(game, campaign.weeklyBudget) * w)} more, paid daily`}>
-            + {w} weeks
-          </button>
-        ))}
-        <button className="link danger" onClick={() => run((s) => stopCampaign(s, campaign.id))}>Stop campaign</button>
+        <button className="link danger" onClick={() => run((s) => stopCampaign(s, campaign.id))} title={`It would have brought about ${formatCount(campaignOutcome(campaign))} listeners in a slot`}>Stop campaign</button>
       </div>
     </article>
   );
@@ -304,26 +273,29 @@ function PromotionTable({ game }: { game: GameState }) {
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Channel or show</th>
+                <th scope="col">Channel or show, and region</th>
                 {AUDIENCES.map((a) => <th key={a.id} scope="col" className="num">{a.name}</th>)}
               </tr>
             </thead>
             <tbody>
-              {ids.map((id) => (
-                <tr key={id}>
-                  <th scope="row">{campaignTargetName(game, id)}</th>
-                  {AUDIENCES.map((a) => {
-                    const level = game.promotion[id]?.[a.id] ?? 0;
-                    return <td key={a.id} className="num">{level > 0.005 ? `+${formatPercent(level)}` : '–'}</td>;
-                  })}
-                </tr>
-              ))}
+              {ids.flatMap((id) => {
+                const regions = Object.keys(game.promotion[id] ?? {}) as RegionId[];
+                return regions.map((region, i) => (
+                  <tr key={`${id}-${region}`}>
+                    <th scope="row">{i === 0 ? <>{campaignTargetName(game, id)} · </> : <span className="muted">↳ </span>}{regionName(region)}</th>
+                    {AUDIENCES.map((a) => {
+                      const level = game.promotion[id]?.[region]?.[a.id] ?? 0;
+                      return <td key={a.id} className="num">{level > 0.005 ? `+${formatPercent(level)}` : '–'}</td>;
+                    })}
+                  </tr>
+                ));
+              })}
             </tbody>
           </table>
         </div>
       )}
       <p className="muted small">
-        Extra appeal from marketing, per audience. A show gets its own promotion plus its channel’s, up to{' '}
+        Extra appeal from marketing, per region and audience. A show gets its own promotion plus its channel’s, up to{' '}
         <Tag>+{formatPercent(MARKETING.maxPromotion)}</Tag>.
       </p>
     </Panel>

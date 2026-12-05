@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { sensibleBot } from './bots';
+import { channelOffAirReason } from './broadcast';
+import { cablesToDraw } from './control';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { buildingOf, findRoom } from './office';
 import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
 import type { GameState, Person, Show } from './state';
 import { tick, advance } from './tick';
-import { DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
+import { AUTOMATION, DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
+import { levelOf, xpForLevel } from '../config/levels';
+import { MILESTONE_LIST } from '../config/milestones';
 import { toDay } from './calendar';
 import { withoutRecordRooms, addMissingEquipment, autoPlaceFurniture } from './fixtures';
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
@@ -239,7 +243,7 @@ describe('saves from before Phase 5g', () => {
       const { state } = fromSaveFile(old);
       expect(state.weekAgo).toEqual({});
       expect(state.ledger).toMatchObject({ sponsorRevenue: 0, fees: 0 });
-      expect(state.campaigns[0]).toMatchObject({ weeks: 2, repeat: false });
+      expect(state.campaigns[0]).toMatchObject({ weeks: 2, medium: 'newspaperSmall' });
     });
   });
 }
@@ -355,19 +359,20 @@ describe('version 0.14.0', () => {
 
 // Version 84 (0.22.0, #404).
 describe('saves from before the event hall (#404)', () => {
-  it('turn the day of the last event into a concert at a small venue with no host picked, or into nothing', () => {
+  it('turn the day of the last event into a held concert at a small venue with no host picked, or into nothing', () => {
     const s = structuredClone(advance(station(), 3)) as unknown as GameState;
     const old = structuredClone(s) as unknown as { channels: Record<string, unknown>[] };
     old.channels[0]!.lastEventDay = 123;
     delete old.channels[0]!.lastEvent;
     const withEvent = fromSaveFile({ version: 83, savedAt: 1, state: old as never });
     expect(withEvent.version).toBe(SAVE_VERSION);
-    expect(withEvent.state.channels[0]!.lastEvent).toEqual({ day: 123, kind: 'concert', venue: 'small', hostId: null });
+    expect(withEvent.state.ownEvents).toHaveLength(1);
+    expect(withEvent.state.ownEvents[0]).toMatchObject({ day: 123, kind: 'concert', venue: 'small', hostId: null, status: 'held' });
     expect('lastEventDay' in withEvent.state.channels[0]!).toBe(false);
 
     old.channels[0]!.lastEventDay = null;
     const without = fromSaveFile({ version: 83, savedAt: 1, state: old as never });
-    expect(without.state.channels[0]!.lastEvent).toBeNull();
+    expect(without.state.ownEvents).toEqual([]);
     expect(tick(without.state).day).toBe(without.state.day + 1);
   });
 });
@@ -495,5 +500,468 @@ describe('saves from before a flex worker had a standing choice (#499)', () => {
     expect(loaded.state.flexWorkers).toHaveLength(1);
     expect(loaded.state.flexWorkers[0]!.focus).toBeUndefined();
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 95 (0.24.0, #521).
+describe('saves from before merchandise items (#521)', () => {
+  const oldShow = (id: string, genre: string, fans: number, stock: Record<string, { units: number; paid: number }>) =>
+    ({ id, name: id, genre, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal', fans, hype: 0.5, stock }) as unknown as Show;
+
+  /** A station whose channel airs the soap, with old shelves in the shop and in storage, and old stock on five shows. */
+  function oldGame() {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const channel = s.channels[0]!;
+    s.shows = [
+      oldShow('soap', 'soap', 0.7, { tapes: { units: 100, paid: 1_000 }, clothes: { units: 50, paid: 300 }, gifts: { units: 50, paid: 150 } }),
+      oldShow('hits', 'top40', 0.2, { tapes: { units: 50, paid: 200 }, clothes: { units: 50, paid: 300 } }),
+      oldShow('news', 'news', 0.1, { tapes: { units: 50, paid: 200 }, gifts: { units: 50, paid: 150 } }),
+      oldShow('quiet', 'sitcom', 0.1, {}),
+    ];
+    channel.schedule[0] = 'soap';
+    const furniture = (id: string, type: string) => ({ id, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+    s.rooms = [...s.rooms, { roomId: 'shop', name: 'Shop', floor: 1, x: 0, y: 20, w: 6, h: 5, door: { x: 1, z: 20 }, type: 'giftShop', furniture: [furniture('a', 'shelfBags'), furniture('b', 'displayCans'), furniture('c', 'tapeShelf')], cleanliness: 100, issue: null } as never];
+    s.storage = [furniture('d', 'displayFlowers') as never];
+    return { s, channel };
+  }
+
+  it('renames the shelf pieces in the rooms and in storage', () => {
+    const { s } = oldGame();
+    const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.rooms.find((r) => r.roomId === 'shop')!.furniture.map((f) => f.type)).toEqual(['mugShelf', 'posterStand', 'tapeShelf']);
+    expect(loaded.state.storage.map((f) => f.type)).toEqual(['toyShelf']);
+  });
+
+  it('turns stock into items: what the genre sells stays, the rest becomes mugs of the channel that airs the show, and nothing is lost', () => {
+    const { s, channel } = oldGame();
+    const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never }).state;
+    const items = loaded.merch.items;
+    const find = (kind: string, subject: string) => items.find((i) => i.kind === kind && i.subject === subject);
+    expect(find('seasonTape', 'soap')).toMatchObject({ units: 100, paid: 1_000, season: 1, name: 'soap: season 1' });
+    expect(find('clothing', 'soap')).toMatchObject({ units: 50, paid: 300 });
+    expect(find('mixtape', 'hits')).toMatchObject({ units: 50, paid: 200, name: 'hits: mixtape' });
+    // Radio loses its clothes, news its tapes and gifts, the soap its gifts: all mugs of the channel, adding up.
+    expect(find('mug', channel.id)).toMatchObject({ units: 50 + 50 + 50 + 50, paid: 150 + 300 + 200 + 150 });
+    expect(items.reduce((sum, i) => sum + i.units, 0)).toBe(400);
+    expect(loaded.shows.every((show) => (show as { stock?: unknown }).stock === undefined)).toBe(true);
+  });
+
+  it('pays the stock back at cost when there is no channel, and counts the days on the air', () => {
+    const { s } = oldGame();
+    s.channels = [];
+    const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never }).state;
+    expect(loaded.merch.items.some((i) => i.kind === 'mug')).toBe(false);
+    expect(loaded.money).toBe(s.money + 150 + 300 + 200 + 150);
+    const days = (id: string) => loaded.shows.find((show) => show.id === id)!.daysAired;
+    expect(days('soap')).toBe(90);
+    expect(days('hits')).toBe(90);
+    expect(days('news')).toBe(90);
+    expect(days('quiet')).toBe(0);
+  });
+
+  it('goes on after the move', () => {
+    const { s } = oldGame();
+    const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 96 (0.24.0, #522).
+describe('saves from before shelves and prices (#522)', () => {
+  const item = (id: string, kind: string, units: number) => ({ id, kind, subject: 'x', season: 1, name: id, units, paid: units });
+  const piece = (id: string, type: string) => ({ id, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+
+  /** A shop with two tape shelves, a clothing table and a mug shelf, and goods for more than they hold. */
+  function oldGame() {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    s.rooms = [...s.rooms, { roomId: 'shop', name: 'Shop', floor: 1, x: 0, y: 20, w: 6, h: 5, door: { x: 1, z: 20 }, type: 'giftShop', furniture: [piece('t1', 'tapeShelf'), piece('t2', 'tapeShelf'), piece('c1', 'clothingTable'), piece('m1', 'mugShelf')], cleanliness: 100, issue: null } as never];
+    s.merch.items = [item('small', 'mixtape', 50), item('big', 'seasonTape', 150), item('tee', 'clothing', 40), item('poster', 'poster', 30)] as never;
+    return s;
+  }
+
+  it('fills the pieces per group, each with the item that has the most units not on a shelf yet', () => {
+    const loaded = fromSaveFile({ version: 95, savedAt: 1, state: oldGame() as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const goods = Object.fromEntries(loaded.state.rooms.find((r) => r.roomId === 'shop')!.furniture.map((f) => [f.id, f.goods]));
+    // The big tape takes the first shelf (50 of it are left over), and then ties with the small one, which comes first in the list.
+    expect(goods).toEqual({ t1: 'big', t2: 'small', c1: 'tee', m1: undefined });
+  });
+
+  it('starts with no sales and no set price, and says which goods stand on no shelf', () => {
+    const loaded = fromSaveFile({ version: 95, savedAt: 1, state: oldGame() as never }).state;
+    for (const i of loaded.merch.items) {
+      expect(i.sold).toEqual([]);
+      expect(i.price).toBeUndefined();
+    }
+    const message = loaded.messages.find((m) => /stand on no shelf/.test(m.text));
+    expect(message?.text).toMatch(/poster/);
+    expect(message?.text).not.toMatch(/small|big|tee/);
+  });
+
+  it('goes on after the move', () => {
+    const loaded = fromSaveFile({ version: 95, savedAt: 1, state: oldGame() as never });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 97 (0.24.0, #523).
+describe('saves from before the deliveries (#523)', () => {
+  function oldGame(withShop: boolean) {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    if (withShop) s.rooms = [...s.rooms, { roomId: 'shop', name: 'Shop', floor: 1, x: 0, y: 20, w: 6, h: 5, door: { x: 1, z: 20 }, type: 'giftShop', furniture: [], cleanliness: 100, issue: null } as never];
+    s.merch.items = [{ id: 'mug', kind: 'mug', subject: 'x', season: 1, name: 'Mug', units: 80, paid: 80, sold: [] }] as never;
+    delete (s.merch as { deliveries?: unknown }).deliveries;
+    return s;
+  }
+
+  it('starts with nothing on its way and leaves the stock where it is', () => {
+    const loaded = fromSaveFile({ version: 96, savedAt: 1, state: oldGame(true) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.merch.deliveries).toEqual({ ordered: [], unsorted: [], parcels: [] });
+    expect(loaded.state.merch.items[0]!.units).toBe(80);
+  });
+
+  it('tells a game with a gift shop where the goods go now, and a game without one nothing', () => {
+    expect(fromSaveFile({ version: 96, savedAt: 1, state: oldGame(true) as never }).state.messages.some((m) => /delivery van/.test(m.text))).toBe(true);
+    expect(fromSaveFile({ version: 96, savedAt: 1, state: oldGame(false) as never }).state.messages.some((m) => /delivery van/.test(m.text))).toBe(false);
+  });
+
+  it('goes on after the move', () => {
+    const loaded = fromSaveFile({ version: 96, savedAt: 1, state: oldGame(true) as never });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 98 (0.24.0, #512).
+describe('saves from before an audio engineer to a station (#512)', () => {
+  function oldGame(skills: number[]) {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const radio = s.channels.find((c) => c.medium === 'radio')!;
+    const second = { ...structuredClone(radio), id: 'c-second' };
+    s.channels.push(second);
+    s.employees = s.employees.filter((e) => e.role !== 'engineer');
+    skills.forEach((skill, i) => s.employees.push({ ...s.employees[0]!, id: `eng-${i}`, role: 'engineer', skill }));
+    for (const c of s.channels) delete (c as { engineerId?: unknown }).engineerId;
+    return { s, radio, second };
+  }
+
+  it('puts the most skilled engineer on the station with the most listeners, then the next', () => {
+    const { s, radio, second } = oldGame([40, 80]);
+    s.lastDay = { channels: [radio, second].map((c, i) => ({ channelId: c.id, isPlayer: true, slots: [{ listeners: i === 0 ? 10 : 500 }] })) } as never;
+    const loaded = fromSaveFile({ version: 97, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const by = (id: string) => loaded.state.channels.find((c) => c.id === id)!.engineerId;
+    expect(by('c-second')).toBe('eng-1');
+    expect(by(radio.id)).toBe('eng-0');
+  });
+
+  it('goes by the order of the stations without a last day, and frees the engineers left over', () => {
+    const { s, radio } = oldGame([50, 60, 70]);
+    s.lastDay = null;
+    const loaded = fromSaveFile({ version: 97, savedAt: 1, state: s as never });
+    expect(loaded.state.channels.find((c) => c.id === radio.id)!.engineerId).toBe('eng-2');
+    expect(loaded.state.channels.find((c) => c.id === 'c-second')!.engineerId).toBe('eng-1');
+    expect(loaded.state.messages.some((m) => /no station/.test(m.text))).toBe(true);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 99 (0.24.0, #535).
+describe('saves from before the events list (#535)', () => {
+  it('turn the last event of each channel into a held event named after its kind, with nothing paid, and drop the field', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState & { channels: Record<string, unknown>[] };
+    delete (s as unknown as Record<string, unknown>).ownEvents;
+    s.channels[0]!.lastEvent = { day: 40, kind: 'gala', venue: 'medium', hostId: 'h1' };
+    const loaded = fromSaveFile({ version: 98, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect('lastEvent' in loaded.state.channels[0]!).toBe(false);
+    expect(loaded.state.ownEvents).toHaveLength(1);
+    expect(loaded.state.ownEvents[0]).toMatchObject({
+      name: `${loaded.state.channels[0]!.name} Gala`, kind: 'gala', channelId: loaded.state.channels[0]!.id, venue: 'medium', day: 40, hostId: 'h1',
+      status: 'held', cost: { rent: 0, catering: 0, host: 0, total: 0 },
+    });
+    expect(loaded.state.ownEvents[0]!.regions.length).toBeGreaterThan(0);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('a channel that never held one gives nothing', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState & { channels: Record<string, unknown>[] };
+    for (const c of s.channels) c.lastEvent = null;
+    expect(fromSaveFile({ version: 98, savedAt: 1, state: s as never }).state.ownEvents).toEqual([]);
+  });
+});
+
+// Version 100 (0.24.0, #536).
+describe('saves from before kinds by channel (#536)', () => {
+  it('turn the telethon into a charity event, keep the names, and give every event no second channel and no broadcast fee', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    const old = (kind: string, id: string, name: string, status: 'planned' | 'held') => ({
+      id, name, kind, channelId: s.channels[0]!.id, channelName: s.channels[0]!.name, venue: 'large', venueName: 'Skywave Arena', hostId: null, day: 400,
+      regions: ['capital'], cost: { rent: 1, catering: 2, host: 3, total: 6 }, status, result: null,
+    });
+    s.ownEvents = [old('telethon', 'e1', 'Big Telethon', 'planned'), old('gala', 'e2', 'My Gala', 'held'), old('concert', 'e3', 'Test Telethon', 'held')] as never;
+    const loaded = fromSaveFile({ version: 99, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ownEvents.map((e) => [e.kind, e.name, e.status])).toEqual([['charity', 'Big Telethon', 'planned'], ['gala', 'My Gala', 'held'], ['concert', 'Test Telethon', 'held']]);
+    for (const e of loaded.state.ownEvents) expect(e).toMatchObject({ broadcastOn: null, broadcastName: null, cost: { rent: 1, catering: 2, host: 3, broadcast: 0, total: 6 } });
+    // A planned charity event on a channel that can no longer hold one is kept, and goes ahead.
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+    expect(loaded.state.ownEvents[0]!.status).toBe('planned');
+  });
+});
+
+// Version 101 (0.24.0, #538).
+describe('saves from before bars, food stalls and toilets for events (#538)', () => {
+  const old = (s: GameState, id: string, venue: string, status: 'planned' | 'held') => ({
+    id, name: id, kind: 'concert', channelId: s.channels[0]!.id, channelName: s.channels[0]!.name, venue, venueName: venue, hostId: null, broadcastOn: null, broadcastName: null, day: 400,
+    regions: ['capital'], cost: { rent: 0, catering: 2, host: 0, broadcast: 0, total: 2 }, status, result: null,
+  });
+
+  it('give every event no review, and say once that events planned in your own hall count under the new rule', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    s.ownEvents = [old(s, 'e1', 'D', 'planned'), old(s, 'e2', 'D', 'held'), old(s, 'e3', 'small', 'planned')] as never;
+    const before = s.messages.length;
+    const loaded = fromSaveFile({ version: 100, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ownEvents.map((e) => e.review)).toEqual([null, null, null]);
+    const mails = loaded.state.messages.slice(before).filter((m) => /A new rule for events in your own hall/.test(m.text));
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.text).toMatch(/the event you have planned/);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('say nothing when no event is planned in your own hall', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as GameState;
+    s.ownEvents = [old(s, 'e1', 'D', 'held'), old(s, 'e2', 'small', 'planned')] as never;
+    const loaded = fromSaveFile({ version: 100, savedAt: 1, state: s as never });
+    expect(loaded.state.messages.some((m) => /A new rule for events in your own hall/.test(m.text))).toBe(false);
+  });
+});
+
+// Version 102 (0.24.0, #511).
+describe('saves from before the managers who take work over (#511)', () => {
+  const older = (xp: number) => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.automation;
+    s.xp = xp;
+    s.unlocked = ['sales', 'marketing', 'merchandise'];
+    s.merch.items = [{ id: 'mi1', kind: 'mug', subject: 'ch', season: 1, name: 'Mug', units: 3, paid: 6, sold: [] }];
+    s.campaigns = [
+      { id: 'm1', targetId: s.channels[0].id, audience: 'all', weeklyBudget: 1, marketerId: 'x', endDay: s.day + 20, weeks: 4, repeat: true },
+      { id: 'm2', targetId: s.channels[0].id, audience: 'all', weeklyBudget: 1, marketerId: 'y', endDay: s.day + 20, weeks: 4, repeat: false },
+    ];
+    return s;
+  };
+
+  it('switch the managers’ work off, restock nothing, and keep the campaigns that already repeat going', () => {
+    const loaded = fromSaveFile({ version: 101, savedAt: 1, state: older(0) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
+    expect(loaded.state.merch.items[0]!.restock).toBeUndefined();
+    // Campaigns are put together by medium since save 111 (#566): they no longer start again.
+    expect(loaded.state.campaigns.map((c) => [c.team, c.medium])).toEqual([[['x'], 'newspaperSmall'], [['y'], 'newspaperSmall']]);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('open the heads of Marketing, Sales and HR by the company’s level, and no earlier', () => {
+    const at = (xp: number) => fromSaveFile({ version: 101, savedAt: 1, state: older(xp) as never }).state.unlocked.filter((f) => /Manager$/.test(f));
+    expect(at(0)).toEqual([]);
+    expect(at(xpForLevel(3))).toEqual([]);
+    expect(at(xpForLevel(4))).toEqual(['marketingManager']);
+    expect(at(xpForLevel(6))).toEqual(['marketingManager', 'salesManager']);
+    expect(at(xpForLevel(9))).toEqual(['marketingManager', 'salesManager', 'hrManager']);
+  });
+});
+
+// Version 103 (0.24.0, #516).
+describe('saves from before the cables you draw yourself (#516)', () => {
+  const older = (xp: number) => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.wires;
+    s.xp = xp;
+    s.unlocked = ['sales'];
+    return s;
+  };
+
+  it('load with every cable the building needs drawn, so nobody goes off the air, and say so once', () => {
+    const loaded = fromSaveFile({ version: 102, savedAt: 1, state: older(0) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(cablesToDraw(loaded.state)).toBe(0);
+    expect(loaded.state.wires.length).toBeGreaterThan(0);
+    expect(loaded.state.channels.every((c) => channelOffAirReason(loaded.state, c) === null)).toBe(true);
+    expect(loaded.state.messages.filter((m) => m.about === 'cables')).toHaveLength(1);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('open the button that connects a studio at level 13, and not before', () => {
+    const at = (xp: number) => fromSaveFile({ version: 102, savedAt: 1, state: older(xp) as never }).state.unlocked.includes('connectStudio');
+    expect(at(xpForLevel(12))).toBe(false);
+    expect(at(xpForLevel(13))).toBe(true);
+  });
+});
+
+// Version 104 (0.24.0, #550).
+describe('saves from before host contracts (#550)', () => {
+  const older = () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    for (const e of s.employees) delete e.contract;
+    s.automation = { sponsors: false, temps: false };
+    return s;
+  };
+
+  it('give every host a year-long contract with 30 to 365 shows left, spread out, and say so once', () => {
+    const state = older();
+    const hosts = state.employees.filter((e: any) => e.role === 'host');
+    expect(hosts.length).toBeGreaterThan(0);
+    const loaded = fromSaveFile({ version: 103, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    for (const e of loaded.state.employees) {
+      if (e.role !== 'host') expect(e.contract).toBeUndefined();
+      else {
+        expect(e.contract!.shows).toBe(365);
+        const left = e.contract!.endsOn - loaded.state.day;
+        expect(left).toBeGreaterThanOrEqual(30);
+        expect(left).toBeLessThanOrEqual(365);
+      }
+    }
+    expect(loaded.state.automation.contracts).toBe(false);
+    expect(loaded.state.messages.filter((m) => m.text.startsWith('Hosts have contracts now'))).toHaveLength(1);
+  });
+});
+
+// Version 105 (0.24.0, #551).
+describe('saves from before contract fines (#551)', () => {
+  it('get a ledger line for fines received, on the ledger and every monthly report, and no host is held', () => {
+    const state = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete state.ledger.contractFines;
+    state.monthlyReports = [{ ...state.ledger, year: 1970, month: 1, net: 0, balance: 0 }];
+    delete state.monthlyReports[0].contractFines;
+    const loaded = fromSaveFile({ version: 104, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ledger.contractFines).toBe(0);
+    expect(loaded.state.monthlyReports[0]!.contractFines).toBe(0);
+    expect(loaded.state.employees.some((e) => e.contract?.held)).toBe(false);
+  });
+});
+
+// Version 106 (0.24.0, #552).
+describe('saves from before contract cases (#552)', () => {
+  it('get an empty list of claims on rivals', () => {
+    const state = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete state.contractClaims;
+    const loaded = fromSaveFile({ version: 105, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.contractClaims).toEqual([]);
+  });
+});
+
+// Version 110 (0.24.0, #566).
+describe('saves from before campaigns by medium, region and team (#566)', () => {
+  const older = () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const channel = s.channels[0];
+    s.campaigns = [{ id: 'm1', targetId: channel.id, audience: 'all', weeklyBudget: 3_500, marketerId: 'x', endDay: s.day + 20, weeks: 4, repeat: true }];
+    s.promotion = { [channel.id]: { teens: 0.2, seniors: 0.1 } };
+    delete s.campaignHistory;
+    return s;
+  };
+
+  it('turn a running campaign into a small newspaper ad in its target’s regions, and say so once', () => {
+    const loaded = fromSaveFile({ version: 110, savedAt: 1, state: older() as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const [campaign] = loaded.state.campaigns;
+    expect(campaign).toMatchObject({ id: 'm1', medium: 'newspaperSmall', team: ['x'], dailyBudget: 500, weeks: 4, result: 1 });
+    expect(campaign!.name).toBe(`Campaign for ${loaded.state.channels[0]!.name}`);
+    expect(campaign!.regions).toEqual(loaded.state.licenses.filter((l) => l.channelId === loaded.state.channels[0]!.id).map((l) => l.regionId));
+    expect(campaign!.expected.low).toBeLessThanOrEqual(campaign!.expected.high);
+    expect(campaign).not.toHaveProperty('repeat');
+    expect(loaded.state.campaignHistory).toEqual([]);
+    expect(loaded.state.messages.filter((m) => /put together by medium now/.test(m.text))).toHaveLength(1);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+
+  it('copy what a target has to each region it broadcasts in', () => {
+    const loaded = fromSaveFile({ version: 110, savedAt: 1, state: older() as never });
+    expect(loaded.state.promotion[loaded.state.channels[0]!.id]).toEqual({ capital: { teens: 0.2, seniors: 0.1 } });
+  });
+
+  it('say nothing when no campaign runs', () => {
+    const s = older();
+    s.campaigns = [];
+    const loaded = fromSaveFile({ version: 110, savedAt: 1, state: s as never });
+    expect(loaded.state.messages.some((m) => /put together by medium now/.test(m.text))).toBe(false);
+  });
+});
+
+// Version 111 (0.24.0, #567).
+describe('saves from before the Marketing manager started campaigns (#567)', () => {
+  it('get the switch off and a budget to spend', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    s.automation = { sponsors: true, temps: false, contracts: false, promotions: true };
+    const loaded = fromSaveFile({ version: 111, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: true, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 112 (0.24.0, #568).
+describe('saves from before events needed a marketing team (#568)', () => {
+  it('get no team on every event, planned or past, and a planned one goes ahead', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const event = { id: 'ev-1', name: 'Old', kind: 'concert', channelId: s.channels[0].id, channelName: 'X', venue: 'small', venueName: 'a venue', hostId: null, broadcastOn: null, broadcastName: null, day: s.day + 2, regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'planned', result: null, review: null };
+    s.ownEvents = [event, { ...event, id: 'ev-2', status: 'held', day: s.day - 20 }];
+    const loaded = fromSaveFile({ version: 112, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ownEvents.map((e) => e.team)).toEqual([null, null]);
+    expect(advance(loaded.state, 2).ownEvents[0]!.status).toBe('held');
+  });
+});
+
+// Version 113 (0.24.0, #520).
+describe('saves from before the new milestones (#520)', () => {
+  const older = () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.record;
+    s.xp = 0;
+    s.level = 0;
+    s.milestones = [];
+    return s;
+  };
+
+  it('count what the old game still shows, and start the rest at 0', () => {
+    const s = older();
+    const host = s.employees.find((e: any) => e.role === 'host');
+    host.conduct = { since: 1, coachedUntil: null, cleared: true };
+    s.employees.push({ ...host, id: 'boss', role: 'manager', department: 'sales', contract: undefined });
+    s.ownEvents = [{ id: 'ev', status: 'held', review: null, day: 1 }, { id: 'ev2', status: 'planned', day: s.day + 9 }];
+    s.campaigns = [{ id: 'm1', medium: 'billboards' }];
+    s.campaignHistory = [{ targetId: 't', medium: 'virals', endDay: 1 }, { targetId: 't', medium: 'billboards', endDay: 2 }];
+    s.lawsuits = [{ id: 'l1', side: 'by' }];
+    const loaded = fromSaveFile({ version: 113, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.record).toEqual({ merchSold: 0, lawsuitsSettled: 0, eventsHeld: 1, campaignMedia: ['billboards', 'virals'], managersHired: ['sales'], suedRival: true, coachings: 1, gradeUps: [] });
+  });
+
+  it('give the new milestones a game has met on the day it loads, with their XP and without a message', () => {
+    const s = older();
+    s.listeners = 2_500_000;
+    s.helicopter = { id: 'h' };
+    const loaded = fromSaveFile({ version: 113, savedAt: 1, state: s as never });
+    const ids = loaded.state.milestones.map((m) => m.id);
+    expect(ids).toEqual(expect.arrayContaining(['audience2m', 'trafficHelicopter']));
+    expect(loaded.state.milestones.find((m) => m.id === 'audience2m')!.day).toBe(loaded.state.day);
+    expect(loaded.state.xp).toBe(MILESTONE_LIST.filter((m) => ids.includes(m.id)).reduce((sum, m) => sum + m.xp, 0));
+    expect(loaded.state.messages.some((m) => /Milestone reached: (Two million|Eye in the sky)/.test(m.text))).toBe(false);
+  });
+
+  it('never drop a company a level: XP is raised to what its level takes now', () => {
+    const s = older();
+    s.level = 12;
+    s.xp = 100;
+    const loaded = fromSaveFile({ version: 113, savedAt: 1, state: s as never });
+    expect(loaded.state.xp).toBeGreaterThanOrEqual(xpForLevel(12));
+    expect(levelOf(loaded.state.xp)).toBeGreaterThanOrEqual(12);
   });
 });

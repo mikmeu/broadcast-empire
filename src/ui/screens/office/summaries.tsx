@@ -1,15 +1,18 @@
 // What the office screen says about the desks, the upkeep and the load.
 
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
+import { seatTeams } from '../../../sim/actions';
+import { roomAdvice } from '../../../sim/roomAdvice';
+import { useGameStore } from '../../store';
 import { CLEANLINESS } from '../../../config/balance';
 import { furnitureSpec } from '../../../config/office';
 import { CALLS, COOKS, ENGINEERS, MEETINGS, POST, SCHEDULERS, SECURITY, TRAINING, WORKSHOP } from '../../../config/balance';
 import { countOf, isFurnished, deskFor, deskOf, deskRoomFor, employeesWithDesk, isBroken, isManager, managerDeskCount, needsDesk, wearsOut, workstationCount } from '../../../sim/office';
 import type { Employee, GameState, RentedRoom } from '../../../sim/state';
 import { formatDate } from '../../../sim/calendar';
+import { parcelsToSort, sortCapacity, unsortedUnits } from '../../../sim/deliveries';
 import { averageMorale, canteenStatus, guardedHosts, hotMeals, postSorted, targets, technicianTitle, upkeepLoad, type Workload } from '../../../sim/upkeep';
-import { engineeredShows, isEngineered, isMusicStation, scheduledChannels } from '../../../sim/broadcast';
-import { getGenre } from '../../../config/genres';
+import { isMusicStation, scheduledChannels } from '../../../sim/broadcast';
 import { channelTeamText } from '../../../sim/morale';
 import { TEAMS, TEAM_IDS, notWorking } from '../../../sim/teams';
 import { workshops } from '../../../sim/staff';
@@ -69,9 +72,13 @@ export function meetingsToday(game: GameState): string {
 
 /** Whose post is sorted, and what fan mail does (0.15.0). */
 export function postText(game: GameState): string {
-  const sorted = postSorted(game, employeesWithDesk(game));
-  if (sorted === 0) return `Nobody sorts it: a clerk at a sorting case sorts the post of ${POST.staffEach} staff (+${POST.morale} morale), and fan mail makes the hosts famous faster.`;
-  return `Sorted for ${Math.min(game.employees.length, Math.floor(sorted))} of ${game.employees.length} staff (+${POST.morale} morale). Fan mail makes the hosts famous ${POST.fameGrowth} times as fast.`;
+  const desked = employeesWithDesk(game);
+  const sorted = postSorted(game, desked);
+  // Goods of the gift shop wait here too (0.24.0, #523).
+  const waiting = unsortedUnits(game) + parcelsToSort(game);
+  const goods = waiting > 0 ? ` ${Math.round(waiting)} units of goods and parcels wait to be sorted: the clerks sort them with the time the letters leave over (${Math.round(sortCapacity(game, desked))} a day).` : '';
+  if (sorted === 0) return `Nobody sorts it: a clerk at a sorting case sorts the post of ${POST.staffEach} staff (+${POST.morale} morale), and fan mail makes the hosts famous faster.${goods}`;
+  return `Sorted for ${Math.min(game.employees.length, Math.floor(sorted))} of ${game.employees.length} staff (+${POST.morale} morale). Fan mail makes the hosts famous ${POST.fameGrowth} times as fast.${goods}`;
 }
 
 /** The calls the agents took yesterday: call-ins, votes and mail orders (0.20.0). */
@@ -123,11 +130,12 @@ export function WorkshopCourses({ game, room }: { game: GameState; room: RentedR
   );
 }
 
-/** The radio shows the audio engineers look after (0.15.0). */
+/** The radio stations the audio engineers work for (0.15.0, by station since 0.24.0). */
 export function engineeringText(game: GameState): string {
-  const radio = game.shows.filter((s) => isEngineered(getGenre(s.genre)) && game.channels.some((c) => c.schedule.includes(s.id))).length;
-  const looked = engineeredShows(game, employeesWithDesk(game)).size;
-  return `${looked} of ${plural(radio, 'radio show')} on the air. Each engineer looks after ${ENGINEERS.showsEach}; a show they look after loses up to ${Math.round(ENGINEERS.slower * 100)}% less of its freshness.`;
+  const radio = game.channels.filter((c) => c.medium === 'radio');
+  const desked = employeesWithDesk(game);
+  const worked = radio.filter((c) => c.engineerId && desked.has(c.engineerId) && game.employees.some((e) => e.id === c.engineerId && e.role === 'engineer')).length;
+  return `${worked} of ${plural(radio.length, 'radio station')} ${worked === 1 ? 'has' : 'have'} a working audio engineer. Every produced show on such a station loses up to ${Math.round(ENGINEERS.slower * 100)}% less of its freshness.`;
 }
 
 /** The music stations the music schedulers look after (0.18.0). */
@@ -187,6 +195,48 @@ export function UpkeepSummary({ game }: { game: GameState }) {
         </dd>
       </div>
     </dl>
+  );
+}
+
+/** How many recommendations the Office window shows before “Show all”. */
+const ADVICE_SHOWN = 5;
+
+/** What to do about the rooms (0.24.0, #515): the worst first, a row each, and a button when a team sits apart. */
+export function AdviceList({ game, onOpen }: { game: GameState; onOpen: (roomId: string, type: RentedRoom['type']) => void }) {
+  const run = useGameStore((s) => s.run);
+  const [all, setAll] = useState(false);
+  const { rows, split } = roomAdvice(game);
+  if (rows.length === 0) return <p className="muted small">Your rooms are in good order.</p>;
+  const shown = all ? rows : rows.slice(0, ADVICE_SHOWN);
+  return (
+    <>
+      <ul className="advice">
+        {shown.map((row, n) => (
+          <li key={`${row.kind}-${row.roomId}-${row.piece ?? n}`}>
+            <button onClick={() => onOpen(row.roomId, game.rooms.find((r) => r.roomId === row.roomId)?.type ?? null)}>
+              <strong>{row.roomName}</strong>
+              <span className="small">{row.text}</span>
+              <span className="muted small">
+                {row.gives}
+                {row.noSpot && ' · No free spot there: rebuild the room or move something out.'}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {rows.length > ADVICE_SHOWN && (
+        <button className="link small" onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show all ${rows.length}`}
+        </button>
+      )}
+      {split.length > 0 && (
+        <div className="row">
+          <button onClick={() => run((s) => seatTeams(s))} title="Gives everyone without a place of their own a workstation, each team in as few offices as it can. Places you gave yourself stay.">
+            Seat teams together
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 

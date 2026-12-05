@@ -12,6 +12,7 @@ import { buildingOf } from './office';
 import { tick } from './tick';
 import { isUnlocked, lockedReason, tvChannelsOnAir, tvLicenseBlocker, unlockAll } from './unlocks';
 import { saleBlocker, letBlocker } from './deals';
+import { saleBlocker as pieceBlocker } from './tech';
 import { themeWeekBlocker } from './themeWeekBooking';
 import { buyBoxes, buyLicense, buyRights, createChannel, hire, setChannelManager, setRoomType, type ActionResult } from './actions';
 import type { GameState } from './state';
@@ -21,8 +22,8 @@ import { monthlyNet } from './economy';
 const fresh = (): GameState => createInitialState(1);
 
 describe('company levels (#205)', () => {
-  it('needs the XP of the table for levels 1 to 10 and 25% more for each step after, without end', () => {
-    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(xpForLevel)).toEqual([30, 40, 70, 110, 170, 250, 350, 480, 640, 850]);
+  it('needs the XP of the table for levels 1 to 10 and 15% more for each step after, without end (levels 8 to 10 slowed in #520; 1 to 7 are as they were)', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(xpForLevel)).toEqual([30, 40, 70, 110, 170, 250, 350, 700, 1000, 1400]);
     expect(xpForLevel(0)).toBe(0);
     const steps = [10, 11, 12, 13, 20, 40].map((n) => xpForLevel(n) - xpForLevel(n - 1));
     expect(steps[1]!).toBeGreaterThan(steps[0]!);
@@ -31,12 +32,23 @@ describe('company levels (#205)', () => {
     for (let n = 11; n < 60; n++) expect(xpForLevel(n)).toBeGreaterThan(xpForLevel(n - 1));
   });
 
+  it('keeps levels 1 to 7 as they were, and has the aquarium open at level 13 (#520)', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(xpForLevel)).toEqual([30, 40, 70, 110, 170, 250, 350]);
+    const s = createInitialState(1);
+    expect(pieceBlocker(s, 'aquarium')).toBe('Opens at company level 13.');
+    expect(pieceBlocker({ ...s, xp: xpForLevel(12) }, 'aquarium')).toBe('Opens at company level 13.');
+    expect(pieceBlocker({ ...s, xp: xpForLevel(13) }, 'aquarium')).toBeNull();
+    expect(pieceBlocker(s, 'dresser')).toBe('Opens at company level 10.');
+    expect(pieceBlocker({ ...s, xp: xpForLevel(6) }, 'couch')).toBeNull();
+    expect(pieceBlocker(s, 'planter')).toBeNull();
+  });
+
   it('works out the level from the XP', () => {
     expect(levelOf(0)).toBe(0);
     expect(levelOf(29)).toBe(0);
     expect(levelOf(30)).toBe(1);
-    expect(levelOf(849)).toBe(9);
-    expect(levelOf(850)).toBe(10);
+    expect(levelOf(1399)).toBe(9);
+    expect(levelOf(1400)).toBe(10);
     expect(levelOf(xpForLevel(25))).toBe(25);
     expect(levelOf(xpForLevel(25) - 1)).toBe(24);
     const p = levelProgress({ xp: 50 });
@@ -113,9 +125,9 @@ describe('company levels (#205)', () => {
 
   it('describes what a level opens', () => {
     expect(opensText(2)).toBe('marketing');
-    expect(opensText(4)).toBe('the content market and floor 2 of the office');
+    expect(opensText(4)).toBe('the content market, marketing managers and floor 2 of the office');
     expect(opensText(7)).toBe('selling shows and a second tv channel');
-    expect(opensText(9)).toBe('merchandise and the weather studio');
+    expect(opensText(9)).toBe('merchandise, the weather studio and HR managers');
     expect(opensText(10)).toBe('the traffic helicopter and floor 5 of the office');
   });
 
@@ -153,7 +165,7 @@ describe('what the levels lock (#205)', () => {
     const bid = buyRights({ ...s, unlocked: ['content'] }, 'none');
     expect(bid.ok ? '' : bid.error).toBe(lockedReason('sportsRights'));
     expect(isUnlocked(s, 'merchandise')).toBe(false);
-    const boxes = buyBoxes(s, s.shows[0]?.id ?? 'x', 'clothes', 1);
+    const boxes = buyBoxes(s, 'x', 1);
     expect(boxes.ok ? '' : boxes.error).toBe(lockedReason('merchandise'));
     const show = s.shows[0] ?? ({ id: 'x', name: 'X', genre: 'news' } as GameState['shows'][number]);
     expect(saleBlocker(s, show)).toBe(lockedReason('showSales'));

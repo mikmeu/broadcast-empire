@@ -112,7 +112,8 @@ describe('buying a whole rival (#477)', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const t = result.state;
-    expect(t.money).toBeCloseTo(s.money - price + rival.money, 0);
+    // (Buying a rival can reach a milestone, such as the company value (#520), and Uncle Tabby pays for its level: that gift is not part of the deal.)
+    expect(t.money - (t.ledger.gifts - s.ledger.gifts)).toBeCloseTo(s.money - price + rival.money, 0);
     expect(t.rivals.some((r) => r.id === rival.id)).toBe(false);
     expect(t.rivals.length).toBe(s.rivals.length - 1);
     expect(t.boughtRivals).toEqual([{ id: rival.id, name: rival.name, on: s.day, price }]);

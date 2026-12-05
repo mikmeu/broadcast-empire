@@ -1,5 +1,6 @@
 import { AWARDS } from '../../config/balance';
-import { MILESTONE_LIST } from '../../config/milestones';
+import { useState } from 'react';
+import { MILESTONE_CATEGORIES, MILESTONE_LIST, type Milestone, type MilestoneCategory } from '../../config/milestones';
 import { xpForLevel } from '../../config/levels';
 import { AWARD_CATEGORIES, AWARD_NAMES, nextAwardsYear } from '../../sim/awards';
 import { toDay } from '../../sim/calendar';
@@ -11,9 +12,27 @@ import { Icon } from '../Icon';
 import { formatDate, formatMoney } from '../format';
 import { useGame } from '../store';
 
+type MilestoneTab = MilestoneCategory | 'awards';
+
+/** Milestones still to reach first, in list order; the ones reached after them, newest first. */
+function sortedMilestones(list: readonly Milestone[], reached: ReadonlyMap<string, number>): Milestone[] {
+  const open = list.filter((m) => !reached.has(m.id));
+  const done = list.filter((m) => reached.has(m.id)).sort((a, b) => reached.get(b.id)! - reached.get(a.id)!);
+  return [...open, ...done];
+}
+
 export function MilestonesScreen() {
   const game = useGame();
   const reached = new Map(game.milestones.map((m) => [m.id, m.day]));
+  // The window opens on the awards when the company is nominated (Penny sends you here for it).
+  const [tab, setTab] = useState<MilestoneTab>(() => (game.awards.nominations?.some((n) => n.ownerId === PLAYER) ? 'awards' : 'audience'));
+  const tabs: { id: MilestoneTab; label: string }[] = [
+    ...MILESTONE_CATEGORIES.map((c) => {
+      const list = MILESTONE_LIST.filter((m) => m.category === c.id);
+      return { id: c.id, label: `${c.name} ${list.filter((m) => reached.has(m.id)).length}/${list.length}` };
+    }),
+    { id: 'awards', label: 'Awards' },
+  ];
 
   return (
     <>
@@ -32,26 +51,38 @@ export function MilestonesScreen() {
           There is no finish line: the game runs until 2030 and these mark how far you’ve come. Each gives your company XP,
           the XP adds up to levels, and Uncle Tabby pays for every level.
         </p>
-        <ul className="milestones">
-          {MILESTONE_LIST.map((m) => {
-            const day = reached.get(m.id);
-            return (
-              <li key={m.id} className={day !== undefined ? 'milestone reached' : 'milestone'}>
-                <span className="milestone-mark" aria-hidden="true"><Icon name="quality" size={20} /></span>
-                <div>
-                  <div className="milestone-name">{m.name}</div>
-                  <div className="muted small">{m.description}</div>
-                  <div className={day !== undefined ? 'milestone-opens open' : 'milestone-opens'}>
-                    <Icon name={day !== undefined ? 'check' : 'quality'} size={13} /> {day !== undefined ? 'Gave' : 'Gives'} +{m.xp} XP
-                  </div>
-                </div>
-                {day !== undefined ? <Tag tone="good">{formatDate(day).slice(4)}</Tag> : <span className="muted small">Not yet</span>}
-              </li>
-            );
-          })}
-        </ul>
       </Panel>
-      <Awards game={game} />
+      <div className="segmented top-tabs" role="tablist" aria-label="Milestones">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" aria-selected={t.id === tab} className={t.id === tab ? 'active' : undefined} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'awards' ? (
+        <Awards game={game} />
+      ) : (
+        <Panel title={MILESTONE_CATEGORIES.find((c) => c.id === tab)!.name}>
+          <ul className="milestones">
+            {sortedMilestones(MILESTONE_LIST.filter((m) => m.category === tab), reached).map((m) => {
+              const day = reached.get(m.id);
+              return (
+                <li key={m.id} className={day !== undefined ? 'milestone reached' : 'milestone'}>
+                  <span className="milestone-mark" aria-hidden="true"><Icon name="quality" size={20} /></span>
+                  <div>
+                    <div className="milestone-name">{m.name}</div>
+                    <div className="muted small">{m.description}</div>
+                    <div className={day !== undefined ? 'milestone-opens open' : 'milestone-opens'}>
+                      <Icon name={day !== undefined ? 'check' : 'quality'} size={13} /> {day !== undefined ? 'Gave' : 'Gives'} +{m.xp} XP
+                    </div>
+                  </div>
+                  {day !== undefined ? <Tag tone="good">{formatDate(day).slice(4)}</Tag> : <span className="muted small">Not yet</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
     </>
   );
 }

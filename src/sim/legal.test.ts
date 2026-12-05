@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { LEGAL } from '../config/balance';
-import { buildRoom, hire, settleCase, setShowTone, type ActionResult } from './actions';
+import { HOST_CONTRACTS, LEGAL } from '../config/balance';
+import { buildRoom, fire, hire, settleCase, setShowTone, sueRival, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { autoPlaceFurniture } from './fixtures';
-import { claimFor, fileLawsuits, hearLawsuits, hasLawyer, lossChance, settlement, suedChance } from './legal';
+import { claimFor, fileLawsuits, fileRivalCase, hearLawsuits, hasLawyer, lossChance, settlement, suedChance } from './legal';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import { proposeRoom } from './rooms';
@@ -226,5 +226,201 @@ describe('Lawsuits (0.19.0, R104)', () => {
       expect(state.ledger.legal).toBe(0);
       expect(state.monthlyReports.every((r) => r.legal === 0)).toBe(true);
     });
+  });
+});
+
+describe('contract cases (#552)', () => {
+  /** A station with a host on a contract with `left` shows left, who is paid €3,000 (so the fine is €50 a day left). */
+  function withHost(left = 60) {
+    const s = stationWith('talk');
+    const host = { ...structuredClone(s.employees[0]!), id: 'hx', name: 'Ana Ruiz', role: 'host' as const, salary: 3_000, desk: null, location: null, leaving: null };
+    host.contract = { shows: 365, endsOn: s.day + left };
+    s.employees.push(host);
+    return { s, host };
+  }
+  /** Runs `fn` with the balance numbers changed, and puts them back. */
+  function with_<T>(change: { sue?: number; hold?: number; loss?: number }, fn: () => T): T {
+    const was = { sue: LEGAL.contract.sueChance, hold: HOST_CONTRACTS.holdChance, loss: LEGAL.loss, minLoss: LEGAL.minLoss };
+    if (change.sue !== undefined) LEGAL.contract.sueChance = change.sue;
+    if (change.hold !== undefined) HOST_CONTRACTS.holdChance = change.hold;
+    if (change.loss !== undefined) {
+      LEGAL.loss = change.loss;
+      LEGAL.minLoss = 0;
+    }
+    try {
+      return fn();
+    } finally {
+      LEGAL.contract.sueChance = was.sue;
+      HOST_CONTRACTS.holdChance = was.hold;
+      LEGAL.loss = was.loss;
+      LEGAL.minLoss = was.minLoss;
+    }
+  }
+  const brought = (s: GameState, rivalId: string, claim = 30_000): Lawsuit => ({ id: 'ls-by', showId: null, showName: 'Ana Ruiz', source: 'contract', side: 'by', rivalId, claim, filedOn: s.day - 60, courtOn: s.day, channelId: null });
+
+  it('a fired host sues at the drawn chance, for the fine again, and never when the draw says no', () => {
+    const { s, host } = withHost();
+    const sued = with_({ sue: 1, hold: 0 }, () => ok(fire(s, host.id)));
+    expect(sued.lawsuits).toHaveLength(1);
+    expect(sued.lawsuits[0]).toMatchObject({ source: 'contract', showId: null, showName: 'Ana Ruiz', claim: 3_000, courtOn: s.day + LEGAL.courtDays });
+    expect(sued.messages.some((m) => m.text.includes('breach of contract'))).toBe(true);
+    expect(with_({ sue: 0, hold: 0 }, () => ok(fire(s, host.id))).lawsuits).toHaveLength(0);
+  });
+
+  it('a held host, an unsafe one and one with too few shows left never sue', () => {
+    const held = withHost();
+    expect(with_({ sue: 1, hold: 1 }, () => ok(fire(held.s, held.host.id))).lawsuits).toHaveLength(0);
+    const unsafe = withHost();
+    unsafe.host.conduct = { since: unsafe.s.day, coachedUntil: null };
+    expect(with_({ sue: 1, hold: 0 }, () => ok(fire(unsafe.s, unsafe.host.id))).lawsuits).toHaveLength(0);
+    const late = withHost(5);
+    expect(with_({ sue: 1, hold: 0 }, () => ok(fire(late.s, late.host.id))).lawsuits).toHaveLength(0);
+  });
+
+  it('suing a rival needs a lawyer at a desk, then turns the claim into a case that costs nothing yet', () => {
+    const s = stationWith('talk');
+    const rival = s.rivals[0]!;
+    s.contractClaims = [{ id: 'cc1', hostName: 'Ana Ruiz', rivalId: rival.id, claim: 30_000, until: s.day + 90 }];
+    const refused = sueRival(s, 'cc1');
+    expect(refused.ok).toBe(false);
+    const lawyered = withLawyers(s, 1);
+    lawyered.contractClaims = s.contractClaims;
+    const money = lawyered.money;
+    const after = ok(sueRival(lawyered, 'cc1'));
+    expect(after.contractClaims).toEqual([]);
+    expect(after.lawsuits).toHaveLength(1);
+    expect(after.lawsuits[0]).toMatchObject({ side: 'by', rivalId: rival.id, claim: 30_000, courtOn: lawyered.day + LEGAL.courtDays });
+    expect(after.money).toBe(money);
+    expect(sueRival(after, 'cc1').ok).toBe(false);
+  });
+
+  it('a won case charges the rival from its own money, never below 0, and books it as fines received', () => {
+    const s = stationWith('talk');
+    const rival = s.rivals[0]!;
+    rival.money = 10_000;
+    s.lawsuits = [brought(s, rival.id)];
+    const money = s.money;
+    with_({ loss: 0 }, () => hearLawsuits(s, employeesWithDesk(s)));
+    expect(rival.money).toBe(0);
+    expect(s.money - money).toBe(10_000);
+    expect(s.ledger.contractFines).toBeGreaterThanOrEqual(10_000);
+    expect(s.lawsuits).toHaveLength(0);
+    const rich = stationWith('talk');
+    rich.rivals[0]!.money = 1_000_000;
+    rich.lawsuits = [brought(rich, rich.rivals[0]!.id)];
+    with_({ loss: 0 }, () => hearLawsuits(rich, employeesWithDesk(rich)));
+    expect(rich.rivals[0]!.money).toBe(970_000);
+  });
+
+  it('a lost case costs only the costs', () => {
+    const s = stationWith('talk');
+    const rival = s.rivals[0]!;
+    const rivalMoney = rival.money;
+    s.lawsuits = [brought(s, rival.id)];
+    const money = s.money;
+    with_({ loss: 1 }, () => hearLawsuits(s, employeesWithDesk(s)));
+    expect(money - s.money).toBe(3_000);
+    expect(rival.money).toBe(rivalMoney);
+  });
+
+  it('a case against a rival that is gone is dropped and costs nothing', () => {
+    const s = stationWith('talk');
+    s.lawsuits = [brought(s, 'rv-gone')];
+    const money = s.money;
+    with_({ loss: 1 }, () => hearLawsuits(s, employeesWithDesk(s)));
+    expect(s.lawsuits).toHaveLength(0);
+    expect(s.money).toBe(money);
+  });
+
+  it('a lost case against you costs no reputation, and a case you brought cannot be settled', () => {
+    const s = stationWith('talk');
+    s.lawsuits = [{ id: 'ls-c', showId: null, showName: 'Ana Ruiz', source: 'contract', claim: 30_000, filedOn: s.day - 60, courtOn: s.day, channelId: null }];
+    const reputation = structuredClone(s.channels[0]!.reputation);
+    const money = s.money;
+    with_({ loss: 1 }, () => hearLawsuits(s, employeesWithDesk(s)));
+    expect(money - s.money).toBe(33_000);
+    expect(s.channels[0]!.reputation).toEqual(reputation);
+    const mine = stationWith('talk');
+    mine.lawsuits = [brought(mine, mine.rivals[0]!.id)];
+    expect(settleCase(mine, 'ls-by').ok).toBe(false);
+  });
+
+  it('a claim lapses after its last day', () => {
+    const s = stationWith('talk');
+    s.contractClaims = [
+      { id: 'old', hostName: 'A', rivalId: s.rivals[0]!.id, claim: 1_000, until: s.day - 1 },
+      { id: 'last', hostName: 'B', rivalId: s.rivals[0]!.id, claim: 1_000, until: s.day },
+    ];
+    hearLawsuits(s, employeesWithDesk(s));
+    expect(s.contractClaims.map((c) => c.id)).toEqual(['last']);
+  });
+});
+
+describe('a rival sues over a host signed within their contract (#553)', () => {
+  /** A station with a case brought against you by its first rival over Ana Ruiz, to be heard today. */
+  function rivalCase() {
+    const s = stationWith('talk');
+    const rival = s.rivals[0]!;
+    rival.money = 100_000;
+    fileRivalCase(s, rival, 'Ana Ruiz', 30_000);
+    return { s, rival };
+  }
+  /** Hears the cases of today with the chance of losing set to `loss`, and puts it back. */
+  function hear(s: GameState, loss: number) {
+    const was = { loss: LEGAL.loss, minLoss: LEGAL.minLoss };
+    LEGAL.loss = loss;
+    LEGAL.minLoss = 0;
+    try {
+      s.day += LEGAL.courtDays;
+      hearLawsuits(s, employeesWithDesk(s));
+    } finally {
+      LEGAL.loss = was.loss;
+      LEGAL.minLoss = was.minLoss;
+    }
+  }
+
+  it('files a case against you, with the rival named and no side, and mails it', () => {
+    const { s, rival } = rivalCase();
+    expect(s.lawsuits[0]).toMatchObject({ source: 'contract', showId: null, showName: 'Ana Ruiz', rivalId: rival.id, claim: 30_000, courtOn: s.day + LEGAL.courtDays });
+    expect(s.lawsuits[0]!.side).toBeUndefined();
+    expect(s.messages.some((m) => m.text.includes(`${rival.name} is suing you over Ana Ruiz`))).toBe(true);
+  });
+
+  it('a lost case pays the rival the claim, and costs the channel no reputation', () => {
+    const { s, rival } = rivalCase();
+    const reputation = structuredClone(s.channels[0]!.reputation);
+    const money = s.money;
+    hear(s, 1);
+    expect(money - s.money).toBe(33_000);
+    expect(rival.money).toBe(130_000);
+    expect(s.channels[0]!.reputation).toEqual(reputation);
+    expect(s.lawsuits).toHaveLength(0);
+  });
+
+  it('a won case costs only the costs and the rival gets nothing', () => {
+    const { s, rival } = rivalCase();
+    const money = s.money;
+    hear(s, 0);
+    expect(money - s.money).toBe(3_000);
+    expect(rival.money).toBe(100_000);
+  });
+
+  it('settling pays the rival the price', () => {
+    const { s, rival } = rivalCase();
+    const price = settlement(s, employeesWithDesk(s), s.lawsuits[0]!);
+    const money = s.money;
+    const after = ok(settleCase(s, s.lawsuits[0]!.id));
+    expect(money - after.money).toBe(price);
+    expect(after.rivals[0]!.money).toBe(rival.money + price);
+    expect(after.lawsuits).toHaveLength(0);
+  });
+
+  it('is dropped, at no cost, when the rival is gone by the court day', () => {
+    const { s } = rivalCase();
+    s.rivals = s.rivals.slice(1);
+    const money = s.money;
+    hear(s, 1);
+    expect(s.lawsuits).toHaveLength(0);
+    expect(s.money).toBe(money);
   });
 });

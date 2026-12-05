@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { xpForLevel } from '../config/levels';
 import { BUILDINGS, CORE, RECEPTION, SERVICE_ROOMS, buildableAt, buildingFor, coreOf, coreSpace, coreWalls, frameOf, hallOf, inRoom, onFloor, outerWalls, receptionOf, serviceRoomsOf, westOf, widthOf, type Rect } from './office';
 import { SITES } from '../office/sites';
 import { serviceOf } from '../office/layout';
@@ -224,6 +225,7 @@ describe('the save of a company in Transponder Valley (version 64)', () => {
   it('moves the reception to the new hall, and puts its furniture in it again, each piece keeping its id', () => {
     let s = before('north');
     // A couch and a planter beside the desk.
+    s = { ...s, xp: xpForLevel(10) }; // the couch and the dresser open at levels 6 and 10 (#520)
     for (const type of ['couch', 'planter', 'dresser'] as const) s = must(autoPlaceFurniture(s, 'reception', type));
     const was = s.rooms.find((r) => r.roomId === 'reception')!;
     expect(was).toMatchObject({ x: -4, y: 3, w: 4, h: 5 });

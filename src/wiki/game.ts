@@ -18,6 +18,8 @@ import {
   BOOSTS,
   MODS,
   CLEANLINESS,
+  BARE,
+  TOGETHER,
   COMFORT,
   CONTENT,
   CONTROL_ROOM,
@@ -33,6 +35,7 @@ import {
   FAME_APPEAL,
   FAME_HALF_LISTENERS,
   FLOOR_LEVEL,
+  AUTOMATION,
   COMPANY_XP,
   FRESHNESS_DECAY,
   FRESHNESS_MIN,
@@ -41,6 +44,8 @@ import {
   ISSUES,
   LOAN,
   MANAGER,
+  CAMPAIGN_MEDIA,
+  CAMPAIGN_MEDIUM_IDS,
   MARKETING,
   SOCIAL,
   MAX_PLAYER_CHANNELS,
@@ -49,12 +54,16 @@ import {
   MORALE,
   MS_PER_DAY,
   OFF_SPECIALTY_SKILL,
+  EVENT_BROADCAST,
   EVENT_COSTS,
+  EVENT_KINDS,
+  EVENT_NEEDS,
   OWN_EVENTS,
   OWN_EVENT_LIMITS,
   type OwnEventKind,
   THEME_WEEKS,
   THEME_WEEK_LIMITS,
+  HOST_CONTRACTS,
   POACH,
   PRESTIGE,
   RADIO_LICENSE_SLOTS,
@@ -67,8 +76,14 @@ import {
   REVAMP_COST,
   FORMAT,
   RECORDS,
+  BUSY,
+  DELIVERY,
   MERCH,
   MERCH_ERAS,
+  MERCH_KINDS,
+  MIXTAPE_ERAS,
+  SEASON,
+  SHIRT_FAME,
   ORDERS,
   ROYALTIES,
   RIVAL_DIFFICULTY,
@@ -124,6 +139,9 @@ import {
   RECRUITER_CANDIDATES,
   LAWYER_CANDIDATES,
   LEGAL,
+  GRADES,
+  BOREDOM,
+  BOREOUT,
   LIFE,
   RECRUITING,
   POST,
@@ -149,7 +167,7 @@ import { formatPrice } from '../sim/streaming';
 import { ELECTIONS, RECESSIONS, SPORTS_EVENTS } from '../config/events';
 import { ACTS, FORMATS, GENRES, getGenre, type Genre } from '../config/genres';
 import { STEPS } from '../config/guide';
-import { MILESTONE_LIST } from '../config/milestones';
+import { MILESTONE_CATEGORIES, MILESTONE_LIST } from '../config/milestones';
 import { EVENT_SIZE, HALL_SEATING, VENUES } from '../config/venues';
 import { furnitureTypes, furnitureSpec, BUILDINGS, FURNITURE, JOIN_MIN_WALL, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_TYPE_NAMES, ROOM_TYPE_NOTES, SEATS_PER_MEETING_TABLE, STAFF_PER_TABLE, STUDIO_REQUIREMENTS, TITLES_PER_RACK, TITLES_PER_SHELF, type FurnitureType, type RoomType } from '../config/office';
 import { PERSONALITIES } from '../config/rivals';
@@ -401,7 +419,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'The office view',
         body: [
-          { list: ['The three buttons at the bottom left of the office fold a tray up from the bottom bar. “Room” lists the kinds of room by group and starts drawing one on the floor; “Furnishing” lists the pieces for the room you have selected, those it requires and the improvements, and puts one on the pointer; “Inventory” lists the pieces you have put away, to place again or sell. Escape puts the tray away.', 'Click a room, build one, or pick one in the Office window, and the Furnishing tray opens by itself (not on a narrow screen), with “Required” open and “Improvements” folded shut. Closing the room’s panel closes it.', 'Click a room, or its name, to furnish it; the Office window lists every room as well, which is the way with the keyboard. The pencil beside a room’s name in its panel gives it a name of your own.', 'The two arrow buttons at the top left, with the name of the floor in view, go one floor up or down, up to the roof. Page Up and Page Down do the same (Fn with the up or down arrow on a Mac without those keys).', 'Click a person to see who they are and what they are doing.','“Cables”, in the menu, opens a window with the cables of the building: from every studio to the [[headquarters|master control room]] and up to the antenna. They show in the office while the window is open, green while they carry a channel on the air, red where one can’t go out.', 'Q and E turn the view, + and − zoom, W A S D move it, and 0 puts it back; the buttons at the top right, beside the settings cog, do the same. The view can also be dragged, with the mouse or a finger; two fingers zoom.', 'While placing furniture, R turns the piece and Escape stops. With a piece selected, R turns it and I stores it.'] },
+          { list: ['The three buttons at the bottom left of the office fold a tray up from the bottom bar. “Room” lists the kinds of room by group and starts drawing one on the floor; “Furnishing” lists the pieces for the room you have selected, those it requires and the improvements, and puts one on the pointer; “Inventory” lists the pieces you have put away, to place again or sell. Escape puts the tray away.', 'Click a room, build one, or pick one in the Office window, and the Furnishing tray opens by itself (not on a narrow screen), with “Required” open and “Improvements” folded shut. Closing the room’s panel closes it.', 'Click a room, or its name, to furnish it; the Office window lists every room as well, which is the way with the keyboard. The pencil beside a room’s name in its panel gives it a name of your own.', 'The two arrow buttons at the top left, with the name of the floor in view, go one floor up or down, up to the roof. Page Up and Page Down do the same (Fn with the up or down arrow on a Mac without those keys).', 'Click a person to see who they are and what they are doing.','“Cables”, in the menu, opens a window where you draw the cables of the building: from every studio to the [[headquarters|master control room]] and up to the antenna. The cables you have drawn show in the office while the window is open, from piece to piece, green while they carry a channel on the air, red where one can’t go out. A cable still to draw ends in a loose yellow plug, and you can draw there too: click a plug over the equipment, then the plug it goes to.', 'Q and E turn the view, + and − zoom, W A S D move it, and 0 puts it back; the buttons at the top right, beside the settings cog, do the same. The view can also be dragged, with the mouse or a finger; two fingers zoom.', 'While placing furniture, R turns the piece and Escape stops. With a piece selected, R turns it and I stores it.'] },
         ],
       },
       {
@@ -558,7 +576,7 @@ export const GAME_ARTICLES = {
               rows: (Object.keys(ROOM_TYPE_NAMES) as RoomType[]).map((type) => [
                 ROOM_TYPE_NAMES[type],
                 ROOM_TYPE_NOTES[type],
-                type === 'office' ? 'A workstation per member of the office staff' : type === 'writersRoom' ? `${checklist(type)}, and a writer’s place per writer` : type in TV_KIT_ROOMS ? `${checklist(type)}; the control desk and the audio mixer in its control room next door` : checklist(type),
+                type === 'office' ? 'A workstation per member of the office staff' : type === 'writersRoom' ? 'A story board, and a writer’s place per writer' : type in TV_KIT_ROOMS ? `${checklist(type)}; the control desk and the audio mixer in its control room next door` : checklist(type),
               ]),
             },
           },
@@ -570,7 +588,7 @@ export const GAME_ARTICLES = {
         body: [
           'At the head of every floor, beside the entrance, are the stairs and the lifts (in most towns the entrance is on the west side; in Transponder Valley, Aerial Fields and Amplify Hills it faces south, in Skywave Beach north). On the ground floor the hall between them is the **reception**, which comes with the building and costs no rent; behind the stairs and the lifts are the rooms where technicians and cleaners wait for work. The floors above have only a hallway there.',
           `The second floor opens at company [[levels|level]] ${FLOOR_LEVEL[2]}, the third at level ${FLOOR_LEVEL[3]}, the fourth at ${FLOOR_LEVEL[4]}, the fifth at ${FLOOR_LEVEL[5]} and the sixth at ${FLOOR_LEVEL[6]}. A floor that is not open yet can be looked at, with a note of when it opens, but nothing can be built on it.`,
-          'Above the top floor is the **roof**, one floor up from the top floor, reached with the arrow buttons or Page Up. The antenna the company broadcasts from stands there, and a satellite dish beside it once the satellite uplink is [[research|researched]]. They come with the building; nothing on the roof is bought or built. The cables of the studios come up to them through a shaft by the stairs ([[headquarters]]).',
+          'Above the top floor is the **roof**, one floor up from the top floor, reached with the arrow buttons or Page Up. The antenna the company broadcasts from stands there, and a satellite dish beside it once the satellite uplink is [[research|researched]]. They come with the building; nothing on the roof is bought or built. The cables you draw come up to them through a shaft by the stairs ([[headquarters]]).',
           'The **parking lot** is part of the building’s grounds, which you see in the town of the office view (in Coax City it is the courtyard of the U, with a green and a fountain between its two strips of bays): staff and hosts park their cars there, and a zone marked “Vans” is kept for the vans of the company ([[news-van]]). It levels up with the building: each floor that opens adds bays, to the cars and to the van zone, until the whole lot is open.',
           `Not every building is the same. In [[coaxia]] it has ${BUILDINGS.courtyard.floors} floors, each a U of 37 by 37 tiles around a courtyard: three times the size of a floor in another town. The stairs, the lifts and the reception are in the middle of the west wing, with the entrance on the west face, and the parking lot is in the courtyard, where nothing can be built. Cars drive in from the street on the east side, and their drivers walk across the green to a door on the courtyard side. Rooms are proposed in the north wing first, then the south wing, then the west wing. In [[transponder-valley]] it has ${BUILDINGS.valley.floors} floors of 37 by 21 tiles, all of the block of the drawing: the stairs, the lifts and the reception are in its south-east corner with the entrance on the street to the south, where the bus stops. The parking lot is behind the building, to the north, so the cars' drivers walk round its east corner to the door. In [[aerial-fields]] it has ${BUILDINGS.fields.floors} floors, each a U about 100 tiles wide: two long wings with the stairs, the lifts and the reception between them, and two shorter wings reaching south round the parking lot. The entrance faces south, into the U, and the parking lot is between the legs, so the cars' drivers have only a short walk to the door; the bus stops on the road beyond. The first ${BUILDINGS.fields.plan.length} rooms are in the north half of the east wing, and the rooms you add are proposed along the wings, then down the two legs. In the other towns it has ${BUILDINGS.standard.floors} floors with ${BUILDINGS.standard.plan.length} rooms each. A company that starts in [[amplify-hills]] gets a longer building of ${BUILDINGS.long.floors} floors with ${BUILDINGS.long.plan.length} rooms each: more room on every floor from the first day, and no fifth or sixth floor.`,
         ],
@@ -608,8 +626,10 @@ export const GAME_ARTICLES = {
       {
         heading: 'Cables',
         body: [
-          'Cables are laid by themselves: from every studio (from the control room of a TV studio) to the master control room, and from the master control room up a shaft by the stairs to the antenna, and to the dish once the satellite uplink is [[research|researched]].',
-          '“Cables”, in the menu, opens a window that draws the cables from the camera to the antenna, floor by floor, above a list of where each one goes. A cable is green while it carries a channel on the air, red where it should carry one that can’t go out, and grey while nothing goes through it.',
+          'Cables are yours to draw (since 0.24.0). A cable you have not drawn carries nothing. A TV studio needs a line from each of its cameras to the video mixer of its control room, and from the video mixer and the audio mixer to the master control room. A radio studio needs one line to the master control room, or two when it borrows the audio mixer of a control room next door. And the master control room needs one to the antenna, up a shaft by the stairs. The dish comes with the satellite uplink ([[research]]); its cable is yours to draw as well, but nothing stops without it.',
+          '“Cables”, in the menu, opens a drawing board with the cables floor by floor, from the cameras to the antenna. Drag from one point to another, or click one and then the other: the points a line can go to light up. A line that does not belong is refused, with the reason. Click a line to select it, then press Remove (or Delete) to take it away. A point that still needs a line has a yellow mark, and the Cables button in the menu shows how many cables are left to draw. Plus, minus and Fit change the size, and dragging the background moves the drawing. Below the drawing, a list says where each studio goes. A cable is green while it carries a channel on the air, red where it should carry one that can’t go out, and grey while nothing goes through it.',
+          'While Cables is open, the office shows every line you have drawn, from piece to piece, up the shaft to the roof. A line that still has to be drawn ends in a loose cable with a yellow plug, and a studio that is not connected has a loose cable coiled at its door. A round plug floats over each piece: click one, then the one the cable goes to. The plugs it can go to light up; Escape lets go. The plug you picked stays picked when you change floors, so you can pick master control and go up to the roof to click the antenna. Click a drawn cable in the office and press Remove to take it away.',
+          'A studio that is not connected to master control makes nothing that can go out, and a master control room with no cable to the antenna takes every channel off the air. The schedule and the channel say why. New equipment starts unconnected, also a camera that replaces one you sold. Drawing and removing a cable is free and takes no time. From level 13 a “Connect this studio” button in the drawing draws every cable of one studio up to master control; the line from master control to the antenna stays yours. A game from before 0.24.0 loads with every cable drawn.',
         ],
       },
       {
@@ -669,6 +689,7 @@ export const GAME_ARTICLES = {
         heading: 'Comfort',
         body: [
           `Planters, couches, TV screens, radios, filing cabinets and dressers make a room nicer. Each adds ${COMFORT.perPiece} to the [[morale]] of the people who work there; an aquarium counts as ${FURNITURE.aquarium.comfort} of them. The best ${COMFORT.maxPieces} pieces of a room count.`,
+          `From ${BARE.from} staff a workroom should have ${BARE.comfort} comfort points and a bin (an aquarium covers both points). Each one missing costs the people there ${BARE.perMissing} [[morale]], and they say so. The Recommendations in the Office window list what each room lacks, with the price and who it helps, and a piece for a job where those people sit, such as a sales chart or a production calendar.`,
         ],
       },
       {
@@ -681,11 +702,13 @@ export const GAME_ARTICLES = {
               rows: [
                 [FURNITURE.calendar.name, 'An office', `The production staff who work there get ${percent(DECOR.calendar)} more done`],
                 [FURNITURE.salesChart.name, 'An office', `The sales staff who work there work ${percent(DECOR.salesChart)} better`],
+                [FURNITURE.campaignBoard.name, 'An office', `The marketing staff who work there work ${percent(DECOR.campaignBoard)} better`],
+                [FURNITURE.researchBoard.name, 'An office', `The researchers who work there get ${percent(DECOR.researchBoard)} more done`],
                 [FURNITURE.printer.name, 'An office', `Every marketing campaign costs ${percent(DECOR.printer)} less; one printer is enough`],
                 [FURNITURE.bin.name, 'Any room', `The room gets dirty ${percent(DECOR.bin)} more slowly`],
                 [FURNITURE.dishwasher.name, 'A canteen', `The canteen gets dirty ${percent(DECOR.dishwasher)} more slowly`],
                 [FURNITURE.flipChart.name, 'A meeting room', `A meeting there lifts morale ${percent(DECOR.flipChart)} more`],
-                [FURNITURE.recordingBooth.name, 'An audio room', `The radio shows its audio engineer looks after are ${percent(DECOR.recordingBooth)} better: jingles and promos`],
+                [FURNITURE.recordingBooth.name, 'An audio room', `The radio shows of its audio engineer’s station are ${percent(DECOR.recordingBooth)} better: jingles and promos`],
                 [FURNITURE.recordShelves.name, 'A radio studio', `The Top 40, rock and classical shows made there are ${percent(DECOR.recordShelves)} better; one set counts`],
               ],
             },
@@ -820,7 +843,7 @@ export const GAME_ARTICLES = {
       ['New candidates', 'The 1st of every month'],
       ['Shows per host', `${MAX_SHOWS_PER_HOST}: one slot a day (two for a back-up while the host they cover is ill)`],
       ['Shows per producer', `${MAX_SHOWS_PER_PERSON} at most`],
-      ['Firing costs', `${SEVERANCE_MONTHS} month of salary`],
+      ['Firing costs', `${SEVERANCE_MONTHS} month of salary, and a fine for a host within their contract`],
     ],
     sections: [
       {
@@ -851,7 +874,7 @@ export const GAME_ARTICLES = {
                 ['Technician', 'Repairs worn equipment ([[upkeep]]).', `${euro(SALARY.technician.min)}–${euro(SALARY.technician.max)}`, String(CANDIDATE_POOL.technician)],
                 ['Maintenance', 'Fixes the lighting and the heating ([[upkeep]]).', `${euro(SALARY.maintenance.min)}–${euro(SALARY.maintenance.max)}`, String(CANDIDATE_POOL.maintenance)],
                 ['Cook', 'Cooks hot meals in the canteen ([[morale]]).', `${euro(SALARY.cook.min)}–${euro(SALARY.cook.max)}`, String(COOK_CANDIDATES)],
-                ['Post room clerk', 'Sorts the post ([[morale]]).', `${euro(SALARY.clerk.min)}–${euro(SALARY.clerk.max)}`, String(CLERK_CANDIDATES)],
+                ['Post room clerk', 'Sorts the post ([[morale]]) and, with the time left, the goods of the gift shop ([[money]]).', `${euro(SALARY.clerk.min)}–${euro(SALARY.clerk.max)}`, String(CLERK_CANDIDATES)],
                 ['Guard', 'Keeps the fans away from the famous hosts ([[hosts]]).', `${euro(SALARY.guard.min)}–${euro(SALARY.guard.max)}`, String(GUARD_CANDIDATES)],
                 ['Talent manager', 'Gives courses in the workshop and runs the talent programme (below).', `${euro(SALARY.talentManager.min)}–${euro(SALARY.talentManager.max)}`, String(TALENT_MANAGER_CANDIDATES)],
                 ['Recruiter', 'Brings better people into the pool, and finds a host in the place of one who leaves.', `${euro(SALARY.recruiter.min)}–${euro(SALARY.recruiter.max)}`, String(RECRUITER_CANDIDATES)],
@@ -877,6 +900,7 @@ export const GAME_ARTICLES = {
           'The panel of an office, a management office, a writers’ room, an editing room, an audio room, a music scheduling office, a post room or a workshop, and of a canteen with a stove, lists its **workplaces**: how many are taken, and who works at each desk. The same count stands under the room’s name in the office.',
           'As long as you decide nothing, people take whatever desk is free. The newest desks go first: to production, then to the others in the order they were hired; channel managers come before department managers. They may be moved when someone is hired or leaves.',
           'You can give someone a place of their **own**: press “Give to…” beside a workplace and pick who gets it. From then on that desk is theirs. With the buttons under the list, every place of a room that is nobody’s own goes to one job at once, such as Marketing. That is how a department gets an office to itself, with its manager at a desk in a management office next door.',
+          `From ${TOGETHER.from} staff a team should sit together: someone at a workstation with fewer than ${TOGETHER.mates} of their team in the room (all of them, in a smaller team) loses ${TOGETHER.penalty} [[morale]]. When a team is split, “Seat teams together” in the Office window gives everyone without a place of their own a workstation, each team in as few offices as it can, the largest first. Places you gave yourself stay. People you hire later take what is left, and may sit apart until you press it again.`,
           'Where someone works matters: the version of their desk, the cleanliness of the room, its comfort pieces and the toilets on its floor are those of the room they sit in ([[morale]], [[upkeep]]). If someone’s own desk breaks, they take a free one until it is repaired. A desk that is sold is nobody’s any more; one that is moved stays whose it was.',
         ],
       },
@@ -954,13 +978,31 @@ export const GAME_ARTICLES = {
           {
             list: [
               `**Parental leave.** Between ${LIFE.leave.from} and ${LIFE.leave.to}, people have ${LIFE.leave.children} children on average. A woman tells you ${LIFE.leave.womanNotice} days ahead and is away ${LIFE.leave.womanDays / 7} weeks; a man tells you ${LIFE.leave.manNotice} days ahead and is away ${LIFE.leave.manDays / 7} weeks. You do not pay them while they are away: the government does.`,
-              `**Sickness.** About once a year at neutral morale ([[morale]]), twice as often when it is under ${STRIKES.below}, and more often from ${LIFE.sick.olderFrom}. Most spells last ${LIFE.sick.days.min} to ${LIFE.sick.days.max} days, a few ${LIFE.sick.longDays.min} to ${LIFE.sick.longDays.max}. They are paid in full. When a host, producer or channel manager falls ill, a pop-up tells you, with a button to the Staff window.`,
+              `**Sickness.** About once a year at neutral morale ([[morale]]), twice as often when it is under ${STRIKES.below}, up to ${BOREOUT.sick} times as often when bored of the same work for long (see Boredom below), and more often from ${LIFE.sick.olderFrom}. Most spells last ${LIFE.sick.days.min} to ${LIFE.sick.days.max} days, a few ${LIFE.sick.longDays.min} to ${LIFE.sick.longDays.max}. They are paid in full. When a host, producer or channel manager falls ill, a pop-up tells you, with a button to the Staff window.`,
               `**Retirement.** At ${LIFE.retireAt} people retire. You hear ${LIFE.retireNotice} days ahead, and there is no severance.`,
               `**Death.** Rare, and more likely with age. A famous host makes the news.`,
             ],
           },
-          `While someone is away, nobody does their work: a show whose host is away goes out in reruns, and an away producer, editor or engineer is missed like one on strike ([[morale]]). You have two ways out. **Hire a temp** with the button beside them in the Staff window: a temp does ${percent(TRAINING.standIn)} of the skill of the one they stand in for, at their desk, and the agency charges ${percent(LIFE.temp.agency)} of their salary while they are there. A temp host brings no fame. The temp goes when the person is back. Or **hire someone else** for good, and give them the work: the only way when someone retires or dies. Or **take on a flex worker** at the top of the Staff window, ${euro(LIFE.flex.salary)} a month whether anyone is away or not: they stand in by themselves, at the same ${percent(TRAINING.standIn)} of the skill, for channel managers first, then production, then whoever is paid most. They take over from an agency temp too, and the agency stops charging you. A flex worker does not stand in for a host, and you can have as many as you like. You can also choose for them. Under "Stands in for", or with "Put … on it" in the strip of those who are away, you pick whom a flex worker stands in for today; whoever they stood in for loses them, and when that person is back the game places them again. Under "Covers by themselves" you pick who they stand in for from now on: anyone but a host, only channel managers, or only the production team.`,
+          `While someone is away, nobody does their work: a show whose host is away goes out in reruns, and an away producer, editor or engineer is missed like one on strike ([[morale]]). You have two ways out. **Hire a temp** with the button beside them in the Staff window: a temp does ${percent(TRAINING.standIn)} of the skill of the one they stand in for, at their desk, and the agency charges ${percent(LIFE.temp.agency)} of their salary while they are there. A temp host brings no fame. The temp goes when the person is back. Or **hire someone else** for good, and give them the work: the only way when someone retires or dies. Or **take on a flex worker** at the top of the Staff window, ${euro(LIFE.flex.salary)} a month whether anyone is away or not: they stand in by themselves, at the same ${percent(TRAINING.standIn)} of the skill, for channel managers first, then production, then whoever is paid most. They take over from an agency temp too, and the agency stops charging you. A flex worker does not stand in for a host, and you can have as many as you like. You can also choose for them. Under "Stands in for", or with "Put … on it" in the strip of those who are away, you pick whom a flex worker stands in for today; whoever they stood in for loses them, and when that person is back the game places them again. Under "Covers by themselves" you pick who they stand in for from now on: anyone but a host, only channel managers, or only the production team. From level ${UNLOCKS.hrManager.level} a **head of HR** can take on the temps for you ([[managers]]): switch on "Hire temps by themselves" in the Staff window, and everyone who is away with nobody in their place gets an agency temp at the usual price, apart from a host whose back-up stands in and anyone whose temp you sent away.`,
           `**A back-up host.** Every host can have a back-up, chosen with "Back-up host" beside them in the Staff window. When the host falls ill, the back-up presents their shows as well as their own, at their own skill and fame, for the first ${LIFE.backup.maxDays} days of the spell. It is the one time a host does two shows in a day. The back-up gets tired of it: ${LIFE.backup.morale} morale for each day. It does not work when the back-up is away, on a course or in the talent programme, when they are on the air in the same slot, or for parental leave. A temp you hire comes first. One back-up covers one host a day: the one who fell ill first.`,
+        ],
+      },
+      {
+        heading: 'Grades',
+        body: [
+          `Production, sales and marketing staff have three grades: **junior** under skill ${GRADES.three.medior}, **medior** from ${GRADES.three.medior}, **senior** from ${GRADES.three.senior}. Writers, editors, engineers, journalists, meteorologists, schedulers, researchers, lawyers and call agents have two: junior, and senior from skill ${GRADES.two.senior}. Hosts, managers and support staff have none.`,
+          `Each grade is paid more than the going rate for the skill: medior ${percent(GRADES.raise.three.medior - 1)} more and senior ${percent(GRADES.raise.three.senior - 1)} more for the first three jobs, senior ${percent(GRADES.raise.two.senior - 1)} more for the others. New people in the hiring pool come at the grade their skill asks for, and the pool shows it.`,
+          `When someone's skill grows past their grade, they want a promotion: they lose ${GRADES.ambition} [[morale]] for each grade they are short, and say so. The Staff window shows a "Promote" button; it asks you first, shows the new pay and moves them up one grade at a time. There is no way back down. A head of HR can promote for you ([[managers]]): switch on "Promote staff by themselves" in the Staff window.`,
+          `The grade also decides the work. In sales the till and the storage room suit anyone, deals ask for a medior, brands and airtime for a senior. Someone a grade short for their job works at ${percent(GRADES.work.shortFactor)} for each, so a junior on brands works at ${percent(GRADES.work.shortFactor ** 2)}. The medium of a campaign asks for a grade: a junior can lead a newspaper ad, online ads or a conference, a medior billboards, bus shelters or virals, a senior a pop-up store or guerrilla marketing ([[marketing]]). And on each channel, the show in the slot with the most people tuned in loses ${percent(GRADES.work.bestSlot)} of its quality when none of its producers is senior: the show's page says so. Shows you buy and reruns are left alone.`,
+        ],
+      },
+      {
+        heading: 'Boredom',
+        body: [
+          `Producers, writers, editors, audio engineers, salespeople and marketers get bored of doing the same work. ${BOREDOM.after / 365} to ${(BOREDOM.after + BOREDOM.spread) / 365} years after it began (it differs for each person) they start to lose [[morale]], growing to ${BOREDOM.max} points over a year. They say so, and the Staff window tags them "Bored" with the day their work began.`,
+          `New work starts the count again: a new person on a show (or a new genre for everyone on it), a different station for an engineer, a different sales job or a new brand, a new campaign or social media account for a marketer, and a promotion to a higher grade. A revamp of a show does not count.`,
+          `A TV screen or a radio bought for a canteen less than ${BOREDOM.reliefDays} days ago takes ${percent(BOREDOM.relief)} off boredom, as far as the canteen serves the staff. Only the newest one counts.`,
+          `**Bore-out.** Boredom makes people ill: up to ${BOREOUT.sick} times as often at full boredom, on top of low morale. And someone who has been bored for ${BOREOUT.after} days while their morale is under ${BOREOUT.below} may hand in a ${BOREOUT.noticeDays}-day notice (about ${BOREOUT.perYear} chances a year). The Staff window tags them with the day they leave. New work or a promotion, including one to head of a department, takes the notice back. A raise does not. If you do nothing, they leave and their work needs someone new.`,
         ],
       },
       {
@@ -1021,7 +1063,51 @@ export const GAME_ARTICLES = {
         ],
       },
     ],
-    seeAlso: ['staff', 'shows', 'poaching', 'ratings', 'awards'],
+    seeAlso: ['host-contracts', 'staff', 'shows', 'poaching', 'ratings', 'awards'],
+  },
+
+  'host-contracts': {
+    title: 'Host contracts',
+    category: 'company',
+    summary: 'A host is signed for 90, 180, 365 or 500 shows. Renew the contract, or let it run out.',
+    facts: [
+      ['Lengths', HOST_CONTRACTS.lengths.map((n) => `${n} shows`).join(', ')],
+      ['Asks for new terms', `${HOST_CONTRACTS.noticeDays} days before the end`],
+    ],
+    sections: [
+      {
+        body: [
+          `Every host you sign is held to a contract of ${HOST_CONTRACTS.lengths.slice(0, -1).join(', ')} or ${HOST_CONTRACTS.lengths[HOST_CONTRACTS.lengths.length - 1]} shows. A show goes out once a day, so the contract is counted in days: ${HOST_CONTRACTS.defaultShows} shows is about a year. Pick the length beside the Hire button in the Staff window; when you pick none, it is ${HOST_CONTRACTS.defaultShows}. The Staff window shows how many shows each host has left.`,
+          `A longer contract costs more a month, a shorter one less, against the price of a year: ${HOST_CONTRACTS.lengths
+            .filter((n) => HOST_CONTRACTS.lengthPay[n] !== 1)
+            .map((n) => `${n} shows ${HOST_CONTRACTS.lengthPay[n]! > 1 ? '+' : '−'}${percent(Math.abs(HOST_CONTRACTS.lengthPay[n]! - 1))}`)
+            .join(', ')}.`,
+        ],
+      },
+      {
+        heading: 'Renewing',
+        body: [
+          `${HOST_CONTRACTS.noticeDays} days before the end, the host asks for new terms, and you get a mail. Most ask for more: the going rate for their skill and fame, or what they earn now if that is higher, plus up to ${percent(HOST_CONTRACTS.maxRaise)}. One in four asks for no more than they have. The Contracts panel in the Staff window shows the pay asked and lets you renew for any of the lengths, or let the contract run out. The new contract starts where the old one ends.`,
+          'A host you let go, or one you left unanswered, stays until the last day and then leaves. It costs nothing, but their shows are without a host. Nothing is held against you: no fine, and no morale lost.',
+        ],
+      },
+      {
+        heading: 'Breaking a contract',
+        body: [
+          `Fire a host before the contract ends and you pay a fine, ${percent(HOST_CONTRACTS.breakShare)} of their pay for the shows left, at most ${HOST_CONTRACTS.breakMaxMonths} months of pay, and a month of severance on top. A host who is unsafe to work with goes for cause, and costs nothing.`,
+          `With ${HOST_CONTRACTS.noticeDays} shows or more left, one host in five holds you to the contract instead. You pay them until the last day, and they present nothing: they come off their shows, cannot be a back-up or go on a course, and cannot be fired. Then they leave, and nothing is asked for.`,
+          'A host who leaves for a rival before the end pays you the same kind of fine, for the shows left on the day they go. It comes in as “Contract fines received” in the Finance window, apart from your revenue.',
+          'A fired host may also sue you for the same again, and a rival that lures a host away can be sued by you: see [[lawsuits]].',
+        ],
+      },
+      {
+        heading: 'The HR manager',
+        body: [
+          'Once the level for an HR manager is open ([[managers]]), a switch in the Staff window lets him renew the contracts of the hosts who present a show, at the pay they ask and the length they had. He leaves a host who presents nothing for you to decide.',
+        ],
+      },
+    ],
+    seeAlso: ['hosts', 'staff', 'managers', 'poaching'],
   },
 
   writers: {
@@ -1031,7 +1117,7 @@ export const GAME_ARTICLES = {
     facts: [
       ['Shows per writer', `${WRITERS.showsEach} at most`],
       ['Shows per editor', `${EDITORS.showsEach} at most`],
-      ['Shows per audio engineer', String(ENGINEERS.showsEach)],
+      ['Stations per audio engineer', '1'],
       ['Stations per music scheduler', String(SCHEDULERS.channelsEach)],
       ['In the pool', `${WRITER_CANDIDATES} writers, ${EDITOR_CANDIDATES} editors, ${ENGINEER_CANDIDATES} audio engineers and ${SCHEDULER_CANDIDATES} music schedulers a month`],
       ['On a show writers help', `up to +${percent(WRITERS.bonus)}`],
@@ -1085,9 +1171,9 @@ export const GAME_ARTICLES = {
       {
         heading: 'Audio engineers',
         body: [
-          `An **audio engineer** looks after the sound of the radio shows you make, so that listeners tire of them more slowly: a show an engineer looks after loses up to ${percent(ENGINEERS.slower)} less of its [[freshness]] each day it airs, by how good the engineer is. Engineers work in an **audio room**, one to a room, at an audio desk, which comes in the versions of the radio equipment: a newer one gets more done. With a **recording booth** (${euro(FURNITURE.recordingBooth.cost)}) beside the desk, the engineer records jingles and promos as well, and the shows they look after are ${percent(DECOR.recordingBooth)} better.`,
+          `An **audio engineer** looks after the sound of the radio station you put them on, so that listeners tire of its shows more slowly: a produced show an engineer looks after loses up to ${percent(ENGINEERS.slower)} less of its [[freshness]] each day it airs, by how good the engineer is. Engineers work in an **audio room**, one to a room, at an audio desk, which comes in the versions of the radio equipment: a newer one gets more done. With a **recording booth** (${euro(FURNITURE.recordingBooth.cost)}) beside the desk, the engineer records jingles and promos as well, and the shows they look after are ${percent(DECOR.recordingBooth)} better.`,
           `You can hire audio engineers, and build an audio room, once you have researched **${getTech('multitrack').name}** (${getTech('multitrack').year}).`,
-          `Nobody picks the shows: each engineer looks after ${ENGINEERS.showsEach} radio shows that are on the air, the best engineers taking the shows with the most listeners. The audio room’s panel says how many of your radio shows are looked after.`,
+          `You put an engineer on a radio station, in its channel screen, as you do a channel manager (since 0.24.0). Every produced show on that station gets the engineer’s work. One engineer works for one station, and a station has one engineer; an engineer on no station does nothing. A show on two stations gets the better of the two engineers. Moving an engineer costs nothing and counts at once. Closing a station frees its engineer. The audio room’s panel says how many of your radio stations have a working engineer.`,
         ],
       },
       {
@@ -1118,6 +1204,23 @@ export const GAME_ARTICLES = {
         body: [
           `There can be one manager each for Production, Sales, Marketing and R&D. A manager adds up to ${percent(MANAGER.maxBonus)} to the skill of up to ${MANAGER.teamSize} people in their department; how much depends on the manager’s own skill. With a bigger department, the ${MANAGER.teamSize} best are helped.`,
           'You can also make someone from the department its head (since 0.17.0), with the button by their name on the Staff window: writers, video editors and audio engineers count as Production. They leave their shows, their campaign and their desk, and are paid at least a manager’s salary for their skill. There is no way back down; firing is the way out, as for any manager.',
+        ],
+      },
+      {
+        heading: 'Managers who take work over',
+        body: [
+          `Some of the work you do by hand a manager can do for you (since 0.24.0). Their level has to be open to hire them: Marketing managers at level ${UNLOCKS.marketingManager.level}, Sales managers at level ${UNLOCKS.salesManager.level}, and a new kind, the head of **HR**, at level ${UNLOCKS.hrManager.level}. They have no team to help: HR has none at all, so no meetings and no boost. And they work for you only with a desk, at work (a stand-in’s skill counts if they are away), and with a skill above ${AUTOMATION.skillAbove}.`,
+          `**Sales:** for each item of the gift shop you can say “buy again when under so many units”, and how many boxes ([[money|gift shop]]). What is in the house and on its way together is counted, so nothing is ordered twice while a van is coming. The boxes cost what they cost you, and come by the same van. Nothing is bought if it would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank. A switch in the Sales window also has them sign sponsor offers by themselves ([[sponsors]]): the best rate first, each on the show with the most listeners that can take it, if it had the minimum yesterday. Exclusive offers and offers with strings are signed too. Strings cost the show appeal and its host morale, so read the mail they send each day.`,
+          'The Sales manager sends one mail a day of what was bought and signed.',
+          `**Marketing:** a campaign no longer starts again: the same medium for the same target works less well for two years ([[marketing]]). A campaign that was running before 0.24.0 ran on as a small newspaper ad and ends with its time. A switch in the Marketing window has the manager start campaigns by himself. Each day he picks the channel or show with the most listeners and the least promotion left (one whose promotion is still above ${AUTOMATION.promotedBelow * 100}% is left alone, and so is one with a campaign running). For it he takes the medium that should bring the most listeners for the money, the full price of all the regions it broadcasts in, up to the most a day you set with the dial beside the switch, and a run of ${AUTOMATION.campaignWeeks} weeks, the peak week, so it ends before it wears out. The marketer who leads is the lowest grade who may lead that medium, and free juniors help. He starts nothing that would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank for the whole run: he lowers the budget first. He sends one mail a day of what he started.`,
+          '**HR:** a switch in the Staff window takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place ([[staff]]). Not for someone whose temp you sent away, nor for a host whose back-up stands in.',
+          'A switch keeps its setting while its manager is missing. The window says why the work waits.',
+        ],
+      },
+      {
+        heading: 'Rivals want them too',
+        body: [
+          `A channel manager or the head of a department with a skill above ${POACH.managerSkill} can get an offer from a rival, as a host does ([[poaching]]): you match it or let them go. A channel manager who leaves takes the channel off the air until you have a new one. Talent managers are left alone.`,
         ],
       },
       {
@@ -1202,8 +1305,11 @@ export const GAME_ARTICLES = {
                 ['Comfort pieces in the room, or in the canteen', `+${COMFORT.perPiece} each (an aquarium ${FURNITURE.aquarium.comfort}), the best ${COMFORT.maxPieces} of a room`],
                 ['Complete toilets on the floor', `+${COMFORT.toilets}`],
                 ['A dirty room', `up to −${MORALE.dirtPenalty}`],
+                ['A bare workroom, from ' + `${BARE.from} staff`, `−${BARE.perMissing} for each of ${BARE.comfort} comfort points and a bin it lacks, up to −${BARE.perMissing * (BARE.comfort + 1)}; the worst of someone’s rooms counts`],
+                ['A team scattered over offices, from ' + `${TOGETHER.from} staff`, `−${TOGETHER.penalty} for someone at a workstation with fewer than ${TOGETHER.mates} of their team in the room (all of them, in a smaller team)`],
                 ['Lighting or heating out of order', `−${MORALE.issuePenalty}`],
                 ['A host who is unsafe to work with (hosts and production team; half while coached)', `−${PSYCHOLOGY.moralePenalty}`],
+                ['The same work for years (boredom)', `up to −${BOREDOM.max}; a new TV screen or radio in the canteen takes ${percent(BOREDOM.relief)} off for ${BOREDOM.reliefDays} days`],
               ],
             },
           },
@@ -1227,7 +1333,7 @@ export const GAME_ARTICLES = {
         heading: 'Meetings',
         body: [
           `In a **meeting room** with a meeting table (${euro(FURNITURE.meetingTable.cost)}, ${SEATS_PER_MEETING_TABLE} seats), a manager can call their team together: the manager of Production for the production staff, writers, video editors and audio engineers; the manager of Sales, Marketing or R&D for theirs. Hosts and support staff have no meetings. The button is on the Teams tab of the Staff window.`,
-          `A **channel manager** at a desk calls the meetings of the production team of their channel: everyone in production who works on its shows, and the audio engineer who looks after them. Someone on the shows of two such channels meets with the one where most of their shows air. They no longer sit in the meeting of Production, which is for those who are left; a channel manager needs no manager of Production for theirs. Each channel has its own row on the Teams tab, with its own Meeting button and “Every month”.`,
+          `A **channel manager** at a desk calls the meetings of the production team of their channel: everyone in production who works on its shows, and the audio engineer you put on it. Someone on the shows of two such channels meets with the one where most of their shows air. They no longer sit in the meeting of Production, which is for those who are left; a channel manager needs no manager of Production for theirs. Each channel has its own row on the Teams tab, with its own Meeting button and “Every month”.`,
           `A meeting lifts the team’s morale by ${MEETINGS.morale} for ${MEETINGS.lasts} days, in full when everyone has a seat, and for less when the team is bigger than the room; a flip chart in the room makes it ${percent(DECOR.flipChart)} more. It costs a day: while the team sits there, it gets only ${percent(MEETINGS.workOnTheDay)} of its work done. A team meets once every ${MEETINGS.every} days at most, and a meeting room holds one meeting a day. Tick “Every month” and the team meets by itself whenever it may and a room is free.`,
           `After each meeting the leader e-mails you the **minutes**: where the team met, who came, a point of business from their work, and the date of the next meeting. They are low priority, so they land in the inbox without a toast. Untick “Minutes” beside “Every month” to stop them for a team, or switch off the group “Minutes” under “Which e-mails” in the [[inbox]] to stop them for all.`,
         ],
@@ -1235,7 +1341,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'The post',
         body: [
-          `Letters come in every day: for the staff, from listeners, and fan mail for the hosts. In a **post room** a clerk at a sorting case (${euro(FURNITURE.sortingCase.cost)}) sorts them: a clerk of average skill sorts the post of ${POST.staffEach} people. Everyone whose post is sorted gains ${POST.morale} morale, and while a clerk is at work the fan mail reaches the [[hosts]], whose fame grows ${POST.fameGrowth} times as fast.`,
+          `Letters come in every day: for the staff, from listeners, and fan mail for the hosts. In a **post room** a clerk at a sorting case (${euro(FURNITURE.sortingCase.cost)}) sorts them: a clerk of average skill sorts the post of ${POST.staffEach} people. Everyone whose post is sorted gains ${POST.morale} morale, and while a clerk is at work the fan mail reaches the [[hosts]], whose fame grows ${POST.fameGrowth} times as fast. The clerks also sort the goods of the gift shop, with the time the letters leave over: the boxes the delivery van brings, and the parcels of orders ([[money]]).`,
           'The bought titles come by post too: a [[content-market|library]] can’t be built, and no titles bought, without a post room with its sorting case, until a library has a server rack. That needs no clerk.',
         ],
       },
@@ -1451,7 +1557,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Mail orders',
         body: [
-          `Agents who have no call-ins or votes left take orders for your shows’ merchandise ([[money]]). For every ${CALLS.each} calls of spare time, the people packing orders in the storage room next to the gift shop can handle ${percent(MAIL.lift)} more orders, up to ${percent(MAIL.max)}. It only matters once the gift shop takes orders, and a salesperson is on orders.`,
+          `Agents who have no call-ins or votes left take orders for your shows’ merchandise ([[money]]). For every ${CALLS.each} calls of spare time, the people packing orders in the storage room next to the gift shop can handle ${percent(MAIL.lift)} more orders, up to ${percent(MAIL.max)}. It only matters once the gift shop takes orders, and a salesperson is on orders. The parcels they pack go through the post room and out on the afternoon van ([[money]]).`,
           { tip: 'Start with a few agents and watch the Calls line of the room: if votes go unanswered, hire more before the authority hears of it.' },
         ],
       },
@@ -2223,11 +2329,28 @@ export const GAME_ARTICLES = {
       {
         heading: 'Merchandise',
         body: [
-          `From level ${UNLOCKS.merchandise.level} your own shows sell goods, and you need a **gift shop** to sell them ([[furniture]]): a room on the ground floor with a till and shopping baskets, and a piece for each line. There are three lines: tapes (cassettes for radio shows, VHS and later DVDs for TV shows), clothes and gifts. You buy **boxes** of ${MERCH.box} units for a show and a line, up front, on the Merchandise tab in Sales. A unit of clothes costs ${euro(MERCH.lines.clothes.pay)} and sells for ${euro(MERCH.lines.clothes.price)}; a unit of gifts costs ${euro(MERCH.lines.gifts.pay)} and sells for ${euro(MERCH.lines.gifts.price)}. A title you bought sells nothing, because the rights are not yours.`,
-          `**What sells.** Each piece in the shop holds a fixed number of units of its line (a clothing table ${FURNITURE.clothingTable.holds!.units}, a clothing rack ${FURNITURE.clothingRack.holds!.units}, a stack of boxes in storage ${FURNITURE.boxStack.holds!.units}). The goods on the pieces are on show; the rest of the stock waits in the boxes of a **storage room** next door. At the most ${percent(MERCH.turnover)} of what is on show sells in a day, so more goods on show sell more. What a show sells follows its **fans** and its **hype**, not just its listeners: a cult show with devoted fans outsells a big morning show nobody cares about. The listeners count as a square root: ten times the listeners is about three times the buyers. A kids show is the most devoted (${MERCH.devotion.kids}), a sitcom, a soap and rock follow (${MERCH.devotion.sitcom}), and news the least (${MERCH.devotion.news}). Kids shows sell gifts best, radio shows clothes and cassettes.`,
-          `**Hype** is how much a show is the talk of the day. A new show starts at ${percent(MERCH.hype.start)}; it fades every day (${percent(MERCH.hype.fade)} on the air, ${percent(MERCH.hype.fadeOffAir)} off it), and grows while the show is better than its fans expect, with an award (${percent(MERCH.hype.award.nomination)} for a nomination, ${percent(MERCH.hype.award.win)} for a win, [[awards]]) and a running marketing campaign. The **fans** build the longer the show is on the air and fade slowly when it is off. Stock is a risk: buy for a show whose hype is fading and you are left with boxes. When you cancel a show, the boxes left clear at ${percent(MERCH.clearance)} of what they cost.`,
-          `**Tapes by era.** TV shows have no tapes before 1978. Then VHS is dear and rare (${euro(MERCH_ERAS[1]!.tv!.price)}), gets cheaper and sells more through the eighties and nineties (${euro(MERCH_ERAS[3]!.tv!.price)} in ${MERCH_ERAS[3]!.from}), DVDs take over in ${MERCH_ERAS[4]!.from} and fade again after ${MERCH_ERAS[5]!.from}. Radio shows sell cassettes throughout, which fade after the nineties. You pay half of what a tape sells for.`,
+          `From level ${UNLOCKS.merchandise.level} your own shows sell goods, and you need a **gift shop** to sell them ([[furniture]]): a room on the ground floor with a till and shopping baskets, and a piece for each kind of goods. What a show sells depends on its genre. You make an **item**, give it a name, and buy it in **boxes** of ${MERCH.box} units, as many boxes at a time as you like, up front, on the Merchandise tab in Sales. A title you bought sells nothing, because the rights are not yours, and news sells nothing of its own.`,
+          {
+            list: [
+              '**Top 40, rock and classical:** mixtapes, and CDs from 1988. They open once an audio engineer works at an audio desk; if the engineer leaves you cannot buy more, and what you have still sells.',
+              `**Soap operas, sitcoms, reality and talent shows:** season tapes, box sets, clothing (${euro(MERCH_KINDS.clothing.pay)}, sells for ${euro(MERCH_KINDS.clothing.price)}) and posters (${euro(MERCH_KINDS.poster.pay)}, sells for ${euro(MERCH_KINDS.poster.price)}).`,
+              `**Kids’ shows:** season tapes, box sets and toys (${euro(MERCH_KINDS.toy.pay)}, sells for ${euro(MERCH_KINDS.toy.price)}). **Radio drama:** season tapes and box sets, on cassette.`,
+              `**Game shows:** a board game (${euro(MERCH_KINDS.boardGame.pay)}, sells for ${euro(MERCH_KINDS.boardGame.price)}).`,
+              `**Every channel:** a mug with its logo (${euro(MERCH_KINDS.mug.pay)}, sells for ${euro(MERCH_KINDS.mug.price)}), which sells on the channel’s reputation. A morning show sells nothing but the mug.`,
+              `**Every host:** a T-shirt with their face (${euro(MERCH_KINDS.shirt.pay)}, sells for ${euro(MERCH_KINDS.shirt.price)}), once their fame reaches ${SHIRT_FAME}. It sells on their fame, news hosts too.`,
+            ],
+          },
+          `**Seasons.** A show has a season for every ${SEASON.days} days on the air (three months). A season tape opens when its season is out, and a box set when four seasons are: 1–4, 5–8 and so on, for ${MERCH.boxSetPrice} times the price of a season tape and about a third of the demand. The newest season of a show sells best and each older one half as much, so old seasons add choice but no extra income.`,
+          `**What sells.** Each piece in the shop holds a fixed number of units of its group: tapes (a tape shelf ${FURNITURE.tapeShelf.holds!.units}), clothes (a clothing table ${FURNITURE.clothingTable.holds!.units}, a clothing rack ${FURNITURE.clothingRack.holds!.units}), posters (a poster stand ${FURNITURE.posterStand.holds!.units}), toys and games (a toy and game shelf ${FURNITURE.toyShelf.holds!.units}) and mugs (a mug shelf ${FURNITURE.mugShelf.holds!.units}). A stack of boxes in storage keeps ${FURNITURE.boxStack.holds!.units}. The goods on the pieces are on show; the rest of the stock waits in the boxes of a **storage room** next door. At the most ${percent(MERCH.turnover)} of what is on show of an item sells in a day, so more goods on show sell more. What a show sells follows its **fans** and its **hype**, not just its listeners: a cult show with devoted fans outsells a big morning show nobody cares about. The listeners count as a square root: ten times the listeners is about three times the buyers. A kids show is the most devoted (${MERCH.devotion.kids}), a sitcom, a soap and rock follow (${MERCH.devotion.sitcom}), and news the least (${MERCH.devotion.news}). Kids shows sell toys best.`,
+          `**Shelves.** You pick the piece an item stands on, on the Merchandise tab or in the room’s panel: a piece holds one item, and an item can stand on several pieces of its group (a toy does not go on a tape shelf). The goods on its own pieces are on show; the rest wait in storage. An item on no shelf sells nothing at the till, but still sells by order. When the till cannot ring up everything, every item sells the same share of what it could. A piece put away forgets its item; moving or turning it does not.`,
+          `**Prices.** Each item sells for a fair price of its era unless you set one, in steps of ${euro(MERCH.price.step)}, up to ${MERCH.price.maxTimes} times the fair price. At the fair price all the demand is there. It falls in a straight line the further the price is from it, and at ${percent(MERCH.price.spread)} above or below nobody buys. The tab tells you when a price is too dear or too cheap, and a button goes back to the fair price. With normal demand the fair price earns the most. When the shelf, the till or the packers hold sales back, a higher price earns more.`,
+          `**Buying again.** From level ${UNLOCKS.salesManager.level}, with a head of Sales at work ([[managers]]), each item can say “buy again when under so many units”, and how many boxes. The units in the house and on their way count together, so no order is placed twice while a van is coming. The boxes cost the same and come by the same van. Nothing is bought if it would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank. New items buy nothing until you switch it on, then at under ${AUTOMATION.restockUnder} units, ${AUTOMATION.restockBoxes} box.`,
+          `**Hype** is how much a show is the talk of the day. A new show starts at ${percent(MERCH.hype.start)}; it fades every day (${percent(MERCH.hype.fade)} on the air, ${percent(MERCH.hype.fadeOffAir)} off it), and grows while the show is better than its fans expect, with an award (${percent(MERCH.hype.award.nomination)} for a nomination, ${percent(MERCH.hype.award.win)} for a win, [[awards]]) and a running marketing campaign. The **fans** build the longer the show is on the air and fade slowly when it is off. Stock is a risk: buy for a show whose hype is fading and you are left with boxes. When a show is cancelled, a channel closed or a host leaves, the goods left clear at ${percent(MERCH.clearance)} of what they cost.`,
+          `**Tapes by era.** TV shows have no tapes before 1978. Then VHS is dear and rare (${euro(MERCH_ERAS[1]!.tv!.price)}), gets cheaper and sells more through the eighties and nineties (${euro(MERCH_ERAS[3]!.tv!.price)} in ${MERCH_ERAS[3]!.from}), DVDs take over in ${MERCH_ERAS[4]!.from} and fade again after ${MERCH_ERAS[5]!.from}. Mixtapes are cassettes, and CDs (${euro(MIXTAPE_ERAS[3]!.price)}) from ${MIXTAPE_ERAS[3]!.from}, which sell less after ${MIXTAPE_ERAS[4]!.from} and hardly at all from ${MIXTAPE_ERAS[5]!.from}. You pay half of what a tape sells for.`,
           `**The till and orders.** A salesperson on the **till** sells ${MERCH.tillUnits} units a day at a grade of 100, less at a lower grade (the grade is skill and morale together, as on the Team tab). One person to a till. A salesperson on **orders** packs the orders at a hand truck in a storage room that shares a wall with the gift shop: ${ORDERS.bands.map((b) => `${b.perWeek} a week from a grade of ${b.from}${b.refund > 0 ? ` (${percent(b.refund)} refunded)` : ' (no refunds)'}`).join(', ')}. Orders open with Phone-in lines and a post room, and with the Internet and a working server rack they double. About ${percent(MERCH.walkIn)} of the demand walks in and the rest orders; each block of audience seating in the show’s studio adds ${percent(MERCH.seatingWalkIn)} walking in, up to ${percent(MERCH.maxSeating * MERCH.seatingWalkIn)}.`,
+          `**Deliveries.** Boxes you buy come on the **delivery van** the next day: a morning van and an afternoon van every day, each with up to ${DELIVERY.vanBoxes} boxes (${DELIVERY.vanBoxes * MERCH.box} units); the rest waits for the next van. In the **post room** the clerks sort the goods into storage with the time their letters leave over: the staff’s post comes first, and each person’s worth of spare time sorts ${DELIVERY.unitsPerPerson} units. A clerk of average skill with no letters to sort sorts ${DELIVERY.unitsPerPerson * POST.staffEach} units a day. Without a clerk at a sorting case nothing is sorted, and goods wait at the post room’s door. What the morning van brings is sorted that day, what the afternoon van brings the next. Goods on their way count against the room in storage, so it cannot overfill, and an item with goods on their way cannot be deleted. The **Deliveries** view of the Merchandise tab shows the flow, where it is stuck, and how many packers and clerks a number of units a week needs. The tab’s dot shows when goods wait in the post room for more than ${DELIVERY.stuckDays} days.`,
+          `**Orders out.** The packers make **parcels** of the orders, and the post room sorts them before it sorts any goods coming in. The afternoon van takes the sorted parcels away, and the money for them comes then, at the price of the day they were packed, less the refunds. A parcel pile holds ${DELIVERY.pile} units; when it is full the packers stop. If a show is cancelled, its parcels still go out and pay. The van is seen in the town at ${DELIVERY.morning}:00 and ${DELIVERY.afternoon}:00 on the office clock, which shows a whole month as one day: so it is seen twice a month, while the game brings two vans every day.`,
+          `**Busy spells.** From Black Friday (the day after the fourth Thursday of November) to Christmas Day, both included, fans want ${BUSY.christmas} times as much from the gift shop, at the till and by order. On the day of an event in your own event hall and the day after, the walk-ins want ${BUSY.event} times as much; orders by post do not change. An event in an outside venue does not count, nor does a talent show or a hall let out. The two do not add up: the higher counts. A mail comes ${BUSY.warnDays} days before Black Friday, because boxes take a day or more to arrive. The shelves, the tills and the packers still set the limit, so a small shop gains little: it is worth having more goods on show, someone at the till and someone on orders.`,
           `Games from before the gift shop keep the old daily share of a slot’s earnings for ${MERCH.graceDays} days, to give you time to build one.`,
         ],
       },
@@ -2391,15 +2514,32 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('marketing'),
-          'A campaign promotes one channel or one show to one audience, or to all of them. While it runs, what it promotes becomes more appealing to that audience ([[ratings]]); afterwards the effect fades over a few weeks.',
-          `Each **marketer** runs one campaign at a time, and needs a desk. A campaign costs ${list(MARKETING.budgets.map((b) => euro(b)))} a week, for ${list(MARKETING.durations.map(String))} weeks, paid day by day.`,
-          'A running campaign can be made longer in the Marketing window, or set to start again by itself when it ends, for as long as the money is there for its first week. A week before a campaign ends the news says so, unless it starts again.',
+          'A campaign promotes one channel or one show in the regions you choose. While it runs, what it promotes becomes more appealing there ([[ratings]]); afterwards the effect fades over a few weeks. Promotion is kept per region.',
+          `You put a campaign together in the Marketing window: a **name**, a **target**, a **medium**, the **regions** (only where the target broadcasts), a **team** of one to ${MARKETING.teamSize} marketers, a **daily budget** (${euro(MARKETING.dailyBudget.min)} to ${euro(MARKETING.dailyBudget.max)}, paid day by day) and a **runtime** of ${MARKETING.runtime.min} to ${MARKETING.runtime.max} weeks. Each marketer needs a desk and is in one campaign, one account or one [[prestige|event]] team at a time: the team of a planned event is busy in its last ${OWN_EVENT_LIMITS.teamDays / 7} weeks.`,
+          'Before you start, the window shows the **forecast**: the extra listeners it should bring in a slot, on average over its run, from low to high. What it really brings is drawn once, when it starts, and lies within that margin. When it ends, the news says what it brought and what was expected. Nothing starts again by itself, and a campaign cannot be extended: run something new.',
+        ],
+      },
+      {
+        heading: 'Media',
+        body: [
+          'The medium decides what a campaign costs, how many people it reaches, who it speaks to and how sure it is. It also decides the grade the team needs: its best marketer must be at least that grade ([[staff]]).',
+          {
+            table: {
+              head: ['Medium', 'Grade', 'Cost', 'Reach', 'Margin', 'Speaks to'],
+              rows: CAMPAIGN_MEDIUM_IDS.map((id) => {
+                const m = CAMPAIGN_MEDIA[id];
+                return [m.name + (m.needs === 'internet' ? ' (Internet)' : m.needs === 'merchandise' ? ' (merchandise in storage)' : ''), m.grade, `×${m.cost}`, percent(m.reach), `±${percent(m.spread)}`, m.leans.length >= 6 ? 'everyone' : m.leans.join(', ')];
+              }),
+            },
+          },
         ],
       },
       {
         heading: 'How strong',
         body: [
-          `At ${euro(MARKETING.fullBudget)} a week a campaign adds up to ${percent(MARKETING.maxPromotion)} to appeal. Smaller budgets do more per euro: a quarter of the money buys half the effect. A better marketer gets more out of the same budget. A campaign for all audiences reaches each of them at ${percent(MARKETING.allAudiences)} strength.`,
+          `A campaign adds up to ${percent(MARKETING.maxPromotion)} to appeal at most. Its strength is the medium's reach, times what the budget buys (it grows with the square root: a region costs ${euro(MARKETING.regionCost)} a day at full strength, times the medium's cost, so more regions need more money), times the team: the best marketer's skill, and ${percent(MARKETING.helperRate)} of each other's, up to ${percent(MARKETING.teamCap)}. A better marketer gets more out of the same budget.`,
+          `It is strongest until week ${MARKETING.peakWeek}. After that people get used to it, and it loses ${percent(MARKETING.wearOut)} a week, down to ${percent(MARKETING.wornFloor)}. And if the same target saw the same medium in the last ${MARKETING.seenBefore.days / 365} years, it works at ${percent(MARKETING.seenBefore.factor)} on the day the last one ended, back to full in a straight line over those years.`,
+          'Online ads and virals need the Internet ([[research]]); a pop-up store needs merchandise of the show (for a channel, of one of your shows) in storage.',
         ],
       },
       {
@@ -2410,9 +2550,10 @@ export const GAME_ARTICLES = {
           `An account and a campaign add up, but never beyond the ${percent(MARKETING.maxPromotion)} that a campaign alone can reach. A campaign is a quick boost you pay for while it runs; an account is slow, cheap and lasting.`,
         ],
       },
-      { heading: 'Events', body: ['Concerts, galas and telethons are on the same window; see [[prestige]].'] },
+      { heading: 'A manager who starts campaigns', body: ['From level ' + UNLOCKS.marketingManager.level + ' a head of Marketing can start campaigns for you: switch on "Start campaigns by themselves" in the Marketing window, and set the most he may spend a day on one ([[managers]]).'] },
+      { heading: 'Events', body: ['Concerts, galas and other events have a window of their own, Events; see [[prestige]].'] },
     ],
-    seeAlso: ['ratings', 'prestige', 'audiences', 'research'],
+    seeAlso: ['ratings', 'prestige', 'audiences', 'research', 'managers'],
   },
 
   loans: {
@@ -2449,7 +2590,7 @@ export const GAME_ARTICLES = {
     category: 'money',
     summary: 'Why your shows get sued, what a lost case costs, and how lawyers help.',
     facts: [
-      ['Sued for', 'Libel (talk, news) or an injury (reality TV)'],
+      ['Sued for', 'Libel (talk, news), an injury (reality TV) or breach of a host contract'],
       ['Heard', `${LEGAL.courtDays} days after it is filed`],
       ['Settle for', `${percent(LEGAL.settle.alone)} of the claim, ${percent(LEGAL.settle.lawyer)} with a lawyer`],
     ],
@@ -2469,6 +2610,14 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'Contract cases',
+        body: [
+          `A host you fire before their contract ends may sue you: ${percent(LEGAL.contract.sueChance)} do, when ${HOST_CONTRACTS.noticeDays} shows or more are left and they do not hold you to it ([[host-contracts]]). They claim the same again as the fine, so a lost case comes to the full pay for the shows left, and ${percent(LEGAL.costs)} in costs. You can settle or go to court, as with any case. It costs the channel no reputation.`,
+          `When a rival lures a host away within their contract ([[poaching]]), you can sue it for ${LEGAL.contract.claimDays} days, with a lawyer at a desk. The claim is the fine the host paid you. The case is heard ${LEGAL.courtDays} days later, and you win ${percent(1 - LEGAL.loss + LEGAL.lawyerCut)} of them with one lawyer, ${percent(1 - LEGAL.loss + 2 * LEGAL.lawyerCut)} with two (for lawyers who are at their best). The rival pays from its own money, never more than it has, and it is booked as “Contract fines received”. Lose and you pay ${percent(LEGAL.costs)} of the claim in costs. You cannot settle a case you brought, and one against a rival that has been taken over is dropped.`,
+          `A rival can sue you too, when you sign one of its hosts within their contract ([[poaching]]): ${percent(LEGAL.contract.rivalSueChance)} do. It claims half the host’s new pay for the shows left, at most ${HOST_CONTRACTS.breakMaxMonths} months of pay. You can settle or go to court. If it wins, or you settle, the rival gets the money. It costs the channel no reputation.`,
+        ],
+      },
+      {
         heading: 'Lawyers',
         body: [
           `A lawyer works at a workstation in an office ([[staff]]). Each one at a desk takes ${LEGAL.lawyerCut * 100} points off the chance of losing, down to ${percent(LEGAL.minLoss)}, and no more than ${LEGAL.lawyers} lawyers count. A weaker or unhappy lawyer helps less ([[morale]]). Lawyers belong to the support staff.`,
@@ -2482,7 +2631,7 @@ export const GAME_ARTICLES = {
         ],
       },
     ],
-    seeAlso: ['shows', 'staff', 'money'],
+    seeAlso: ['shows', 'staff', 'money', 'host-contracts', 'poaching'],
   },
 
   dividends: {
@@ -2515,12 +2664,12 @@ export const GAME_ARTICLES = {
   prestige: {
     title: 'Events and prestige',
     category: 'money',
-    summary: 'Concerts, galas and telethons, and what the prestige they earn is good for.',
+    summary: 'Events of your own, which kinds each channel can hold, and what the prestige they earn is good for.',
     sections: [
       {
         body: [
           lockLine('events'),
-          'A channel can stage an event of its own, from the Marketing window. An event lifts the channel’s [[reputation]] in every region it broadcasts in and makes the [[hosts|host]] you pick more famous. Both fade again over the following months. What stays is **prestige**, the company’s second score.',
+          'A channel can hold an event of its own, planned in the Events window: you name it, pick the channel, kind, venue, host and a date, and pay then. An event lifts the channel’s [[reputation]] in every region it broadcasts in and makes the [[hosts|host]] you pick more famous. Both fade again over the following months. What stays is **prestige**, the company’s second score.',
           {
             table: {
               head: ['Event', 'Rent per region', 'Catering per region', 'Reputation', 'Host fame', 'Prestige per region', 'Smallest venue'],
@@ -2531,17 +2680,51 @@ export const GAME_ARTICLES = {
               }),
             },
           },
-          `A channel can stage one event every ${OWN_EVENT_LIMITS.cooldownDays} days. The rent, the catering and the prestige count once for each region the channel is in. On top comes the **host’s fee**, one month of their salary, paid once. Without a host on the channel there is no fee and nobody gains fame.`,
+          `A channel can hold ${OWN_EVENT_LIMITS.perYear} events in a calendar year, planned ${OWN_EVENT_LIMITS.noticeDays} days to ${OWN_EVENT_LIMITS.monthsAhead} months ahead, one a day. You pay when you plan it and cancel for the whole price back until the day before. The rewards come on the day. If the channel has gone off the air by then, or the hall is not ready, let out or without a technician, the event is called off and refunded, and you are told a week before what would stop it. If the host cannot come, it goes ahead without one and the fee is back. Your own hall holds one event a month. The rent, the catering and the prestige count once for each region the channel is in. On top comes the **host’s fee**, one month of their salary, paid once. Without a host on the channel there is no fee and nobody gains fame.`,
+          `An event also needs a marketing team: a senior, a medior and a junior [[marketing|marketer]] with a desk (a senior can fill a lower place). You need them on the staff to plan it, and they are picked ${OWN_EVENT_LIMITS.teamDays / 7} weeks before the day: for each place the lowest grade that fits, and the most skilled of it. Until the day they run no campaign or account. If one leaves, a free marketer of the grade takes the place at once; if nobody can, the event is called off and refunded, and you are told a week before. A more skilled team brings more: from ${percent(OWN_EVENT_LIMITS.teamShare.low)} of the rewards at skill 0 to ${percent(OWN_EVENT_LIMITS.teamShare.high)} at skill 100, by the average of the three. An event planned before this rule needs no team.`,
           'Events cost more than they earn back in profit. They are for prestige and the score, and for a short lift in reputation and host fame. Prestige makes rivals poach your hosts less, and hosts ask for less.',
           `Prestige also comes with the radio and TV [[awards]]: ${AWARDS.prestige.nomination} for each nomination, and ${AWARDS.prestige.win} more for each win.`,
         ],
       },
       {
+        heading: 'Bars, food stalls and toilets in your own hall',
+        body: [
+          `An audience wants something to drink and eat, and somewhere to go. For an event in your own hall you need one **bar** for every ${EVENT_NEEDS.seatsPerBar} seats, one **food stall** for every ${EVENT_NEEDS.seatsPerStall} and one working **toilet** for every ${EVENT_NEEDS.seatsPerToilet}, rounded up. Bars and stalls stand in the hall (they are sold for the event hall only, and are not on its checklist). The toilets are those of the complete toilet rooms on the hall’s floor ([[morale]]): a broken toilet does not count, and the hall’s staff share them without counting against you. A hall of 20 seats needs 1 bar, 1 stall and 2 toilets; 30 seats, 2, 1 and 3; 40 seats, 2, 2 and 4.`,
+          `The Media Times reviews the event on the day. A good review means nothing was short; a mixed one that at least half of what was needed was there; a poor one less. With nothing at all, the event brings ${Math.round(EVENT_NEEDS.floor * 100)}% of its reputation, host fame and prestige; with everything, all of it, and in between a share. Prestige is rounded, and an event that would have brought any brings at least 1. There is nothing extra for more than you need, and bars and stalls earn no money.`,
+          'The Events window shows what the hall has, the review to expect and what the rewards would be now, before you book; the hall’s room panel shows the same. It is read on the day itself, so you can still add a bar after booking. A week before, a mail tells you what is short. A shortage never calls an event off. Events outside are not reviewed.',
+        ],
+      },
+      {
+        heading: 'Which events a channel can hold',
+        body: [
+          'What a channel specialises in ([[channels]]: three of its five slots in one group of genres) decides which events it can hold. The specialisation counts when you plan: if the schedule changes later, an event that is planned still goes ahead.',
+          {
+            table: {
+              head: ['Channel', 'Events'],
+              rows: [
+                ...(Object.entries(EVENT_KINDS.specialization) as [string, OwnEventKind[]][]).map(([group, kinds]) => [`${group}, radio or TV`, kinds.map((k) => OWN_EVENTS[k].name).join(', ')]),
+                ['TV with no specialisation', EVENT_KINDS.none.tv.map((k) => OWN_EVENTS[k].name).join(', ')],
+                ['Radio with no specialisation', EVENT_KINDS.none.radio.map((k) => OWN_EVENTS[k].name).join(', ')],
+              ],
+            },
+          },
+          'The award show is your own, and has nothing to do with the radio and TV [[awards]].',
+          'A **political debate** can be planned only in the election campaign, the month before polling day, and not on polling day itself ([[history]]). You can plan for the campaign you know of: a snap election counts once the news has announced it, and not before. If a snap election moves polling day, the debate is called off and refunded, and you are told a week before if you knew by then.',
+        ],
+      },
+      {
+        heading: 'Broadcast on a second channel',
+        body: [
+          `An event of a **Music** channel can be broadcast on another TV channel of yours, and an event of a **News & Talk** channel on a channel of the other medium, radio or TV. The second channel charges ${euro(EVENT_BROADCAST.feePerRegion)} for each region it broadcasts in, on top of the cost of the event. On the day its **evening** slot draws ${EVENT_BROADCAST.lift} times the appeal, if a real show is on there: a rerun or an empty slot is not lifted.`,
+          'The second channel gets nothing else: no reputation, fame or prestige, and it keeps both of its own events a year. A channel carries one event a day, and can’t carry one on a day it holds one of its own. If the second channel is closed or off the air on the day, the event goes ahead without it and the fee is back; you are told a week before.',
+        ],
+      },
+      {
         heading: 'Venues and your own hall',
         body: [
-          `An event is held at a venue, and you pick the host who fronts it from among the hosts with a show on the channel. There are three made-up venues in the country, which charge rent: **${VENUES.small.name}** (small), **${VENUES.medium.name}** (medium) and **${VENUES.large.name}** (large). A venue takes its own kind of event and every smaller one: a small one a concert, a medium one a gala, a large one a telethon.`,
+          `An event is held at a venue, and you pick the host who fronts it from among the hosts with a show on the channel. There are three made-up venues in the country, which charge rent: **${VENUES.small.name}** (small), **${VENUES.medium.name}** (medium) and **${VENUES.large.name}** (large). A venue takes its own kind of event and every smaller one: a small one a concert or a Q&A, a medium one a gala, a symposium, a ceremony, a political debate or an award show, a large one a charity event.`,
           `Or hold it at home. An **event hall** is a room of its own, from the level that opens events, with a **stage** (${euro(FURNITURE.stage.cost)}), two TV cameras, two sets of studio lights, blocks of audience seating and a control room next door, like a TV studio ([[television]]). Its size is its seating: ${HALL_SEATING.small} blocks make it small, ${HALL_SEATING.medium} medium and ${HALL_SEATING.large} or more large. At home there is no rent, and the catering is ${percent(EVENT_COSTS.homeCatering)} of what it is outside. A **technician** must be on the staff to run the control room.`,
-          'On the evening of an event held at home every seat in the hall fills, the host stands on the stage and a technician sits at the control desk. It is there to look at: it changes nothing in the figures. A hall that is let out can’t hold an event.',
+          'An event held at home plays out in your hall for the whole office day, and the office day is the month of its date: you see it from the first day of that month to the last, even if the date is the 25th. The audience comes on three buses in the morning, sits through three acts and goes home in the evening. In the two breaks about half of them get up for a while, to a toilet nobody is using or to a free place in the hall. The host is on the stage and a technician at the control desk during the acts. It is there to look at: the rewards come on the date, and the picture changes none of the figures (what the hall has for its audience does, see below). In a break the audience queues at your bars and food stalls, at most three at a piece, and one person serves behind each. A hall holds one event a month, and a hall that is let out can’t hold one.',
         ],
       },
       {
@@ -2576,11 +2759,15 @@ export const GAME_ARTICLES = {
     sections: [
       {
         body: [
-          'The game has no finish line, so milestones mark how far the company has come. Each is reached once, with a jingle; the Milestones window lists them with the day.',
+          'The game has no finish line, so milestones mark how far the company has come. Each is reached once, with a jingle; the Milestones window lists them with the day, in a tab for each kind. In each tab the milestones still to reach come first and the ones reached after them, newest first. The radio and TV awards have a tab of their own.',
           'Each milestone gives the company **XP** (since 0.20.0), and the XP adds up to company [[levels]]. Uncle Tabby pays for the levels, not for the milestones.',
-          { table: { head: ['Milestone', 'For', 'XP'], rows: MILESTONE_LIST.map((m) => [m.name, m.description, `${m.xp}`]) } },
+          'Some count what the company has now (the grades of the staff, the morale, what the company is worth). Others count everything it has ever done: the units of merchandise sold, the lawsuits settled, the events held, the kinds of campaign run and the departments that have had a head. A game from before 0.24.0 starts counting those on the day it loads.',
         ],
       },
+      ...MILESTONE_CATEGORIES.map((category) => ({
+        heading: category.name,
+        body: [{ table: { head: ['Milestone', 'For', 'XP'], rows: MILESTONE_LIST.filter((m) => m.category === category.id).map((m) => [m.name, m.description, `${m.xp}`]) } }],
+      })),
     ],
     seeAlso: ['levels', 'dividends', 'prestige', 'broadcast-empire'],
   },
@@ -2610,7 +2797,7 @@ export const GAME_ARTICLES = {
           'A new company starts with what it takes to make radio: the office, hosts, production staff and the people who keep the building going, one channel’s worth of shows and schedule, one license, and the books. The rest opens with the levels. Until then its window in the menu is dimmed, with a lock; pressing it says what opens it.',
           { table: { head: ['Opens', 'What it is', 'At'], rows: FEATURES.map((feature) => [`**${UNLOCKS[feature].name}**`, UNLOCKS[feature].opens, opensWith(feature)]) } },
           { table: { head: ['Level', 'XP in all', 'Uncle Tabby sends', 'Opens'], rows: Array.from({ length: 12 }, (_, i) => i + 1).map((level) => [`${level}`, `${xpForLevel(level)}`, euro(levelPay({ difficulty: 'normal' }, level)), opensText(level) || '–']) } },
-          'A second channel, the first TV license and television itself, signing a rival’s host and borrowing are open from the first day. A company that holds one TV license needs level 7 for another, whichever region it is in: level 7 for a second TV channel, level 12 for a third, and never a fourth. A company that already runs more keeps them. The floors of the office open with the levels too ([[office]]).',
+          'A second channel, the first TV license and television itself, signing a rival’s host and borrowing are open from the first day. A company that holds one TV license needs level 7 for another, whichever region it is in: level 7 for a second TV channel, level 12 for a third, and never a fourth. A company that already runs more keeps them. The floors of the office open with the levels too ([[office]]). So do a few pieces of furniture: the couch is for sale from level 6, the dresser with certificates from level 10 and the aquarium from level 13. Pieces already in the office stay.',
         ],
       },
     ],
@@ -2737,9 +2924,9 @@ export const GAME_ARTICLES = {
   },
 
   poaching: {
-    title: 'Poaching hosts',
+    title: 'Poaching hosts and managers',
     category: 'world',
-    summary: 'Rivals want your famous hosts, and you can take theirs.',
+    summary: 'Rivals want your famous hosts and your best managers, and you can take their hosts.',
     sections: [
       {
         heading: 'They come for yours',
@@ -2757,10 +2944,23 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'They come for your managers',
+        body: [
+          `Once a month a rival may also make an offer to a channel manager or the head of a department whose skill is above ${POACH.managerSkill} (since 0.24.0). The offer, the ${POACH.answerDays} days to match it, the ${POACH.noticeDays} days of notice and the ${POACH.restDays} days of rest after you matched are as for a host, and so is the chance, which prestige cuts. One offer is open at a time, for a host or a manager. When they go, the rival gains no show from it. A channel manager’s channels are off the air until you hire another; the mail names them. Talent managers are left alone.`,
+        ],
+      },
+      {
         heading: 'You go for theirs',
         body: [
           `The Hiring tab of the Staff window lists the most famous hosts on rival channels. Signing one costs ${POACH.signingMonths} months of their salary at once, and the salary itself is ${percent(POACH.salaryPremium - 1)} above the going rate. The show they leave gets worse. You can sign one host every ${POACH.cooldownDays} days.`,
           { tip: 'A famous host is worth it on a show with a big audience, where fame multiplies a lot of listeners. On a late-night show it is money burned.' },
+        ],
+      },
+      {
+        heading: 'Contracts at rivals',
+        body: [
+          `Every rival host has a contract of their own, and the list shows how many shows are left on it and the day it ends. The rival renews it again and again. You can **sign now** for the full fee: the host joins at once, but if ${HOST_CONTRACTS.noticeDays} shows or more are left, the rival sues you in ${percent(LEGAL.contract.rivalSueChance)} of cases ([[lawsuits]]). Or you can **wait**: you pay ${percent(POACH.waitFeeShare)} of the signing fee at once, the pay is fixed that day, and the host joins you the day their contract ends, with no claim. An agreement cannot be called off, and it counts as a signing for the ${POACH.cooldownDays} days between them.`,
+          'A host you agreed to sign keeps presenting for the rival until then. The agreement holds through a change of season, and when you take the rival over the host comes with the rest, at the pay you agreed.',
         ],
       },
     ],

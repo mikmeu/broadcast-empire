@@ -22,6 +22,7 @@ export const isSeasonStart = (month: number) => month % 3 === 0;
 /** Each rival channel replaces its weakest show with a new one in the same genre. A slot in `copied` (`channelId:slot`) just got a copy and is left alone. */
 export function refreshRivalShows(draft: GameState, rng: Rng, copied: ReadonlySet<string> = new Set()): void {
   for (const rival of draft.rivals) {
+    const agreed = new Set(draft.agreedHosts.filter((a) => a.rivalId === rival.id).map((a) => a.name));
     for (const channel of rival.channels) {
       // A slot that bought one of the player's shows keeps it until the deal ends (0.20.0).
       const sold = soldIn(draft, channel.id);
@@ -34,8 +35,8 @@ export function refreshRivalShows(draft: GameState, rng: Rng, copied: ReadonlySe
       const genre = channel.schedule[weakest]!.genre;
       const old = channel.schedule[weakest]!;
       const show = generateRivalShow(rng, rival.personality, genre, channel.schedule.map((s) => s.name), rivalStrength(draft));
-      // A star host (0.23.0, #413) stays when their show is replaced.
-      if (old.hostName !== '' && old.hostFame >= POACH.starFame && show.hostName !== '') {
+      // A star host (0.23.0, #413), or one you agreed to sign (0.24.0, #553), stays when their show is replaced.
+      if (old.hostName !== '' && (old.hostFame >= POACH.starFame || agreed.has(old.hostName)) && show.hostName !== '') {
         show.hostName = old.hostName;
         show.hostFame = old.hostFame;
       }

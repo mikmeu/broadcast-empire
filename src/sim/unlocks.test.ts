@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVE_REGIONS } from '../config/balance';
 import { FEATURES, UNLOCKS } from '../config/unlocks';
-import { buyLicense, createChannel, hire, placeRightsBid, research, stageEvent, startCampaign, type ActionResult } from './actions';
+import { buyLicense, createChannel, hire, placeRightsBid, planEvent, research, startCampaign, type ActionResult } from './actions';
 import { growthBot, sensibleBot } from './bots';
 import { runCheat } from './cheats';
 import { createInitialState } from './newGame';
@@ -61,7 +61,29 @@ describe('what a new company can do (Phase 12e)', () => {
     expect(canHire(s, 'manager', 'production')).toBe(true);
     expect(canHire(s, 'manager', 'sales')).toBe(false);
     const manager = s.candidates.find((c) => c.role === 'manager' && c.department && c.department !== 'production');
-    if (manager) expect(error(hire(s, manager.id))).toMatch(/opens at level/);
+    if (manager) expect(error(hire(s, manager.id))).toMatch(/open at level/);
+  });
+
+  it('opens the heads of Marketing, Sales and HR at levels 4, 6 and 9 (#511): hiring and promotion follow them, Production and R&D stay as they were', () => {
+    expect(featureOfRole('manager', 'marketing')).toBe('marketingManager');
+    expect(featureOfRole('manager', 'sales')).toBe('salesManager');
+    expect(featureOfRole('manager', 'hr')).toBe('hrManager');
+    expect(featureOfRole('manager', 'production')).toBeNull();
+    expect(featureOfRole('manager', 'research')).toBe('research');
+    // The staff of a department open before its head.
+    expect(featureOfRole('sales')).toBe('sales');
+    expect([UNLOCKS.marketingManager.level, UNLOCKS.salesManager.level, UNLOCKS.hrManager.level]).toEqual([4, 6, 9]);
+    const s = station();
+    s.unlocked = ['sales', 'marketing', 'research'];
+    for (const department of ['marketing', 'sales', 'hr'] as const) {
+      expect(canHire(s, 'manager', department), department).toBe(false);
+      const candidate = s.candidates.find((c) => c.role === 'manager' && c.department === department);
+      if (candidate) expect(error(hire(s, candidate.id))).toBe(lockedReason(featureOfRole('manager', department)!));
+      s.unlocked.push(featureOfRole('manager', department)!);
+      expect(canHire(s, 'manager', department), department).toBe(true);
+    }
+    // HR is in the pool once a month, drawn after everyone else.
+    expect(station().candidates.filter((c) => c.department === 'hr')).toHaveLength(1);
   });
 
   it('sells the first license anywhere, and until more regions open no license outside that region', () => {
@@ -83,12 +105,12 @@ describe('what a new company can do (Phase 12e)', () => {
     const s = station();
     const channel = s.channels[0]!;
     expect(error(research(s, 'stereoBroadcast' as never))).toBe(lockedReason('research'));
-    expect(error(startCampaign(s, { targetId: channel.id, audience: 'all', weeklyBudget: 2_500, weeks: 8 }))).toBe(lockedReason('marketing'));
-    expect(error(stageEvent(s, channel.id, 'concert', 'small', null))).toBe(lockedReason('events'));
+    expect(error(startCampaign(s, { name: 'Test', targetId: channel.id, medium: 'newspaperSmall', regions: ['capital'], team: [], dailyBudget: 350, weeks: 8 }))).toBe(lockedReason('marketing'));
+    expect(error(planEvent(s, { channelId: channel.id, name: 'Gig', kind: 'concert', venue: 'small', hostId: null, day: s.day + 30 }))).toBe(lockedReason('events'));
     expect(error(placeRightsBid(s, 'none', 1))).toBe(lockedReason('content'));
     // With everything open the same moves get past the lock, to whatever else stands in their way.
     const open = unlockAll(s);
-    expect(error(startCampaign(open, { targetId: channel.id, audience: 'all', weeklyBudget: 2_500, weeks: 8 }))).toMatch(/marketer/);
+    expect(error(startCampaign(open, { name: 'Test', targetId: channel.id, medium: 'newspaperSmall', regions: ['capital'], team: [], dailyBudget: 350, weeks: 8 }))).toMatch(/team/);
     expect(error(placeRightsBid(open, 'none', 1))).toMatch(/closed/);
   });
 });

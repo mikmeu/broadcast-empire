@@ -11,6 +11,7 @@ import {
   POST,
   REPUTATION_RATE,
   COMPANY_XP,
+  BUSY,
 } from '../config/balance';
 import { levelOf } from '../config/levels';
 import { addXp } from './levels';
@@ -26,18 +27,22 @@ import { eventContext, runEvents } from './events';
 import { payTrips } from './newsVans';
 import { payFlight } from './helicopter';
 import { settleBreakIns } from './breakingNews';
+import { runOwnEvents, staffEvents } from './ownEventBooking';
 import { runThemeWeeks } from './themeWeekBooking';
 import { fileLawsuits, hearLawsuits } from './legal';
 import { adReputation, unsoldShare } from './adMinutes';
 import { checkRules, checkVotes, decideComplaints } from './regulator';
 import { generateCandidates } from './generate';
+import { runAutomation } from './automation';
 import { runCampaigns } from './marketing';
 import { checkMilestones, hasMilestone } from './milestones';
 import { buildingOf, employeesWithDesk, type Desks } from './office';
 import { runMeetings, runUnrest } from './morale';
 import { conductEvents } from './conduct';
+import { runBoreOut } from './boredom';
 import { lifeEvents } from './life';
-import { resolvePoachOffers, resolvePoolOffers, rivalPoachAttempt, rivalPoolOffer } from './poaching';
+import { runHostContracts } from './hostContracts';
+import { resolvePoachOffers, resolvePoolOffers, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import { findReplacements, recruitedCandidates } from './recruiting';
 import { runDeals } from './deals';
 import { presenterOf } from './backup';
@@ -48,7 +53,9 @@ import { refreshOffers, showListeners, trackContracts, workOnRelations } from '.
 import { departmentPower, finishTraining, gainExperience } from './staff';
 import { decadeBlocker, nextDecade, researchable, techMultiplier } from './tech';
 import { openRivalServices, runStreaming } from './streaming';
-import { growFans, sellMerchandise } from './merchandise';
+import { afternoonVan, morningVan, sortGoods } from './deliveries';
+import { blackFriday } from './busySpells';
+import { growFans, sellMerchandise, shops } from './merchandise';
 import { postCoverage, runFans, runUpkeep } from './upkeep';
 import { isUnlocked } from './unlocks';
 import type { TechId } from '../config/tech';
@@ -78,7 +85,11 @@ export function tick(state: GameState): GameState {
   payTrips(draft, result, desked, eventContext(draft));
   payFlight(draft, result);
   growFans(draft, result);
+  // Deliveries (0.24.0, #523): the morning van and the sorting come before the shop sells; the afternoon van after it.
+  morningVan(draft, result);
+  sortGoods(draft, result, desked);
   sellMerchandise(draft, result, desked);
+  afternoonVan(draft, result);
   trackContracts(draft, result);
   settleBreakIns(draft, result);
   workOnRelations(draft, desked);
@@ -88,6 +99,8 @@ export function tick(state: GameState): GameState {
   runDeals(draft, result, rng);
   gainExperience(draft, rng, desked, hostsOnAir);
   finishTraining(draft, rng);
+  // An event in its last weeks gets its team and stand-ins before a social media account takes a free marketer (#568); `draft.day + 1` is the day that begins.
+  staffEvents(draft, desked, draft.day + 1);
   runCampaigns(draft, desked);
   draft.researchPoints += departmentPower(draft, 'researcher', desked);
   runUpkeep(draft, rng, desked);
@@ -111,10 +124,14 @@ export function tick(state: GameState): GameState {
   openRenewals(draft);
   runEvents(draft, rng);
   runThemeWeeks(draft);
+  runOwnEvents(draft);
   hearLawsuits(draft, desked);
   decideComplaints(draft, desked);
   resolvePoachOffers(draft);
+  runAgreedHosts(draft);
+  runHostContracts(draft);
   lifeEvents(draft);
+  runBoreOut(draft);
   conductEvents(draft);
   resolveRaises(draft);
   findReplacements(draft, desked);
@@ -127,6 +144,8 @@ export function tick(state: GameState): GameState {
     if (draft.streaming) draft.streaming.weekAgo = draft.streaming.subscribers;
     refreshOffers(draft, rng, desked);
   }
+  // The managers who automate work after the day has turned and the Monday offers are in (0.24.0, #511).
+  runAutomation(draft);
   if (isFirstOfMonth(draft.day)) {
     settleMonth(draft, dueBeforeBills);
     const { year, month } = toCalendarDate(draft.day);
@@ -144,12 +163,14 @@ export function tick(state: GameState): GameState {
     updateRivalry(draft);
     if (month % 3 === 2) planRivalMoves(draft);
     rivalPoachAttempt(draft, rng);
+    rivalManagerOffer(draft);
     rivalPoolOffer(draft);
     runAwards(draft, rng);
     openRivalServices(draft);
     monthInTheBlack(draft);
   }
 
+  announceBusySpell(draft);
   checkMilestones(draft);
   unlockFloors(draft);
   announceResearch(draft, inReach, decadeWasReady);
@@ -165,6 +186,24 @@ export function advance(state: GameState, days: number): GameState {
   let next = state;
   for (let i = 0; i < days; i++) next = tick(next);
   return next;
+}
+
+/** A mail a week before Black Friday and one on the day (0.24.0, #524), with Merchandise unlocked and a gift shop that works. */
+function announceBusySpell(draft: GameState): void {
+  const ahead = blackFriday(toCalendarDate(draft.day).year) - draft.day;
+  if (ahead !== BUSY.warnDays && ahead !== 0) return;
+  if (!isUnlocked(draft, 'merchandise') || shops(draft).length === 0) return;
+  addMessage(
+    draft,
+    'info',
+    ahead === 0
+      ? 'It is Black Friday. Until Christmas Day fans want about twice as much from the gift shop.'
+      : 'Black Friday is in a week. Until Christmas Day fans will want about twice as much from the gift shop. Boxes you buy take a day or more to reach the shelves.',
+    'routine',
+    undefined,
+    'sales',
+    'salesReports',
+  );
 }
 
 /** The next decade can be opened today, in time and in points. */

@@ -5,6 +5,7 @@ import { DAY_BEATS, peopleAt, showsOnAir, slotAt, whereabouts } from '../office/
 import { buildRoom, placeFurniture, sellFurniture, setRoomType, type ActionResult } from './actions';
 import { addMissingEquipment, autoPlaceFurniture, rentRoom } from './fixtures';
 import { studioLevel } from './broadcast';
+import { withEveryCable } from './control';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
@@ -127,7 +128,8 @@ describe('control rooms (Phase 8b)', () => {
     const beside = buildRoom(sellAll(before, studio, 'mixingDesk'), { floor: 2, x: 4, y: 0, w: 3, h: 5, door: { x: 5.5, z: 5 }, type: 'controlRoom' });
     const control = String(beside.ok && beside.id);
     const s = ok(autoPlaceFurniture(ok(beside), control, 'audioMixer'));
-    return { before, s, control };
+    // The studio goes through the mixer next door: its cables are drawn (#516).
+    return { before, s: withEveryCable(s), control };
   }
 
   it('a studio with its desk next door works a little better, and its equipment still counts', () => {

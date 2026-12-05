@@ -1,4 +1,4 @@
-import { ACTIVE_REGIONS, START_YEAR, type Difficulty } from '../config/balance';
+import { ACTIVE_REGIONS, AUTOMATION, START_YEAR, type Difficulty } from '../config/balance';
 import { startingMoney } from './difficulty';
 import { cleanLook, defaultLook, isLook, type Look } from '../config/looks';
 import { buildingFor } from '../config/office';
@@ -64,6 +64,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     decadeReached: 1970,
     reputation: 0,
     rooms: [],
+    wires: [],
     employees: [],
     candidates: [],
     licenses: [],
@@ -77,6 +78,8 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     studioLets: [],
     campaigns: [],
     promotion: {},
+    campaignHistory: [],
+    record: { merchSold: 0, lawsuitsSettled: 0, eventsHeld: 0, campaignMedia: [], managersHired: [], suedRival: false, coachings: 0, gradeUps: [] },
     loan: null,
     floorsUnlocked: 1,
     licensesIssued: initialIssued(0),
@@ -90,6 +93,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     rightsAuctions: [],
     eventRights: [],
     themeWeeks: [],
+    ownEvents: [],
     vans: [],
     helicopter: null,
     breakingNews: { stories: [], told: [], breakIns: [] },
@@ -114,6 +118,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     mailOff: [],
     todos: [],
     nextTodoId: 1,
+    merch: { items: [], deliveries: { ordered: [], unsorted: [], parcels: [] } },
     negativeMonths: 0,
     bailedOut: false,
     bankrupt: false,
@@ -129,9 +134,12 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     grace: {},
     streaming: null,
     lawsuits: [],
+    contractClaims: [],
+    agreedHosts: [],
     levelUps: { count: 0, raise: 0, name: null },
     complaints: [],
     flexWorkers: [],
+    automation: { sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget },
     modFurniture: {},
     // The game's own copy: nothing that happens to the map in the folder (or to the list the form holds) reaches it.
     customMap: setup.customMap ? structuredClone(setup.customMap) : null,

@@ -3,16 +3,26 @@
 
 import { furnitureSpec, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, plotsOf, type FurnitureType, type RoomType } from '../config/office';
 import type { TechId } from '../config/tech';
-import { buildRoom, placeFurniture, type ActionResult } from './actions';
+import { buildRoom, hire, placeFurniture, type ActionResult } from './actions';
+import { withEveryCable } from './control';
 import { spend } from './economy';
-import { buildingOf, controlRoomOf, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
+import { buildingOf, controlRoomOf, deskFor, deskRoomFor, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
 import { buildCost, proposeBeside, proposeRoom, roomError } from './rooms';
-import type { GameState } from './state';
+import type { GameState, OwnEvent } from './state';
 
 const fail = (error: string): ActionResult => ({ ok: false, error });
 
 /** The company with technologies researched, for the tests of what only they allow: a job, a news van, a TV format (#207). */
 export const withTechs = (state: GameState, ...ids: TechId[]): GameState => ({ ...state, techs: [...new Set([...state.techs, ...ids])] });
+
+/**
+ * The company with every host's contract taken away (0.24.0, #550): for a test that jumps in time or plays a year or more of hosts without
+ * renewing them, and is about something else. A host without a contract is signed for good.
+ */
+export function withoutContracts<T extends GameState>(state: T): T {
+  for (const e of state.employees) delete e.contract;
+  return state;
+}
 
 /** The id of a room of a kind, for tests that look up what a bot built: the first of that kind, or the `nth` after it. */
 export function roomOfKind(state: GameState, type: RoomType, nth = 0): string {
@@ -113,7 +123,8 @@ export function addMissingEquipment(state: GameState, roomId: string): ActionRes
     if (!result.ok) return result;
     next = result.state;
   }
-  return { ok: true, state: next };
+  // The cables are drawn too (0.24.0, #516): a test that is not about cables keeps its stations on the air.
+  return { ok: true, state: withEveryCable(next) };
 }
 
 /** The letters at which the companies of older games had their rooms, by kind, in the order they were taken. */
@@ -142,7 +153,9 @@ export function onLetteredPlan(state: GameState): GameState {
   }
   for (const show of s.shows) if (show.studioId) show.studioId = letters.get(show.studioId) ?? show.studioId;
   for (const employee of s.employees) if (employee.location) employee.location = letters.get(employee.location) ?? employee.location;
-  return s;
+  // The rooms have other ids now, so the cables are drawn again (0.24.0, #516).
+  s.wires = [];
+  return withEveryCable(s);
 }
 
 /**
@@ -168,7 +181,7 @@ export function setUpMasterControl(state: GameState): ActionResult {
     draft.employees.push({ id, name: 'Test Technician', role: 'technician', skill: 50, salary: 1_500, specialties: [], fame: 0, department: null, hiredOn: draft.day, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null });
     s = draft;
   }
-  return { ok: true, state: s };
+  return { ok: true, state: withEveryCable(s) };
 }
 
 /**
@@ -184,4 +197,60 @@ export function setUpPostRoom(state: GameState): ActionResult {
   if (!built.ok) return built;
   const equipped = addMissingEquipment(built.state, built.id!);
   return equipped.ok ? { ...equipped, id: built.id } : equipped;
+}
+
+/**
+ * Hires a marketing team for an event (#568), each with a desk: a senior, a medior and a junior of the given skills (an average of 60 by default,
+ * which brings 4% more than the standard). Throws if a desk can't be placed.
+ */
+export function withEventTeam(state: GameState, skills: { senior: number; medior: number; junior: number } = { senior: 85, medior: 60, junior: 35 }): GameState {
+  let s = structuredClone(state);
+  for (const seniority of ['senior', 'medior', 'junior'] as const) {
+    const id = `p-team-${seniority}-${s.nextId++}`;
+    s.candidates.push({ id, name: `Team ${seniority}`, role: 'marketing', skill: skills[seniority], salary: 2_000, specialties: [], fame: 0, department: null, seniority });
+    const hired = hire(s, id);
+    if (!hired.ok) throw new Error(hired.error);
+    let next = hired.state;
+    let placed = autoPlaceFurniture(next, next.rooms.find((r) => r.type === deskRoomFor('marketing'))!.roomId, deskFor('marketing'));
+    // A second team: its office is full, so another is built.
+    for (let floor = 1; !placed.ok && floor <= next.floorsUnlocked; floor++) {
+      const plan = proposeRoom(next, floor, deskRoomFor('marketing'));
+      const built = plan ? buildRoom(next, { ...plan, type: deskRoomFor('marketing') }) : null;
+      if (built?.ok) {
+        next = built.state;
+        placed = autoPlaceFurniture(next, built.id!, deskFor('marketing'));
+      }
+    }
+    if (!placed.ok) throw new Error(placed.error);
+    s = placed.state;
+  }
+  return s;
+}
+
+/** An event of the player's, held by default, for a test to put in `state.ownEvents` (#535). */
+export const ownEventFixture = (over: Partial<OwnEvent> = {}): OwnEvent => ({
+  id: 'ev-test', name: 'Test Concert', kind: 'concert', channelId: 'ch1', channelName: 'Test', venue: 'small', venueName: 'a small venue', hostId: null, broadcastOn: null, broadcastName: null, day: 0,
+  regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'held', result: null, review: null, team: null, ...over,
+});
+
+/**
+ * What an event hall needs for its audience (#538), put in for a test: `bars` and `stalls` in the hall, and a toilet room on its floor with `toilets`
+ * toilets (two come with the room's checklist). The toilets are built only when there are any to build.
+ */
+export function stockHall(state: GameState, hallId: string, { bars = 0, stalls = 0, toilets = 0 }: { bars?: number; stalls?: number; toilets?: number }): GameState {
+  const need = (result: ActionResult): GameState => {
+    if (!result.ok) throw new Error(result.error);
+    return result.state;
+  };
+  let next = state;
+  for (let n = 0; n < bars; n++) next = need(autoPlaceFurniture(next, hallId, 'eventBar'));
+  for (let n = 0; n < stalls; n++) next = need(autoPlaceFurniture(next, hallId, 'foodStall'));
+  if (toilets > 0) {
+    const floor = findRoom(next, hallId)!.floor;
+    const built = buildRoom(next, { ...proposeRoom(next, floor, 'toilets')!, type: 'toilets' });
+    if (!built.ok) throw new Error(built.error);
+    next = need(addMissingEquipment(built.state, built.id!));
+    for (let n = 2; n < toilets; n++) next = need(autoPlaceFurniture(next, built.id!, 'toilet'));
+  }
+  return next;
 }

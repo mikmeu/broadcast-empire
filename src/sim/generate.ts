@@ -1,9 +1,10 @@
-import { CALL_AGENT_CANDIDATES, CANDIDATE_POOL, CLERK_CANDIDATES, COOK_CANDIDATES, EDITOR_CANDIDATES, ENGINEER_CANDIDATES, GUARD_CANDIDATES, JOURNALIST_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, OPENING_SHOWS, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, RIVAL_DIFFICULTY, RIVAL_ERA, RIVAL_QUALITY_CAP, RIVALRY, TV_HOST_CANDIDATES, RIVAL_START_REPUTATION, SCHEDULER_CANDIDATES, SKILL_RANGE, START_YEAR, TALENT_MANAGER_CANDIDATES, WRITER_CANDIDATES } from '../config/balance';
+import { CALL_AGENT_CANDIDATES, CANDIDATE_POOL, CLERK_CANDIDATES, COOK_CANDIDATES, EDITOR_CANDIDATES, ENGINEER_CANDIDATES, GUARD_CANDIDATES, HR_CANDIDATES, JOURNALIST_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, OPENING_SHOWS, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, RIVAL_DIFFICULTY, RIVAL_ERA, RIVAL_QUALITY_CAP, RIVALRY, TV_HOST_CANDIDATES, RIVAL_START_REPUTATION, SCHEDULER_CANDIDATES, SKILL_RANGE, START_YEAR, TALENT_MANAGER_CANDIDATES, WRITER_CANDIDATES } from '../config/balance';
 import { GENRES, getGenre, hasHost, type GenreId } from '../config/genres';
 import { LOGO_COLORS } from '../config/names';
 import { PERSONALITIES, type Personality, type RivalChannelSpec } from '../config/rivals';
 import type { Medium, RegionId } from '../config/world';
 import { hostAsking, salaryFor } from './economy';
+import { goingRate, wantedSeniority } from './grades';
 import { toCalendarDate } from './calendar';
 import { birthFor } from './life';
 import { staggeredExpiry } from './licenses';
@@ -64,17 +65,20 @@ export function generatePerson(draft: GameState, rng: Rng, role: Role, year: num
     specialties.splice(0, specialties.length, ...(hosted.length > 0 ? hosted : [available.find(hasHost)!.id]));
   }
   const personId = id ?? newId(draft, 'p');
+  // They come at the grade their skill wants, and ask what it pays (0.24.0, #558). No random number is drawn for it.
+  const seniority = wantedSeniority({ role, skill });
   return {
     id: personId,
     name: personName(rng),
     role,
     skill,
-    salary: isHost ? hostAsking(draft, skill, fame) : salaryFor(role, skill, fame, draft),
+    salary: isHost ? hostAsking(draft, skill, fame) : seniority ? goingRate({ role, skill, fame, seniority }, draft) : salaryFor(role, skill, fame, draft),
     specialties,
     fame,
     department: role === 'manager' ? rng.pick(DEPARTMENTS) : null,
     // Their age comes from a hash of their id, not from the game's stream, so seeded games stay the same (0.20.0).
     bornOn: birthFor(draft, personId),
+    ...(seniority && { seniority }),
   };
 }
 
@@ -130,6 +134,8 @@ export function generateCandidates(draft: GameState, rng: Rng, year: number, ope
     const medium = role === 'host' && hostMedia.length > 1 ? side.pick(hostMedia) : (hostMedia[0] ?? 'radio');
     people.push(generatePerson(draft, side, role, year, medium, `p${draft.nextId}x${i}`, 2));
   }
+  // The head of HR (0.24.0, #511) comes last of all, so that nobody drawn before is any different.
+  for (let i = 0; i < HR_CANDIDATES; i++) people.push({ ...generatePerson(draft, side, 'manager', year, 'radio', `p${draft.nextId}h${i}`), department: 'hr' });
   return people.map((p) => ({ ...p, foundFor: null }));
 }
 

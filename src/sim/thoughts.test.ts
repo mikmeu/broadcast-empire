@@ -15,6 +15,8 @@ function station(): GameState {
   const s = structuredClone(unlockAll(sensibleBot(createInitialState(1))));
   s.employees = s.employees.filter((e) => !['cleaner', 'technician', 'maintenance', 'cook'].includes(e.role));
   s.rooms = s.rooms.filter((r) => r.type !== 'canteen');
+  // The company has 11 staff on its first day: a bin and two plants in every room, so that none is bare (#515).
+  for (const room of s.rooms) for (const type of ['bin', 'planter', 'planter'] as const) room.furniture.push({ id: `f-${room.roomId}-${room.furniture.length}`, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
   return s;
 }
 
@@ -86,6 +88,50 @@ describe('thoughts', () => {
     findRoom(s, OFFICE)!.cleanliness = 0;
     expect(thoughtTally(s).find((t) => t.kind === 'dirt')?.count).toBeGreaterThan(0);
   });
+
+  describe('bare rooms and a team somewhere else (#515)', () => {
+    /** A company of 12 with a bare office: nothing in it but the workstations. */
+    function bare(): GameState {
+      const s = station();
+      while (s.employees.length < 12) add(s, 'cleaner');
+      const office = findRoom(s, OFFICE)!;
+      office.furniture = office.furniture.filter((f) => f.type !== 'bin' && f.type !== 'planter');
+      return s;
+    }
+
+    it('say that the room is dreadful, by its name, and stop saying it when it has a bin and plants', () => {
+      const s = bare();
+      const worker = s.employees.find((e) => e.role === 'production')!;
+      const said = thoughtsOf(s, worker).find((t) => t.kind === 'bare');
+      expect(said?.tone).toBe('bad');
+      expect(said?.text).toContain(findRoom(s, OFFICE)!.name);
+      expect(said?.text).toMatch(/dreadful|bare/i);
+      const furnished = structuredClone(s);
+      for (const type of ['bin', 'planter', 'planter'] as const) furnished.rooms.find((r) => r.roomId === OFFICE)!.furniture.push({ id: `f-${type}-${furnished.rooms.length}-${Math.random()}`, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+      expect(kinds(furnished, worker)).not.toContain('bare');
+    });
+
+    it('name what is missing: the bin alone, or the plants alone', () => {
+      const s = bare();
+      const worker = s.employees.find((e) => e.role === 'production')!;
+      const room = findRoom(s, OFFICE)!;
+      const piece = (type: 'bin' | 'planter') => ({ id: `f-${type}-${room.furniture.length}`, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+      room.furniture.push(piece('planter'), { ...piece('planter'), id: 'f-planter-2' });
+      expect(thoughtsOf(s, worker).find((t) => t.kind === 'bare')?.text).toMatch(/throw anything away|bin/);
+      room.furniture = room.furniture.filter((f) => f.type !== 'planter');
+      room.furniture.push(piece('bin'));
+      expect(thoughtsOf(s, worker).find((t) => t.kind === 'bare')?.text).toMatch(/plant|bare/);
+    });
+
+    it('are counted across the company, and said by nobody in a company under 10', () => {
+      const s = bare();
+      expect(thoughtTally(s).find((t) => t.kind === 'bare')?.count).toBeGreaterThan(0);
+      const small = bare();
+      small.employees = small.employees.slice(0, 9);
+      expect(small.employees.length).toBeLessThan(10);
+      expect(thoughtTally(small).find((t) => t.kind === 'bare')).toBeUndefined();
+    });
+  });
 });
 
 describe('the parts of morale', () => {
@@ -96,7 +142,7 @@ describe('the parts of morale', () => {
     const desked = employeesWithDesk(s);
     for (const e of s.employees) {
       const p = moraleParts(s, e, desked);
-      const sum = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + p.comfort + p.canteenComfort - p.dirt - p.issue - p.fans;
+      const sum = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + p.comfort + p.canteenComfort - p.dirt - p.bare - p.apart - p.issue - p.fans;
       expect(moraleTarget(s, e, desked)).toBeCloseTo(Math.max(0, Math.min(100, sum)));
     }
   });

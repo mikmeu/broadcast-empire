@@ -15,6 +15,8 @@ const BOOSTS: Record<string, unknown> = {
   flipChart: { kind: 'meetingMorale', amount: DECOR.flipChart },
   calendar: { kind: 'skill', role: 'production', amount: DECOR.calendar },
   salesChart: { kind: 'skill', role: 'sales', amount: DECOR.salesChart },
+  campaignBoard: { kind: 'skill', role: 'marketing', amount: DECOR.campaignBoard },
+  researchBoard: { kind: 'skill', role: 'researcher', amount: DECOR.researchBoard },
   printer: { kind: 'campaignCost', amount: DECOR.printer },
   bin: { kind: 'dirt', amount: DECOR.bin },
   dishwasher: { kind: 'dirt', amount: DECOR.dishwasher, roomType: 'canteen' },
@@ -28,8 +30,8 @@ afterEach(() => {
 });
 
 describe('furniture as data (0.21.0)', () => {
-  it('has 75 built-in pieces, and only the eight decor pieces carry boosts, each equal to its DECOR number', () => {
-    expect(furnitureTypes()).toHaveLength(75);
+  it('has 79 built-in pieces, and only the ten decor pieces carry boosts, each equal to its DECOR number', () => {
+    expect(furnitureTypes()).toHaveLength(79);
     for (const type of Object.keys(FURNITURE) as BuiltInFurniture[]) {
       expect(furnitureSpec(type).boosts, type).toEqual(type in BOOSTS ? [BOOSTS[type]] : undefined);
     }
@@ -37,7 +39,7 @@ describe('furniture as data (0.21.0)', () => {
 
   it('adds a piece with registerFurniture, and its boost slows dirt exactly like a bin', () => {
     registerFurniture('mod:testBin', testBin);
-    expect(furnitureTypes()).toHaveLength(76);
+    expect(furnitureTypes()).toHaveLength(80);
     expect(furnitureSpec('mod:testBin').name).toBe('Test bin');
     expect(dirtFactor(room('office', 'mod:testBin'))).toBe(dirtFactor(room('office', 'bin')));
     expect(dirtFactor(room('office', 'mod:testBin'))).toBe(1 - DECOR.bin);

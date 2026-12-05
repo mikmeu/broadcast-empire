@@ -63,12 +63,14 @@ export const firstDirection = (sort: StaffSort): SortDirection => (sort === 'nam
 /** Whether something about someone asks for the player's attention: no desk, no show, no channel, an offer from a rival, or away with nobody in their place. */
 export function needsAttention(game: GameState, employee: Employee): boolean {
   if (awayWithoutTemp(game, employee) && !standInFor(game, employee)) return true;
+  if (employee.quitting) return true;
   if (needsDesk(employee.role) && !employeesWithDesk(game).has(employee.id)) return true;
   if (employee.role === 'channelManager') return !game.channels.some((c) => c.managerId === employee.id);
+  if (employee.role === 'engineer') return !game.channels.some((c) => c.engineerId === employee.id);
   if (employee.role === 'host')
     return (
       isUnsafe(employee) ||
-      (showLoad(game, employee.id) === 0 && employee.talentUntil == null) ||
+      (showLoad(game, employee.id) === 0 && employee.talentUntil == null && !employee.contract?.held) ||
       game.poachOffers.some((offer) => offer.hostId === employee.id) ||
       game.awards.raises.some((request) => request.hostId === employee.id) ||
       employee.leaving !== null

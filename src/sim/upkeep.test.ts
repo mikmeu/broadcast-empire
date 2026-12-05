@@ -11,7 +11,7 @@ import { employeesWithDesk, findRoom, isManager } from './office';
 import { departmentPower } from './staff';
 import type { Employee, GameState, Role } from './state';
 import { tick } from './tick';
-import { canteenCoverage, cleanlinessFactor, moraleFactor, moraleTarget, technicianTitle, upkeepLoad } from './upkeep';
+import { bareCost, canteenCoverage, cleanlinessFactor, moraleFactor, moraleTarget, technicianTitle, upkeepLoad } from './upkeep';
 
 function ok(result: ActionResult): GameState {
   if (!result.ok) throw new Error(result.error);
@@ -79,6 +79,41 @@ describe('cleanliness', () => {
     room(s, OFFICE).cleanliness = CLEANLINESS.warnBelow + 0.1;
     const next = days(s, 3);
     expect(next.messages.filter((m) => /Office 1 is getting dirty/.test(m.text))).toHaveLength(1);
+  });
+});
+
+describe('support staff spread out (#513)', () => {
+  const dirtied = (cleaners: number, levels: number[]) => {
+    const s = station();
+    levels.forEach((level, i) => (s.rooms[i]!.cleanliness = level));
+    const people = Array.from({ length: cleaners }, () => add(s, 'cleaner'));
+    const next = tick(s);
+    const ids = people.map((p) => next.employees.find((e) => e.id === p.id)!.location);
+    return { ids, rooms: s.rooms.slice(0, levels.length).map((r) => r.roomId) };
+  };
+
+  it('three cleaners go to three different rooms, the first to the dirtiest', () => {
+    const { ids, rooms } = dirtied(3, [50, 20, 30]);
+    expect(ids).toEqual([rooms[1], rooms[2], rooms[0]]);
+  });
+
+  it('more cleaners than rooms double up evenly, the worst room first', () => {
+    const count = station().rooms.length;
+    const { ids, rooms } = dirtied(count + 1, Array.from({ length: count }, (_, i) => 20 + i));
+    expect(new Set(ids.slice(0, count)).size).toBe(count);
+    expect(ids[0]).toBe(rooms[0]);
+    expect(ids[count]).toBe(rooms[0]);
+  });
+
+  it('technicians spread over the rooms with worn items, once per room', () => {
+    const s = station();
+    const worn = s.rooms.find((r) => r.furniture.length > 0)!;
+    worn.furniture.forEach((f) => (f.condition = 10));
+    const people = [add(s, 'technician'), add(s, 'technician')];
+    const next = tick(s);
+    const places = people.map((p) => next.employees.find((e) => e.id === p.id)!.location);
+    // Worn items in one room count as one room: the two technicians do not both stand in it.
+    expect(places.filter((p) => p === worn.roomId).length).toBeLessThanOrEqual(1);
   });
 });
 
@@ -167,7 +202,8 @@ describe('building issues', () => {
     for (const r of clean.rooms) r.cleanliness = 100;
     const desked = employeesWithDesk(clean);
     const affected = clean.employees.find((e) => (e.role === 'host' ? clean.shows.some((x) => x.hostId === e.id && x.studioId === faulty.roomId) : desked.get(e.id)?.roomId === faulty.roomId))!;
-    expect(moraleTarget(clean, affected, desked)).toBe(MORALE.neutral - MORALE.issuePenalty);
+    // The station has 11 staff, so a room with no bin and no plants costs morale too (#515).
+    expect(moraleTarget(clean, affected, desked)).toBe(MORALE.neutral - MORALE.issuePenalty - bareCost(faulty));
     expect(days(s, 30).rooms.find((r) => r.roomId === faulty.roomId)!.issue).not.toBeNull();
   });
 
@@ -193,8 +229,10 @@ describe('morale and the canteen', () => {
     const s = station();
     room(s, OFFICE).cleanliness = 0;
     const worker = s.employees.find((e) => e.role === 'production')!;
-    expect(moraleTarget(s, worker, employeesWithDesk(s))).toBe(MORALE.neutral - MORALE.dirtPenalty);
-    expect(tick(s).employees.find((e) => e.id === worker.id)!.morale).toBeCloseTo(MORALE.neutral - MORALE.dirtPenalty * MORALE.rate);
+    // The station has 11 staff, so a room with no bin and no plants costs morale too (#515).
+    const lost = MORALE.dirtPenalty + bareCost(room(s, OFFICE));
+    expect(moraleTarget(s, worker, employeesWithDesk(s))).toBe(MORALE.neutral - lost);
+    expect(tick(s).employees.find((e) => e.id === worker.id)!.morale).toBeCloseTo(MORALE.neutral - lost * MORALE.rate);
   });
 
   it('a canteen with a seat for everyone raises morale, and needs everything on its checklist', () => {
@@ -206,7 +244,7 @@ describe('morale and the canteen', () => {
     s = ok(autoPlaceFurniture(s, 'G', 'canteenTable'));
     expect(canteenCoverage(s)).toBe(1);
     const worker = s.employees.find((e) => e.role === 'production')!;
-    expect(moraleTarget(s, worker, employeesWithDesk(s))).toBe(MORALE.neutral + MORALE.canteenBonus);
+    expect(moraleTarget(s, worker, employeesWithDesk(s))).toBe(MORALE.neutral + MORALE.canteenBonus - bareCost(room(s, OFFICE)));
     room(s, 'G').cleanliness = 0;
     expect(canteenCoverage(s)).toBe(0);
   });

@@ -8,7 +8,7 @@ import type { Employee, GameState, Show, Person } from './state';
 import { tick, advance } from './tick';
 import { getGenre, hasHost, GENRES } from '../config/genres';
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
-import { buildRoom, hire, type ActionResult, createShow } from './actions';
+import { buildRoom, hire, type ActionResult, createShow, setChannelEngineer, closeChannel, fire } from './actions';
 import { addMissingEquipment, autoPlaceFurniture, withoutRecordRooms } from './fixtures';
 import { proposeRoom } from './rooms';
 import { unlockAll } from './unlocks';
@@ -80,6 +80,9 @@ function room(state: GameState, type: RoomType, ...extra: FurnitureType[]): Game
   return Object.assign(s, { lastId: id });
 }
 
+/** The radio station that has a produced show on its schedule. */
+const producedStation = (s: GameState) => s.channels.find((c) => c.medium === 'radio' && c.schedule.some((id) => id && isEngineered(getGenre(s.shows.find((x) => x.id === id)!.genre))))!;
+
 describe('version 0.15.0', () => {
   describe('audio engineers (R47)', () => {
     it('make the radio shows they look after wear more slowly', () => {
@@ -89,9 +92,15 @@ describe('version 0.15.0', () => {
       const engineer = s.lastId!;
       const desked = employeesWithDesk(s);
       expect(desked.has(engineer)).toBe(true);
+      // Nobody is placed on a station by themselves (#512).
+      expect(engineeredShows(s, desked).size).toBe(0);
+      const channel = producedStation(s);
+      s = ok(setChannelEngineer(s, channel.id, engineer));
       const looked = engineeredShows(s, desked);
-      const radio = s.shows.filter((x) => isEngineered(getGenre(x.genre)) && s.channels.some((c) => c.schedule.includes(x.id)));
-      expect(looked.size).toBe(Math.min(ENGINEERS.showsEach, radio.length));
+      // All the produced radio shows on the station, not only some of them.
+      const produced = new Set(channel.schedule.filter((id) => id && isEngineered(getGenre(s.shows.find((x) => x.id === id)!.genre))));
+      expect(produced.size).toBeGreaterThan(0);
+      expect(new Set(looked.keys())).toEqual(produced);
       const [showId, { slower }] = [...looked][0]!;
       expect(slower).toBeGreaterThan(0);
       expect(slower).toBeLessThanOrEqual(ENGINEERS.slower);
@@ -99,16 +108,67 @@ describe('version 0.15.0', () => {
       const fresh = (x: GameState) => x.shows.find((y) => y.id === showId)!.freshness;
       const lost = fresh(s) - fresh(tick(s));
       expect(lost).toBeCloseTo(FRESHNESS_DECAY * (1 - slower), 6);
-      // The shows with the most listeners first.
-      const heard = new Map<string, number>();
-      for (const slot of s.lastDay!.channels.filter((c) => c.isPlayer).flatMap((c) => c.slots)) if (slot.showId) heard.set(slot.showId, Math.max(heard.get(slot.showId) ?? 0, slot.listeners));
-      const least = Math.min(...[...looked.keys()].map((id) => heard.get(id) ?? 0));
-      expect(radio.filter((x) => !looked.has(x.id)).every((x) => (heard.get(x.id) ?? 0) <= least)).toBe(true);
     });
 
     it('do nothing without an audio desk', () => {
-      const s = hirePerson(station(), { role: 'engineer' });
+      let s = hirePerson(station(), { role: 'engineer' });
+      s = ok(setChannelEngineer(s, producedStation(s).id, s.lastId!));
       expect(engineeredShows(s, employeesWithDesk(s)).size).toBe(0);
+    });
+
+    it('do nothing on no station (#512)', () => {
+      let s = room(station(), 'audioRoom');
+      s = hirePerson(s, { role: 'engineer' });
+      expect(engineeredShows(s, employeesWithDesk(s)).size).toBe(0);
+    });
+
+    describe('are put on one radio station (#512)', () => {
+      it('refuses a TV channel, anyone but an engineer and an engineer of another station', () => {
+        let s = hirePerson(station(), { role: 'engineer' });
+        const engineer = s.lastId!;
+        const [one, two] = [producedStation(s), { ...producedStation(s), id: 'c-second' }];
+        const tv = { ...one, id: 'c-tv', medium: 'tv' as const };
+        s.channels.push(two, tv);
+        expect(setChannelEngineer(s, 'c-tv', engineer).ok).toBe(false);
+        expect(setChannelEngineer(s, one.id, s.employees.find((e) => e.role !== 'engineer')!.id).ok).toBe(false);
+        s = ok(setChannelEngineer(s, one.id, engineer));
+        expect(setChannelEngineer(s, 'c-second', engineer).ok).toBe(false);
+        // Pressing again takes them off.
+        s = ok(setChannelEngineer(s, one.id, null));
+        expect(s.channels.find((c) => c.id === one.id)!.engineerId).toBeNull();
+        expect(setChannelEngineer(s, 'c-second', engineer).ok).toBe(true);
+      });
+
+      it('are freed when fired or when the station closes', () => {
+        let s = hirePerson(station(), { role: 'engineer' });
+        const engineer = s.lastId!;
+        const channel = producedStation(s);
+        s = ok(setChannelEngineer(s, channel.id, engineer));
+        const fired = ok(fire(s, engineer));
+        expect(fired.channels.find((c) => c.id === channel.id)!.engineerId).toBeNull();
+        const closed = ok(closeChannel(s, channel.id));
+        expect(closed.employees.find((e) => e.id === engineer)).toBeDefined();
+        expect(closed.channels.some((c) => c.engineerId === engineer)).toBe(false);
+      });
+
+      it('give a show on two stations the better engineer', () => {
+        let s = room(room(station(), 'audioRoom'), 'audioRoom');
+        s = hirePerson(s, { role: 'engineer', skill: 40 });
+        const weak = s.lastId!;
+        s = hirePerson(s, { role: 'engineer', skill: 90 });
+        const good = s.lastId!;
+        const desked = employeesWithDesk(s);
+        expect(desked.has(weak) && desked.has(good)).toBe(true);
+        const first = producedStation(s);
+        const showId = first.schedule.find((id) => id && isEngineered(getGenre(s.shows.find((x) => x.id === id)!.genre)))!;
+        s.channels.push({ ...structuredClone(first), id: 'c-second', engineerId: null });
+        s = ok(setChannelEngineer(s, first.id, weak));
+        s = ok(setChannelEngineer(s, 'c-second', good));
+        expect(engineeredShows(s, desked).get(showId)!.engineerId).toBe(good);
+        // On a tie the first station's engineer keeps it.
+        s.employees.find((e) => e.id === weak)!.skill = 90;
+        expect(engineeredShows(s, desked).get(showId)!.engineerId).toBe(weak);
+      });
     });
   });
 });
@@ -151,8 +211,9 @@ describe('version 0.16.0', () => {
     let s = room(station(), 'audioRoom');
     const audio = s.lastId!;
     s = hirePerson(s, { role: 'engineer', skill: 60 });
+    s = ok(setChannelEngineer(s, producedStation(s).id, s.lastId!));
     s = tick(s);
-    const show = s.shows.find((x) => getGenre(x.genre).medium === 'radio' && x.studioId)!;
+    const show = s.shows.find((x) => getGenre(x.genre).medium === 'radio' && x.studioId && producedStation(s).schedule.includes(x.id) && isEngineered(getGenre(x.genre)))!;
     const before = showQuality(s, show);
     expect(before.recorded).toBe(1);
     s = ok(autoPlaceFurniture(s, audio, 'recordingBooth'));
@@ -199,7 +260,8 @@ function room(state: GameState, type: RoomType, ...extra: FurnitureType[]): Game
 
 /** A writers' room with places for `n` writers, and `n` writers of this skill at them. Their ids are `writers`. */
 function writers(state: GameState, n: number, skill = 80): GameState & { writers: string[] } {
-  let s = room(state, 'writersRoom', ...Array<FurnitureType>(n).fill('writingDesk'));
+  // The checklist already places the first place.
+  let s = room(state, 'writersRoom', ...Array<FurnitureType>(Math.max(0, n - 1)).fill('writingDesk'));
   const ids: string[] = [];
   for (let i = 0; i < n; i++) {
     s = hirePerson(s, { role: 'writer', skill });
@@ -248,7 +310,7 @@ describe('version 0.14.0', () => {
       // They take no number from the game's counter, and their ids are their own.
       expect(pool.filter((p) => p.role === 'editor')).toHaveLength(EDITOR_CANDIDATES);
       // (Nor do the audio engineers, cooks and clerks of 0.15.0, drawn after them, the talent managers of 0.18.0 and the recruiters of 0.17.0.)
-      const side = pool.filter((p) => ['writer', 'editor', 'engineer', 'cook', 'clerk', 'talentManager', 'recruiter', 'scheduler', 'guard', 'lawyer', 'callAgent', 'journalist', 'meteorologist', 'psychologist'].includes(p.role)).length;
+      const side = pool.filter((p) => ['writer', 'editor', 'engineer', 'cook', 'clerk', 'talentManager', 'recruiter', 'scheduler', 'guard', 'lawyer', 'callAgent', 'journalist', 'meteorologist', 'psychologist'].includes(p.role) || p.department === 'hr').length;
       expect(s.nextId - before).toBe(pool.length - side);
       expect(new Set(pool.map((p) => p.id)).size).toBe(pool.length);
       // Nobody in the pool is best at a genre that has no host.
