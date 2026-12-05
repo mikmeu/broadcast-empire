@@ -20,7 +20,7 @@ describe('the 20 pieces', () => {
 
   it('keep the places for people the game relies on', () => {
     for (const [type, n] of Object.entries(spotsOf)) expect(FURNITURE_ASSETS[type as keyof typeof FURNITURE_ASSETS].spots, type).toHaveLength(n);
-    for (const type of ['dresser', 'flipChart', 'onAirLight', 'printer', 'salesChart', 'shelving'] as const) expect(FURNITURE_ASSETS[type].spots, type).toBeUndefined();
+    for (const type of ['campaignBoard', 'dresser', 'flipChart', 'onAirLight', 'printer', 'researchBoard', 'salesChart', 'shelving'] as const) expect(FURNITURE_ASSETS[type].spots, type).toBeUndefined();
     // The contestants of the game show take the second and third places.
     expect(FURNITURE_ASSETS.gameShowSet.spots!.slice(1, 3)).toHaveLength(2);
   });

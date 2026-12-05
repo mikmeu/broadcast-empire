@@ -129,6 +129,8 @@ export const PLACE_SOUND: Record<BuiltInFurniture, SoundId> = {
   flipChart: 'woodMedium',
   calendar: 'woodMedium',
   salesChart: 'woodMedium',
+  campaignBoard: 'woodMedium',
+  researchBoard: 'metalLight',
   printer: 'metalHeavy',
   filingCabinet: 'metalMedium',
   bin: 'metalLight',
