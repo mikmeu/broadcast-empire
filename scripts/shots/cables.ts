@@ -15,7 +15,7 @@ async function scene(game: InPage): Promise<void> {
     const control = await load('/src/sim/control.ts');
     const must = (r: { ok: boolean; state: unknown; id?: string; error?: string }) => {
       if (!r.ok) throw new Error(r.error ?? 'refused');
-      return r;
+      return { ...r, id: r.id ?? '' };
     };
     be.game.getState().updateSettings({ theme: 'light' });
     be.game.getState().newGame({ playerName: 'Ada Lovelace', companyName: 'Lovelace Broadcasting', headquarters: 'capital' });
