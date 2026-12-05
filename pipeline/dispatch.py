@@ -378,8 +378,23 @@ class GitHub:
         return next((run for run in runs if run['headSha'] == sha), None)
 
     def failed_log(self, run_id: int, lines: int = 150) -> str:
+        """What went wrong in a run: per failed job, its lines that name a failure, in the order they came. A run of many
+        jobs (the release's long tests) logs mostly cleanup after the error, so the end of the log alone shows nothing.
+        When no line names a failure, the end of the log."""
         text = self.gh('run', 'view', str(run_id), '--repo', self.s.repo, '--log-failed', check=False)
-        return '\n'.join(text.splitlines()[-lines:])
+        ansi = re.compile(r'(?:\x1b|\^\[)\[[0-9;]*m|##\[error\]')
+        stamp = re.compile(r'^\d{4}-\d\d-\d\dT[\d:.]+Z ')
+        wanted = re.compile(r'FAIL|Error|error TS|expected |❯ src/|[Tt]imed out')
+        jobs: dict[str, list[str]] = {}
+        for line in text.splitlines():
+            job, _, rest = line.partition('\t')
+            message = stamp.sub('', ansi.sub('', rest.partition('\t')[2] if '\t' in rest else rest)).rstrip()
+            if wanted.search(message) and message.strip() not in jobs.setdefault(job, []):
+                jobs[job].append(message.strip())
+        summary = [f'{job}:\n' + '\n'.join(f'  {m}' for m in found[:15]) for job, found in jobs.items() if found]
+        if not summary:
+            return '\n'.join(text.splitlines()[-lines:])
+        return '\n'.join('\n'.join(summary).splitlines()[:lines])
 
 
 class Pipeline:
@@ -1688,16 +1703,20 @@ class Pipeline:
         bundle = self.state['bundles'][version]
         path = self.worktree(f'release-{version}', f'origin/next/{version}')
         feedback = bundle.pop('feedback', [])
+        # The failed build Mike's words answer, sent once, ahead of them.
+        failure = bundle.pop('failure', None)
+        if failure and feedback:
+            feedback = [failure, *feedback]
         if bundle.pop('limited', False) and bundle.get('session'):
-            prompt = '\n\n'.join([LIMITED, *(f'Mike: {f}' for f in feedback), 'Then answer with the notes and the block.'])
+            prompt = '\n\n'.join([LIMITED, *(f if f == failure else f'Mike: {f}' for f in feedback), 'Then answer with the notes and the block.'])
             session = bundle['session']
         elif feedback and bundle.get('session'):
-            prompt = '\n\n'.join(f'Mike: {f}' for f in feedback) + '\n\nChange it, commit, and answer with the notes and the block again.'
+            prompt = '\n\n'.join(f if f == failure else f'Mike: {f}' for f in feedback) + '\n\nChange it, commit, and answer with the notes and the block again.'
             session = bundle['session']
         else:
             session = None
             threads = '\n\n'.join(self.thread(n) + f'\n\n## The result\n\n{self.info(n).get("result", "")}' for n in bundle.get('members') or self.members(version))
-            notes = ''.join(f'\n\nMike: {f}' for f in feedback)
+            notes = ''.join(f'\n\n{f}' if f == failure else f'\n\nMike: {f}' for f in feedback)
             prompt = f'Prepare version {version}. Today is {datetime.now().strftime("%-d %B %Y")}.{notes}\n\n{threads}'
         bundle['phase'] = 'preparing'
         self.start(f'release-{version}', 'release', path, prompt, {'version': version, 'notes': feedback}, resume=session)
@@ -1740,7 +1759,9 @@ class Pipeline:
                 '`/publish` to ship it, or comment to change it.']))
         else:
             bundle['phase'] = 'failed'
-            self.gh.comment(bundle['issue'], f'@{self.s.owner} the release build failed: {run["url"]}\n```\n{self.gh.failed_log(run["databaseId"])}\n```\nComment to have it fixed.')
+            # Kept for the release agent: Mike's comment on a failed build is often only "fix it".
+            bundle['failure'] = f'The release build failed: {run["url"]}\n```\n{self.gh.failed_log(run["databaseId"])}\n```'
+            self.gh.comment(bundle['issue'], f'@{self.s.owner} {bundle["failure"][0].lower()}{bundle["failure"][1:]}\nComment to have it fixed.')
 
     def publish(self, version: str) -> None:
         bundle = self.state['bundles'][version]
