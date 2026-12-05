@@ -22,8 +22,8 @@ import { monthlyNet } from './economy';
 const fresh = (): GameState => createInitialState(1);
 
 describe('company levels (#205)', () => {
-  it('needs the XP of the table for levels 1 to 10 and 15% more for each step after, without end (levels 8 to 10 slowed in #520; 1 to 7 are as they were)', () => {
-    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(xpForLevel)).toEqual([30, 40, 70, 110, 170, 250, 350, 700, 1000, 1400]);
+  it('needs the XP of the table for levels 1 to 10 and 15% more for each step after, without end (levels 8 to 10 slowed in #520, 8 and 5 eased in #577)', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(xpForLevel)).toEqual([30, 40, 70, 110, 140, 250, 350, 550, 1000, 1400]);
     expect(xpForLevel(0)).toBe(0);
     const steps = [10, 11, 12, 13, 20, 40].map((n) => xpForLevel(n) - xpForLevel(n - 1));
     expect(steps[1]!).toBeGreaterThan(steps[0]!);
@@ -32,8 +32,8 @@ describe('company levels (#205)', () => {
     for (let n = 11; n < 60; n++) expect(xpForLevel(n)).toBeGreaterThan(xpForLevel(n - 1));
   });
 
-  it('keeps levels 1 to 7 as they were, and has the aquarium open at level 13 (#520)', () => {
-    expect([1, 2, 3, 4, 5, 6, 7].map(xpForLevel)).toEqual([30, 40, 70, 110, 170, 250, 350]);
+  it('keeps levels 1 to 4, 6 and 7 as they were (5 comes at 140 XP since #577), and has the aquarium open at level 13 (#520)', () => {
+    expect([1, 2, 3, 4, 6, 7].map(xpForLevel)).toEqual([30, 40, 70, 110, 250, 350]);
     const s = createInitialState(1);
     expect(pieceBlocker(s, 'aquarium')).toBe('Opens at company level 13.');
     expect(pieceBlocker({ ...s, xp: xpForLevel(12) }, 'aquarium')).toBe('Opens at company level 13.');

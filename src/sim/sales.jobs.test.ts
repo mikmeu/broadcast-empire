@@ -71,19 +71,19 @@ describe('sales staff jobs (0.21.0, #360)', () => {
     }
   });
 
-  it('a junior on deals has less power than a medior of the same skill, and a junior on brands works at 72% (#559)', () => {
+  it('a junior on deals works at full power, and a junior on brands at 90% of a medior (#559, #577)', () => {
     const power = (seniority: 'junior' | 'medior') => {
       const s = fresh('deals', 70);
       for (const e of sales(s)) e.seniority = seniority;
       return dealsPower(s, employeesWithDesk(s));
     };
-    expect(power('junior')).toBeCloseTo(power('medior') * GRADES.work.shortFactor, 6);
+    expect(power('junior')).toBeCloseTo(power('medior'), 6);
     const b = fresh('brands', 100);
     const desked = employeesWithDesk(b);
-    for (const e of sales(b)) e.seniority = 'senior';
-    const senior = salesGrade(b, seller(b), desked);
+    for (const e of sales(b)) e.seniority = 'medior';
+    const medior = salesGrade(b, seller(b), desked);
     for (const e of sales(b)) e.seniority = 'junior';
-    expect(salesGrade(b, seller(b), desked)).toBe(Math.round(senior * GRADES.work.shortFactor ** 2));
+    expect(salesGrade(b, seller(b), desked)).toBe(Math.round(medior * GRADES.work.shortFactor));
   });
 
   it('a brand with nobody on it earns no points, and nobody on deals works on brands', () => {

@@ -39,6 +39,7 @@ describe('ad minutes (0.21.0, #358)', () => {
       expect(play(seed, null)).toEqual(five);
       // Uncle Tabby's gifts for levels fell from €20,000 to €5,000 a level (0.23.0, #432): at four minutes seeds 1 and 3 now
       // go under in 1972 (the bot ends 1972 at about -€17,000 to €7,000 at five, in seeds 1 and 3), so only five is held.
+      // 0.24.0 took seeds 1 and 3 under on 1 January 1973 (#577); eased in balance.ts they end 1972 at about -€11,000, €157,000 and -€30,000.
       expect(five.bankrupt).toBe(false);
       // Six may go under (seed 1, in 1972): advertisers want 6 minutes only of a big audience with a good name (#363), so the
       // extra minute mostly goes unsold while the listeners and the name still pay for it, and the fines come in 1972.

@@ -382,9 +382,9 @@ describe('hints', () => {
     }
     // A year of a small radio company: these come up for everyone. (Penny has the technician hired in her first weeks since 0.16.0.)
     for (const id of ['stale', 'second-region']) expect(heard, id).toContain(id);
-    // Research is for a company in two regions or at the top of one: this one is neither, so she keeps it for later.
-    expect(isUnlocked(state, 'research')).toBe(false);
-    expect(heard).not.toContain('research');
+    // Research opens at level 3. Since #577 a small company has the black months for it inside this year, and Penny then
+    // points at it (the loop above checks she never does before): she says it only when it is open.
+    if (heard.has('research')) expect(isUnlocked(state, 'research')).toBe(true);
   });
 
   describe('about standing still (#431)', () => {

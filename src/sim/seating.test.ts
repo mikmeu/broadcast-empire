@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TOGETHER } from '../config/balance';
 import { assignDesk, buildRoom, seatTeams, type ActionResult } from './actions';
-import { autoPlaceFurniture } from './fixtures';
+import { autoPlaceFurniture, withStaff } from './fixtures';
 import { createInitialState } from './newGame';
 import { employeesWithDesk, workplacesIn } from './office';
 import { apartPeople, seatingPlan, splitTeams } from './seating';
@@ -46,7 +46,8 @@ function company(): { s: GameState; a: string; b: string } {
     ids.push(String(built.ok && built.id));
     for (let n = 0; n < 6; n++) s = ok(autoPlaceFurniture(s, ids.at(-1)!, 'workstation'));
   }
-  return { s, a: ids[0]!, b: ids[1]! };
+  // Padded with cleaners to the staff a scattered team is counted from (TOGETHER.from, 20 since #577).
+  return { s: withStaff(s, TOGETHER.from), a: ids[0]!, b: ids[1]! };
 }
 
 const roomOf = (s: GameState, id: Id) => employeesWithDesk(s).get(id)!.roomId;
@@ -75,9 +76,9 @@ describe('who sits away from their team (#515)', () => {
     expect(apartPeople(lone, employeesWithDesk(lone)).has(one!.id)).toBe(false);
   });
 
-  it('is not counted before the company has 10 staff', () => {
+  it('is not counted before the company has 20 staff (#577)', () => {
     const { s } = company();
-    const small: GameState = { ...s, employees: s.employees.slice(0, 9) };
+    const small: GameState = { ...s, employees: s.employees.slice(0, TOGETHER.from - 1) };
     expect(apartPeople(small, employeesWithDesk(small)).size).toBe(0);
   });
 

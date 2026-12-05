@@ -41,6 +41,7 @@ describe('Phase 4a acceptance', () => {
     // hosts and money: one game came out 3.7% short (0.963) with the mean still above 1.005. The limit was 0.96.
     // Since #522 each piece of the shop holds one item, so the two bots' shops part ways further by which show's item stands where:
     // one game came out 4.5% short (0.955), the mean still above 1.005. The limit is 0.95.
+    // 0.24.0: one game came out 0.933 (#568); with the pay and morale of a first station eased (#577) the three come out 1.095, 1.154 and 1.093.
     for (const edge of edges) expect(edge).toBeGreaterThan(0.95);
   }, slow(240_000));
 });
