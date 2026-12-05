@@ -3,10 +3,10 @@
 // them out and the money comes. Goods on their way are saved in `state.merch.deliveries`; `MerchItem.units` is what the house holds.
 // The numbers are in DELIVERY (config/balance.ts). Nothing here draws from the random stream.
 
-import { DELIVERY, MERCH, ORDERS, SUPPORT, POST } from '../config/balance';
+import { DELIVERY, MERCH, ORDERS, SUPPORT, POST, REQUESTS } from '../config/balance';
 import type { Desks } from './office';
 import { helperRate, postSorted } from './upkeep';
-import type { DeliveriesDay, DayResult, GameState, Id, MerchItem, Parcel } from './state';
+import type { CallsDay, DeliveriesDay, DayResult, GameState, Id, MerchItem, Parcel } from './state';
 
 const EPS = 1e-6;
 
@@ -51,9 +51,13 @@ export const deliveriesStuck = (state: Pick<GameState, 'merch' | 'day'>) =>
 
 // --- The post room's time ---
 
-/** Units a day the clerks sort into storage: the time their letters leave over (the staff's post comes first), each person's worth of it sorting DELIVERY.unitsPerPerson. */
-export function sortCapacity(state: GameState, desked: Desks): number {
-  return Math.max(0, postSorted(state, desked) - state.employees.length) * DELIVERY.unitsPerPerson;
+/**
+ * Units a day the clerks sort into storage: the time their letters leave over (the staff's post comes first), each person's worth of it sorting
+ * DELIVERY.unitsPerPerson. The hit lists' requests they answered come next (`calls` of the day, #585; REQUESTS.perStaff of them to a person's worth), before the goods.
+ */
+export function sortCapacity(state: GameState, desked: Desks, calls?: CallsDay): number {
+  const requests = (calls?.requests?.letters ?? 0) / REQUESTS.perStaff;
+  return Math.max(0, postSorted(state, desked) - state.employees.length - requests) * DELIVERY.unitsPerPerson;
 }
 
 /** Why the post room sorts no goods, or null: no clerk at a sorting case, or all of their time goes to letters. */
@@ -109,7 +113,7 @@ export const morningVan = (draft: GameState, result: DayResult): void => bring(d
 export function sortGoods(draft: GameState, result: DayResult, desked: Desks): void {
   const d = draft.merch.deliveries;
   if (d.unsorted.length === 0 && d.parcels.every((p) => p.sorted)) return;
-  let time = sortCapacity(draft, desked);
+  let time = sortCapacity(draft, desked, result.calls);
   const today = dayOf(result);
   const parcels: Parcel[] = [];
   const addSorted = (p: Parcel) => {

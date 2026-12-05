@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DELIVERY, MERCH } from '../config/balance';
+import { DELIVERY, MERCH, REQUESTS } from '../config/balance';
+import { dayCalls, letterRoom } from './calls';
 import type { FurnitureType } from '../config/office';
 import { buyBoxes, deleteItem, deleteShow } from './actions';
 import { toDay } from './calendar';
@@ -144,6 +145,31 @@ describe('deliveries: the post room (#523)', () => {
     expect(s.merch.deliveries.parcels.every((p) => p.sorted)).toBe(true);
     expect(result.deliveries!.sortedOut).toBe(100);
     expect(toy(s).units).toBeCloseTo(capacity - 100);
+  });
+});
+
+describe('deliveries: the hit list’s requests (#585)', () => {
+  it('answers the requests with the clerks’ spare time before the goods, REQUESTS.perStaff of them to a person’s worth', () => {
+    const s = bought(game(), 10);
+    s.day += 1;
+    const desked = employeesWithDesk(s);
+    const room = letterRoom(s, desked);
+    expect(room).toBeGreaterThan(100);
+    const calls = dayCalls(0, 0, [], 1, room)!;
+    expect(calls.requests).toEqual({ wanted: REQUESTS.perShow, answered: Math.min(REQUESTS.perShow, room), letters: Math.min(REQUESTS.perShow, room) });
+    const used = (calls.requests!.letters / REQUESTS.perStaff) * DELIVERY.unitsPerPerson;
+    expect(sortCapacity(s, desked, calls)).toBeCloseTo(sortCapacity(s, desked) - used);
+    // The goods get what is left.
+    const result = { ...dayOf(s), calls };
+    morningVan(s, result);
+    sortGoods(s, result, desked);
+    expect(toy(s).units).toBeCloseTo(Math.min(sortCapacity(s, desked, calls), 10 * MERCH.box));
+  });
+
+  it('leaves the goods nothing when the requests take all the time', () => {
+    const s = game();
+    const calls = dayCalls(0, 0, [], 100, 1e9)!;
+    expect(sortCapacity(s, employeesWithDesk(s), calls)).toBe(0);
   });
 });
 

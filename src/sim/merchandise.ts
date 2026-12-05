@@ -9,7 +9,7 @@ import { furnitureSpec } from '../config/office';
 import { getGenre } from '../config/genres';
 import { orderFactor, walkInFactor, weekChristmasFactor } from './busySpells';
 import { toCalendarDate } from './calendar';
-import { mailLift } from './calls';
+import { mailLift, requestFanLift } from './calls';
 import { hasPostRoom, isLicensed } from './content';
 import { employeesWithDesk, findRoom, isBroken, isFurnished, sharesWall, type Desks } from './office';
 import { addParcel, deliveriesStuck, onTheWay, pileLeft } from './deliveries';
@@ -394,7 +394,9 @@ export function growFans(draft: GameState, result: DayResult): void {
       show.fans = Math.max(0, fans - MERCH.fade);
     } else {
       show.hype = Math.min(1, Math.max(0, hype + (quality * MERCH.hype.rest - hype) * MERCH.hype.fade + Math.max(0, quality - fans) * MERCH.hype.gain + campaign));
-      show.fans = fans + (quality - fans) * MERCH.grow;
+      // A hit list whose requests are answered wins its fans faster (0.25.0, #585).
+      const lift = show.genre === 'hitList' ? requestFanLift(result.calls) : 1;
+      show.fans = fans + (quality - fans) * Math.min(1, MERCH.grow * lift);
       show.daysAired = (show.daysAired ?? 0) + 1;
     }
   }

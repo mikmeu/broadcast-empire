@@ -30,7 +30,7 @@ export function DeliveriesPanel({ game }: { game: GameState }) {
   const day = game.lastDay?.deliveries;
   const packers = orderPackers(game, desked);
   const packCan = packers.reduce((n, p) => n + p.units, 0);
-  const sorting = sortCapacity(game, desked);
+  const sorting = sortCapacity(game, desked, game.lastDay?.calls);
   const problem = deliveryProblem(game, desked);
   const ordersStop = ordersBlocker(game);
   const waitingIn = unsortedUnits(game);

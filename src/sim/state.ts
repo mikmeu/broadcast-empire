@@ -1050,6 +1050,8 @@ export interface CallsDay {
   votes: { wanted: number; answered: number };
   /** Mail orders the spare agents took; they lift merchandise sales. */
   orders: number;
+  /** The hit lists' requests on the day (0.25.0, #585), and how many of those answered came by letter, from the clerks' time; absent without a hit list on the air. */
+  requests?: { wanted: number; answered: number; letters: number };
 }
 
 /**

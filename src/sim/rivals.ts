@@ -221,7 +221,8 @@ export function planRivalMoves(draft: GameState): void {
         const genre = getGenre(target.genre);
         const cost = answerCost(draft, 'copy');
         if (genre.kind !== 'produced' || genre.id === 'talentShow' || !canAirIn(genre, target.slot) || !canAfford(rival, cost)) continue;
-        const channel = bestChannel(() => true);
+        // A channel airs one hit list (#585): the copy goes to a channel that has none.
+        const channel = bestChannel((c) => !genre.onePerChannel || !c.schedule.some((s) => s.genre === genre.id));
         if (!channel) continue;
         const name = genre.name.toLowerCase();
         planned = {

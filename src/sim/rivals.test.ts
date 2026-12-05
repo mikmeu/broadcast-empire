@@ -36,6 +36,15 @@ describe('rivals', () => {
     for (let i = 0; i < 40; i++) refreshRivalShows(s, rng);
     for (const rival of s.rivals) for (const channel of rival.channels) expect(channel.schedule.map((sh) => sh.genre)).not.toContain('talentShow');
   });
+
+  it('make hit lists (#585), one to a channel, however often the shows are replaced', () => {
+    const s = structuredClone(unlockAll(createInitialState(1)));
+    const rng = new Rng(4);
+    const count = () => s.rivals.flatMap((r) => r.channels).map((c) => c.schedule.filter((sh) => sh.genre === 'hitList').length);
+    expect(Math.max(...count())).toBe(1);
+    for (let i = 0; i < 40; i++) refreshRivalShows(s, rng);
+    expect(Math.max(...count())).toBe(1);
+  });
 });
 
 describe('radio expansion costs the list price (#414)', () => {

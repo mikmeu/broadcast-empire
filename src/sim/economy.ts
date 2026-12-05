@@ -103,7 +103,7 @@ export function dailyEpisodeCost(state: GameState, schedule: readonly (string | 
 }
 
 /** The share of what a show earns that goes to music royalties, in a game of this difficulty: 0 for a show that plays no records (0.18.0). */
-export const royaltyShare = (state: Pick<GameState, 'difficulty'>, genre: string) => (ROYALTIES.genres.includes(genre) ? ROYALTIES.share * costFactor(state) : 0);
+export const royaltyShare = (state: Pick<GameState, 'difficulty'>, genre: string) => (ROYALTIES.genres.includes(genre) || genre in ROYALTIES.plays ?ROYALTIES.share * costFactor(state) : 0);
 
 /** Daily: every music show that aired today pays its share of what its slot earned in royalties (0.18.0). */
 export function payRoyalties(draft: GameState, result: DayResult): void {

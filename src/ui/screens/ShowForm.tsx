@@ -10,7 +10,7 @@ import { buyersFor, channelName, estimateSale, fightsYou, saleBlocker, saleOf } 
 import { isUnlocked } from '../../sim/unlocks';
 import { standInFor } from '../../sim/backup';
 import { bestFreeHost, fitsGenre, hostSkill, hostTaken, isEdited, onJury, showLoad, showQuality, talksOnly } from '../../sim/broadcast';
-import { airingsByGenre, hasRecords, isLicensed, libraryCapacity, playsRecords } from '../../sim/content';
+import { airingsByGenre, hasRecords, isLicensed, libraryCapacity, recordsOf } from '../../sim/content';
 import { royaltyShare } from '../../sim/economy';
 import { isStudioReady, roomName } from '../../sim/office';
 import { genreAvailable } from '../../sim/tech';
@@ -323,7 +323,8 @@ function genreBlocker(game: GameState, genre: Genre): string | null {
   }
   if (genre.kind === 'licensed') return libraryCapacity(game) > 0 ? null : 'build a library with shelving';
   if (!game.rooms.some((r) => r.type === genre.studio)) return `build a ${inText(ROOM_TYPE_NAMES[genre.studio])}`;
-  return playsRecords(genre.id) && !hasRecords(game, genre.id) ? 'no records in the library: buy them on the Content screen' : null;
+  const records = recordsOf(genre.id);
+  return records && !hasRecords(game, records) ? `no ${getGenre(records).name} records in the library: buy them on the Content screen` : null;
 }
 
 /**

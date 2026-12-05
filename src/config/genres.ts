@@ -5,6 +5,7 @@ import { SLOTS, type AudienceId, type Medium, type Slot } from './world';
 
 export type GenreId =
   | 'top40'
+  | 'hitList'
   | 'rock'
   | 'classical'
   | 'morningShow'
@@ -62,6 +63,8 @@ export interface Genre {
   writers?: { needed: number; lead: boolean };
   /** The slots the genre may air in (0.25.0, #587). Without it, any slot. */
   slots?: readonly Slot[];
+  /** A channel airs only one show of the genre (0.25.0, #585). */
+  onePerChannel?: boolean;
 }
 
 const H = 1;
@@ -79,6 +82,19 @@ export const GENRES: readonly Genre[] = [
     requiredStaff: 1,
     unlockYear: 1970,
     fit: { teens: H, students: H, families: M, workers: M, professionals: L, seniors: L },
+  },
+  {
+    // Listeners send in requests, by phone or by letter (0.25.0, #585; see REQUESTS in config/balance.ts). It plays the Top 40 records.
+    id: 'hitList',
+    name: 'Hit list',
+    group: 'Music',
+    medium: 'radio',
+    kind: 'produced',
+    studio: 'radioStudio',
+    requiredStaff: 1,
+    unlockYear: 1970,
+    fit: { teens: H, students: H, families: M, workers: M, professionals: L, seniors: L },
+    onePerChannel: true,
   },
   {
     id: 'rock',
