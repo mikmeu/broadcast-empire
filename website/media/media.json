@@ -7,7 +7,7 @@
   { "file": "roof.png", "title": "The roof", "caption": "On top of the office: the antenna the company broadcasts from, and the satellite dish that came with the uplink." },
   { "file": "town.png", "title": "The town", "caption": "The headquarters in Coaxia, the capital, with the streets, their traffic lights and the railway around it." },
   { "file": "build-room.png", "title": "Building a room", "caption": "A new office being drawn on the second floor, beside a TV studio." },
-  { "file": "cables.png", "title": "The cables", "caption": "The ground floor with its cables shown: from every studio, and from the control rooms of the TV studios upstairs, to the master control room and up to the antenna, all on the air." },
+  { "file": "cables.png", "title": "The cables", "caption": "The cables you draw, shown in the office from piece to piece: cameras to their mixers, the mixers to master control. A plug over each piece starts a cable; a line still to draw ends in a loose yellow plug." },
   { "file": "catalog.png", "title": "The catalog", "caption": "Every kind of room, what it is for and what it needs, with the furniture that goes in it: here the master control room." },
   { "file": "schedule.png", "title": "The schedule", "caption": "A day on a radio channel: who is tuned in to each slot and how well its show suits them, and the morning show beside it, with what it earns and why it draws what it draws." },
   { "file": "milestone.png", "title": "A milestone", "caption": "Twenty years on the air: the game waits while the confetti falls, and Uncle Tabby sends money." },

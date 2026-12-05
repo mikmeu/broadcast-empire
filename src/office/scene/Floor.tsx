@@ -25,7 +25,7 @@ import { type Props, type Rect } from './props';
 /** The piece that is being moved, if it is still there. */
 export const liftedPiece = (game: GameState, moving: Props['moving']) => (moving ? (moving.roomId ? findRoom(game, moving.roomId)?.furniture : game.storage)?.find((f) => f.id === moving.furnitureId) : undefined);
 
-export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, selectedPersonId, placing, placingTurn, moving, cursor: hover, onPoint, still, beat, onSelectRoom, onSelectFurniture, onSelectPerson, onPlace, drawing, onDrawRect, onDrawDoor, drawCheck, onDrawBuild, onDrawExit, materials, anchor, cables }: Props & { materials: Materials; anchor: RefObject<HTMLDivElement | null> }) {
+export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, selectedPersonId, placing, placingTurn, moving, cursor: hover, onPoint, still, beat, onSelectRoom, onSelectFurniture, onSelectPerson, onPlace, drawing, onDrawRect, onDrawDoor, drawCheck, onDrawBuild, onDrawExit, materials, anchor, cables, cableDraw }: Props & { materials: Materials; anchor: RefObject<HTMLDivElement | null> }) {
   const layouts = roomsOnFloor(game, floor);
   const building = useContext(Shape);
   // What is on the pointer: a new piece that is being placed, or one that was picked up to be moved.
@@ -67,7 +67,7 @@ export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, select
   }, [materials]);
   /** A rectangle that is being dragged, from the tile where the pointer went down to the one it is over. */
   const [drag, setDrag] = useState<{ from: [number, number]; to: [number, number]; moved: boolean } | null>(null);
-  useRedraw([game, floor, beat, selectedRoomId, selectedFurnitureId, selectedPersonId, placing, placingTurn, moving, hover, materials, drawing, drag]);
+  useRedraw([game, floor, beat, selectedRoomId, selectedFurnitureId, selectedPersonId, placing, placingTurn, moving, hover, materials, drawing, drag, cables, cableDraw?.picked, cableDraw?.message]);
   const ghostSize = carried ? footprint(carried, placingTurn) : null;
   /** Where the name of the company and the floor is written: in the hall's line, by the stairs. */
   const labelAt = coreFrame(building).point(1.2, CORE.entry.y + 0.5);
@@ -186,7 +186,7 @@ export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, select
         </>
       )}
       {drawing && <DrawingLayer game={game} floor={floor} drawing={drawing} drag={drag} setDrag={setDrag} onDrawRect={onDrawRect} onDrawDoor={onDrawDoor} drawCheck={drawCheck} onDrawBuild={onDrawBuild} onDrawExit={onDrawExit} materials={materials} />}
-      {cables && <CableLayer game={game} floor={floor} materials={materials} />}
+      {cables && <CableLayer game={game} floor={floor} materials={materials} draw={cableDraw} />}
     </group>
   );
 }

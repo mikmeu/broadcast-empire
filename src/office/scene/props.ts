@@ -51,6 +51,21 @@ export interface Props {
   onDrawExit?: () => void;
   /** Shows the cables (0.16.0): from the studios to the master control room and on to the roof. */
   cables?: boolean;
+  /** Drawing cables in the office (#548): the plugs over the equipment, while the Cables window is open. */
+  cableDraw?: CableDraw;
+}
+
+/** What the office shows of a cable being drawn (#548): the picked plug, where it may go, the last refusal, and what a click does. */
+export interface CableDraw {
+  picked: string | null;
+  allowed: ReadonlySet<string> | null;
+  /** Why the last line was refused, at the plug it was refused at. */
+  message: { at: string; text: string } | null;
+  onPlug: (id: string) => void;
+  /** Takes a drawn cable away (click it in the office, then Remove). */
+  onRemove: (from: string, to: string) => void;
+  /** The "Connect this studio" button of the loose cable at a studio's door, from the level it opens. */
+  onConnect?: (studioId: string) => void;
 }
 
 export type Rect = { x: number; y: number; w: number; h: number };
