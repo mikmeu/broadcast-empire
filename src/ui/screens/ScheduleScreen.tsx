@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { channelName, saleOf } from '../../sim/deals';
-import { getGenre } from '../../config/genres';
+import { canAirIn, getGenre } from '../../config/genres';
 import { AUDIENCES, SLOT_HOURS, SLOT_NAMES, SLOTS } from '../../config/world';
 import { formatHours } from '../../sim/calendar';
 import { callBrainstorm, scheduleShow } from '../../sim/actions';
@@ -85,13 +85,23 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
   };
   const allow = (target: number | 'tray') => (e: DragEvent) => {
     if (!dragging) return;
+    if (target !== 'tray' && !canPut(dragging, target)) return;
     e.preventDefault();
     setOver(target);
+  };
+  /** Whether a show may go in a slot, and, if it swaps with the show there, whether that one may take its place (#587). */
+  const canPut = (showId: Id, slot: number) => {
+    const show = game.shows.find((s) => s.id === showId);
+    if (!show || !canAirIn(getGenre(show.genre), slot)) return false;
+    const from = channel.schedule.indexOf(showId);
+    const there = from >= 0 ? game.shows.find((s) => s.id === channel.schedule[slot]) : undefined;
+    return !there || canAirIn(getGenre(there.genre), from);
   };
   /** Puts a show in a slot; if it came from another slot of this channel, the two shows swap. */
   const put = (slot: number, showId: Id | null) => {
     setPressed(null);
     if (!showId || channel.schedule[slot] === showId) return;
+    if (!canPut(showId, slot)) return;
     const from = channel.schedule.indexOf(showId);
     const displaced = channel.schedule[slot] ?? null;
     if (run((s) => scheduleShow(s, channel.id, slot, showId)) && from >= 0 && displaced) run((s) => scheduleShow(s, channel.id, from, displaced));
@@ -275,7 +285,8 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
                   ) : (
                     <span className="slot-empty muted small">Reruns, until a show is put here</span>
                   )}
-                  {picked && picked.id !== showId && (
+                  {picked && picked.id !== showId && !canPut(picked.id, slot) && <span className="muted small">Morning slot only</span>}
+                  {picked && picked.id !== showId && canPut(picked.id, slot) && (
                     <button type="button" className="primary" data-guide={slot === firstEmpty && picked === waiting ? 'place-show' : undefined} onClick={() => put(slot, picked.id)} aria-label={`Put “${picked.name}” in the ${SLOT_NAMES[slotId].toLowerCase()} slot`}>
                       {!show ? 'Put it here' : channel.schedule.includes(picked.id) ? 'Swap the two' : 'Put it here instead'}
                     </button>

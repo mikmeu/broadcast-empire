@@ -1,7 +1,7 @@
 // The shows and their place in the schedule.
 
 import { JURY_SIZE, MAX_SHOWS_PER_HOST, MAX_SHOWS_PER_PERSON, REVAMP_COST, WRITERS, EDITORS, FORMAT } from '../../config/balance';
-import { ACTS, defaultFormat, getGenre, hasFormat, hasHost, validFormat, type Format, type GenreId } from '../../config/genres';
+import { ACTS, canAirIn, defaultFormat, getGenre, hasFormat, hasHost, validFormat, type Format, type GenreId } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText } from '../../config/office';
 import { SLOTS } from '../../config/world';
 import { isEdited, onJury, showLoad, showQuality } from '../broadcast';
@@ -295,6 +295,7 @@ export function scheduleShow(state: GameState, channelId: Id, slot: number, show
     if (!show) return fail('That show doesn’t exist.');
     if (getGenre(show.genre).medium !== channel.medium) return fail('That show is for a different medium.');
     if (saleOf(draft, showId)) return fail(saleRefusal(draft, showId)!);
+    if (!canAirIn(getGenre(show.genre), slot)) return fail(`The ${getGenre(show.genre).name.toLowerCase()} can only go in the morning slot.`);
     // A sponsor that is exclusive, or has an exclusive rival, can't be moved onto that rival's channel (0.21.0, #361).
     const contract = draft.contracts.find((c) => c.showId === showId);
     const rival = contract && exclusivityRefusal(draft, contract.sponsor, contract.exclusive, showId, channel);

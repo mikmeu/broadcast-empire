@@ -159,6 +159,20 @@ describe('channels and shows', () => {
     s = ok(scheduleShow(s, channelId, 3, showId));
     expect(s.channels[0]!.schedule).toEqual([null, null, null, showId, null]);
   });
+
+  describe('the morning show (#587)', () => {
+    it('airs only in the morning slot, and a refusal leaves the schedule as it was', () => {
+      let { s, channelId, hostId } = station();
+      s = ok(createShow(s, { name: 'Wake up', genre: 'morningShow', hostId, staffIds: [], studioId: 'C' }));
+      const showId = s.lastId!;
+      expect(error(scheduleShow(s, channelId, 3, showId))).toMatch(/morning show can only go in the morning slot/);
+      s = ok(scheduleShow(s, channelId, 0, showId));
+      const before = s.channels[0]!.schedule;
+      expect(error(scheduleShow(s, channelId, 2, showId))).toMatch(/morning slot/);
+      expect(s.channels[0]!.schedule).toEqual(before);
+      expect(before[0]).toBe(showId);
+    });
+  });
 });
 
 describe('editing shows and channels', () => {

@@ -2,7 +2,7 @@
 // occasionally expand into a new region.
 
 import { ACTIVE_REGIONS, DAYS_PER_YEAR, LOAN, POACH, RIVAL_EXPANSION_CHANCE, RIVAL_EXPANSION_FROM_YEAR, RIVAL_MIN_FREE_SLOTS, RIVAL_START_REPUTATION, RIVALRY } from '../config/balance';
-import { getGenre, type GenreId } from '../config/genres';
+import { canAirIn, getGenre, type GenreId } from '../config/genres';
 import { PERSONALITIES, type Personality } from '../config/rivals';
 import { daysInMonth, toCalendarDate } from './calendar';
 import { getRegion, SLOTS, SLOT_NAMES } from '../config/world';
@@ -220,7 +220,7 @@ export function planRivalMoves(draft: GameState): void {
       if (answer === 'copy') {
         const genre = getGenre(target.genre);
         const cost = answerCost(draft, 'copy');
-        if (genre.kind !== 'produced' || genre.id === 'talentShow' || !canAfford(rival, cost)) continue;
+        if (genre.kind !== 'produced' || genre.id === 'talentShow' || !canAirIn(genre, target.slot) || !canAfford(rival, cost)) continue;
         const channel = bestChannel(() => true);
         if (!channel) continue;
         const name = genre.name.toLowerCase();
@@ -250,6 +250,8 @@ export function planRivalMoves(draft: GameState): void {
           let from = -1;
           channel.schedule.forEach((show, i) => {
             if (sold.has(i) || (counters && !counters.includes(show.genre))) return;
+            // A morning show stays in the morning, and the show it swaps with must be able to take its place (#587).
+            if (!swapAllowed(channel.schedule, i, target.slot)) return;
             if (from < 0 || show.quality > channel.schedule[from]!.quality) from = i;
           });
           if (from < 0) continue;
@@ -275,6 +277,13 @@ export function planRivalMoves(draft: GameState): void {
     addHeadline(draft, planned.headline);
     addMessage(draft, 'warning', planned.text(yours.name), undefined, undefined, 'penny', 'rivals');
   }
+}
+
+/** Whether the shows in two slots of a schedule may swap: each must be allowed in the other's slot (#587). */
+function swapAllowed(schedule: readonly { genre: GenreId }[], from: number, to: number): boolean {
+  const a = schedule[from];
+  const b = schedule[to];
+  return !a || !b || (canAirIn(getGenre(a.genre), to) && canAirIn(getGenre(b.genre), from));
 }
 
 /**
@@ -304,7 +313,7 @@ export function applyRivalMoves(draft: GameState, rng: Rng): Set<string> {
       if (!channel || move.from === undefined || sold.has(move.slot) || sold.has(move.from)) continue;
       const a = channel.schedule[move.from];
       const b = channel.schedule[move.slot];
-      if (!a || !b) continue;
+      if (!a || !b || !swapAllowed(channel.schedule, move.from, move.slot)) continue;
       channel.schedule[move.from] = b;
       channel.schedule[move.slot] = a;
       continue;
