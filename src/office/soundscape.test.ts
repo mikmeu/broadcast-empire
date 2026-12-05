@@ -1,4 +1,6 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { SLOTS, SLOT_HOURS } from '../config/world';
+import { slotsOf } from '../sim/deals';
 import { sensibleBot } from '../sim/bots';
 import { buildingOf } from '../sim/office';
 import { createInitialState } from '../sim/newGame';
@@ -9,6 +11,13 @@ import { trainAt } from './city';
 import { DAY_BEATS, beatOfHour } from './layout';
 import { SITES } from './sites';
 import { SOUNDSCAPE, soundsAt, typingSound, type Listener } from './soundscape';
+
+// A plan of shoots for a test to set (#591): the station has no studio that a recorded show can really shoot in.
+const shoots = vi.hoisted(() => ({ plan: null as Map<string, number[]> | null }));
+vi.mock('../sim/recording', async (original) => {
+  const real = await original<typeof import('../sim/recording')>();
+  return { ...real, shootsTomorrow: (state: GameState) => shoots.plan ?? real.shootsTomorrow(state) };
+});
 
 /** The sensible bot's station after four months: an office, a canteen with a cook, studios and a master control room, on floor 1. */
 let station: GameState;
@@ -107,16 +116,16 @@ describe('the sounds of the office', () => {
   it('has no audience sounds without an audience, or when the show is not on the air', () => {
     const audience = new Set(['applause', 'laughter']);
     expect([...overTime(station, 18)].filter((id) => audience.has(id))).toEqual([]);
-    const sitcom = withAudience(station, 'sitcom');
+    const talk = withAudience(station, 'talkShow');
     // The audience is there, the show is on: laughter now and then.
-    expect(overTime(sitcom, 18)).toContain('laughter');
+    expect(overTime(talk, 18)).toContain('laughter');
     // Before the first show: the audience waits quietly.
-    expect([...overTime(sitcom, 8.25)].filter((id) => audience.has(id))).toEqual([]);
+    expect([...overTime(talk, 8.25)].filter((id) => audience.has(id))).toEqual([]);
   });
 
   it('applauds when the show starts and when it ends, and laughs only at genres that have laughs', () => {
     const news = withAudience(station);
-    const sitcom = withAudience(station, 'sitcom');
+    const talk = withAudience(station, 'talkShow');
     // Somewhere in the evening a slot begins or ends with the audience in.
     const beats = [...Array(24)].map((_, i) => at(15 + i / 4));
     const clapped = beats.filter((beat) => soundsAt(news, 1, beat, ear, 0).some((h) => h.id === 'applause'));
@@ -124,7 +133,25 @@ describe('the sounds of the office', () => {
     // Only at those moments, and the same moment has the same key all through it.
     expect(clapped.length).toBeLessThan(beats.length / 2);
     expect(overTime(news, 18)).not.toContain('laughter');
-    expect(overTime(sitcom, 18)).toContain('laughter');
+    expect(overTime(talk, 18)).toContain('laughter');
+  });
+
+  it('laughs at a recorded show while it is shot, and not while it is aired (#591)', () => {
+    const sitcom = withAudience(station, 'sitcom');
+    const show = sitcom.shows.find((s) => s.genre === 'sitcom')!;
+    const airs = new Set(slotsOf(sitcom, show.id));
+    const shot = SLOTS.findIndex((_, slot) => !airs.has(slot));
+    const hourOf = (slot: number) => SLOT_HOURS[SLOTS[slot]!][0] + 0.5;
+    try {
+      shoots.plan = new Map([[show.id, [shot]]]);
+      expect(overTime(sitcom, hourOf(shot))).toContain('laughter');
+      for (const slot of airs) expect(overTime(sitcom, hourOf(slot))).not.toContain('laughter');
+      // Nothing shot: nothing laughs, whatever airs.
+      shoots.plan = new Map();
+      expect(overTime(sitcom, hourOf(shot))).not.toContain('laughter');
+    } finally {
+      shoots.plan = null;
+    }
   });
 
   it('plays the stove only while a cook is there', () => {

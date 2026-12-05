@@ -28,8 +28,8 @@ export function Room({ layout, room, selected, selectedFurnitureId, interactive,
   liftedId?: Id;
   /** A line under the room's name: how many of its workplaces are taken. */
   note?: string;
-  /** The shows going out from this room right now. */
-  onAir: Show[];
+  /** The shows going out from this room right now, or being shot in it (0.25.0, #591). */
+  onAir: { show: Show; shooting: boolean }[];
   /** The places of each piece in the room with someone at them (see `spotsInUse`). */
   inUse?: ReadonlyMap<Id, ReadonlySet<number>>;
   materials: Materials;
@@ -93,7 +93,7 @@ export function Room({ layout, room, selected, selectedFurnitureId, interactive,
           <strong>{layout.name}</strong>
           {label && <span>{label}</span>}
           {note && <span>{note}</span>}
-          {onAir.length > 0 && <span className="o3-on-air">On air · {onAir.map((show) => show.name).join(', ')}</span>}
+          {onAir.length > 0 && <span className="o3-on-air">{onAir.every((x) => x.shooting) ? 'Recording' : 'On air'} · {onAir.map((x) => x.show.name).join(', ')}</span>}
           {room?.issue && <span className="o3-issue" title={`The ${room.issue.kind} has failed`}>! {room.issue.kind} failed</span>}
         </div>
       </Html>

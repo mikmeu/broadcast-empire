@@ -22,7 +22,7 @@ export function StaffingScreen() {
   const game = useGame();
   const desked = employeesWithDesk(game);
   const crews = crewReport(game, desked);
-  const studios = studioDays(game, desked);
+  const studios = studioDays(game);
   const free = freeHands(game);
   return (
     <div className="stack">

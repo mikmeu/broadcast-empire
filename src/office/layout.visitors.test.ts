@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { SLOTS, SLOT_HOURS } from '../config/world';
 import { AUDIENCE_PER_SEATING, RECEPTION, type FurnitureType, type RoomType } from '../config/office';
 import { CHARACTERS, characterFor } from './assets';
 import { toCalendarDate, toDay, daysInMonth } from '../sim/calendar';
-import { DAY, airtimes, busWalkFor, eventSeat, eventServer, receptionistName, tripsOf } from './day';
-import { DAY_BEATS, audienceBlocks, serviceOf, beatOfHour, hourOfBeat, peopleAt, showsOnAir, slotAt, whereabouts } from './layout';
+import { DAY, studioHours, busWalkFor, eventSeat, eventServer, receptionistName, tripsOf } from './day';
+import { DAY_BEATS, audienceBlocks, serviceOf, beatOfHour, hourOfBeat, peopleAt, showsInStudio, slotAt, whereabouts } from './layout';
 import { buildRoom, setRoomType, type ActionResult } from '../sim/actions';
 import { eventHosts } from '../sim/ownEvents';
 import { proposeRoom } from '../sim/rooms';
@@ -14,6 +15,13 @@ import { createInitialState } from '../sim/newGame';
 import { buildingOf, footprint } from '../sim/office';
 import type { GameState } from '../sim/state';
 import { tick } from '../sim/tick';
+
+// A plan of shoots for a test to set (#591): the station has no studio that a recorded show can really shoot in.
+const shoots = vi.hoisted(() => ({ plan: null as Map<string, number[]> | null }));
+vi.mock('../sim/recording', async (original) => {
+  const real = await original<typeof import('../sim/recording')>();
+  return { ...real, shootsTomorrow: (state: GameState) => shoots.plan ?? real.shootsTomorrow(state) };
+});
 
 function ok(result: ActionResult): GameState {
   if (!result.ok) throw new Error(result.error);
@@ -62,9 +70,9 @@ describe('who is in the office besides the staff', () => {
     for (let beat = 0; beat < DAY_BEATS; beat++) {
       const audience = everyone(s, beat).filter((p) => p.id.startsWith('visitor-audience'));
       const hour = hourOfBeat(beat);
-      const live = s.shows.some((show) => show.studioId === studio && airtimes(s, show).some(([from, to]) => hour >= from - DAY.audienceBefore && hour < to + DAY.audienceAfter));
+      const live = s.shows.some((show) => show.studioId === studio && studioHours(s, show).some(([from, to]) => hour >= from - DAY.audienceBefore && hour < to + DAY.audienceAfter));
       // They are in their seats whenever a show is on.
-      if (showsOnAir(s, slotAt(beat)).some((show) => show.studioId === studio)) expect(live).toBe(true);
+      if (showsInStudio(s, slotAt(beat)).some((x) => x.show.studioId === studio)) expect(live).toBe(true);
       expect(audience.length, `beat ${beat}`).toBe(live ? AUDIENCE_PER_SEATING : 0);
       for (const p of audience) expect(p).toMatchObject({ roomId: studio, activity: 'sit', role: 'visitor' });
       // The rows are steps: the back rows sit higher.
@@ -72,6 +80,29 @@ describe('who is in the office besides the staff', () => {
       withShow += live ? 1 : 0;
     }
     expect(withShow).toBeGreaterThan(0);
+  });
+
+  it('the audience of a recorded show sits down for the shoot and not for the airing (#591)', () => {
+    let s = structuredClone(station());
+    const show = s.shows.find((x) => x.studioId)!;
+    show.genre = 'kids';
+    s.shows = [show];
+    const airs = 1;
+    s.channels = s.channels.map((c) => ({ ...c, schedule: c.schedule.map((_, slot) => (slot === airs ? show.id : null)) }));
+    s = { ...s, rooms: s.rooms.map((r) => (r.roomId === show.studioId ? { ...r, type: 'tvKidsStudio' as const, furniture: [] } : r)) };
+    s = place(s, show.studioId!, 'audienceSeating');
+    const audienceAt = (state: GameState, slot: number) => [...peopleAt(state, beatOfHour(SLOT_HOURS[SLOTS[slot]!][0] + 0.25)).values()].filter((p) => p.id.startsWith('visitor-audience'));
+    const shot = 3;
+    shoots.plan = new Map([[show.id, [shot]]]);
+    try {
+      const sitting = audienceAt(s, shot);
+      expect(sitting).toHaveLength(AUDIENCE_PER_SEATING);
+      expect(sitting.every((p) => p.shooting)).toBe(true);
+      expect(whereabouts(s, sitting[0]!)).toBe(`In the audience of a recording of “${show.name}”.`);
+      expect(audienceAt(s, airs)).toEqual([]);
+    } finally {
+      shoots.plan = null;
+    }
   });
 
   it('everyone in the audience has a name, the same all the time and the same as on the bus (#72)', () => {

@@ -81,6 +81,25 @@ export function scriptsTomorrow(state: GameState, show: Show, desked: Desks): nu
   return Math.min(RECORDED.maxScripts, (show.scripts ?? 0) + scriptsPerDay(state, show, desked));
 }
 
+const tomorrowCache = new WeakMap<GameState, Map<Id, number[]>>();
+
+/**
+ * The slots each recorded show shoots in tomorrow: the plan of today's scripts and one more day of writing, which the Staffing
+ * screen shows and the office follows (0.25.0, #591). Worked out once for a state, for the office asks on every beat.
+ */
+export function shootsTomorrow(state: GameState): Map<Id, number[]> {
+  const cached = tomorrowCache.get(state);
+  if (cached) return cached;
+  const recorded = state.shows.filter((s) => isRecorded(s.genre));
+  let plan = new Map<Id, number[]>();
+  if (recorded.length > 0) {
+    const desked = employeesWithDesk(state);
+    plan = shootingPlan(state, desked, new Map(recorded.map((s) => [s.id, scriptsTomorrow(state, s, desked)])));
+  }
+  tomorrowCache.set(state, plan);
+  return plan;
+}
+
 /** Every day, before broadcasting: the writers turn in scripts, and the producers shoot them where the studio is free. */
 export function runRecording(draft: GameState, desked: Desks): void {
   const recorded = draft.shows.filter((s) => isRecorded(s.genre));
