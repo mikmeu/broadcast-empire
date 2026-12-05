@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { xpForLevel } from '../config/levels';
 import { getGenre } from '../config/genres';
 import { furnitureTypes, furnitureSpec, FURNITURE, RECEPTION, ROOM_TYPE_NAMES, SET_TYPES, STUDIO_REQUIREMENTS, TITLES_PER_RACK, TITLES_PER_SHELF, type FurnitureType, type RoomType } from '../config/office';
 import { TECHS } from '../config/tech';
@@ -216,7 +217,7 @@ describe('the reception', () => {
   });
 
   it('gets its desk, a couch and a planter like any room, and keeps them', () => {
-    let s = place(rich(createInitialState(1)), RECEPTION.id, 'receptionDesk', 'couch', 'planter');
+    let s = place({ ...rich(createInitialState(1)), xp: xpForLevel(6) }, RECEPTION.id, 'receptionDesk', 'couch', 'planter');
     expect(s.rooms.map((r) => r.roomId)).toEqual([RECEPTION.id]);
     expect(isFurnished(room(s, RECEPTION.id))).toBe(true);
     expect(error(releaseRoom(s, RECEPTION.id))).toMatch(/comes with the building/);

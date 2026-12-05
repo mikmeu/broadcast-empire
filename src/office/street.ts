@@ -12,7 +12,7 @@ import { BUILDINGS, type Building } from '../config/office';
 import type { Id } from '../sim/state';
 import { lotOf, onLot, walkFrom, type Lot } from './parking';
 import { SITES } from './sites';
-import type { Trip, VanTrip } from './day';
+import type { DeliveryTrip, Trip, VanTrip } from './day';
 import { OFFICE_DAY } from '../config/world';
 import { CAPITAL, type Cell, type Layout } from './townLayout';
 import { HOUR_SECONDS, busAtStop, carSlack, canCross, crossingAt, askToCross, leaveLot, lotCarFor, mayStepOut, orderCar, orderTaxi, parkCar, parkingHours, releaseTaxi, roadsOf, stepOff, stepOut, taxiFor, type Edge, type Roads, type Traffic } from './traffic';
@@ -295,6 +295,30 @@ export function stepVans(street: Street, traffic: Traffic, vans: readonly VanTri
       street.begun.add(home);
     } else {
       orderCar(traffic, home, trip.bay, back - parkingHours(traffic), until, news);
+    }
+  }
+}
+
+/**
+ * The delivery van of the company (0.24.0, #523) on a day: it drives to its bay for each visit (`deliveryTripsOf` in day.ts), stands there
+ * while the goods are carried in, and drives out. Like a car, one that is seen only during the visit is already standing there, and one
+ * that is seen after it is gone.
+ */
+export function stepDeliveries(street: Street, traffic: Traffic, trips: readonly DeliveryTrip[], dawn: number, hours: number): void {
+  const plain = { kind: 'van' } as const;
+  for (const trip of trips) {
+    if (street.begun.has(trip.key)) continue;
+    const from = dawn + trip.in - OFFICE_DAY.from;
+    const to = dawn + trip.out - OFFICE_DAY.from;
+    if (hours > to + 0.25) {
+      street.begun.add(trip.key);
+      continue;
+    }
+    // (A car in the lot is taken away when its `until` is past: this one leaves by `leaveLot`, so it may stay to the end of the day.)
+    orderCar(traffic, trip.key, trip.bay, from - parkingHours(traffic), dawn + OFFICE_DAY.to - OFFICE_DAY.from, plain);
+    if (hours >= to && lotCarFor(traffic, trip.key)?.state === 'parked') {
+      leaveLot(traffic, trip.key);
+      street.begun.add(trip.key);
     }
   }
 }

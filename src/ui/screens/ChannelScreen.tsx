@@ -20,6 +20,7 @@ import {
   placeBid,
   setAdMinutes,
   setChannelManager,
+  setChannelEngineer,
   takeOverLicense,
   takeOverRival,
   updateChannel,
@@ -291,6 +292,8 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
   const episodes = dailyEpisodeCost(game, channel.schedule);
   const royalties = Math.round(dailyRoyalties(game, channel.schedule));
   const managers = game.employees.filter((e) => e.role === 'channelManager');
+  const engineers = game.employees.filter((e) => e.role === 'engineer');
+  const desked = employeesWithDesk(game);
   const filled = channel.schedule.filter(Boolean).length;
   const nextWeek = nextThemeWeek(game, channel.id);
 
@@ -342,6 +345,39 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
           </div>
         )}
       </div>
+      {channel.medium === 'radio' && (engineers.length > 0 || game.techs.includes('multitrack')) && (
+        <div className="field">
+          <span className="field-label">Audio engineer</span>
+          {engineers.length === 0 ? (
+            <span className="muted small">Hire an audio engineer in the Staff window. They give every produced show on this station its bump.</span>
+          ) : (
+            <div className="choices hosts" role="radiogroup" aria-label={`Audio engineer for ${channel.name}`}>
+              {engineers.map((m) => {
+                // An engineer works for one station; the one they work for already is named.
+                const other = game.channels.find((c) => c.id !== channel.id && c.engineerId === m.id);
+                const chosen = channel.engineerId === m.id;
+                const desk = desked.has(m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={chosen}
+                    className={chosen ? 'choice active' : 'choice'}
+                    disabled={other !== undefined}
+                    title={other ? `Works for ${other.name}` : chosen ? 'Press again to take them off this station' : !desk ? 'They have no audio desk yet, so they do nothing' : undefined}
+                    onClick={() => run((s) => setChannelEngineer(s, channel.id, chosen ? null : m.id))}
+                  >
+                    <Avatar name={m.name} />
+                    <strong>{m.name}</strong>
+                    <span className="small">skill {m.skill} · {other ? `works for ${other.name}` : !desk ? 'no audio desk' : chosen ? 'works here' : 'free'}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
       <AdDial game={game} channel={channel} />
       <dl className="facts">
         <dt>Specialization</dt>

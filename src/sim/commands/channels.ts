@@ -4,9 +4,12 @@ import { ACTIVE_REGIONS, ADS, MAX_PLAYER_CHANNELS, TAKEOVER } from '../../config
 import { defaultFormat, getGenre, hasFormat, hasHost } from '../../config/genres';
 import { SLOTS, getRegion, type Medium, type RegionId } from '../../config/world';
 import { barPlayer } from '../auctions';
+import { freshWork } from '../boredom';
 import { formatDate } from '../calendar';
 import { barredUntil, freeLicenses, licensePrice, licenseTermDays, MEDIUM_NAMES, playerLicensePrice, startReputation } from '../licenses';
+import { clearItemsOf } from '../merchClear';
 import { checkMilestones } from '../milestones';
+import { callOffEvent, dropBroadcast } from '../ownEventBooking';
 import { rivalHostEmployee } from '../poaching';
 import { findRivalChannel, keptRegions, takeoverBlocker, takeoverPrice, takeoverSince, wholeTakeoverBlocker, wholeTakeoverHosts, wholeTakeoverPrice } from '../takeovers';
 import { transmitterBlocker, transmitterPrice, transmitterTier } from '../transmitters';
@@ -141,7 +144,10 @@ export function takeOverRival(state: GameState, rivalId: Id, keep: Id[]): Action
     if (blocker) return fail(blocker);
     const rival = draft.rivals.find((r) => r.id === rivalId)!;
     const price = wholeTakeoverPrice(draft, rival);
-    const hosts = wholeTakeoverHosts(draft, rival);
+    // A host you agreed to sign (0.24.0, #553) comes with the rest at the salary agreed, and the agreement is closed. The half fee is not paid back.
+    const agreed = draft.agreedHosts.filter((a) => a.rivalId === rival.id);
+    const hosts = wholeTakeoverHosts(draft, rival).map((h) => ({ ...h, salary: agreed.find((a) => a.name === h.name)?.salary ?? h.salary }));
+    draft.agreedHosts = draft.agreedHosts.filter((a) => !(a.rivalId === rival.id && hosts.some((h) => h.name === a.name)));
     const paid = pay(draft, price, 'purchases');
     if (paid) return paid;
     draft.money += Math.max(0, rival.money);
@@ -193,7 +199,7 @@ export function takeOverRival(state: GameState, rivalId: Id, keep: Id[]): Action
         });
         reputation[regionId] = Math.max(startReputation(draft, regionId), theirs.reputation[regionId] ?? 0);
       }
-      draft.channels.push({ id: channelId, name: theirs.name, logo: { ...theirs.logo }, medium: theirs.medium, managerId: null, schedule, reputation, lastEvent: null, social: null, adMinutes: ADS.neutral });
+      draft.channels.push({ id: channelId, name: theirs.name, logo: { ...theirs.logo }, medium: theirs.medium, managerId: null, schedule, reputation, social: null, adMinutes: ADS.neutral });
       kept++;
     }
 
@@ -259,7 +265,6 @@ export function createChannel(state: GameState, input: ChannelInput & { medium?:
       managerId: null,
       schedule: SLOTS.map(() => null),
       reputation: {},
-      lastEvent: null,
       social: null,
       adMinutes: ADS.neutral,
     });
@@ -267,10 +272,14 @@ export function createChannel(state: GameState, input: ChannelInput & { medium?:
   });
 }
 
-/** Closes a channel: its licenses are given back and its campaigns and social media account stop. Its shows stay. */
+/** Closes a channel: its licenses are given back and its campaigns and social media account stop; the events planned on it are called off and refunded. Its shows stay. */
 export function closeChannel(state: GameState, channelId: Id): ActionResult {
   return act(state, (draft) => {
-    if (!draft.channels.some((c) => c.id === channelId)) return fail('That channel doesn’t exist.');
+    const channel = draft.channels.find((c) => c.id === channelId);
+    if (!channel) return fail('That channel doesn’t exist.');
+    for (const event of draft.ownEvents.filter((e) => e.channelId === channelId && e.status === 'planned')) callOffEvent(draft, event, `${channel.name} was closed.`);
+    for (const event of draft.ownEvents.filter((e) => e.broadcastOn === channelId && e.status === 'planned')) dropBroadcast(draft, event, `${channel.name} was closed.`);
+    clearItemsOf(draft, channelId, `the mugs of ${channel.name}`);
     draft.channels = draft.channels.filter((c) => c.id !== channelId);
     draft.licenses = draft.licenses.filter((l) => l.channelId !== channelId);
     draft.campaigns = draft.campaigns.filter((c) => c.targetId !== channelId);
@@ -314,5 +323,24 @@ export function setChannelManager(state: GameState, channelId: Id, employeeId: I
       }
     }
     channel.managerId = employeeId;
+  });
+}
+
+/** Puts an audio engineer on a radio station, or takes them off (0.24.0). One engineer to a station and one station to an engineer. */
+export function setChannelEngineer(state: GameState, channelId: Id, employeeId: Id | null): ActionResult {
+  return act(state, (draft) => {
+    const channel = draft.channels.find((c) => c.id === channelId);
+    if (!channel) return fail('That channel doesn’t exist.');
+    if (employeeId !== null) {
+      if (channel.medium !== 'radio') return fail('Only a radio station has an audio engineer.');
+      const employee = draft.employees.find((e) => e.id === employeeId);
+      if (employee?.role !== 'engineer') return fail('Only an audio engineer can look after a station’s sound.');
+      if (draft.channels.some((c) => c.id !== channelId && c.engineerId === employeeId)) {
+        return fail(`${employee.name} already works for another station.`);
+      }
+    }
+    // A different station is new work.
+    if (employeeId !== null && channel.engineerId !== employeeId) freshWork(draft, [employeeId]);
+    channel.engineerId = employeeId;
   });
 }

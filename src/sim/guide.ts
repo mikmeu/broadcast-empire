@@ -11,6 +11,7 @@ import { isUnlocked, tvChannelsOnAir } from './unlocks';
 import { takeoversForSale, takeoverPrice } from './takeovers';
 import { transmitterBlocker, transmitterPrice } from './transmitters';
 import { unsafeHost } from './conduct';
+import { contractsToRenew } from './hostContracts';
 import { hasRushNews, helicopterBlocker } from './helicopter';
 import { ACTIVE_REGIONS, MAX_PLAYER_CHANNELS, NEWS_VAN, RECORDS, RIVALRY, WEATHER } from '../config/balance';
 import { HINTS, OFFER, STEPS, TV_STEPS, WELCOME, type Line } from '../config/guide';
@@ -25,11 +26,11 @@ import { freeLicenses, licensePrice, playerLicensePrice } from './licenses';
 import { buildingOf, employeesWithDesk, isFurnished, isManager, isStudioReady, needsDesk, wearsOut } from './office';
 import { getGenre, hasFormat } from '../config/genres';
 import { channelOffAirReason, channelRegions, talksOnly } from './broadcast';
-import { eventHosts, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
+import { eventHosts, firstEventDay, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
 import { titleSupply, TITLES_LOW_DAYS } from './insight';
 import { canteenCoverage, guardCapacity, targets } from './upkeep';
 import { PLAYER, type GameState, type Role } from './state';
-import { headquartersMissing, masterControlProblem, masterControlRoom } from './control';
+import { ANTENNA_CABLE_PROBLEM, cablesToDraw, headquartersMissing, isDrawn, masterControlProblem, masterControlRoom, studioConnected } from './control';
 import { notWorking } from './teams';
 import { vanBlocker } from './newsVans';
 import { takesVotes, votingOpen } from './calls';
@@ -53,6 +54,11 @@ const DONE: Record<string, (state: GameState) => boolean> = {
   'ceo-office': (s) => !headquartersMissing(s).includes('ceoOffice'),
   // Every channel goes out through a master control room (0.16.0), and a technician works its desk.
   mcr: (s) => masterControlRoom(s) !== undefined,
+  // The first cables (0.24.0, #516): a radio studio connected to master control, and master control to the antenna.
+  cables: (s) => {
+    const mcr = masterControlRoom(s);
+    return mcr !== undefined && isDrawn(s, `mcr:${mcr.roomId}`, 'antenna') && s.rooms.some((r) => r.type === 'radioStudio' && studioConnected(s, r));
+  },
   'technician-hire': (s) => count(s, 'technician') > 0,
   reception: (s) => !headquartersMissing(s).includes('receptionDesk'),
   studio: (s) => s.rooms.some((r) => r.type === 'radioStudio'),
@@ -171,7 +177,7 @@ const TALK_START = 40_000;
 /** Days between two hints, so a company that qualifies for several hears them one at a time. */
 export const HINT_PAUSE = 7;
 /** Hints about something with a deadline, or that is costing money now: these don't wait their turn. */
-const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'rights', 'titles-low', 'strike', 'master-control', 'awards', 'lawsuit', 'unsafe-host', 'regulator', 'ad-law'];
+const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'bore-out', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law'];
 /**
  * Urgent hints that the TV channel itself sets off: a license or rights auction for the new medium, and titles
  * running low while she says to keep the library stocked. These wait until the chapter on television is done.
@@ -211,7 +217,9 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
     return earning(s) && s.channels.length === 1 && s.channels[0]!.medium === 'radio' && s.money >= price + TALK_START;
   },
   technician: (s) => count(s, 'technician') === 0 && s.rooms.some((r) => r.furniture.some((f) => wearsOut(f.type) && f.condition < 70)),
-  'master-control': (s) => !inTvChapter(s) && s.channels.some((c) => masterControlProblem(s, c) !== null),
+  'master-control': (s) => !inTvChapter(s) && s.channels.some((c) => { const problem = masterControlProblem(s, c); return problem !== null && problem !== ANTENNA_CABLE_PROBLEM; }),
+  // New equipment starts unconnected (0.24.0, #516): once a show has gone out, a cable left to draw is worth a word.
+  'cable-loose': (s) => cablesToDraw(s) > 0 && s.shows.some((show) => (show.daysAired ?? 0) > 0),
   maintenance: (s) => count(s, 'maintenance') === 0 && s.rooms.some((r) => r.issue),
   canteen: (s) => s.employees.length >= 10 && !s.rooms.some((r) => r.type === 'canteen') && s.money >= CUSHION * 2,
   cook: (s) => s.employees.length >= 15 && count(s, 'cook') === 0 && canteenCoverage(s) > 0 && s.money >= CUSHION * 2,
@@ -224,8 +232,10 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   },
   auction: (s) => s.auctions.some((a) => a.holder === null && s.channels.some((c) => c.medium === a.medium)),
   renewal: (s) => s.auctions.some((a) => a.holder?.ownerId === PLAYER),
-  poaching: (s) => s.poachOffers.length > 0,
-  notice: (s) => s.employees.some((e) => e.leaving),
+  // Penny's lines say "hosts", so a rival's offer for a manager (0.24.0, #511) does not set them off.
+  poaching: (s) => s.poachOffers.some((o) => s.employees.find((e) => e.id === o.hostId)?.role === 'host'),
+  notice: (s) => s.employees.some((e) => e.leaving && e.role === 'host'),
+  'bore-out': (s) => s.employees.some((e) => e.quitting),
   away: (s) => s.employees.some((e) => e.away),
   writers: (s) =>
     count(s, 'writer') === 0 &&
@@ -237,10 +247,10 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   'own-event': (s) =>
     s.channels.some((c) => {
       const host = eventHosts(s, c)[0]?.id ?? null;
-      return !ownEventBlocker(s, c, 'concert', 'small', host) && spare(s) >= ownEventCost(s, c, 'concert', 'small', host).total;
+      return !ownEventBlocker(s, c, 'concert', 'small', host, firstEventDay(s)) && spare(s) >= ownEventCost(s, c, 'concert', 'small', host).total;
     }),
-  // A channel's last event was held outside, and there is no hall to hold the next at home (0.22.0, #404).
-  'event-hall': (s) => !s.rooms.some((r) => r.type === 'eventHall') && s.channels.some((c) => c.lastEvent !== null && isOutside(c.lastEvent.venue)),
+  // An event was held outside, and there is no hall to hold the next at home (0.22.0, #404).
+  'event-hall': (s) => !s.rooms.some((r) => r.type === 'eventHall') && s.ownEvents.some((e) => e.status === 'held' && isOutside(e.venue)),
   // Talent shows are researched and no event hall has a jury table (0.23.0, #405).
   'talent-show': (s) => s.techs.includes('talentShowFormat') && !s.rooms.some((r) => r.type === 'eventHall' && r.furniture.some((f) => f.type === 'juryTable')),
   'theme-week': (s) => s.monthlyReports.length >= 12 && s.channels.some((c) => c.medium === 'radio' && channelOffAirReason(s, c) === null) && !s.themeWeeks.some((w) => w.startDay + 7 > s.day),
@@ -251,8 +261,10 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   awards: (s) => s.awards.nominations?.some((n) => n.ownerId === PLAYER) ?? false,
   security: (s) => targets(s).length > 0 && guardCapacity(s, employeesWithDesk(s)) === 0,
   calls: (s) => votingOpen(s) && s.channels.some((c) => c.schedule.some((id) => takesVotes(s.shows.find((x) => x.id === id)?.genre ?? ''))),
-  lawsuit: (s) => s.lawsuits.length > 0,
+  lawsuit: (s) => s.lawsuits.some((l) => l.source !== 'contract'),
+  'contract-case': (s) => s.lawsuits.some((l) => l.source === 'contract') || s.contractClaims.length > 0,
   'unsafe-host': (s) => unsafeHost(s) !== undefined,
+  'host-contract': (s) => contractsToRenew(s).length > 0,
   regulator: (s) => s.complaints.length > 0,
   'ad-minutes': (s) => s.channels.length > 0 && s.monthlyReports.length >= 2,
   'ad-law': (s) => s.channels.length > 0 && s.day >= AD_LAW_NEWS_DAY,

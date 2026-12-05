@@ -15,8 +15,11 @@ import { rushShows } from '../sim/helicopter';
 import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
 import { shiftOf as vanShiftOf, vanCovers, vanCrews } from '../sim/newsVans';
-import { buildingOf, employeesWithDesk } from '../sim/office';
-import { carBays, parkedVans } from './parking';
+import { buildingOf, employeesWithDesk, isBroken } from '../sim/office';
+import { DELIVERY, type OwnEventKind } from '../config/balance';
+import { notWorking } from '../sim/teams';
+import { shops } from '../sim/merchandise';
+import { carBays, parkedVans, vanBays } from './parking';
 import { siteOfGame } from './sites';
 import { layoutOf } from './townLayout';
 import { roadsOf } from './traffic';
@@ -56,8 +59,6 @@ export const DAY = {
   /** An audience is in its seats this long before the show, and gets up this long after. */
   audienceBefore: 0.5,
   audienceAfter: 0.25,
-  /** On the evening of an event in your own event hall (0.22.0, #404) the audience is in its seats from this hour, until the day ends, and comes by bus half an hour before. */
-  eventFrom: 19,
   /** The guest of a talk show comes by taxi this long before the show, and goes home this long after it. */
   guestBefore: 0.5,
   guestAfter: 0.25,
@@ -71,6 +72,87 @@ export const DAY = {
   parkedBefore: 0.5,
   parkedAfter: 0.25,
 } as const;
+
+/**
+ * The office day of an event in your own event hall (0.24.0, #537), the same for every kind: the audience comes on three morning buses
+ * (hours at the stop), sits through three acts and, in the two breaks, about half of it gets up for half an hour. The host and the
+ * technician are in from `staffFrom`. Everyone has gone home before the bus of 21:45.
+ */
+export const EVENT_DAY = {
+  buses: [8.75, 9.75, 10.75],
+  acts: [[11.25, 13], [14, 17], [18, 20.5]],
+  breaks: [[13, 14], [17, 18]],
+  staffFrom: 10.5,
+  /** How long someone who gets up in a break is gone, and how much later the second half of them gets up. */
+  breakFor: 0.5,
+  breakStagger: 0.25,
+  /** The audience leaves in this many groups, a beat apart, once the last act is over. */
+  leaveGroups: 3,
+  leaveEvery: 0.25,
+} as const;
+
+/** The pieces of an event hall where someone serves, and the audience queues in the breaks. */
+export const SERVED: readonly string[] = ['eventBar', 'foodStall'];
+
+/** Where the programme of an event stands at an hour: before the first act, in an act, in a break, or over. */
+export type EventPhase = 'before' | 'act' | 'break' | 'over';
+
+export function eventPhase(hour: number): EventPhase {
+  const { acts } = EVENT_DAY;
+  if (hour < acts[0][0]) return 'before';
+  if (hour >= acts[acts.length - 1]![1]) return 'over';
+  return acts.some(([from, to]) => hour >= from && hour < to) ? 'act' : 'break';
+}
+
+/** When the audience of an event sits in the seat `n` of the hall (counted across its blocks): the hour they walk in, the hours they are up in the breaks, the hour they leave their seat and the hour they walk out of the door. */
+export function eventSeat(n: number, busWalk: number): { in: number; away: [from: number, to: number][]; leave: number; out: number } {
+  const { buses, breaks, acts, breakFor, breakStagger, leaveGroups, leaveEvery } = EVENT_DAY;
+  const leave = acts[acts.length - 1]![1] + (Math.floor(n / buses.length) % leaveGroups) * leaveEvery;
+  const away = breaks.flatMap(([from], k): [number, number][] => {
+    if ((n + k) % 2 !== 0) return [];
+    const start = from + (Math.floor(n / 2) % 2) * breakStagger;
+    return [[start, start + breakFor]];
+  });
+  return { in: buses[n % buses.length]! + busWalk, away, leave, out: leave + DAY.wayOut };
+}
+
+/**
+ * The hours the one who serves behind a bar or a food stall of an event hall (0.24.0, #538) is in the building: they come on the second bus,
+ * stay for the whole programme, and take the bus home when the last act is over. The hours of the bus stop; a walk comes after it.
+ */
+export function eventServer(busWalk: number): { in: number; leave: number; out: number } {
+  const leave = EVENT_DAY.acts[EVENT_DAY.acts.length - 1]![1];
+  return { in: EVENT_DAY.buses[1]! + busWalk, leave, out: leave + DAY.wayOut };
+}
+
+/** An event being played out in a hall today, with the two people it needs at work: the host and a technician for the control desk (null for either if there is none). */
+export interface EventPlay {
+  roomId: string;
+  name: string;
+  kind: OwnEventKind;
+  hostId: Id | null;
+  techId: Id | null;
+}
+
+const playCache = new WeakMap<GameState, EventPlay[]>();
+
+/**
+ * The events played out in the halls today, in the order of the building. Each takes one technician, the one hired first who is working and
+ * not yet at another hall, so two halls with events get two if there are two. Worked out once for a state, for `shiftOf` runs often.
+ */
+export function eventPlays(state: GameState): EventPlay[] {
+  const cached = playCache.get(state);
+  if (cached) return cached;
+  const techs = state.employees.filter((e) => e.role === 'technician' && !notWorking(state, e)).sort((a, b) => a.hiredOn - b.hiredOn || a.id.localeCompare(b.id));
+  const plays: EventPlay[] = [];
+  for (const room of state.rooms) {
+    if (room.type !== 'eventHall') continue;
+    const event = eventAt(state, room.roomId);
+    if (event) plays.push({ roomId: room.roomId, name: event.name, kind: event.kind, hostId: event.hostId, techId: techs[plays.length]?.id ?? null });
+  }
+  playCache.set(state, plays);
+  return plays;
+}
 
 /** A number from 0 to 1 that is different for every person and day, and always the same for one. */
 export function chance(id: Id, day: number, salt: number): number {
@@ -113,13 +195,21 @@ const FIRST_SHOW = SLOT_HOURS[SLOTS[0]][0];
  */
 export function shiftOf(state: GameState, employee: Employee): Shift | null {
   const { office } = DAY;
+  // Whoever fronts an event or works its control desk (0.24.0, #537) is in for the whole programme.
+  const plays = eventPlays(state);
+  const playing = plays.length > 0 && plays.some((p) => p.hostId === employee.id || p.techId === employee.id);
+  const event: [number, number] = [EVENT_DAY.staffFrom, EVENT_DAY.acts[EVENT_DAY.acts.length - 1]![1] + DAY.hostAfter];
   if (employee.role === 'host') {
     // A juror of a talent show (0.23.0, #405) is at work for its slot too.
     const shows = span(state, (show) => presenterOf(state, show)?.id === employee.id || (show.jury?.includes(employee.id) ?? false));
-    if (!shows) return null;
+    if (!shows) return playing ? { from: event[0], to: event[1], early: false } : null;
     const early = shows[0] <= FIRST_SHOW;
-    return { from: early ? OFFICE_DAY.from : shows[0] - DAY.hostBefore, to: Math.min(OFFICE_DAY.to, shows[1] + DAY.hostAfter), early };
+    const from = early ? OFFICE_DAY.from : shows[0] - DAY.hostBefore;
+    const to = Math.min(OFFICE_DAY.to, shows[1] + DAY.hostAfter);
+    if (!playing) return { from, to, early };
+    return { from: early ? from : Math.min(from, event[0]), to: Math.max(to, event[1]), early };
   }
+  if (employee.role === 'technician' && playing) return { from: event[0], to: event[1], early: false };
   if (employee.role !== 'production') return { ...office, early: false };
   const shows = span(state, (show) => show.staffIds.includes(employee.id));
   if (!shows) return { ...office, early: false };
@@ -251,6 +341,9 @@ export const audienceName = (showId: string, seat: number): string => madeUpName
 /** The key the audience of an event in an event hall is named by: the same in the office and on the bus. */
 export const eventAudience = (hallId: string): string => `event:${hallId}`;
 
+/** The name of the one who serves at a bar or a food stall of an event hall (#538): made up, and the same in the office and on the bus. */
+export const serverName = (hallId: string, pieceId: string): string => madeUpName(`event:${hallId}:server:${pieceId}`);
+
 /** The receptionist's name (0.17.0): the same in every game, since #155 a fixed one (config/names.ts). */
 export const receptionistName = (): string => RECEPTIONIST_NAME;
 
@@ -310,12 +403,26 @@ export function tripsOf(state: GameState, day: number, audiences: { studioId: st
         if (to + DAY.audienceAfter + DAY.wayOut < OFFICE_DAY.to) trips.push({ key: `${day}:${id}:out`, id, name, way: 'out', travel: 'bus', at: to + DAY.audienceAfter + DAY.wayOut });
       }
     }
-    // The evening of an event held in this hall: all of its seats fill, and stay filled until the day is over.
+    // The office day of an event held in this hall (#537): the audience comes on the morning buses, as the seats fill, and takes the bus home as they empty.
     if (eventAt(state, studioId)) {
       for (let n = first; n < first + seats; n++) {
         const id = `audience-${studioId}-event-${n}`;
-        trips.push({ key: `${day}:${id}:in`, id, name: audienceName(eventAudience(studioId), n), way: 'in', travel: 'bus', at: DAY.eventFrom - DAY.audienceBefore });
+        const name = audienceName(eventAudience(studioId), n);
+        const seat = eventSeat(n, busWalk);
+        trips.push({ key: `${day}:${id}:in`, id, name, way: 'in', travel: 'bus', at: seat.in });
+        if (seat.out < OFFICE_DAY.to) trips.push({ key: `${day}:${id}:out`, id, name, way: 'out', travel: 'bus', at: seat.out });
       }
+    }
+  }
+  // One person serves behind each bar and food stall of a hall with an event: they come on a morning bus and go home when the programme is over. Not staff, and they cost nothing.
+  const server = eventServer(busWalk);
+  for (const room of state.rooms) {
+    if (room.type !== 'eventHall' || !eventAt(state, room.roomId)) continue;
+    for (const piece of room.furniture.filter((f) => SERVED.includes(f.type) && !isBroken(f))) {
+      const id = `server-${room.roomId}-${piece.id}`;
+      const name = serverName(room.roomId, piece.id);
+      trips.push({ key: `${day}:${id}:in`, id, name, way: 'in', travel: 'bus', at: server.in });
+      if (server.out < OFFICE_DAY.to) trips.push({ key: `${day}:${id}:out`, id, name, way: 'out', travel: 'bus', at: server.out });
     }
   }
   for (const studioId of guests) {
@@ -370,6 +477,32 @@ export function vanTripsOf(state: GameState, day: number): VanTrip[] {
     const out = Math.max(OFFICE_DAY.from + 0.25, Math.min(...hours.map((h) => h[0])) - VAN_DAY.before);
     const back = Math.max(...hours.map((h) => h[1])) + VAN_DAY.after;
     return { key, vanId: van.id, bay: bay.id, out, back: back < OFFICE_DAY.to ? back : null };
+  });
+}
+
+/** A visit of the delivery van (0.24.0, #523): the bay it stands in, and when it drives in and out, on the office clock. */
+export interface DeliveryTrip {
+  /** Unique for the day. */
+  key: string;
+  bay: number;
+  in: number;
+  out: number;
+}
+
+/**
+ * The visits of the delivery van on a day: at `DELIVERY.morning` and `DELIVERY.afternoon` o'clock on the office clock it stands in a van bay
+ * for `DELIVERY.stay` hours, while the company has a gift shop that works and items to sell. It takes a bay no news van uses that day, or one
+ * whose van is out for the whole visit; with none free it is not drawn (the goods come all the same). The office clock shows one day for each
+ * month, so the town sees it twice a month, while the game brings two vans every day. The town only reads the game.
+ */
+export function deliveryTripsOf(state: GameState, day: number): DeliveryTrip[] {
+  if (state.merch.items.length === 0 || shops(state).length === 0) return [];
+  const news = vanTripsOf(state, day);
+  const bays = vanBays(buildingOf(state), state.floorsUnlocked, layoutOf(siteOfGame(state)));
+  return [DELIVERY.morning, DELIVERY.afternoon].flatMap((from, n): DeliveryTrip[] => {
+    const to = from + DELIVERY.stay;
+    const bay = bays.find((b) => news.every((t) => t.bay !== b.id || (t.out !== null && t.out <= from && (t.back === null || t.back >= to))));
+    return bay ? [{ key: `${day}:delivery:${n}`, bay: bay.id, in: from, out: to }] : [];
   });
 }
 

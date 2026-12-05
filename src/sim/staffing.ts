@@ -182,7 +182,7 @@ export interface FreeHand {
 export function freeHands(state: GameState): FreeHand[] {
   const roles: Role[] = ['host', 'production', 'writer', 'editor'];
   return state.employees
-    .filter((e) => roles.includes(e.role) && !(e.role === 'host' && (e.talentUntil != null || e.leaving !== null)))
+    .filter((e) => roles.includes(e.role) && !(e.role === 'host' && (e.talentUntil != null || e.leaving !== null || e.contract?.held)))
     .map((employee) => ({ employee, room: showLimit(employee.role) - showLoad(state, employee.id) }))
     .filter((f) => f.room > 0)
     .sort((a, b) => roles.indexOf(a.employee.role) - roles.indexOf(b.employee.role) || b.employee.skill - a.employee.skill);

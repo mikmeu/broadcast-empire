@@ -1,7 +1,7 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, CALLS, COOKS, EVENTS, HELICOPTER, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_LINES, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, TITLES_PER_SHELF, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
@@ -15,6 +15,9 @@ import {
   takeOverRival,
   closeChannel,
   buyBoxes,
+  deleteItem,
+  createItem,
+  placeItem,
   buyNewsVan,
   buyHelicopter,
   sellHelicopter,
@@ -28,6 +31,8 @@ import {
   deleteShow,
   fire,
   grantRaise,
+  renewContract,
+  endContract,
   hire,
   hireTemp,
   poachHost,
@@ -41,6 +46,7 @@ import {
   sendOnTraining,
   sendToTalentProgramme,
   promote,
+  promoteGrade,
   coachHost,
   placeBid,
   setStreamingPrice,
@@ -52,20 +58,26 @@ import {
   rewriteShow,
   scheduleShow,
   settleCase,
-  stageEvent,
+  sueRival,
+  planEvent,
   bookThemeWeek,
   setChannelManager,
   setMonthlyChannelMeeting,
   setMonthlyMeeting,
+  setChannelEngineer,
   setSalesJob,
   startCampaign,
   openSocialAccount,
   setShowTone,
   setAdMinutes,
   breakIn,
+  seatTeams,
   type ActionResult,
 } from './actions';
-import { callInSlots, channelSpecialization, hasCapacity, hostSkill } from './broadcast';
+import { contractsToRenew, showsLeft } from './hostContracts';
+import { roomAdvice } from './roomAdvice';
+import { bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior } from './broadcast';
+import { isLicensed } from './content';
 import { takesVotes, votesWanted, votingOpen } from './calls';
 import { buyOut, letStudio, sellShow } from './commands/deals';
 import { buyOutCost, buyersFor, estimateSale, letBlocker, saleBlocker, salesAtDesk } from './deals';
@@ -73,11 +85,14 @@ import { shiftOf, vanBlocker } from './newsVans';
 import { canHire, isUnlocked, tvChannelsOnAir } from './unlocks';
 import { weatherStudioOf } from './weather';
 import { hasRushNews, helicopterBlocker } from './helicopter';
-import { ordersBlocker, roomLeft, sellsMerchandise, shopHolds, showHype } from './merchandise';
+import { hasGoodsOnTheWay, onTheWay } from './deliveries';
+import { demandFor, kindBlocker, kindsOfShow, ordersBlocker, roomLeft, seasonsAired, sellsMerchandise, shelfPieces, shopHolds } from './merchandise';
+import { createBlocker, findItem } from './commands/merch';
 import { adAppeal, adLimit, unsoldShare } from './adMinutes';
 import { breakInBlocker } from './breakingNewsBooking';
 import { isNewsGenre, leadStory } from './breakingNews';
-import { freeMarketer } from './marketing';
+import { freeMarketer, freeMarketers } from './marketing';
+import { isSenior, meetsGrade, salesJobFactor, seniorityBlocker, wantedSeniority } from './grades';
 import { onAirtime, onOrders, onTill, promotionBlocker, talentCost, trainingBlocker, trainingCost, workshops } from './staff';
 import { mondayOf } from './themeWeeks';
 import { themeWeekCost } from './themeWeekBooking';
@@ -91,20 +106,20 @@ import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { repayLoan, takeLoan } from './commands/money';
 import { addMissingEquipment, autoPlaceFurniture } from './fixtures';
 import { EVENT_SIZE } from '../config/venues';
-import { eventHosts, ownEventBlocker, ownEventCost } from './ownEvents';
+import { eventHosts, eventKindsFor, eventTeam, firstEventDay, ownEventBlocker, ownEventCost } from './ownEvents';
 import { TECHS, type TechId } from '../config/tech';
 import { decadeBlocker, nextDecade, outdatedItems, researchBlocker } from './tech';
 import { freeLicenses, licensePrice, playerLicenseMonthly, playerLicensePrice } from './licenses';
 import { transmitterBlocker, transmitterGain, transmitterPrice } from './transmitters';
 import { channelRegionRevenue, keptRegions, takeoversForSale, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findFreeSpot, needsDesk, wearsOut } from './office';
-import { masterControlRoom } from './control';
+import { masterControlRoom, withEveryCable } from './control';
 import { candidatePlans, proposeBeside, proposeRoom, roomError } from './rooms';
-import { lossChance, settlement } from './legal';
+import { lossChance, settlement, winChance } from './legal';
 import { isCoached, unsafeHost } from './conduct';
 import { showListeners, sponsorRefusal } from './sales';
 import { fairPrice, onDemandTitles, roundPrice, serverRacks } from './streaming';
-import { PLAYER, type Employee, type GameState, type Id, type Person, type Role } from './state';
+import { PLAYER, type Employee, type GameState, type Id, type MerchItem, type Person, type Role, type Show } from './state';
 import { canteenCoverage, targets, upkeepLoad } from './upkeep';
 
 import { TEAMS, TEAM_IDS, isAway } from './teams';
@@ -432,6 +447,8 @@ export const LEAVE_OUT = {
   deals: { what: 'selling a show to a rival, letting a studio, and buying out', usedBy: GROWERS },
   sportsRights: { what: 'buying sports rights and bidding for the World Cup and the Olympics (the sports show stays)', usedBy: ['tv', 'stream'] },
   training: { what: 'courses, the workshop and the talent programme (weak hosts are still replaced from the hiring pool)', usedBy: GROWERS },
+  grades: { what: 'promoting staff to the grade their skill wants (they lose morale and want it)', usedBy: GROWERS },
+  rotation: { what: 'giving staff new work every two years (they get bored, fall ill and hand in their notice)', usedBy: GROWERS },
   promotions: { what: 'promoting a head of production from inside (one is hired instead)', usedBy: GROWERS },
   coaching: { what: 'a psychologist to coach an unsafe host (the host is let go instead)', usedBy: GROWERS },
   formats: { what: 'documentaries, teleshopping, a game show and reality TV on the TV channel (the plain schedule stays)', usedBy: ['tv', 'stream'] },
@@ -719,6 +736,11 @@ function keepHosts(state: GameState): GameState {
   const covered = coverStaff(state);
   let s = covered.poachOffers.reduce((x, offer) => attempt(x, (y) => matchPoachOffer(y, offer.id)), covered);
   s = s.awards.raises.reduce((x, request) => attempt(x, (y) => grantRaise(y, request.id)), s);
+  // A host who presents a show is renewed for a year; an idle one is let go at the end of the contract (#550).
+  for (const host of contractsToRenew(s)) {
+    const presents = s.shows.some((show) => show.hostId === host.id);
+    s = attempt(s, (y) => (presents ? renewContract(y, host.id, HOST_CONTRACTS.defaultShows) : endContract(y, host.id)));
+  }
   for (const auction of s.auctions) {
     const holder = auction.holder;
     if (holder?.ownerId !== PLAYER || auction.bid || auction.interested === 0) continue;
@@ -734,11 +756,28 @@ function keepHosts(state: GameState): GameState {
   return s;
 }
 
+/**
+ * Hires the marketers an event's team lacks (#568): for each place nobody free can fill, the most skilled marketing candidate whose skill asks for
+ * that grade or higher, then desks. Stops at a place no candidate fits.
+ */
+function hireEventTeam(state: GameState): GameState {
+  let s = state;
+  for (let round = 0; round < 3; round++) {
+    const { missing } = eventTeam(freeMarketers(s, employeesWithDesk(s)));
+    const place = missing[0];
+    if (!place) break;
+    const pick = s.candidates.filter((c) => c.role === 'marketing' && meetsGrade({ seniority: wantedSeniority(c) }, place)).sort((a, b) => b.skill - a.skill)[0];
+    if (!pick) break;
+    s = ensureDesks(attempt(s, (x) => hire(x, pick.id)));
+  }
+  return s;
+}
+
 /** A concert goes ahead only when the spare cash is this many times its cost (#434). */
 const EVENT_SPARE_MULTIPLE = 10;
 
 /**
- * Once a year per channel, stages a concert when the cash above its dividend
+ * Once a year per channel, plans the cheapest event it can hold (a concert on most) for the first date that can be booked (a week ahead) when the cash above its dividend
  * reserve is ten times its cost. Events pay in prestige, not profit (#434):
  * the biggest ones cost €82 to €124 million a game and earned next to nothing,
  * so the test players only take the cheap prestige.
@@ -746,13 +785,22 @@ const EVENT_SPARE_MULTIPLE = 10;
 function stageEvents(state: GameState): GameState {
   if (leftOut('events')) return state;
   let s = state;
-  const kind: OwnEventKind = 'concert';
   for (const channel of s.channels) {
+    // The cheapest kind the channel can hold, never a debate (it needs a campaign); they don't broadcast on a second channel (#536).
+    const kind: OwnEventKind | undefined = eventKindsFor(s, channel).filter((k) => k !== 'debate').sort((a, b) => OWN_EVENTS[a].costPerRegion - OWN_EVENTS[b].costPerRegion)[0];
+    if (!kind) continue;
     const spare = s.money - dividendReserve(s);
     // They hold it at the outside venue that fits the kind, with their most famous host (0.22.0, #404).
     const hostId = eventHosts(s, channel)[0]?.id ?? null;
     const cost = ownEventCost(s, channel, kind, EVENT_SIZE[kind], hostId).total;
-    if (OWN_EVENTS[kind] && cost * EVENT_SPARE_MULTIPLE <= spare && !ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId)) s = attempt(s, (x) => stageEvent(x, channel.id, kind, EVENT_SIZE[kind], hostId));
+    const day = firstEventDay(s);
+    // At most one a year, as before the limit was two: none planned or held in the last 365 days.
+    if (s.ownEvents.some((e) => e.channelId === channel.id && e.status !== 'calledOff' && e.day > s.day - DAYS_PER_YEAR)) continue;
+    // The marketing team is hired only when the cash already covers the event (#568); with no candidate that fits, no event this month.
+    if (cost * EVENT_SPARE_MULTIPLE > spare) continue;
+    // Only when the team is all that stops it.
+    if (ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId, day)?.startsWith('An event needs a senior')) s = hireEventTeam(s);
+    if (!ownEventBlocker(s, channel, kind, EVENT_SIZE[kind], hostId, day)) s = attempt(s, (x) => planEvent(x, { channelId: channel.id, name: `${channel.name} ${OWN_EVENTS[kind].name}`, kind, venue: EVENT_SIZE[kind], hostId, day }));
   }
   return s;
 }
@@ -796,7 +844,11 @@ function putOnAirtime(state: GameState): GameState {
   if (sellersOf(s).filter((e) => !onAirtime(e)).length < 2 && sellersOf(s).some(onAirtime) && s.money > 150_000) s = ensureDesks(hireBest(s, 'sales', 1));
   const open = sellersOf(s).filter((e) => !onAirtime(e));
   if (open.length < 2) return s;
-  return attempt(s, (x) => setSalesJob(x, open[open.length - 1]!.id, 'airtime'));
+  // Airtime asks for a senior (#559): the highest grade of those free goes on it, the first on deals staying where they are.
+  const rank = (e: Employee) => (e.seniority ? ['junior', 'medior', 'senior'].indexOf(e.seniority) : 2);
+  const [, ...rest] = open;
+  const pick = rest.reduce((best, e) => (rank(e) >= rank(best) ? e : best), rest[rest.length - 1]!);
+  return attempt(s, (x) => setSalesJob(x, pick.id, 'airtime'));
 }
 
 /**
@@ -1137,8 +1189,11 @@ function defendShows(state: GameState): GameState {
   }
   const desked = employeesWithDesk(s);
   for (const lawsuit of s.lawsuits) {
+    if (lawsuit.side === 'by') continue; // a case it brought goes to court
     if (lossChance(s, desked) > 0.5 && s.money > settlement(s, desked, lawsuit) * 2) s = attempt(s, (x) => settleCase(x, lawsuit.id));
   }
+  // It sues the rival that lured a host away while its chance of winning is above a half (#552).
+  if (winChance(s, desked) > 0.5) for (const claim of s.contractClaims) s = attempt(s, (x) => sueRival(x, claim.id));
   return s;
 }
 
@@ -1230,9 +1285,18 @@ const PROMOTE_WITHIN = 5;
 const COACHING_MONEY = 100_000;
 
 const onSchedule = (state: GameState, showId: Id) => state.channels.some((c) => c.schedule.includes(showId));
-/** A host who presents no show, is not away on the talent programme or a course, and has not given notice. */
+/** A host who presents no show, is not away on the talent programme or a course, has not given notice, and is not held to their contract or let go at its end (#551). */
 const freeHosts = (state: GameState) =>
-  state.employees.filter((e) => e.role === 'host' && !e.leaving && e.talentUntil == null && e.trainingUntil == null && !state.shows.some((x) => x.hostId === e.id));
+  state.employees.filter((e) => e.role === 'host' && !e.leaving && !e.contract?.held && !e.contract?.ending && e.talentUntil == null && e.trainingUntil == null && !state.shows.some((x) => x.hostId === e.id));
+
+/** Shows left on a contract at or under which a bot lets the contract run out instead of firing and paying a fine (#551). */
+const LET_RUN_OUT = 30;
+
+/** Lets a host go: when their contract has 30 shows or fewer left it is ended and runs out, otherwise they are fired, for the fine and severance (#551). */
+function letHostGo(state: GameState, host: Employee): GameState {
+  const left = showsLeft(state, host);
+  return left !== null && left <= LET_RUN_OUT ? attempt(state, (x) => endContract(x, host.id)) : attempt(state, (x) => fire(x, host.id));
+}
 
 /** Builds a workshop and hires its talent manager at 20 staff and 150k; the TV bots wait for their TV channel, so the workshop never takes the place of the kids' studio (#455). */
 function runWorkshop(state: GameState, waitingForTv: boolean): GameState {
@@ -1312,12 +1376,12 @@ function replaceWeakHost(state: GameState): GameState {
       const swapped = attempt(seat(hired), (x) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: nextId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId }));
       if (swapped.shows.find((x) => x.id === show.id)?.hostId === nextId) {
         // The old host may present another show: then they stay.
-        s = swapped.shows.some((x) => x.hostId === host.id) ? swapped : attempt(swapped, (x) => fire(x, host.id));
+        s = swapped.shows.some((x) => x.hostId === host.id) ? swapped : letHostGo(swapped, host);
       }
     }
   }
   const idle = freeHosts(s).find((e) => s.day > e.hiredOn + TALENT.days + GRADUATE_WAIT);
-  return idle ? attempt(s, (x) => fire(x, idle.id)) : s;
+  return idle ? letHostGo(s, idle) : s;
 }
 
 /**
@@ -1337,6 +1401,92 @@ function promoteOrHire(state: GameState): GameState {
     if (promoted !== state) return seat(promoted);
   }
   return ensureDesks(attempt(state, (x) => hire(x, manager.id)));
+}
+
+/** Promotes everyone whose skill is past their grade, one grade each time, while 150k stays in the bank (0.24.0, #558). */
+function promoteGrades(state: GameState): GameState {
+  if (leftOut('grades') || state.money < TRAINING_RESERVE) return state;
+  let s = state;
+  for (const e of state.employees) {
+    if (seniorityBlocker(e) === null && s.money >= TRAINING_RESERVE) s = attempt(s, (x) => promoteGrade(x, e.id));
+  }
+  return s;
+}
+
+/**
+ * Monthly: when a channel's best-slot show has no senior producer and another show has one, one producer of each swap places (#559), the
+ * way a player would on the show's page. Kept only when both shows still stand; `leftOut('grades')` turns it off.
+ */
+function seniorsToBestSlot(state: GameState): GameState {
+  if (leftOut('grades') || !isFirstOfMonth(state.day)) return state;
+  let s = state;
+  const staffOf = (st: GameState, show: Show) => st.employees.filter((e) => show.staffIds.includes(e.id));
+  for (const channel of state.channels) {
+    const bestId = s.channels.find((c) => c.id === channel.id)?.schedule[bestSlotOf(s, channel)];
+    const best = s.shows.find((x) => x.id === bestId);
+    if (!best || isLicensed(best.genre) || !lacksSenior(s, best)) continue;
+    const donor = s.shows.find((x) => x.id !== best.id && !isLicensed(x.genre) && staffOf(s, x).some((e) => e.seniority === 'senior') && staffOf(s, x).some((e) => !isSenior(e)));
+    if (!donor) continue;
+    const senior = staffOf(s, donor).find((e) => e.seniority === 'senior')!;
+    const junior = staffOf(s, best)[0]!;
+    if (best.staffIds.includes(senior.id) || donor.staffIds.includes(junior.id)) continue;
+    const swap = (x: GameState, show: Show, out: Id, into: Id) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds.map((id) => (id === out ? into : id)), writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId });
+    const first = attempt(s, (x) => swap(x, best, junior.id, senior.id));
+    if (first === s) continue;
+    const second = attempt(first, (x) => swap(x, first.shows.find((y) => y.id === donor.id)!, senior.id, junior.id));
+    if (second !== first) s = second;
+  }
+  return s;
+}
+
+/**
+ * Monthly (0.24.0, #561): whoever has done the same work for two years (BOREDOM.after) gets new work, the way a player would. Producers, writers
+ * and editors swap shows with someone of their role on another show; engineers swap stations; salespeople swap jobs when both have the grade for
+ * the new one. Marketers are left alone (their campaigns run on). A station with one show cannot rotate. `leftOut('rotation')` turns it off.
+ */
+function rotateStaff(state: GameState): GameState {
+  if (leftOut('rotation') || !isFirstOfMonth(state.day)) return state;
+  let s = state;
+  const stale = (e: Employee) => e.sameWorkSince !== undefined && state.day - e.sameWorkSince >= BOREDOM.after;
+  const field = { production: 'staffIds', writer: 'writerIds', editor: 'editorIds' } as const;
+  const edit = (x: GameState, show: Show, key: (typeof field)[keyof typeof field], out: Id, into: Id) =>
+    updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId, [key]: show[key].map((id) => (id === out ? into : id)) });
+  for (const e of state.employees.filter(stale)) {
+    const now = s.employees.find((x) => x.id === e.id);
+    if (!now || !stale(now)) continue;
+    if (e.role === 'production' || e.role === 'writer' || e.role === 'editor') {
+      const key = field[e.role];
+      const mine = s.shows.find((x) => !isLicensed(x.genre) && x[key].includes(e.id));
+      const other = s.shows.find((x) => x.id !== mine?.id && !isLicensed(x.genre) && !x[key].includes(e.id) && x[key].length > 0 && s.employees.some((p) => x[key].includes(p.id) && !mine?.[key].includes(p.id)));
+      if (!mine || !other) continue;
+      const partner = s.employees.find((p) => other[key].includes(p.id) && !mine[key].includes(p.id));
+      if (!partner) continue;
+      const first = attempt(s, (x) => edit(x, mine, key, e.id, partner.id));
+      if (first === s) continue;
+      const second = attempt(first, (x) => edit(x, first.shows.find((y) => y.id === other.id)!, key, partner.id, e.id));
+      if (second !== first) s = second;
+    } else if (e.role === 'engineer') {
+      const mine = s.channels.find((c) => c.engineerId === e.id);
+      const other = s.channels.find((c) => c.id !== mine?.id && c.engineerId && c.engineerId !== e.id);
+      if (!mine || !other) continue;
+      const partnerId = other.engineerId!;
+      let swapped = attempt(s, (x) => setChannelEngineer(x, mine.id, null));
+      swapped = attempt(swapped, (x) => setChannelEngineer(x, other.id, null));
+      swapped = attempt(swapped, (x) => setChannelEngineer(x, mine.id, partnerId));
+      swapped = attempt(swapped, (x) => setChannelEngineer(x, other.id, e.id));
+      if (swapped.channels.find((c) => c.id === mine.id)?.engineerId === partnerId && swapped.channels.find((c) => c.id === other.id)?.engineerId === e.id) s = swapped;
+    } else if (e.role === 'sales') {
+      const job = e.salesJob ?? 'deals';
+      const partner = s.employees.find((p) => p.id !== e.id && p.role === 'sales' && (p.salesJob ?? 'deals') !== job && !p.leaving);
+      if (!partner) continue;
+      const partnerJob = partner.salesJob ?? 'deals';
+      if (salesJobFactor({ ...e, salesJob: partnerJob }) < 1 || salesJobFactor({ ...partner, salesJob: job }) < 1) continue;
+      const first = attempt(s, (x) => setSalesJob(x, e.id, partnerJob));
+      const second = attempt(first, (x) => setSalesJob(x, partner.id, job));
+      if (first !== s && second !== first) s = second;
+    }
+  }
+  return s;
 }
 
 /**
@@ -1402,7 +1552,7 @@ function poachRivalHost(state: GameState): GameState {
     const { show, host } = weak;
     const swapped = attempt(seat(signed), (x) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: newcomer.id, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId }));
     if (swapped.shows.find((x) => x.id === show.id)?.hostId !== newcomer.id) return signed;
-    return swapped.shows.some((x) => x.hostId === host.id) ? swapped : attempt(swapped, (x) => fire(x, host.id));
+    return swapped.shows.some((x) => x.hostId === host.id) ? swapped : letHostGo(swapped, host);
   }
   return state;
 }
@@ -1462,6 +1612,7 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   // The TV bots wait for their TV channel before they build a workshop (saveFor is empty once it is on the air, or left out).
   if (support) s = trainStaff(useTalentProgramme(replaceWeakHost(runWorkshop(s, saveFor.length > 0))));
   if (support) s = setTones(openSocialAccounts(s));
+  s = rotateStaff(seniorsToBestSlot(promoteGrades(s)));
 
   const month = Math.round(s.day / 30.44);
   s = revampStaleShows(s, 40_000 * regionCostFactor(s));
@@ -1485,7 +1636,10 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   }
   if (!leftOut('marketing') && month >= 6 && s.money > 150_000 && !has('marketing')) s = ensureDesks(hireBest(s, 'marketing', 1));
   if (!leftOut('marketing') && has('marketing') && s.campaigns.length === 0 && s.money > 200_000) {
-    s = attempt(s, (x) => startCampaign(x, { targetId: x.channels[0]!.id, audience: 'all', weeklyBudget: 2_500, weeks: 8 }));
+    // A small newspaper ad in all of the first channel's regions, led by the best free marketer: about what the old €2,500 a week was.
+    const marketer = freeMarketer(s, employeesWithDesk(s), 'newspaperSmall');
+    const target = s.channels[0]!;
+    if (marketer) s = attempt(s, (x) => startCampaign(x, { name: 'Bot campaign', targetId: target.id, medium: 'newspaperSmall', regions: channelRegions(x, target.id), team: [marketer.id], dailyBudget: 350, weeks: 8 }));
   }
 
   const first = s.channels[0]!;
@@ -1995,9 +2149,50 @@ function runGiftShop(state: GameState): GameState {
     }
   }
   const shop = find('giftShop')!;
-  for (const type of ['tapeShelf', 'clothingTable', 'shelfBags'] as const) {
+  // Items: one of each kind that is open, for the shows with fans, the channels and the hosts with fame; the newest season of the tapes.
+  const year = toCalendarDate(s.day).year;
+  const make = (subject: Id, kind: MerchKind, season: number) => {
+    if (!findItem(s, kind, subject, season) && createBlocker(s, kind, subject, season) === null) s = attempt(s, (x) => createItem(x, subject, kind, season, ''));
+  };
+  for (const show of s.shows) {
+    if (!sellsMerchandise(show) || (show.fans ?? 0) < 0.1) continue;
+    for (const kind of kindsOfShow(show)) {
+      if (kind === 'seasonTape') make(show.id, kind, Math.max(1, seasonsAired(show)));
+      else if (kind === 'boxSet') make(show.id, kind, Math.max(0, Math.floor((seasonsAired(show) - SEASON.boxSet) / SEASON.boxSet)) * SEASON.boxSet + 1);
+      else make(show.id, kind, 1);
+    }
+  }
+  // An older season with no goods left is let go, so the list of items stays short (the shop is checked item by item every day).
+  const newest = (item: MerchItem) => !s.merch.items.some((i) => i.subject === item.subject && i.kind === item.kind && i.season > item.season);
+  const shelved = new Set(shelfPieces(s).map((p) => p.piece.goods));
+  for (const item of s.merch.items.filter((i) => i.units <= 0 && !newest(i) && !shelved.has(i.id) && !hasGoodsOnTheWay(s, i))) {
+    s = attempt(s, (x) => deleteItem(x, item.id));
+  }
+  for (const channel of s.channels) make(channel.id, 'mug', 1);
+  for (const host of s.employees.filter((e) => e.role === 'host')) make(host.id, 'shirt', 1);
+  // One piece for each shelf group an item needs, and a second one for tapes and clothes where two items are wanted and there is a free spot.
+  const pieceFor: Record<MerchGroup, 'tapeShelf' | 'clothingTable' | 'posterStand' | 'toyShelf' | 'mugShelf'> = { tapes: 'tapeShelf', clothes: 'clothingTable', posters: 'posterStand', toys: 'toyShelf', mugs: 'mugShelf' };
+  const wantedIn = (group: MerchGroup) => {
+    const score = (item: MerchItem) => demandFor(s, item, year, 100_000);
+    return s.merch.items.filter((i) => MERCH_KINDS[i.kind].group === group && kindBlocker(s, i.kind, i.subject, i.season) === null && score(i) > 0).sort((a, b) => score(b) - score(a));
+  };
+  for (const group of MERCH_GROUPS) {
+    const type = pieceFor[group];
     const now = find('giftShop')!;
-    if (!now.furniture.some((f) => f.type === type) && findFreeSpot(s, now, type)) s = must(autoPlaceFurniture(s, now.roomId, type));
+    const have = now.furniture.filter((f) => f.type === type).length;
+    const wanted = wantedIn(group).length;
+    const want = Math.min(Math.max(wanted, s.merch.items.some((i) => MERCH_KINDS[i.kind].group === group) ? 1 : 0), group === 'tapes' || group === 'clothes' ? 4 : 2);
+    if (have < want && findFreeSpot(s, now, type)) s = must(autoPlaceFurniture(s, now.roomId, type));
+  }
+  // Each piece holds the item the fans want the most that is not on a piece yet; one that has sold out, with no more on its way, gives way to another that is wanted.
+  for (const group of MERCH_GROUPS) {
+    const wanted = wantedIn(group);
+    for (const { piece } of shelfPieces(s).filter((p) => p.group === group)) {
+      const taken = new Set(shelfPieces(s).filter((p) => p.group === group).map((p) => p.piece.goods));
+      const current = s.merch.items.find((i) => i.id === piece.goods);
+      const next = wanted.find((i) => !taken.has(i.id));
+      if (next && (!current || !wanted.includes(current) || (current.units <= 0 && onTheWay(s, current.id) <= 0))) s = attempt(s, (x) => placeItem(x, next.id, piece.id));
+    }
   }
   if (!s.employees.some(onTill) && s.candidates.some((c) => c.role === 'sales')) {
     s = hireBest(s, 'sales', 1);
@@ -2021,26 +2216,36 @@ function runGiftShop(state: GameState): GameState {
     const seller = newestSeller();
     if (seller) s = attempt(s, (x) => setSalesJob(x, seller.id, 'orders'));
   }
-  // Boxes: fill each line's shelves, shared between the shows of their own that have fans.
-  // The shelves hold a few boxes: they go to the shows whose fans want the most.
-  const score = (show: GameState['shows'][number]) => (show.fans ?? 0) * (MERCH.devotion[show.genre] ?? MERCH.devotionOther) * (0.5 + showHype(show));
-  const own = s.shows.filter((show) => sellsMerchandise(show) && (show.fans ?? 0) >= 0.1).sort((a, b) => score(b) - score(a));
-  for (const line of MERCH_LINES) {
-    const places = Math.max(1, Math.floor(shopHolds(s, line) / MERCH.box));
-    for (const show of own.slice(0, places)) {
-      const target = shopHolds(s, line) / Math.min(places, own.length);
-      const missing = target - (show.stock?.[line]?.units ?? 0);
-      const boxes = Math.min(Math.floor(missing / MERCH.box), Math.floor(roomLeft(s, line) / MERCH.box));
-      if (boxes >= 1 && s.money > 150_000) s = attempt(s, (x) => buyBoxes(x, show.id, line, boxes));
+  // Deliveries (0.24.0, #523): goods that wait in the post room for more than 2 days want another clerk, with a sorting case, since the clerks sort goods with the time their letters leave over.
+  if (!find('postRoom') && s.merch.deliveries.ordered.length > 0 && placeFor(s, 'postRoom')) s = setUpStudio(s, 'postRoom');
+  // Only with a case to work at: a clerk without one sorts nothing and gets letters of their own, so the goods waited longer and the bot hired on (about 100 clerks by 2006).
+  if (find('postRoom') && s.merch.deliveries.unsorted.some((l) => s.day - l.arrived > 2) && s.candidates.some((c) => c.role === 'clerk')) {
+    const posts = () => s.rooms.filter((r) => r.type === 'postRoom');
+    const cases = () => posts().reduce((n, r) => n + r.furniture.filter((f) => f.type === 'sortingCase').length, 0);
+    const clerks = s.employees.filter((e) => e.role === 'clerk').length;
+    if (cases() <= clerks) {
+      const roomy = posts().find((r) => findFreeSpot(s, r, 'sortingCase'));
+      if (roomy) s = must(autoPlaceFurniture(s, roomy.roomId, 'sortingCase'));
+      else if (isFirstOfMonth(s.day) && placeFor(s, 'postRoom')) s = setUpStudio(s, 'postRoom');
     }
+    if (cases() > clerks) s = hireBest(s, 'clerk', 1);
+  }
+  // Boxes: fill the pieces of each item that stands on one, at the fair price (the bots set none).
+  for (const item of s.merch.items.filter((i) => shopHolds(s, i) > 0 && kindBlocker(s, i.kind, i.subject, i.season) === null)) {
+    const now = s.merch.items.find((i) => i.id === item.id)!;
+    const missing = shopHolds(s, now) - now.units - onTheWay(s, now.id);
+    const boxes = Math.min(Math.floor(missing / MERCH.box), Math.floor(roomLeft(s, now) / MERCH.box));
+    if (boxes >= 1 && s.money > 150_000) s = attempt(s, (x) => buyBoxes(x, item.id, boxes));
   }
   return s;
 }
 
 /** What a bot hands back to the game: the state it played, without the id of what it built last, which is the bot's own business. */
 function played(state: GameState): GameState {
-  if (!('lastId' in state)) return state;
-  const { lastId: _, ...game } = state as GameState & { lastId?: Id };
+  // The test players draw every cable the building needs, as soon as there is one to draw (0.24.0, #516).
+  const wired = withEveryCable(state);
+  if (!('lastId' in wired)) return wired;
+  const { lastId: _, ...game } = wired as GameState & { lastId?: Id };
   return game;
 }
 
@@ -2050,13 +2255,33 @@ function letUnsafeHostGo(state: GameState): GameState {
   return unsafe ? attempt(state, (x) => fire(x, unsafe.id)) : state;
 }
 
+/**
+ * Furnishes the rooms people work in (0.24.0, #515), once a week and from `BARE.from` staff, with money in hand:
+ * a bin and the plants a room lacks, where there is a free spot, and the teams seated together. A planter
+ * never takes the last free workstation spot of an office. The neglectful bot and the one without support leave it out.
+ */
+function furnishRooms(state: GameState): GameState {
+  if (state.day % 7 !== 0 || state.employees.length < BARE.from || state.money < 100_000) return state;
+  let s = state;
+  for (const row of roomAdvice(s).rows) {
+    if ((row.kind !== 'bin' && row.kind !== 'comfort') || row.noSpot || !row.piece) continue;
+    const room = s.rooms.find((r) => r.roomId === row.roomId);
+    let next = s;
+    for (let n = 0; n < row.count; n++) next = attempt(next, (x) => autoPlaceFurniture(x, row.roomId, row.piece!));
+    const after = next.rooms.find((r) => r.roomId === row.roomId);
+    if (room?.type === 'office' && after && !findFreeSpot(next, after, 'workstation')) continue;
+    s = next;
+  }
+  return attempt(s, seatTeams);
+}
+
 // The test players, as the game and the tests know them.
-export const sensibleBot: Bot = (state) => played(runGiftShop(sensibleBotMoves(letUnsafeHostGo(state))));
-export const capitalBot: Bot = (state) => played(runGiftShop(capitalBotMoves(letUnsafeHostGo(state))));
+export const sensibleBot: Bot = (state) => played(furnishRooms(runGiftShop(sensibleBotMoves(letUnsafeHostGo(state)))));
+export const capitalBot: Bot = (state) => played(furnishRooms(runGiftShop(capitalBotMoves(letUnsafeHostGo(state)))));
 export const neglectfulBot: Bot = (state) => played(neglectfulBotMoves(state));
-export const growthBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(growthBotMoves(coachUnsafeHost(state)))));
-export const networkBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(networkBotMoves(coachUnsafeHost(state)))));
+export const growthBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(growthBotMoves(coachUnsafeHost(state))))));
+export const networkBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(networkBotMoves(coachUnsafeHost(state))))));
 export const noSupportBot: Bot = (state) => played(noSupportBotMoves(state));
-export const researchBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(researchBotMoves(coachUnsafeHost(state)))));
-export const tvBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(tvBotMoves(coachUnsafeHost(state)))));
-export const streamBot: Bot = (state) => played(upgradeTransmitterWhenItPays(runGiftShop(streamBotMoves(coachUnsafeHost(state)))));
+export const researchBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(researchBotMoves(coachUnsafeHost(state))))));
+export const tvBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(tvBotMoves(coachUnsafeHost(state))))));
+export const streamBot: Bot = (state) => played(furnishRooms(upgradeTransmitterWhenItPays(runGiftShop(streamBotMoves(coachUnsafeHost(state))))));

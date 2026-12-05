@@ -1,6 +1,6 @@
-// The time limit of a long test. GitHub's machines, where the tests run for every branch
-// (CI is set there), are a few times slower than a desktop, so a limit that fits on a Mac is
-// stretched there. Only the tests use this.
+// The time limit of a long test. GitHub's machines (CI is set there) differ by a factor of two or more, and a game gets a
+// little slower with every feature, so a limit there measures the machine and not the game: it only stops a test that
+// never ends. Only the tests use this.
 
-/** Three times `ms` on GitHub, `ms` elsewhere. */
-export const slow = (ms: number): number => (process.env.CI ? ms * 3 : ms);
+/** 50 minutes on GitHub (the job ends at 60), `ms` elsewhere. */
+export const slow = (ms: number): number => (process.env.CI ? 50 * 60_000 : ms);

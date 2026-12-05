@@ -4,7 +4,7 @@ import { STEPS } from '../config/guide';
 import { RECEPTION } from '../config/office';
 import { setChannelManager, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
-import { channelOffAirReason } from './broadcast';
+import { channelOffAirReason, showQuality, studioLevel } from './broadcast';
 import { headquartersMissing } from './control';
 import { createInitialState } from './newGame';
 import type { GameState } from './state';
@@ -83,5 +83,26 @@ describe('version 0.16.0', () => {
       s = advance(s, OFF_AIR_WARNING.days);
       expect(s.messages.filter((m) => m.text.includes(`“${show.name}” has not gone out for a week: no host.`))).toHaveLength(1);
     });
+  });
+});
+
+describe('cables you draw yourself (#516)', () => {
+  it('a channel is off the air without the cable from master control to the antenna', () => {
+    const s = station();
+    const channel = s.channels[0]!;
+    expect(channelOffAirReason(s, channel)).toBeNull();
+    const cut = { ...s, wires: s.wires.filter((w) => w.to !== 'antenna') };
+    expect(channelOffAirReason(cut, channel)).toBe('Master control isn’t connected to the antenna: draw the cable in Cables');
+    // A game from before master control waits for the rule.
+    expect(channelOffAirReason({ ...cut, grace: { masterControl: s.day + GRACE.days } }, channel)).toBeNull();
+  });
+
+  it('a show in a studio that is not connected has no studio level, and says why', () => {
+    const s = station();
+    const show = s.shows.find((x) => x.studioId && s.channels[0]!.schedule.includes(x.id))!;
+    expect(studioLevel(s, show)).toBeGreaterThan(0);
+    const cut = { ...s, wires: s.wires.filter((w) => !w.from.startsWith('studio:') && !w.to.startsWith('studio:') && !w.from.startsWith('video:') && !w.from.startsWith('audio:')) };
+    expect(studioLevel(cut, show)).toBe(0);
+    expect(showQuality(cut, show).problems).toContain('Its studio is not connected to master control: draw the cables in Cables');
   });
 });

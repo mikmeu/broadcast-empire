@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { POACH, RIVALRY } from '../config/balance';
+import { HOST_CONTRACTS, LEGAL, POACH, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
-import { declinePoachOffer, hire, matchPoachOffer, poachHost, type ActionResult } from './actions';
+import { agreeRivalHost, declinePoachOffer, hire, matchPoachOffer, poachHost, takeOverRival, type ActionResult } from './actions';
+import { refreshRivalShows } from './rivals';
 import { sensibleBot } from './bots';
 import { toDay } from './calendar';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
-import { hostGivesNotice, poachCooldown, poachTargets, resolvePoolOffers, rivalHostSkill, rivalPoachAttempt, rivalPoolOffer } from './poaching';
+import { DUE } from './guide';
+import { hostGivesNotice, hostLeaves, poachCooldown, poachTargets, resolvePoachOffers, resolvePoolOffers, rivalContractEnds, rivalHostSkill, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import type { GameState } from './state';
 import { advance, tick } from './tick';
-import { withoutRecordRooms } from './fixtures';
+import { withoutContracts, withoutRecordRooms } from './fixtures';
 import { Rng } from './rng';
 
 function ok(result: ActionResult): GameState {
@@ -20,7 +22,7 @@ const error = (result: ActionResult) => (result.ok ? 'no error' : result.error);
 
 /** The sensible bot's station, moved to a date, with money to spend. */
 function station(year = 1970, month = 1, dayOfMonth = 1): GameState {
-  const s = structuredClone(unlockAll(sensibleBot(createInitialState(1))));
+  const s = withoutContracts(structuredClone(unlockAll(sensibleBot(createInitialState(1)))));
   s.day = toDay(year, month, dayOfMonth);
   s.money = 1_000_000;
   return s;
@@ -106,6 +108,216 @@ describe('host poaching', () => {
   });
 });
 
+describe('rival hosts’ contracts: sign now or wait (#553)', () => {
+  /** A target with at least `min` shows left on its contract, and not the first. */
+  function targetWith(s: GameState, min: number) {
+    return poachTargets(s).find((t) => t.showsLeft >= min)!;
+  }
+
+  it('a rival host’s contract end is the same at every call, the next end from today, and one of the lengths', () => {
+    const s = station();
+    const t = poachTargets(s)[0]!;
+    expect(rivalContractEnds(s, t.rival.id, t.show.hostName)).toBe(t.endsOn);
+    expect(rivalContractEnds(s, t.rival.id, t.show.hostName)).toBe(t.endsOn);
+    expect(t.showsLeft).toBeGreaterThan(0);
+    expect(t.showsLeft).toBeLessThanOrEqual(Math.max(...HOST_CONTRACTS.lengths));
+    // The rival renews it: the end stays the same until it comes, and then the next one is a length on.
+    for (let day = s.day; day < s.day + 1_200; day++) {
+      const ends = rivalContractEnds({ seed: s.seed, day }, t.rival.id, t.show.hostName);
+      expect(ends).toBeGreaterThan(day);
+      expect(ends - day).toBeLessThanOrEqual(Math.max(...HOST_CONTRACTS.lengths));
+      const next = rivalContractEnds({ seed: s.seed, day: day + 1 }, t.rival.id, t.show.hostName);
+      if (day + 1 < ends) expect(next).toBe(ends);
+      else expect(next).toBeGreaterThan(ends);
+    }
+  });
+
+  it('a target says what the rival could claim: nothing with fewer than the notice days left', () => {
+    const s = station();
+    const targets = poachTargets(s);
+    for (const t of targets) {
+      expect(t.endsOn - s.day).toBe(t.showsLeft);
+      if (t.showsLeft < HOST_CONTRACTS.noticeDays) expect(t.claim).toBe(0);
+      else expect(t.claim).toBeGreaterThan(0);
+    }
+  });
+
+  it('signing now files a case against you with the chance, for the claim', () => {
+    const s = station();
+    const t = targetWith(s, HOST_CONTRACTS.noticeDays);
+    const sure = LEGAL.contract.rivalSueChance;
+    try {
+      LEGAL.contract.rivalSueChance = 1;
+      const sued = ok(poachHost(s, t.channel.id, t.slot));
+      expect(sued.lawsuits).toHaveLength(1);
+      expect(sued.lawsuits[0]).toMatchObject({ rivalId: t.rival.id, claim: t.claim, showName: t.show.hostName, source: 'contract' });
+      LEGAL.contract.rivalSueChance = 0;
+      expect(ok(poachHost(s, t.channel.id, t.slot)).lawsuits).toHaveLength(0);
+    } finally {
+      LEGAL.contract.rivalSueChance = sure;
+    }
+  });
+
+  it('the claim is half the new pay for the shows left, at most six months, to €1,000', () => {
+    const s = station();
+    const t = targetWith(s, HOST_CONTRACTS.noticeDays);
+    const uncapped = (t.showsLeft * t.salary * HOST_CONTRACTS.breakShare) / 30;
+    expect(t.claim).toBe(Math.round(Math.min(uncapped, t.salary * HOST_CONTRACTS.breakMaxMonths) / 1000) * 1000);
+  });
+
+  it('signing a host with few shows left risks no claim', () => {
+    const s = station();
+    const t = poachTargets(s).find((x) => x.showsLeft < HOST_CONTRACTS.noticeDays);
+    if (!t) return;
+    const sure = LEGAL.contract.rivalSueChance;
+    try {
+      LEGAL.contract.rivalSueChance = 1;
+      expect(ok(poachHost(s, t.channel.id, t.slot)).lawsuits).toHaveLength(0);
+    } finally {
+      LEGAL.contract.rivalSueChance = sure;
+    }
+  });
+
+  describe('agreeing to wait', () => {
+    function agreed() {
+      const s = station();
+      const t = poachTargets(s)[0]!;
+      const after = ok(agreeRivalHost(s, t.channel.id, t.slot));
+      return { s, t, after };
+    }
+
+    it('costs half the fee now, fixes the pay, counts as a signing and leaves the host out of the targets', () => {
+      const { s, t, after } = agreed();
+      expect(s.money - after.money).toBe(Math.round(t.fee * POACH.waitFeeShare));
+      expect(after.agreedHosts).toEqual([{ id: expect.any(String), name: t.show.hostName, fame: t.show.hostFame, genre: t.show.genre, skill: t.skill, salary: t.salary, rivalId: t.rival.id, rivalName: t.rival.name, on: t.endsOn }]);
+      expect(after.lastPoachDay).toBe(s.day);
+      expect(poachTargets(after).some((x) => x.show.hostName === t.show.hostName && x.rival.id === t.rival.id)).toBe(false);
+      expect(error(agreeRivalHost(after, t.channel.id, t.slot))).toMatch(/Word gets around|can’t be signed/);
+      expect(after.employees.some((e) => e.name === t.show.hostName)).toBe(false);
+      expect(error(agreeRivalHost({ ...s, money: 0 }, t.channel.id, t.slot))).toMatch(/Not enough money/);
+    });
+
+    it('joins on the day, at the pay agreed, and the rival’s show loses them then, with no claim', () => {
+      const { t, after } = agreed();
+      const before = advance(after, t.showsLeft - 1);
+      expect(before.employees.some((e) => e.name === t.show.hostName)).toBe(false);
+      expect(before.rivals.flatMap((r) => r.channels).flatMap((c) => c.schedule).some((x) => x.hostName === t.show.hostName)).toBe(true);
+      const joined = advance(after, t.showsLeft);
+      const host = joined.employees.find((e) => e.name === t.show.hostName)!;
+      expect(host).toMatchObject({ role: 'host', salary: t.salary, skill: t.skill, fame: t.show.hostFame });
+      expect(joined.agreedHosts).toEqual([]);
+      expect(joined.lawsuits.some((l) => l.rivalId)).toBe(false);
+      expect(joined.rivals.flatMap((r) => r.channels).flatMap((c) => c.schedule).some((x) => x.hostName === t.show.hostName)).toBe(false);
+    });
+
+    it('still joins when the rival is gone', () => {
+      const { t, after } = agreed();
+      after.rivals = after.rivals.filter((r) => r.id !== t.rival.id);
+      after.day = t.endsOn;
+      runAgreedHosts(after);
+      expect(after.employees.some((e) => e.name === t.show.hostName)).toBe(true);
+      expect(after.agreedHosts).toEqual([]);
+    });
+
+    it('stays on the rival’s new show at a season change, even a low-fame host on the weakest show', () => {
+      const { t, after } = agreed();
+      const show = after.rivals.find((r) => r.id === t.rival.id)!.channels.find((c) => c.id === t.channel.id)!.schedule[t.slot]!;
+      show.hostFame = 0;
+      show.quality = 0;
+      refreshRivalShows(after, new Rng(5));
+      const now = after.rivals.find((r) => r.id === t.rival.id)!.channels.find((c) => c.id === t.channel.id)!.schedule[t.slot]!;
+      expect(now.name).not.toBe(show.name);
+      expect(now.hostName).toBe(t.show.hostName);
+    });
+
+    it('is not taken by a host who joins the rival, and comes with a whole takeover at the agreed pay', () => {
+      const { t, after } = agreed();
+      const rival = after.rivals.find((r) => r.id === t.rival.id)!;
+      // Another host joins that rival, and the agreed host's show is the weakest of its medium: it is not the one they take.
+      rival.channels.flatMap((c) => c.schedule).find((x) => x.hostName === t.show.hostName)!.quality = 0;
+      const leaver = after.employees.find((e) => e.role === 'host')!;
+      leaver.specialties = [t.show.genre];
+      leaver.leaving = { on: after.day, rivalId: rival.id };
+      hostLeaves(after, leaver.id);
+      const hosts = rival.channels.flatMap((c) => c.schedule).map((x) => x.hostName);
+      expect(hosts).toContain(t.show.hostName);
+      expect(hosts).toContain(leaver.name);
+    });
+
+    it('comes with a whole takeover at the agreed pay, once, and the agreement is closed', () => {
+      const { t, after } = agreed();
+      const big = unlockAll(after);
+      big.money = 1e12;
+      const result = takeOverRival(big, t.rival.id, []);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const joined = result.state.employees.filter((e) => e.name === t.show.hostName);
+      expect(joined).toHaveLength(1);
+      expect(joined[0]!.salary).toBe(t.salary);
+      expect(result.state.agreedHosts).toEqual([]);
+    });
+  });
+});
+
+describe('a host who leaves for a rival pays a contract fine (#551)', () => {
+  /** A station whose first host has given notice to the first rival, with `left` shows left on a contract at the day they go. */
+  function leaving(left: number | null) {
+    const s = station();
+    const host = s.employees.find((e) => e.role === 'host')!;
+    host.salary = 3_000;
+    host.leaving = { on: s.day, rivalId: s.rivals[0]!.id };
+    if (left === null) delete host.contract;
+    else host.contract = { shows: 365, endsOn: s.day + left };
+    return { s, host };
+  }
+
+  it('pays you for the shows left, booked apart from revenue, with a message naming the amount', () => {
+    const { s, host } = leaving(60);
+    const rivalMoney = s.rivals[0]!.money;
+    const money = s.money;
+    hostLeaves(s, host.id);
+    expect(s.money - money).toBe(3_000);
+    expect(s.ledger.contractFines).toBe(3_000);
+    expect(s.ledger.revenue).toBe(0);
+    expect(s.rivals[0]!.money).toBe(rivalMoney);
+    expect(s.messages.some((m) => m.text.includes('pay you €3,000'))).toBe(true);
+  });
+
+  it('is capped at six months of pay, and nothing is paid without a contract or past its end', () => {
+    const capped = leaving(400);
+    hostLeaves(capped.s, capped.host.id);
+    expect(capped.s.ledger.contractFines).toBe(3_000 * 6);
+    for (const left of [null, 0]) {
+      const { s, host } = leaving(left);
+      hostLeaves(s, host.id);
+      expect(s.ledger.contractFines).toBe(0);
+      expect(s.messages.some((m) => m.text.includes('pay you'))).toBe(false);
+    }
+  });
+});
+
+describe('a host who leaves for a rival opens a claim on it (#552)', () => {
+  it('opens a claim for the fine, open for 90 days, and the mail says where to sue', () => {
+    const s = station();
+    const host = s.employees.find((e) => e.role === 'host')!;
+    host.salary = 3_000;
+    host.leaving = { on: s.day, rivalId: s.rivals[0]!.id };
+    host.contract = { shows: 365, endsOn: s.day + 60 };
+    hostLeaves(s, host.id);
+    expect(s.contractClaims).toEqual([{ id: expect.any(String), hostName: host.name, rivalId: s.rivals[0]!.id, claim: 3_000, until: s.day + 90 }]);
+    expect(s.messages.some((m) => m.text.includes('you can sue'))).toBe(true);
+  });
+
+  it('opens none for a host without a contract', () => {
+    const s = station();
+    const host = s.employees.find((e) => e.role === 'host')!;
+    host.leaving = { on: s.day, rivalId: s.rivals[0]!.id };
+    delete host.contract;
+    hostLeaves(s, host.id);
+    expect(s.contractClaims).toEqual([]);
+  });
+});
+
 describe('rivals poach on purpose (#413)', () => {
   /** A radio channel of yours with two famous hosts (one on a quiet show, one on a big one), a weekly report, and every rival's radio channel meeting it. */
   function aimed(roll = 0) {
@@ -114,7 +326,7 @@ describe('rivals poach on purpose (#413)', () => {
     const second = { ...structuredClone(first), id: 'host-b', name: 'Bea Big' };
     s.employees.push(second);
     for (const h of [first, second]) Object.assign(h, { fame: 90, salary: 100, leaving: null, courtedOn: null });
-    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: ['a', 'b', null, null, null], reputation: {}, lastEvent: null, social: null, adMinutes: 10 } as never];
+    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: ['a', 'b', null, null, null], reputation: {}, social: null, adMinutes: 10 } as never];
     s.shows = [
       { id: 'a', name: 'Quiet Hour', genre: 'top40', hostId: first.id, staffIds: [], writerIds: [], editorIds: [], studioId: null, quality: 0.8 },
       { id: 'b', name: 'Big Show', genre: 'top40', hostId: second.id, staffIds: [], writerIds: [], editorIds: [], studioId: null, quality: 0.8 },
@@ -245,7 +457,7 @@ describe('a rival’s offer in the hiring pool (#415)', () => {
     const base = s.employees.find((e) => e.role === 'host')!;
     const person = (id: string, fame: number) => ({ ...structuredClone(base), id, name: `Host ${id}`, fame, skill: 60, salary: 1000, foundFor: null, rivalOffer: null }) as never as GameState['candidates'][number];
     s.candidates = [person('c1', 22), person('c2', 25)];
-    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: [null, null, null, null, null], reputation: {}, lastEvent: null, social: null, adMinutes: 10 } as never];
+    s.channels = [{ id: 'me', name: 'My Radio', medium: 'radio', managerId: null, schedule: [null, null, null, null, null], reputation: {}, social: null, adMinutes: 10 } as never];
     s.licenses = [{ id: 'l', regionId: 'north', medium: 'radio', channelId: 'me', price: 0, expiresOn: 99999 } as never];
     for (const r of s.rivals) {
       r.rivalry = 0;
@@ -340,4 +552,109 @@ describe('a rival’s offer in the hiring pool (#415)', () => {
     rivalPoolOffer(a);
     expect(a.rngState).toBe(before);
   });
+});
+
+describe('rivals poach managers (#511)', () => {
+  /** A station whose channel manager has the given skill, and with a head of Sales of the given skill if there is one (a head needs no desk to be courted). */
+  function managed(skill: number, headSkill = 0): GameState {
+    const s = station();
+    for (const e of s.employees) if (e.role === 'channelManager') e.skill = skill;
+    if (headSkill > 0) {
+      s.employees.push({ ...structuredClone(s.employees[0]!), id: 'head', name: 'Head', role: 'manager', department: 'sales', skill: headSkill, desk: null, away: null, trainingUntil: null, leaving: null });
+    }
+    for (const e of s.employees) e.salary = 100;
+    return s;
+  }
+
+  /** Runs the monthly attempt on each day of a few years until it makes an offer. */
+  function until(s: GameState, days = 1_500): GameState {
+    for (let i = 0; i < days && s.poachOffers.length === 0; i++) {
+      s.day += 1;
+      rivalManagerOffer(s);
+    }
+    return s;
+  }
+
+  it('offers a channel manager above skill 70 more money, with the same answer time as for a host', () => {
+    const s = until(managed(90));
+    const offer = s.poachOffers[0]!;
+    const manager = s.employees.find((e) => e.id === offer.hostId)!;
+    expect(manager.role).toBe('channelManager');
+    expect(offer.salary).toBeGreaterThan(manager.salary);
+    expect(offer.expiresOn).toBe(s.day + POACH.answerDays);
+    const channel = s.channels.find((c) => c.managerId === manager.id)!;
+    expect(s.messages.at(-1)!.text).toContain(`${manager.name}, your channel manager`);
+    expect(s.messages.at(-1)!.text).toContain(`${channel.name} goes off the air without them`);
+  });
+
+  it('also offers a head of a department, but never anyone at skill 70 or less, nor a talent manager', () => {
+    expect(until(managed(70), 3_000).poachOffers).toEqual([]);
+    const head = until(managed(60, 95));
+    expect(head.employees.find((e) => e.id === head.poachOffers[0]!.hostId)!.department).toBe('sales');
+    const talent = managed(60);
+    talent.employees.push({ ...structuredClone(talent.employees[0]!), id: 'talent', role: 'talentManager', skill: 99, salary: 100, away: null, leaving: null });
+    expect(until(talent, 3_000).poachOffers).toEqual([]);
+  });
+
+  it('makes one offer at a time, and leaves one you matched alone for a while', () => {
+    const s = managed(90);
+    s.poachOffers.push({ id: 'po-x', hostId: 'nobody', rivalId: s.rivals[0]!.id, salary: 1, expiresOn: s.day + 99 });
+    until(s, 1_500);
+    expect(s.poachOffers).toHaveLength(1);
+    const matched = managed(90);
+    for (const e of matched.employees) if (e.role === 'channelManager') e.courtedOn = matched.day + 5_000;
+    expect(until(matched, 1_500).poachOffers).toEqual([]);
+  });
+
+  it('draws no random numbers from the game’s own stream, and the same day gives the same answer', () => {
+    const a = managed(90);
+    const before = a.rngState;
+    until(a);
+    expect(a.rngState).toBe(before);
+    expect(until(managed(90)).poachOffers).toEqual(a.poachOffers);
+  });
+
+  it('a manager whose offer you let go works out the notice, then leaves: the channel is off the air, the rival gains no show', () => {
+    const s = until(managed(90));
+    const offer = s.poachOffers[0]!;
+    const manager = s.employees.find((e) => e.id === offer.hostId)!;
+    const channel = s.channels.find((c) => c.managerId === manager.id)!;
+    const shows = JSON.stringify(s.rivals.find((r) => r.id === offer.rivalId)!.channels.map((c) => c.schedule));
+    const signed = ok(declinePoachOffer(s, offer.id));
+    expect(signed.employees.find((e) => e.id === manager.id)!.leaving).toEqual({ on: signed.day + POACH.noticeDays, rivalId: offer.rivalId });
+    expect(signed.messages.at(-1)!.text).toContain(`${manager.name}, your channel manager, has signed with`);
+    expect(signed.messages.at(-1)!.text).toContain(`${channel.name} goes off the air`);
+    signed.day += POACH.noticeDays;
+    resolvePoachOffers(signed);
+    expect(signed.employees.some((e) => e.id === manager.id)).toBe(false);
+    expect(signed.channels.find((c) => c.id === channel.id)!.managerId).toBeNull();
+    expect(signed.messages.at(-1)!.text).toContain(`${channel.name} is off the air`);
+    expect(JSON.stringify(signed.rivals.find((r) => r.id === offer.rivalId)!.channels.map((c) => c.schedule))).toBe(shows);
+  });
+
+  it('matching the offer keeps them on the new salary', () => {
+    const s = until(managed(90));
+    const offer = s.poachOffers[0]!;
+    const kept = ok(matchPoachOffer(s, offer.id));
+    expect(kept.employees.find((e) => e.id === offer.hostId)!.salary).toBe(offer.salary);
+    expect(kept.employees.find((e) => e.id === offer.hostId)!.courtedOn).toBe(kept.day);
+  });
+
+  it('Penny’s hints about hosts do not fire for a manager, and still do for a host', () => {
+    const s = until(managed(90));
+    expect(DUE.poaching!(s)).toBe(false);
+    const signed = ok(declinePoachOffer(s, s.poachOffers[0]!.id));
+    expect(DUE.notice!(signed)).toBe(false);
+    const host = withHostOffer();
+    expect(DUE.poaching!(host)).toBe(true);
+    expect(DUE.notice!(ok(declinePoachOffer(host, host.poachOffers[0]!.id)))).toBe(true);
+  });
+
+  /** A host with an offer from a rival, made by hand. */
+  function withHostOffer(): GameState {
+    const s = station();
+    const star = s.employees.find((e) => e.role === 'host')!;
+    s.poachOffers.push({ id: 'po-h', hostId: star.id, rivalId: s.rivals[0]!.id, salary: star.salary * 2, expiresOn: s.day + POACH.answerDays });
+    return s;
+  }
 });

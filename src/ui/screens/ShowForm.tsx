@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { DECOR, DRESSING, EDITORS, EPISODE_COST, EXTRA_PRODUCER, FORMAT, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, REVAMP_COST, WRITERS } from '../../config/balance';
+import { DECOR, DRESSING, EDITORS, EPISODE_COST, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, REVAMP_COST, WRITERS } from '../../config/balance';
 import { ACTS, FORMATS, GENRES, defaultFormat, getGenre, hasFormat, hasHost, lawsuitSource, type Format, type Genre } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText, type RoomType } from '../../config/office';
 import { AUDIENCES, SLOT_NAMES, SLOTS, type Medium } from '../../config/world';
 import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, updateShow, type ShowInput } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
+import { showsLeft } from '../../sim/hostContracts';
 import { buyersFor, channelName, estimateSale, fightsYou, saleBlocker, saleOf } from '../../sim/deals';
 import { isUnlocked } from '../../sim/unlocks';
 import { standInFor } from '../../sim/backup';
@@ -503,6 +504,7 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
                           {star ? ' ★' : ''} · {other ? `on “${other.name}”` : 'free'}
                         </span>
                         {best && <span className="small muted">{best}</span>}
+                        {h.contract && h.contract.endsOn - game.day <= HOST_CONTRACTS.noticeDays && <span className="small muted">{showsLeft(game, h)} shows left</span>}
                       </button>
                     );
                   })}
@@ -656,6 +658,7 @@ function hostStatus(game: GameState, host: Employee): string | null {
     const days = Math.max(0, host.leaving.on - game.day);
     return `leaving in ${days} day${days === 1 ? '' : 's'}`;
   }
+  if (host.contract?.held) return `held to their contract until ${formatDate(host.contract.endsOn)}`;
   if (host.talentUntil != null) return 'in the talent programme';
   if (host.trainingUntil != null) return 'on a course';
   return null;

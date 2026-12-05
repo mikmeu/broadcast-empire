@@ -30,6 +30,9 @@ describe('Phase 4c acceptance', () => {
     }
     expect(s.bankrupt).toBe(false);
     expect(s.day).toBe(end);
+    // It once kept hiring clerks with no sorting case to work at: about 100 by 2006, and nothing was ever sorted (#523).
+    const cases = s.rooms.flatMap((r) => r.furniture).filter((f) => f.type === 'sortingCase').length;
+    expect(s.employees.filter((e) => e.role === 'clerk').length).toBeLessThanOrEqual(cases + 1);
     expect(Number.isFinite(s.money)).toBe(true);
     expect(seen).toBeGreaterThan(150);
     expect(offers).toBeGreaterThan(3);
@@ -42,5 +45,7 @@ describe('Phase 4c acceptance', () => {
       expect(texts).toMatch(/hits the economy/);
       expect(texts).toMatch(new RegExp(`New in ${String(decade).slice(0, 3)}\\d:`));
     }
-  }, slow(300_000));
+  // 420 s, from 300 s (#521): the bot now makes and stocks every open item (about 4 ms of the 71 ms it takes a day in 1985),
+  // and sixty years of a big company ran past 900 s on GitHub.
+  }, slow(420_000));
 });

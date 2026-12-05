@@ -22,29 +22,29 @@ function markersOf(game: GameState, startDay: number): { campaign: boolean; spor
   return { campaign: specialGroups(game, startDay).includes('News & Talk'), sport, awards: isAwardsYear(year) && month === AWARDS.nightMonth };
 }
 
-/** The year ahead of each radio channel, week by week: what the world is doing, and your theme weeks and the rivals’. */
+/** The year ahead of each channel, week by week: what the world is doing, your events, and for radio your theme weeks and the rivals’. */
 export function YearPlanner() {
   const game = useGame();
-  const radio = game.channels.filter((c) => c.medium === 'radio');
+  const channels = game.channels;
   const shown = useOnAir((s) => s.channelId);
-  const [chosen, setChosen] = useState<string>(radio.find((c) => c.id === shown)?.id ?? radio[0]?.id ?? '');
-  const channel = radio.find((c) => c.id === chosen) ?? radio[0];
+  const [chosen, setChosen] = useState<string>(channels.find((c) => c.id === shown)?.id ?? channels[0]?.id ?? '');
+  const channel = channels.find((c) => c.id === chosen) ?? channels[0];
 
   return (
     <div className="stack">
       <Panel title="Year planner" help="theme-weeks">
         <p className="muted small">
           A theme week lifts a radio channel’s audience for seven days, and its reputation a little for longer. Each radio channel can have {THEME_WEEK_LIMITS.perYear} a calendar year, booked up to a year ahead.
-          A booked week can be cancelled for the full price until it starts.
+          A booked week can be cancelled for the full price until it starts. The events of the channel (planned in the Events window) show in their week too.
         </p>
         {!channel ? (
-          <Empty>Theme weeks are for radio. Start a radio channel to plan one.</Empty>
+          <Empty>Start a channel to see its year.</Empty>
         ) : (
           <>
             <label>
               Channel
               <select value={channel.id} onChange={(e) => setChosen(e.target.value)}>
-                {radio.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
             <Planner key={channel.id} game={game} channel={channel} />
@@ -60,7 +60,10 @@ function Planner({ game, channel }: { game: GameState; channel: Channel }) {
   const first = mondayOf(game.day);
   const mondays = Array.from({ length: WEEKS }, (_, i) => first + 7 * i);
   const announced = rivalWeeksBetween(game, first, first + 7 * WEEKS).filter((w) => w.startDay <= game.day + THEME_WEEK_LIMITS.noticeDays);
+  const radio = channel.medium === 'radio';
   const mine = game.themeWeeks.filter((w) => w.channelId === channel.id);
+  // Its own events, and the ones another channel of yours broadcasts on it (#536).
+  const events = game.ownEvents.filter((e) => (e.channelId === channel.id || e.broadcastOn === channel.id) && e.status !== 'calledOff');
   const [picked, setPicked] = useState<number | null>(null);
   const [kind, setKind] = useState<ThemeWeekKind>('hitList');
   const left = (year: number) => THEME_WEEK_LIMITS.perYear - themeWeeksIn(game, channel.id, year).length;
@@ -80,10 +83,12 @@ function Planner({ game, channel }: { game: GameState; channel: Channel }) {
 
   return (
     <>
+      {!radio && <p className="muted small">Theme weeks are for radio: only the world’s dates and this channel’s events are shown.</p>}
       <div className="planner-key small">
         <span className="planner-swatch campaign" /> Election campaign
         <span className="planner-swatch sport" /> World Cup or Olympics
         <span className="planner-swatch awards" /> Awards night
+        <span className="planner-swatch event" /> Your event
         <span className="planner-swatch mine" /> Your theme week
         <span className="planner-swatch rival" /> A rival’s, announced
       </div>
@@ -96,15 +101,17 @@ function Planner({ game, channel }: { game: GameState; channel: Channel }) {
                 const marks = markersOf(game, monday);
                 const own = mine.find((w) => w.startDay === monday);
                 const rival = announced.filter((w) => w.startDay === monday);
+                const held = events.filter((e) => e.day >= monday && e.day < monday + 7);
                 const past = monday <= game.day;
                 const notes = [
                   marks.campaign && 'election campaign',
                   marks.sport,
                   marks.awards && 'awards night',
+                  ...held.map((e) => `event: ${e.name} (${formatDate(e.day)})${e.channelId === channel.id ? '' : `, broadcast from ${e.channelName}`}`),
                   own && `your ${THEME_WEEKS[own.kind].name.toLowerCase()} week`,
                   ...rival.map((w) => `${w.channelName}: ${THEME_WEEKS[w.kind].name.toLowerCase()}`),
                 ].filter((n): n is string => Boolean(n));
-                const classes = ['planner-week', marks.campaign && 'campaign', marks.sport && 'sport', marks.awards && 'awards', own && 'mine', rival.length > 0 && 'rival', picked === monday && 'active', past && 'past'].filter(Boolean).join(' ');
+                const classes = ['planner-week', marks.campaign && 'campaign', marks.sport && 'sport', marks.awards && 'awards', own && 'mine', held.length > 0 && 'event', rival.length > 0 && 'rival', picked === monday && 'active', past && 'past'].filter(Boolean).join(' ');
                 // The tutorial's ring goes on the first week that can be booked.
                 const ring = !ringed && !past && !own;
                 if (ring) ringed = true;
@@ -120,7 +127,7 @@ function Planner({ game, channel }: { game: GameState; channel: Channel }) {
         ))}
       </div>
 
-      {picked !== null && (
+      {picked !== null && radio && (
         <article className="deal-card planner-detail">
           <header>
             <h3>Week of {formatDate(picked)}</h3>

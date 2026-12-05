@@ -3,8 +3,11 @@
 // make a loss less likely and a settlement cheaper; a psychologist makes an injury case less likely (0.22.0). See LEGAL in balance.ts.
 // The source of a case is a field of its own, so that music copyright and the regulator's fines can add theirs.
 
-import { LEGAL, PSYCHOLOGY, START_YEAR } from '../config/balance';
+import { HOST_CONTRACTS, LEGAL, PSYCHOLOGY, START_YEAR } from '../config/balance';
 import { unsafeHost } from './conduct';
+import { breakFine, showsLeft } from './hostContracts';
+import { lifeRng } from './life';
+import { chargeRival } from './rivalMoney';
 import { lawsuitSource } from '../config/genres';
 import type { RegionId } from '../config/world';
 import { formatDate, toCalendarDate } from './calendar';
@@ -14,12 +17,12 @@ import type { From } from './inbox';
 import type { Desks } from './office';
 import { Rng } from './rng';
 import { helperRate } from './upkeep';
-import { addMessage, newId, type Employee, type GameState, type Id, type Lawsuit, type LawsuitSource, type Show } from './state';
+import { addMessage, newId, type ContractClaim, type Employee, type GameState, type Id, type Lawsuit, type LawsuitSource, type Rival, type Show } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
 /** How a source reads in an e-mail. */
-export const SOURCE_NAMES: Record<LawsuitSource, string> = { libel: 'libel', injury: 'an injury' };
+export const SOURCE_NAMES: Record<LawsuitSource, string> = { libel: 'libel', injury: 'an injury', contract: 'breach of contract' };
 
 /** The lawyers at a desk, the most productive first; no more than LEGAL.lawyers of them count. */
 function workingLawyers(state: GameState, desked: Desks): Employee[] {
@@ -51,7 +54,7 @@ export const lostCost = (lawsuit: Lawsuit) => Math.round(lawsuit.claim * (1 + LE
 export const wonCost = (lawsuit: Lawsuit) => Math.round(lawsuit.claim * LEGAL.costs);
 
 /** The claim for a show's channel in a year: for every region it reaches, in 1970 money, rising a year at a time. */
-export function claimFor(source: LawsuitSource, regions: number, year: number): number {
+export function claimFor(source: Exclude<LawsuitSource, 'contract'>,regions: number, year: number): number {
   return Math.round((LEGAL.perRegion[source] * Math.max(1, regions) * (1 + LEGAL.growth) ** (year - START_YEAR)) / 1000) * 1000;
 }
 
@@ -116,13 +119,120 @@ export function fileLawsuits(draft: GameState, desked?: Desks): void {
   }
 }
 
-/** Daily: every case whose court day has come is heard. Lost, the company pays the claim and the costs, and the channel loses reputation. */
+/** The chance of winning a case you brought: the other side of `lossChance`. */
+export const winChance = (state: GameState, desked: Desks) => 1 - lossChance(state, desked);
+
+/** Opens a case against the company over a host's contract (0.24.0, #552): a host it fired within the contract sues for the same again. */
+export function fileContractCase(draft: GameState, hostName: string, claim: number): void {
+  const lawsuit: Lawsuit = { id: newId(draft, 'ls'), showId: null, showName: hostName, source: 'contract', claim, filedOn: draft.day, courtOn: draft.day + LEGAL.courtDays, channelId: null };
+  draft.lawsuits.push(lawsuit);
+  addMessage(
+    draft,
+    'danger',
+    `${hostName} is suing you for breach of contract: they claim ${formatEuro(claim)}. The case is heard on ${formatDate(lawsuit.courtOn)}. Settle before then, or go to court and take the chance. Settling and the lawsuits are on the Finance screen.`,
+    undefined,
+    'finance',
+    fromLegal(null),
+  );
+}
+
+/** A host you fired within their contract may sue you for what is left of it: the claim is the fine again, to €1,000. Drawn from the host's own stream. */
+export function maybeSued(draft: GameState, host: Employee): void {
+  const left = showsLeft(draft, host) ?? 0;
+  if (left < HOST_CONTRACTS.noticeDays) return;
+  const claim = Math.round(breakFine(host, draft.day) / 1000) * 1000;
+  if (claim <= 0 || lifeRng(draft, host.id, 'sues').next() >= LEGAL.contract.sueChance) return;
+  fileContractCase(draft, host.name, claim);
+}
+
+/** Opens a case against the company by a rival whose host it signed within their contract (0.24.0, #553). If the rival wins, or you settle, it gets the money. */
+export function fileRivalCase(draft: GameState, rival: Pick<Rival, 'id' | 'name'>, hostName: string, claim: number): void {
+  const lawsuit: Lawsuit = { id: newId(draft, 'ls'), showId: null, showName: hostName, source: 'contract', rivalId: rival.id, claim, filedOn: draft.day, courtOn: draft.day + LEGAL.courtDays, channelId: null };
+  draft.lawsuits.push(lawsuit);
+  addMessage(
+    draft,
+    'danger',
+    `${rival.name} is suing you over ${hostName}, who was still under contract: they claim ${formatEuro(claim)}. The case is heard on ${formatDate(lawsuit.courtOn)}. Settle before then, or go to court and take the chance. Settling and the lawsuits are on the Finance screen.`,
+    undefined,
+    'finance',
+    fromLegal(null),
+  );
+}
+
+/** Who brought a contract case against you: the host (a fired one) or the rival (one signed within their contract). */
+const claimant = (draft: GameState, lawsuit: Lawsuit) => (lawsuit.rivalId ? (draft.rivals.find((r) => r.id === lawsuit.rivalId)?.name ?? 'The rival') : lawsuit.showName);
+
+/** A claim on the rival a host left for, open for LEGAL.contract.claimDays (0.24.0, #552). */
+export function openClaim(draft: GameState, hostName: string, rivalId: Id, claim: number): ContractClaim | null {
+  if (claim <= 0) return null;
+  const open: ContractClaim = { id: newId(draft, 'cc'), hostName, rivalId, claim, until: draft.day + LEGAL.contract.claimDays };
+  draft.contractClaims.push(open);
+  return open;
+}
+
+/** Why a claim cannot be sued now, or null. */
+export function sueBlocker(state: GameState, desked: Desks, claimId: Id): string | null {
+  const open = state.contractClaims.find((c) => c.id === claimId);
+  if (!open) return 'That claim is not open any more.';
+  if (!state.rivals.some((r) => r.id === open.rivalId)) return 'That rival is gone.';
+  if (!hasLawyer(state, desked)) return 'You need a lawyer at a desk to sue.';
+  return null;
+}
+
+/** Sues the rival over a claim: the claim becomes a case, heard LEGAL.courtDays from now. It costs nothing until it is heard. */
+export function sueRival(draft: GameState, claimId: Id, desked: Desks): { error: string } | void {
+  const blocked = sueBlocker(draft, desked, claimId);
+  if (blocked) return { error: blocked };
+  const open = draft.contractClaims.find((c) => c.id === claimId)!;
+  const rival = draft.rivals.find((r) => r.id === open.rivalId)!;
+  const lawsuit: Lawsuit = { id: newId(draft, 'ls'), showId: null, showName: open.hostName, source: 'contract', side: 'by', rivalId: rival.id, claim: open.claim, filedOn: draft.day, courtOn: draft.day + LEGAL.courtDays, channelId: null };
+  draft.lawsuits.push(lawsuit);
+  draft.record.suedRival = true;
+  draft.contractClaims = draft.contractClaims.filter((c) => c.id !== claimId);
+  addMessage(draft, 'info', `We are suing ${rival.name} over ${open.hostName}: we claim ${formatEuro(open.claim)}. The case is heard on ${formatDate(lawsuit.courtOn)}.`, undefined, 'finance', fromLegal(null));
+}
+
+/** Hears a case you brought against a rival: won, the rival pays the claim from its own money, never more than it has; lost, you pay the costs. */
+function hearCaseByUs(draft: GameState, lawsuit: Lawsuit, win: boolean): void {
+  const rival = draft.rivals.find((r) => r.id === lawsuit.rivalId);
+  if (!rival) return; // taken over by the court day: the case is dropped and costs nothing
+  if (win) {
+    const paid = Math.min(lawsuit.claim, rival.money);
+    chargeRival(rival, lawsuit.claim);
+    draft.money += paid;
+    draft.ledger.contractFines += paid;
+    addMessage(draft, 'good', `We won the case against ${rival.name} over ${lawsuit.showName}. They pay us ${formatEuro(paid)}${paid < lawsuit.claim ? `, all they have of the ${formatEuro(lawsuit.claim)} claimed` : ''}.`, undefined, 'finance', fromLegal(null));
+  } else {
+    spend(draft, wonCost(lawsuit), 'legal');
+    addMessage(draft, 'danger', `We lost the case against ${rival.name} over ${lawsuit.showName}. The costs were ${formatEuro(lawsuit.claim * LEGAL.costs)}.`, undefined, 'finance', fromLegal(null));
+  }
+}
+
+/** Daily: every case whose court day has come is heard. Lost, the company pays the claim and the costs, and the channel loses reputation (not for a contract case). Claims on rivals past their last day lapse. */
 export function hearLawsuits(draft: GameState, desked: Desks): void {
+  draft.contractClaims = draft.contractClaims.filter((c) => c.until >= draft.day);
   const due = draft.lawsuits.filter((l) => l.courtOn <= draft.day);
   if (due.length === 0) return;
   for (const lawsuit of due) {
-    const lost = new Rng(seedOf(`${draft.seed}:${lawsuit.id}@${draft.day}`)).next() < lossChance(draft, desked);
-    if (lost) {
+    const draw = new Rng(seedOf(`${draft.seed}:${lawsuit.id}@${draft.day}`)).next();
+    if (lawsuit.side === 'by') {
+      hearCaseByUs(draft, lawsuit, draw >= lossChance(draft, desked));
+      continue;
+    }
+    const lost = draw < lossChance(draft, desked);
+    if (lawsuit.source === 'contract') {
+      const rival = lawsuit.rivalId ? draft.rivals.find((r) => r.id === lawsuit.rivalId) : undefined;
+      if (lawsuit.rivalId && !rival) continue; // taken over by the court day: the case is dropped and costs nothing
+      const who = claimant(draft, lawsuit);
+      if (lost) {
+        spend(draft, lostCost(lawsuit), 'legal');
+        if (rival) rival.money += lawsuit.claim;
+        addMessage(draft, 'danger', `We lost the case brought by ${who}. The court gave the ${formatEuro(lawsuit.claim)} claim and ${formatEuro(lawsuit.claim * LEGAL.costs)} in costs against us.`, undefined, 'finance', fromLegal(null));
+      } else {
+        spend(draft, wonCost(lawsuit), 'legal');
+        addMessage(draft, 'good', `We won the case brought by ${who}. The claim was thrown out; the costs were ${formatEuro(lawsuit.claim * LEGAL.costs)}.`, undefined, 'finance', fromLegal(null));
+      }
+    } else if (lost) {
       spend(draft, lostCost(lawsuit), 'legal');
       const channel = draft.channels.find((c) => c.id === lawsuit.channelId);
       if (channel) {
@@ -148,9 +258,13 @@ export function hearLawsuits(draft: GameState, desked: Desks): void {
 export function settleLawsuit(draft: GameState, lawsuitId: Id, desked: Desks): { error: string } | void {
   const lawsuit = draft.lawsuits.find((l) => l.id === lawsuitId);
   if (!lawsuit) return { error: 'That case is not open any more.' };
+  if (lawsuit.side === 'by') return { error: 'You brought this case: it goes to court.' };
   const price = settlement(draft, desked, lawsuit);
   if (draft.money < price) return { error: `Not enough money (${formatEuro(price)} needed).` };
   spend(draft, price, 'legal');
+  const rival = lawsuit.rivalId ? draft.rivals.find((r) => r.id === lawsuit.rivalId) : undefined;
+  if (rival) rival.money += price;
   draft.lawsuits = draft.lawsuits.filter((l) => l.id !== lawsuitId);
-  addMessage(draft, 'info', `The case against “${lawsuit.showName}” is settled for ${formatEuro(price)}.`, undefined, 'finance', fromLegal(lawsuit.channelId));
+  draft.record.lawsuitsSettled += 1;
+  addMessage(draft, 'info', `The case against ${lawsuit.source === 'contract' ? lawsuit.showName : `“${lawsuit.showName}”`} is settled for ${formatEuro(price)}.`, undefined, 'finance', fromLegal(lawsuit.channelId));
 }

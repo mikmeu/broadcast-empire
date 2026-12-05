@@ -35,6 +35,7 @@ import {
   FORMAT,
   SHOW_SALES,
   SPONSOR_TERMS,
+  GRADES,
 } from '../config/balance';
 import { getGenre, hasHost, hasSignature, lawsuitSource, type Genre, type GenreGroup, type GenreId } from '../config/genres';
 import { furnitureSpec, type FurnitureType } from '../config/office';
@@ -47,6 +48,7 @@ import { toCalendarDate } from './calendar';
 import { adRateFactor, eventAppeal, eventContext, playerEvent, type EventContext } from './events';
 import { themeWeekAppeal } from './themeWeeks';
 import { breakInLift, breakInOn } from './breakingNews';
+import { eventBroadcastLift } from './eventBroadcast';
 import { crewRates, shiftOf, vanAppeal } from './newsVans';
 import { weatherAppeal, weatherPairs } from './weather';
 import { helicopterAppeal } from './helicopter';
@@ -54,15 +56,16 @@ import { callCapacity, callInAppeal, callInShare, dayCalls, takesCallIns, takesV
 import { rivalStrength } from './generate';
 import { equipmentLevel, techMultiplier } from './tech';
 import { borrowedDesks, controlRoomOf, employeesWithDesk, findRoom, isBroken, isFurnished, isStudioReady, isTvStudio, studioKit, type Desks } from './office';
-import { crewing, headquartersProblem, masterControlProblem } from './control';
+import { crewing, headquartersProblem, masterControlProblem, studioConnected } from './control';
 import { airtimeChannels, effectiveSkill, skillAtWork } from './staff';
-import { onAirIds, soldIn } from './deals';
+import { soldIn } from './deals';
 import { presenterOf } from './backup';
 import { PLAYER, type Channel, type ChannelDay, type DayResult, type Employee, type GameState, type Id, type RivalShow, type Role, type Show, type ShowSale, type SlotFactors, type Title } from './state';
 import { cleanlinessFactor, moraleFactor } from './upkeep';
 import { awayWithoutTemp, isAway, isStriking, meetingFactor, onStrike } from './teams';
 import { licenseReach, licenseSignal } from './transmitters';
 import { countryPopulation, reach } from './world';
+import { isSenior } from './grades';
 
 // --- Quality ---
 
@@ -94,8 +97,8 @@ export function showFame(state: GameState, show: Show): number {
  * already, or are in the talent programme. The show `showId` (the one being
  * changed) does not count against them.
  */
-export function hostTaken(state: Pick<GameState, 'shows'>, host: Pick<Employee, 'id' | 'talentUntil'>, showId?: Id | null): boolean {
-  if (host.talentUntil != null) return true;
+export function hostTaken(state: Pick<GameState, 'shows'>, host: Pick<Employee, 'id' | 'talentUntil' | 'contract'>, showId?: Id | null): boolean {
+  if (host.talentUntil != null || host.contract?.held) return true;
   const on = (s: Show) => s.hostId === host.id || onJury(s, host.id) || s.staffIds.includes(host.id) || s.writerIds.includes(host.id) || s.editorIds.includes(host.id);
   return state.shows.filter((s) => s.id !== showId && on(s)).length >= MAX_SHOWS_PER_HOST;
 }
@@ -179,9 +182,9 @@ export const isEngineered = (genre: Genre) => genre.medium === 'radio' && genre.
 /**
  * The audio engineer who looks after each produced radio show, by the show's
  * id, with how much more slowly the show loses its freshness for it (0.15.0):
- * ENGINEERS.slower for the best engineering. Each engineer at an audio desk
- * looks after ENGINEERS.showsEach shows on the air, the best engineers taking
- * the shows with the most listeners yesterday. A meeting does not change who
+ * ENGINEERS.slower for the best engineering. The engineer you put on a radio
+ * station, if at an audio desk, looks after every produced show on its schedule
+ * (0.24.0, #512). A meeting does not change who
  * looks after what (see `engineerRota`), only how well that day.
  */
 export function engineeredShows(state: GameState, desked: Desks): Map<Id, { engineerId: Id; slower: number; booth: number }> {
@@ -195,29 +198,29 @@ export function engineeredShows(state: GameState, desked: Desks): Map<Id, { engi
 /**
  * Which engineer looks after each produced radio show on the air, by the
  * show's id, with their effective skill and whether they have a recording
- * booth: the best engineers take the shows with the most listeners yesterday.
+ * booth: the engineer of the station it is on, the better one if on two.
  * It leaves meetings out, because who meets with whom goes by it (0.17.0).
  */
 export function engineerRota(state: GameState, desked: Desks): Map<Id, { engineer: Employee; skill: number; booth: number }> {
-  const scheduled = onAirIds(state);
-  const listened = new Map<Id, number>();
-  for (const slot of (state.lastDay?.channels ?? []).filter((c) => c.isPlayer).flatMap((c) => c.slots)) {
-    if (slot.showId) listened.set(slot.showId, Math.max(listened.get(slot.showId) ?? 0, slot.listeners));
-  }
-  const shows = state.shows
-    .filter((s) => scheduled.has(s.id) && isEngineered(getGenre(s.genre)))
-    .sort((a, b) => (listened.get(b.id) ?? 0) - (listened.get(a.id) ?? 0));
+  const produced = new Map(state.shows.filter((s) => isEngineered(getGenre(s.genre))).map((s) => [s.id, s]));
   // An engineer with a recording booth in their audio room records jingles and promos for their shows too (0.16.0).
   const booth = (id: Id) => {
     const room = findRoom(state, desked.get(id)?.roomId ?? '');
     return room ? roomBoostAmount(room, 'recorded') : 0;
   };
-  const engineers = state.employees
-    .filter((e) => e.role === 'engineer' && desked.has(e.id))
-    .map((e) => ({ engineer: e, skill: effectiveSkill(state, e, desked), booth: booth(e.id) }))
-    .sort((a, b) => Math.min(1, b.skill / 100) - Math.min(1, a.skill / 100));
   const rota = new Map<Id, { engineer: Employee; skill: number; booth: number }>();
-  shows.slice(0, engineers.length * ENGINEERS.showsEach).forEach((show, i) => rota.set(show.id, engineers[Math.floor(i / ENGINEERS.showsEach)]!));
+  for (const channel of state.channels) {
+    if (channel.medium !== 'radio' || !channel.engineerId || !desked.has(channel.engineerId)) continue;
+    const engineer = state.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer');
+    if (!engineer) continue;
+    const mine = { engineer, skill: effectiveSkill(state, engineer, desked), booth: booth(engineer.id) };
+    for (const showId of new Set(channel.schedule)) {
+      if (!showId || !produced.has(showId)) continue;
+      // A show on two stations gets the better engineer, the first station on a tie.
+      const had = rota.get(showId);
+      if (!had || Math.min(1, mine.skill / 100) > Math.min(1, had.skill / 100)) rota.set(showId, mine);
+    }
+  }
   return rota;
 }
 
@@ -285,9 +288,17 @@ export function missingSet(state: GameState, show: Show): FurnitureType | null {
 export function studioLevel(state: GameState, show: Show): number {
   const room = show.studioId ? findRoom(state, show.studioId) : undefined;
   if (!room || room.type !== getGenre(show.genre).studio || !isStudioReady(state, room) || missingSet(state, show)) return 0;
+  // A studio whose cables to master control are not drawn makes nothing that can go out (0.24.0, #516).
+  if (!studioConnected(state, room)) return 0;
   const broken = studioKit(state, room).some(isBroken) ? WEAR.brokenStudioLevel : 1;
   const apart = borrowedDesks(state).has(room.roomId) ? CONTROL_ROOM.studioLevel : 1;
   return equipmentLevel(state, room, toCalendarDate(state.day).year) * broken * apart * crewFactor(state, room.roomId);
+}
+
+/** Whether a show's studio has all its equipment and still makes nothing, because its cables are not drawn (0.24.0, #516). */
+function studioUnplugged(state: GameState, show: Show): boolean {
+  const room = show.studioId ? findRoom(state, show.studioId) : undefined;
+  return !!room && room.type === getGenre(show.genre).studio && isStudioReady(state, room) && !studioConnected(state, room);
 }
 
 /** What the crew in its control room does for a TV studio (0.16.0): 1 while a technician works it, or while it has no control room yet in a game that waits for the rule. */
@@ -412,7 +423,7 @@ export function showQuality(state: GameState, show: Show, desked = employeesWith
   else if (breakdown.production === 0) problems.push('Production staff have no workstation');
   if (!show.studioId) problems.push('No studio');
   else if (missingSet(state, show)) problems.push(`Its studio has no ${furnitureSpec(missingSet(state, show)!).name.toLowerCase()}`);
-  else if (breakdown.studio === 0) problems.push('Studio is missing equipment');
+  else if (breakdown.studio === 0) problems.push(studioUnplugged(state, show) ? 'Its studio is not connected to master control: draw the cables in Cables' : 'Studio is missing equipment');
   // A music show plays records: without that genre's collection in the library it has nothing to play (0.18.0).
   if (playsRecords(show.genre) && !hasRecords(state, show.genre)) problems.push(`No ${genre.name} records in the library`);
 
@@ -503,6 +514,8 @@ interface Program {
   ads?: { dial: number; sponsored: boolean };
   /** A show of the player's sold to a rival channel airs here (0.20.0): the sale. */
   saleId?: Id;
+  /** A made show in the channel's best slot with no senior producer (0.24.0, #559). */
+  noSenior?: true;
 }
 
 const RERUN_FIT = Object.fromEntries(AUDIENCES.map((a) => [a.id, RERUN.fit])) as Record<AudienceId, number>;
@@ -568,8 +581,31 @@ export function callInSlots(state: GameState, desked: Desks): number {
     .reduce((sum, c) => sum + c.schedule.filter((id) => takesCallIns(state.shows.find((s) => s.id === id)?.genre ?? '')).length, 0);
 }
 
+/** The slot of a channel with the most people tuned in across its regions, the earliest on a tie (0.24.0, #518, #559). */
+export function bestSlotOf(state: GameState, channel: Channel): number {
+  const regionIds = channelRegions(state, channel.id);
+  let best = 0;
+  let most = -1;
+  SLOTS.forEach((_, slot) => {
+    let people = 0;
+    for (const regionId of regionIds) for (const audience of AUDIENCES) people += reach(regionId, channel.medium, slot, audience.id, state.day);
+    if (people > most) {
+      most = people;
+      best = slot;
+    }
+  });
+  return best;
+}
+
+/** Whether a made show in a channel's best slot has no senior producer: it loses GRADES.work.bestSlot of its quality. */
+export const lacksSenior = (state: GameState, show: Show): boolean => {
+  const staff = state.employees.filter((e) => show.staffIds.includes(e.id));
+  return staff.length > 0 && !staff.some(isSenior);
+};
+
 function playerChannel(state: GameState, channel: Channel, desked: Desks, titles: Map<string, Title>, events: EventContext): BroadcastingChannel {
   const offAir = channelOffAirReason(state, channel, desked) !== null;
+  const bestSlot = offAir ? -1 : bestSlotOf(state, channel);
   const specialization = channelSpecialization(state, channel);
   const reachBoost = channel.medium === 'tv' ? techMultiplier(state, 'tvReach') * watchedOnDemand(state) : 1;
   const licensedRevenue = techMultiplier(state, 'licensedRevenue');
@@ -598,7 +634,10 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
       if (offAir) return null;
       const show = state.shows.find((s) => s.id === showId);
       const title = titles.get(`${channel.id}:${slot}`);
-      const quality = !show ? 0 : title ? titleQuality(state, title.quality) : isLicensed(show.genre) ? 0 : showQuality(state, show, desked).quality;
+      const made = !show ? 0 : title ? titleQuality(state, title.quality) : isLicensed(show.genre) ? 0 : showQuality(state, show, desked).quality;
+      // A made show in the channel's best slot with no senior producer loses a little quality (0.24.0, #559).
+      const noSenior = !!show && !title && made > 0 && slot === bestSlot && lacksSenior(state, show);
+      const quality = noSenior ? made * (1 - GRADES.work.bestSlot) : made;
       if (!show || quality === 0) {
         return {
           showId: null,
@@ -636,7 +675,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         // A temp at the microphone brings no fame (0.20.0).
         fame: showFame(state, show),
         freshness: title ? title.freshness : show.freshness,
-        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift,
+        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
         promotedIds: [channel.id, show.id],
         cpmMultiplier: contract?.cpmMultiplier ?? 1,
         ...(contract?.length === 'long' && { premiumCap: contract.minListeners * SPONSOR_TERMS.length.premiumCap }),
@@ -645,6 +684,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         reachBoost,
         revenueBoost: owesAirtime ? 0 : (title ? licensedRevenue : 1) * (bulletin ? BREAKING.adsKept : 1),
         ads: { dial: channel.adMinutes, sponsored: contract !== undefined },
+        ...(noSenior && { noSenior: true }),
       };
     }),
   };
@@ -785,7 +825,7 @@ export function simulateDay(state: GameState): DayResult {
                   program.fame,
                   program.freshness,
                   channel.reputation[regionId] ?? 0,
-                  promotionFor(state, program.promotedIds, audience.id),
+                  promotionFor(state, program.promotedIds, regionId, audience.id),
                   program.bonus,
                 ) * (channel.signal?.[regionId] ?? 1),
             ),
@@ -888,7 +928,7 @@ export function slotFactors(state: GameState, channelId: Id, desked = employeesW
         weight += w;
         sum.fit += w * program.fit[audience.id];
         sum.reputation += w * (ours.reputation[regionId] ?? 0);
-        sum.promotion += w * promotionFor(state, program.promotedIds, audience.id);
+        sum.promotion += w * promotionFor(state, program.promotedIds, regionId, audience.id);
         sum.signal += w * (ours.signal?.[regionId] ?? 1);
         for (const rc of rivals.filter((r) => r.regionIds.includes(regionId))) {
           const p = rc.programs[slot];
@@ -915,6 +955,7 @@ export function slotFactors(state: GameState, channelId: Id, desked = employeesW
       appeal: appeal(program.quality, fit, program.fame, program.freshness, reputation, promotion, program.bonus) * (sum.signal / weight),
       rival: best ? { channel: best[0].name, program: best[0].programs[slot]!.name, appeal: best[1] / rivalWeight } : null,
       tunedIn,
+      ...(program.noSenior && { noSenior: true as const }),
     };
   });
 }

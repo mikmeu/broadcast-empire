@@ -8,12 +8,13 @@ import { moveFurniture, placeFurniture, placeStored, rotateFurniture, storeFurni
 import { buildingOf, countOf, findFreeSpot, findRoom, floorPlan, placementError, requirements as checklist, roomsTaking } from '../../sim/office';
 import type { GameState } from '../../sim/state';
 import { CEO_ID, beatAt } from '../../office/layout';
-import { Panel } from '../components';
+import { Panel, Tag } from '../components';
 import { play } from '../../audio/player';
 import { placeSound } from '../../audio/sounds';
 import { floorLabel, stepFloor, useOfficeView } from '../officeView';
 import { useGame, useGameStore } from '../store';
 import { clock } from '../useGameLoop';
+import { useCableDraw } from '../useCableDraw';
 import { BuildPanel, withRect } from './office/BuildPanel';
 import { BuildTray } from './office/BuildTray';
 import { buildDrawing } from './office/buildDrawing';
@@ -23,7 +24,8 @@ import { PieceWindow, RoomPanel } from './office/RoomPanel';
 import { CeoPanel, PersonPanel } from './office/people';
 import { selectedKind } from './office/trayContents';
 import { either, worldHours, worldTime } from './office/shared';
-import { DeskSummary, UpkeepSummary } from './office/summaries';
+import { AdviceList, DeskSummary, UpkeepSummary } from './office/summaries';
+import { roomAdvice } from '../../sim/roomAdvice';
 
 // The 3D view brings a large library with it, so it is only loaded when shown.
 const Office3D = lazy(() => import('../../office/Office3D').then((m) => ({ default: m.Office3D })));
@@ -66,6 +68,19 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
   const covered = useGameStore((s) => s.atHome || s.ceremony !== undefined);
   const beat = useBeat(game.day);
   const pace = useGameStore((s) => s.speed);
+  // Drawing cables here while the Cables window is open (#548): the picked plug is the store's, so the window shares it, and Escape cancels it.
+  const { draft: cableDraw } = useCableDraw();
+  const setCablePick = useGameStore((s) => s.setCablePick);
+  const picking = cables && cableDraw.picked !== null;
+  useEffect(() => {
+    if (!cables) setCablePick(null);
+  }, [cables, setCablePick]);
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !isTextField(e.target as HTMLElement | null) && setCablePick(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picking, setCablePick]);
 
   // Escape cancels what is going on: placing, moving or drawing, or else the selected piece. R turns what is
   // being placed or moved, or else the selected piece. I stores the selected piece (not while placing, moving or drawing).
@@ -221,6 +236,7 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
           onDrawRect={(rect) => drawing && draw(withRect(game, floor, drawing, rect))}
           onDrawDoor={(door) => drawing && draw({ ...drawing, door })}
           cables={cables}
+          cableDraw={cables ? cableDraw : undefined}
         />
       </Suspense>
 
@@ -296,11 +312,15 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
 /** The office as a whole: whether everyone has a desk, and whether the support staff keep up. */
 export function OfficeOverview() {
   const game = useGame();
+  const { setFloor, openRoom, draw } = useOfficeView();
   return (
     <div className="stack">
       <Panel title="Desks and upkeep" help="upkeep">
         <DeskSummary game={game} />
         <UpkeepSummary game={game} />
+      </Panel>
+      <Panel title="Recommendations" help="office">
+        <AdviceList game={game} onOpen={(id, type) => (draw(null), setFloor(findRoom(game, id)?.floor ?? 1), openRoom(id, type))} />
       </Panel>
       <RoomList game={game} />
     </div>
@@ -311,6 +331,7 @@ export function OfficeOverview() {
 function RoomList({ game }: { game: GameState }) {
   const { roomId, setFloor, selectRoom, openRoom, draw } = useOfficeView();
   const rooms = floorPlan(game);
+  const { tags } = roomAdvice(game);
   const floors = floorsOf(buildingOf(game)).filter((f) => rooms.some((r) => r.floor === f));
   return (
     <Panel title="Rooms" help="office">
@@ -329,6 +350,7 @@ function RoomList({ game }: { game: GameState }) {
                     <button className={r.id === roomId ? 'active' : undefined} aria-pressed={r.id === roomId} onClick={() => (draw(null), setFloor(f), r.id === roomId ? selectRoom(null) : openRoom(r.id, type ?? null))}>
                       <strong>{r.name}</strong>
                       <span className="muted small">{type ? ROOM_TYPE_NAMES[type] : 'Kind not chosen yet'}</span>
+                      {tags.has(r.id) && <Tag tone={tags.get(r.id) === 'Dreadful' ? 'danger' : 'warning'}>{tags.get(r.id)}</Tag>}
                     </button>
                   </li>
                 );

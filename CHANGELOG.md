@@ -4,6 +4,43 @@ What changed in each version of Broadcast Empire, newest first. What is still wa
 
 Version numbers are `0.minor.patch` until the game is finished: the minor number goes up with a bundle of requests, the patch number with fixes only.
 
+## 0.24.0 (5 December 2026)
+
+Staff who grow, managers who take work over, and a gift shop and event hall that run like businesses: people have grades, contracts and boredom, three managers automate what you did by hand, you draw your own cables, merchandise comes by van, and events get a window and a review.
+
+**New**
+
+- **Managers who take work over (#511).** Marketing managers open at level 4, Sales at 6 and a new HR manager at 9, and each needs skill above 50. The Sales manager buys items again when stock runs low and signs sponsor offers; the Marketing manager starts campaigns; the HR manager hires temps. Each has a switch, and one e-mail a day says what was done. Managers above skill 70 can be poached, and you match the offer or let them go.
+- **Staff grades (#558, #559).** Production, sales and marketing people are junior, medior or senior (cut-offs at skill 60 and 80), and specialist jobs junior or senior (75). A senior is paid a little more than the going rate. Someone whose skill is above their grade loses morale until you promote them, by hand or with the HR manager's switch. Sales jobs (brands and airtime) and campaign media ask for grades.
+- **Boredom (#560, #561).** The same work for two to three years costs morale, and a long bore-out makes people ill more often and finally hand in their notice. A new show, job, campaign or promotion takes it back, and a new TV or radio in the canteen eases it for a while.
+- **Host contracts (#550, #551, #552, #553).** Hosts are signed for 90, 180, 365 or 500 shows and ask for the going rate 14 days before the end. Firing one early costs a fine, and one host in five holds you to it. A host who leaves for a rival pays you a fine; a fired host may sue you, and with a lawyer you can sue the rival. Rival hosts show their contract: sign now and risk a claim, or agree and wait for half the fee.
+- **You draw the cables (#516, #548).** The Cables window is a drawing board: drag a line from each camera to its control room, to master control and up to the antenna. A line you have not drawn carries nothing. From level 13 a button connects a studio for you. The office shows every drawn cable and has plugs to draw them there.
+- **Merchandise by item (#521, #522, #523, #524).** Items per kind of show with a name you give them, bought in boxes. Put each on a shelf you pick and set its price; boxes come by van to a post room where clerks sort them, and orders go out by the afternoon van. From Black Friday to Christmas, and around an event in your own hall, the shop is busier. A Deliveries view shows where goods get stuck.
+- **Events in their own window (#535, #536).** Name an event and plan it for a date, two a year per channel. A channel holds the events its specialisation allows, and a Music or News & Talk event can be broadcast on a second channel.
+- **A hall for the audience (#537, #538).** An event plays out in your hall through the whole office day, with buses, breaks and queues. Bars, food stalls and toilets decide the review, and a poor one means smaller rewards. Events also need a senior, a medior and a junior marketer (#568).
+- **Campaigns by medium (#566, #567).** Pick a medium, regions, a team of one to three and a runtime of one to sixteen weeks, and see the expected extra listeners before you start. The Marketing manager can start campaigns himself.
+- **Way more milestones (#520).** 76 milestones in tabs, with those still to reach first and the awards on their own tab. The couch, dresser and aquarium open at company levels 6, 10 and 13.
+- **Rooms that cost morale (#515).** From 20 staff, a workroom without a bin and some comfort costs morale, and so does a team scattered over offices. The Office window recommends what to buy, and a button seats teams together.
+- **One audio engineer per radio station (#512).** You put an engineer on a station, and every produced show there gets the bump.
+- **Two decor pieces (#546).** A campaign board for marketing and a whiteboard for research, each lifting the people who sit there by 5%.
+
+**Changed**
+
+- **Levels come slower from level 9 (#520, #577).** Levels 8 to 10 take 550, 1,000 and 1,400 XP, and later levels grow by 15%. Level 5 comes a little sooner, at 140 XP. Nobody loses a level.
+- **A gentler first station (#577).** In the first years a small station was paying too much for the new rules, so a bare room or a scattered team costs nothing below 20 staff, a junior can work on deals, a medior is paid the going rate, and a host's renewal has no random raise.
+- **Repeating a campaign is gone (#566).** Campaigns are one-off, and the Marketing manager starts new ones.
+- **A writers' room needs a writer's place (#514),** and the control room's two desks are required, not improvements.
+- **Support staff spread out (#513).** Three cleaners no longer stand in the same room.
+- **Penny's poaching and notice hints (#511).** They fire for hosts only, since her lines talk about hosts.
+
+**Fixed**
+
+- **Writers' desks were under Improvements (#514).** They are now a requirement of the room.
+
+**Saves**
+
+- Saves are at version 114. Older games load with every switch off, all needed cables drawn, merchandise in boxes by item, contracts spread over the next year and grades matching skill. Staff keep their pay, so the first raise after loading can be larger than usual.
+
 ## 0.23.1 (1 December 2026)
 
 Staff and inbox, as players asked: see who is away in one line, know every person's job, choose where a flex worker stands in, and keep a to-do list and unread e-mails for next time.

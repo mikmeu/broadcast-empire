@@ -3,7 +3,8 @@
 import { ADS, BRANDS, MANAGER, TALENT, TRAINING, WORKSHOP, XP } from '../config/balance';
 import { roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
-import { salaryFor } from './economy';
+import { goingRate, salesJobFactor } from './grades';
+import { clearItemsOf } from './merchClear';
 import { employeesWithDesk, findRoom, isFurnished, needsDesk, type Desks } from './office';
 import type { Rng } from './rng';
 import { isAway, onStrike } from './teams';
@@ -12,14 +13,15 @@ import { featureOfRole, isUnlocked, lockedReason } from './unlocks';
 import { workFactor } from './upkeep';
 import { addMessage, type Department, type Employee, type GameState, type Id, type RentedRoom, type Role } from './state';
 
-/** Roles a department manager leads. */
-const DEPARTMENT_ROLE: Record<Department, Role> = { production: 'production', sales: 'sales', marketing: 'marketing', research: 'researcher' };
+/** Roles a department manager leads. HR (0.24.0, #511) has no team: no skill boost, no meetings. */
+const DEPARTMENT_ROLE: Record<Exclude<Department, 'hr'>, Role> = { production: 'production', sales: 'sales', marketing: 'marketing', research: 'researcher' };
 
 export const DEPARTMENT_NAMES: Record<Department, string> = {
   production: 'Production',
   sales: 'Sales',
   marketing: 'Marketing',
   research: 'R&D',
+  hr: 'HR',
 };
 
 /** The manager leading a department, if they have a desk. */
@@ -95,6 +97,10 @@ export const inHouseCourse = (state: GameState): Workshop | undefined =>
 export const trainingCost = (state: GameState, employee: Employee) =>
   Math.round((employee.salary * (inHouseCourse(state) ? WORKSHOP.salaryMonths : TRAINING.salaryMonths)) / 100) * 100;
 
+/** Why a host held to their contract (0.24.0, #551) can do nothing else, or null: paid until the last day, presenting nothing. */
+export const heldBlocker = (employee: Pick<Employee, 'name' | 'contract'>): string | null =>
+  employee.contract?.held ? `${employee.name} is held to their contract until ${formatDate(employee.contract.endsOn)}.` : null;
+
 /**
  * Why someone can't be sent on a course today, or null if they can. In a
  * workshop with a free seat the talent manager arranges it (0.18.0); outside,
@@ -103,6 +109,8 @@ export const trainingCost = (state: GameState, employee: Employee) =>
 export function trainingBlocker(state: GameState, employee: Employee): string | null {
   const course = TRAINED_BY[employee.role];
   if (!course) return 'There are no courses for this job.';
+  const held = heldBlocker(employee);
+  if (held) return held;
   if (employee.trainingUntil != null) return `${employee.name} is on a course already, until ${formatDate(employee.trainingUntil)}.`;
   // The talent programme is a course of its own: no second one meanwhile (#143).
   if (employee.talentUntil != null) return `${employee.name} is in the talent programme until ${formatDate(employee.talentUntil)}.`;
@@ -139,6 +147,8 @@ export function promotionBlocker(state: GameState, employee: Employee): string |
   const locked = featureOfRole('manager', department);
   if (locked && !isUnlocked(state, locked)) return lockedReason(locked);
   if (state.employees.some((e) => e.role === 'manager' && e.department === department)) return `You already have a ${DEPARTMENT_NAMES[department].toLowerCase()} manager.`;
+  const held = heldBlocker(employee);
+  if (held) return held;
   if (employee.trainingUntil != null) return `${employee.name} is on a course until ${formatDate(employee.trainingUntil)}.`;
   if (onStrike(state, employee)) return `${employee.name} is on strike.`;
   if (employee.leaving) return `${employee.name} is leaving.`;
@@ -151,6 +161,8 @@ export const talentCost = (employee: Employee) => Math.round((employee.salary * 
 /** Why a host can't go into the talent programme today, or null if they can (0.14.0). */
 export function talentBlocker(state: GameState, employee: Employee): string | null {
   if (employee.role !== 'host') return 'The talent programme is for hosts.';
+  const held = heldBlocker(employee);
+  if (held) return held;
   if (employee.talentUntil != null) return `${employee.name} is in the talent programme already, until ${formatDate(employee.talentUntil)}.`;
   if (employee.skill > TALENT.maxSkill) return `The talent programme is for hosts of skill ${TALENT.maxSkill} or less; ${employee.name} has ${employee.skill}.`;
   if (employee.trainingUntil != null) return `${employee.name} is on a course until ${formatDate(employee.trainingUntil)}.`;
@@ -173,7 +185,7 @@ export function finishTraining(draft: GameState, rng: Rng): void {
     e.courseIn = null;
     e.skill = Math.min(XP.maxSkill, e.skill + rng.int(TRAINING.skillGain.min, TRAINING.skillGain.max));
     const oldSalary = e.salary;
-    e.salary = Math.max(e.salary, salaryFor(e.role, e.skill, e.fame, draft));
+    e.salary = Math.max(e.salary, goingRate(e, draft));
     const raise = e.salary > oldSalary ? ` Their salary goes up to €${e.salary.toLocaleString('en-IE')}.` : '';
     addMessage(draft, 'good', `${e.name} is back from the course, with skill ${e.skill}.${raise}`, undefined, undefined, 'staff');
   }
@@ -182,14 +194,14 @@ export function finishTraining(draft: GameState, rng: Rng): void {
     e.talentUntil = null;
     e.skill = Math.min(XP.maxSkill, e.skill + rng.int(TALENT.skillGain.min, TALENT.skillGain.max));
     const oldSalary = e.salary;
-    e.salary = Math.max(e.salary, salaryFor(e.role, e.skill, e.fame, draft));
+    e.salary = Math.max(e.salary, goingRate(e, draft));
     const raise = e.salary > oldSalary ? ` Their salary goes up to €${e.salary.toLocaleString('en-IE')}.` : '';
     addMessage(draft, 'good', `${e.name} is through the talent programme, with skill ${e.skill}, and ready to present a show.${raise}`, undefined, 'staff');
   }
 }
 
 function managedSkill(state: GameState, employee: Employee, desked: Desks): number {
-  const department = (Object.keys(DEPARTMENT_ROLE) as Department[]).find((d) => DEPARTMENT_ROLE[d] === employee.role);
+  const department = (Object.keys(DEPARTMENT_ROLE) as Exclude<Department, 'hr'>[]).find((d) => DEPARTMENT_ROLE[d] === employee.role);
   const manager = department && managerOf(state, department, desked);
   if (!manager) return skillAtWork(employee);
   const team = state.employees
@@ -228,7 +240,7 @@ export const onOrders = (e: Employee) => e.role === 'sales' && e.salesJob === 'o
 /** A salesperson's grade, "Working at 62": effective skill × how well they work today, rounded. Without a desk, 0. */
 export function salesGrade(state: GameState, employee: Employee, desked: Desks): number {
   if (!desked.has(employee.id)) return 0;
-  return Math.round(effectiveSkill(state, employee, desked) * workFactor(state, employee, desked));
+  return Math.round(effectiveSkill(state, employee, desked) * workFactor(state, employee, desked) * salesJobFactor(employee));
 }
 
 /** How many brands a grade can work on (see BRANDS). */
@@ -238,7 +250,7 @@ export const brandLimit = (grade: number) => BRANDS.bands.reduce((limit, band) =
 export function dealsPower(state: GameState, desked: Desks): number {
   return state.employees
     .filter((e) => onDeals(e) && desked.has(e.id))
-    .reduce((sum, e) => sum + (effectiveSkill(state, e, desked) / 100) * workFactor(state, e, desked), 0);
+    .reduce((sum, e) => sum + (effectiveSkill(state, e, desked) / 100) * workFactor(state, e, desked) * salesJobFactor(e), 0);
 }
 
 /**
@@ -264,6 +276,8 @@ export function airtimeChannels(state: GameState, desked: Desks): Map<Id, { sell
 
 /** Takes someone off the payroll and out of every show, channel and campaign they worked on. */
 export function removeEmployee(draft: GameState, employeeId: Id): void {
+  const leaving = draft.employees.find((e) => e.id === employeeId);
+  if (leaving) clearItemsOf(draft, employeeId, `the shirts of ${leaving.name}`);
   unassign(draft, employeeId);
   draft.employees = draft.employees.filter((e) => e.id !== employeeId);
   draft.poachOffers = draft.poachOffers.filter((o) => o.hostId !== employeeId);
@@ -283,8 +297,27 @@ export function unassign(draft: GameState, employeeId: Id): void {
     show.editorIds = show.editorIds.filter((id) => id !== employeeId);
     if (show.jury) show.jury = show.jury.filter((id) => id !== employeeId);
   }
-  for (const channel of draft.channels) if (channel.managerId === employeeId) channel.managerId = null;
-  draft.campaigns = draft.campaigns.filter((c) => c.marketerId !== employeeId);
+  for (const channel of draft.channels) {
+    if (channel.managerId === employeeId) channel.managerId = null;
+    if (channel.engineerId === employeeId) channel.engineerId = null;
+  }
+  // A marketer who leaves a team goes on without them; a campaign with nobody left ends (0.24.0, #566).
+  for (const campaign of draft.campaigns) {
+    if (!campaign.team.includes(employeeId)) continue;
+    campaign.team = campaign.team.filter((id) => id !== employeeId);
+    if (campaign.team.length === 0) draft.campaignHistory.push({ targetId: campaign.targetId, medium: campaign.medium, endDay: draft.day });
+  }
+  draft.campaigns = draft.campaigns.filter((c) => c.team.length > 0);
+  // A marketer who leaves the team of a planned event empties their place; a free marketer of the grade takes it in the next tick (#568).
+  for (const event of draft.ownEvents) {
+    if (event.status !== 'planned' || !event.team) continue;
+    for (const place of ['senior', 'medior', 'junior'] as const) {
+      if (event.team[place] !== employeeId) continue;
+      event.team[place] = null;
+      const name = draft.employees.find((e) => e.id === employeeId)?.name ?? 'A marketer';
+      addMessage(draft, 'warning', `${name} has left the team of “${event.name}”. A free ${place} marketer takes the place, or the event is called off on its day.`, undefined, 'marketing');
+    }
+  }
   const seller = draft.employees.find((e) => e.id === employeeId);
   if (seller?.brands?.length) addMessage(draft, 'warning', `${seller.name} no longer works on ${seller.brands.join(', ')}. Nobody does until a salesperson on brands takes over.`, undefined, 'sales');
   if (seller) {
@@ -318,7 +351,7 @@ export function gainExperience(draft: GameState, rng: Rng, desked: Desks, hostsO
     const gain = rng.int(XP.skillGain.min, XP.skillGain.max);
     e.skill = Math.min(XP.maxSkill, e.skill + gain);
     const oldSalary = e.salary;
-    e.salary = Math.max(Math.round((e.salary * (1 + XP.raisePerLevel)) / 50) * 50, salaryFor(e.role, e.skill, e.fame, draft));
+    e.salary = Math.max(Math.round((e.salary * (1 + XP.raisePerLevel)) / 50) * 50, goingRate(e, draft));
     // No e-mail of its own: the monthly report tells it (settleMonth).
     draft.levelUps.count += 1;
     draft.levelUps.raise += e.salary - oldSalary;

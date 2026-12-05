@@ -3,8 +3,11 @@
 // Support staff are assigned automatically: every day each of them goes to the
 // room or item in the worst state.
 
-import { CLEANLINESS, COMFORT, COOKS, ISSUES, MORALE, POST, SECURITY, SPONSOR_TERMS, SUPPORT, WEAR } from '../config/balance';
-import { furnitureSpec, STAFF_PER_TABLE, isStudioType, type FurnitureType } from '../config/office';
+import { BARE, CLEANLINESS, COMFORT, COOKS, GRADES, ISSUES, MORALE, POST, SECURITY, SPONSOR_TERMS, SUPPORT, TOGETHER, WEAR } from '../config/balance';
+import { furnitureSpec, furnitureTypes, STAFF_PER_TABLE, isStudioType, type FurnitureType } from '../config/office';
+import { apartPeople } from './seating';
+import { boredom } from './boredom';
+import { gradesShort } from './grades';
 import { floorBoostAmount, roomBoostAmount } from './boosts';
 import { unsafePenalty } from './conduct';
 import { airings } from './deals';
@@ -152,6 +155,29 @@ export function roomComfort(room: RentedRoom): number {
   return pieces.slice(0, COMFORT.maxPieces).reduce((sum, c) => sum + c, 0) * COMFORT.perPiece;
 }
 
+/** Whether a piece is a bin: a boost against dirt in any kind of room (0.16.0). Mod pieces count. */
+export const isBin = (type: FurnitureType) => (furnitureSpec(type).boosts ?? []).some((b) => b.kind === 'dirt' && b.roomType === undefined);
+
+/** Whether a piece that is for sale could stand in this kind of room and does what `match` asks. */
+const couldStand = (room: RentedRoom, match: (type: FurnitureType) => boolean) =>
+  room.type !== null && furnitureTypes().some((t) => !furnitureSpec(t).retired && furnitureSpec(t).rooms.includes(room.type!) && match(t));
+
+/**
+ * What a room lacks of what a workroom should have (0.24.0, #515): comfort points up to `BARE.comfort`, and a bin.
+ * Only what may stand in that kind of room is asked for.
+ */
+export function bareness(room: RentedRoom): { comfort: number; bin: boolean } {
+  const missing = Math.max(0, BARE.comfort - roomComfort(room) / COMFORT.perPiece);
+  const noBin = roomBoostAmount(room, 'dirt', (b) => b.roomType === undefined) === 0;
+  return { comfort: missing > 0 && couldStand(room, (t) => comfortOf(t) > 0) ? missing : 0, bin: noBin && couldStand(room, isBin) };
+}
+
+/** Morale points a room costs the people who work in it for what it lacks: `BARE.perMissing` for each comfort point and the bin. */
+export function bareCost(room: RentedRoom): number {
+  const lacks = bareness(room);
+  return BARE.perMissing * (lacks.comfort + (lacks.bin ? 1 : 0));
+}
+
 /** Morale points everyone gets from the nicest canteen, as far as the canteens have a seat for them. */
 export function canteenComfort(state: GameState): number {
   const best = Math.max(0, ...state.rooms.filter((r) => canteenSeats(r) > 0).map(roomComfort));
@@ -199,6 +225,10 @@ export interface MoraleParts {
   canteenComfort: number;
   /** Lost to the dirt in their workplace. */
   dirt: number;
+  /** Lost to a bare workplace (0.24.0, #515): no comfort and no bin. The worst of their rooms. */
+  bare: number;
+  /** Lost for sitting away from their team (0.24.0, #515). */
+  apart: number;
   /** Lost to a fault (lighting or heating) in their workplace. */
   issue: number;
   /** Lost to fans, for a famous host nobody guards. */
@@ -207,10 +237,21 @@ export interface MoraleParts {
   strings: number;
   /** Lost to a host who is unsafe to work with (0.22.0, #259): the hosts and the production team, half while the host is coached. */
   unsafe: number;
+  /** Lost to a grade short of what their skill wants (0.24.0, #558): GRADES.ambition for each grade. */
+  ambition: number;
+  /** Lost to doing the same work for years (0.24.0, #560): up to BOREDOM.max, less with a new TV or radio in the canteen. */
+  bored: number;
 }
 
-/** The parts of an employee's morale target. `shared` is `sharedMorale` and `guarded` is `guardedHosts`, worked out once for everyone. */
-export function moraleParts(state: GameState, employee: Employee, desked: Desks, shared = sharedMorale(state, desked), guarded = guardedHosts(state, desked)): MoraleParts {
+/** The parts of an employee's morale target. `shared` is `sharedMorale`, `guarded` is `guardedHosts` and `apart` is `apartPeople`, worked out once for everyone. */
+export function moraleParts(
+  state: GameState,
+  employee: Employee,
+  desked: Desks,
+  shared = sharedMorale(state, desked),
+  guarded = guardedHosts(state, desked),
+  apart: ReadonlySet<Id> = apartPeople(state, desked),
+): MoraleParts {
   const rooms = workplaces(state, employee, desked);
   return {
     canteen: shared.canteen,
@@ -220,17 +261,28 @@ export function moraleParts(state: GameState, employee: Employee, desked: Desks,
     comfort: comfort(state, employee, desked),
     canteenComfort: canteenComfort(state),
     dirt: MORALE.dirtPenalty * Math.max(0, ...rooms.map(dirtiness)),
+    bare: state.employees.length >= BARE.from ? Math.max(0, ...rooms.map(bareCost)) : 0,
+    apart: apart.has(employee.id) ? TOGETHER.penalty : 0,
     issue: rooms.some((r) => r.issue) ? MORALE.issuePenalty : 0,
     fans: employee.role === 'host' && employee.fame >= SECURITY.minFame && !guarded.has(employee.id) ? SECURITY.penalty : 0,
     strings: employee.role === 'host' ? Math.max(0, ...state.contracts.filter((c) => c.strings && state.shows.some((s) => s.id === c.showId && s.hostId === employee.id)).map((c) => SPONSOR_TERMS.strings.kinds[c.strings!].morale)) : 0,
     unsafe: unsafePenalty(state, employee),
+    ambition: GRADES.ambition * gradesShort(employee),
+    bored: boredom(state, employee),
   };
 }
 
 /** The level an employee's morale drifts toward: the neutral level and the parts of `moraleParts`, kept between 0 and 100. */
-export function moraleTarget(state: GameState, employee: Employee, desked: Desks, shared = sharedMorale(state, desked), guarded = guardedHosts(state, desked)): number {
-  const p = moraleParts(state, employee, desked, shared, guarded);
-  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + (p.comfort + p.canteenComfort) - p.dirt - p.issue - p.fans - p.strings - p.unsafe;
+export function moraleTarget(
+  state: GameState,
+  employee: Employee,
+  desked: Desks,
+  shared = sharedMorale(state, desked),
+  guarded = guardedHosts(state, desked),
+  apart: ReadonlySet<Id> = apartPeople(state, desked),
+): number {
+  const p = moraleParts(state, employee, desked, shared, guarded, apart);
+  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + (p.comfort + p.canteenComfort) - p.dirt - p.bare - p.apart - p.issue - p.fans - p.strings - p.unsafe - p.ambition - p.bored;
   return Math.max(0, Math.min(100, target));
 }
 
@@ -311,11 +363,30 @@ export const aTechnician = (state: GameState) => (ownsTech(state, 'personalCompu
  * until their day is used up. `work` does up to `points` of work on a job and
  * returns how much it used; a job is done when it uses less than it was given.
  */
-function assign<T>(workers: Employee[], perDay: number, jobs: T[], roomOf: (job: T) => RentedRoom, work: (job: T, points: number) => number): void {
+function assign<T>(
+  workers: Employee[],
+  perDay: number,
+  jobs: T[],
+  roomOf: (job: T) => RentedRoom,
+  work: (job: T, points: number) => number,
+  /** Workers already placed (at a desk) and how many stand in each room (#513). */
+  placed: { ids: Set<string>; occupied: Map<string, number> } = { ids: new Set(), occupied: new Map() },
+): void {
+  // Where workers are shown is spread out: each takes the room on the list, worst
+  // first, with the fewest of their role. The work itself keeps its order.
+  const rooms = [...new Set(jobs.map((job) => roomOf(job).roomId))];
+  const occupied = placed.occupied;
   let next = 0;
   for (const worker of workers) {
     let points = workRate(worker) * perDay;
-    worker.location = next < jobs.length ? roomOf(jobs[next]!).roomId : null;
+    if (!placed.ids.has(worker.id)) {
+      if (next < jobs.length) {
+        let best = rooms[0]!;
+        for (const id of rooms) if ((occupied.get(id) ?? 0) < (occupied.get(best) ?? 0)) best = id;
+        occupied.set(best, (occupied.get(best) ?? 0) + 1);
+        worker.location = best;
+      } else worker.location = null;
+    }
     while (next < jobs.length && points > 0) {
       const used = work(jobs[next]!, points);
       if (used < points) next += 1;
@@ -338,17 +409,21 @@ function repair(draft: GameState): void {
     .filter(({ item }) => item.condition < 100)
     .sort((a, b) => a.item.condition - b.item.condition);
   const crew = crewing(draft);
+  // A technician who works a desk is in its room (0.16.0), placed first and counted there (#513).
+  const posts = new Map(crewPosts(draft).map((post) => [post.key, post.roomId]));
+  const placed = { ids: new Set<string>(), occupied: new Map<string, number>() };
+  for (const [key, id] of crew.posts) {
+    const technician = draft.employees.find((e) => e.id === id);
+    if (!technician) continue;
+    technician.location = posts.get(key) ?? technician.location;
+    placed.ids.add(id);
+    if (technician.location) placed.occupied.set(technician.location, (placed.occupied.get(technician.location) ?? 0) + 1);
+  }
   assign(staffIn(draft, 'technician'), WEAR.technicianPerDay * (1 - crew.used), worn, (job) => job.room, ({ item }, points) => {
     const used = Math.min(points, 100 - item.condition);
     item.condition += used;
     return used;
-  });
-  // A technician who works a desk is in its room (0.16.0).
-  const posts = new Map(crewPosts(draft).map((post) => [post.key, post.roomId]));
-  for (const [key, id] of crew.posts) {
-    const technician = draft.employees.find((e) => e.id === id);
-    if (technician) technician.location = posts.get(key) ?? technician.location;
-  }
+  }, placed);
 }
 
 function maintain(draft: GameState): void {
@@ -403,5 +478,6 @@ export function runUpkeep(draft: GameState, rng: Rng, desked: Desks): void {
 
   const shared = sharedMorale(draft, desked);
   const guarded = guardedHosts(draft, desked);
-  for (const e of draft.employees) e.morale += (moraleTarget(draft, e, desked, shared, guarded) - e.morale) * MORALE.rate;
+  const apart = apartPeople(draft, desked);
+  for (const e of draft.employees) e.morale += (moraleTarget(draft, e, desked, shared, guarded, apart) - e.morale) * MORALE.rate;
 }

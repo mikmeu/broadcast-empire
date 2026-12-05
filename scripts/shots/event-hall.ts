@@ -1,9 +1,10 @@
-// The event hall (0.22.0, #404): the hall with its stage, seating and control room on the evening of an event, and the Marketing window with its pickers.
+// The event hall (0.22.0, #404): the hall with its stage, seating and control room while an event plays out, and the Events window with its pickers.
 // npm run screenshot -- scripts/shots/event-hall.ts             all of them
 // npm run screenshot -- scripts/shots/event-hall.ts event-hall  only one
 //
 // A company in 1995 with a host, a technician, an event hall built and fitted out the way the game does it, and a concert staged
-// in it on the 25th, which is about seven in the evening on the office clock: the seats are full and the host is on the stage. The game stays paused.
+// in it, planned for the 25th: the office day is the month, so the 25th is about seven in the evening on the office clock, in the last act:
+// the seats are full and the host is on the stage. The game stays paused.
 // The pictures go into dist/shots/, which git leaves out.
 
 import type { Page } from 'playwright-core';
@@ -32,12 +33,14 @@ async function scene(game: InPage, staged: boolean): Promise<void> {
       const built = must(office.buildRoom(s, { ...plan, type: 'eventHall' }));
       s = must(fixtures.addMissingEquipment(built.state, built.id)).state;
       s = must(fixtures.autoPlaceFurniture(s, built.id, 'audienceSeating')).state;
+      s = fixtures.stockHall(s, built.id, { bars: 1, stalls: 1, toilets: 2 });
       const technician = { ...structuredClone(s.employees[0]), id: 'tech-1', name: 'Tess Nician', role: 'technician', location: null };
       const host = { ...structuredClone(s.employees[0]), id: 'host-1', name: 'Hugo Hostmann', role: 'host', fame: 40 };
       s.employees = [...s.employees, technician, host];
       if (staged) {
-        // A bare channel is enough: the evening reads only its last event.
-        s.channels = [{ id: 'tv1', name: 'Lovelace TV', logo: { shape: 'circle', color: '#000', initials: 'LT' }, medium: 'tv', managerId: null, schedule: [], reputation: {}, lastEvent: { day: s.day, kind: 'concert', venue: built.id, hostId: host.id }, social: null, adMinutes: 5 }];
+        // A bare channel is enough: the hall reads only the event of the month in the list.
+        s.channels = [{ id: 'tv1', name: 'Lovelace TV', logo: { shape: 'circle', color: '#000', initials: 'LT' }, medium: 'tv', managerId: null, schedule: [], reputation: {}, social: null, adMinutes: 5 }];
+        s.ownEvents = [{ id: 'ev1', name: 'Spring Concert', kind: 'concert', channelId: 'tv1', channelName: 'Lovelace TV', venue: built.id, venueName: 'the event hall', hostId: host.id, broadcastOn: null, broadcastName: null, day: s.day, regions: ['capital'], cost: { rent: 0, catering: 0, host: 0, broadcast: 0, total: 0 }, status: 'planned', result: null, review: null }];
       }
       return s;
     });
@@ -64,7 +67,7 @@ const shots: Shot[] = [
     settle: 3000,
     prepare: async (page, game) => {
       await scene(game, false);
-      await page.getByRole('button', { name: /^Marketing/ }).first().click();
+      await page.getByRole('button', { name: /^Events/ }).first().click();
     },
   },
 ];

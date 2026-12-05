@@ -3,6 +3,7 @@ import { POACH, XP } from '../config/balance';
 import { sensibleBot } from './bots';
 import { toDay } from './calendar';
 import { salaryFor } from './economy';
+import { withoutContracts } from './fixtures';
 import { createInitialState } from './newGame';
 import { xpForNextLevel } from './staff';
 import type { GameState } from './state';
@@ -28,7 +29,7 @@ describe('pay', () => {
   });
 
   it('rivals offer hosts the going rate plus a premium, not ever more', () => {
-    let s = station();
+    let s = withoutContracts(station());
     const star = s.employees.find((e) => e.role === 'host')!.id;
     const offers: number[] = [];
     for (let i = 0; i < 4_000; i++) {

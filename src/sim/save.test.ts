@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_VERSION, SaveError, fromSaveFile, toSaveFile } from './save';
 import { createInitialState } from './newGame';
+import { wantedSeniority } from './grades';
 import { advance } from './tick';
 
 describe('save files', () => {
@@ -33,5 +34,46 @@ describe('save migrations', () => {
     expect(state.day).toBe(40);
     expect(state.seed).toBe(7);
     expect(state.candidates.length).toBeGreaterThan(0);
+  });
+
+  it('loads a version 106 save with no agreed hosts (#553)', () => {
+    const { agreedHosts: _gone, ...old } = createInitialState(1);
+    const { state } = fromSaveFile({ version: 106, savedAt: 5, state: old });
+    expect(state.agreedHosts).toEqual([]);
+  });
+
+  it('gives everyone the grade their skill wants, at the pay they have, from version 107 (#558)', () => {
+    const old = createInitialState(1);
+    for (const e of old.employees) delete e.seniority;
+    for (const c of old.candidates) delete c.seniority;
+    const { automation, ...rest } = old;
+    const before = old.employees.map((e) => e.salary);
+    const { state } = fromSaveFile({ version: 107, savedAt: 5, state: { ...rest, automation: { sponsors: false, temps: false, contracts: false } } });
+    expect(state.automation.promotions).toBe(false);
+    expect(state.employees.map((e) => e.salary)).toEqual(before);
+    for (const p of [...state.employees, ...state.candidates]) expect(p.seniority).toBe(wantedSeniority(p));
+    expect(state.candidates.some((c) => c.seniority)).toBe(true);
+    expect(automation).toBeDefined();
+  });
+
+  it('starts everyone with changing work counting from a year ago, or their hiring day, from version 108 (#560)', () => {
+    const old = { ...createInitialState(1), day: 2_000 };
+    const base = { ...old.candidates[0]!, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null, away: null };
+    old.employees = [
+      { ...base, id: 'a', role: 'production', hiredOn: 100 },
+      { ...base, id: 'b', role: 'production', hiredOn: 1_900 },
+      { ...base, id: 'c', role: 'cleaner', hiredOn: 100 },
+    ];
+    const { state } = fromSaveFile({ version: 108, savedAt: 5, state: old });
+    expect(state.employees.map((e) => e.sameWorkSince)).toEqual([1_635, 1_900, undefined]);
+    expect(state.messages.some((m) => m.text.includes('get bored'))).toBe(true);
+  });
+
+  it('gives everyone no notice from version 109 (#561)', () => {
+    const old = createInitialState(1);
+    const base = { ...old.candidates[0]!, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null };
+    old.employees = [{ ...base, id: 'a', role: 'production', hiredOn: 100 }];
+    const { state } = fromSaveFile({ version: 109, savedAt: 5, state: old });
+    expect(state.employees[0]!.quitting).toBeNull();
   });
 });

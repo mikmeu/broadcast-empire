@@ -1,10 +1,14 @@
 import { Fragment, useState } from 'react';
-import { AWARDS, CALLS, EDITORS, ENGINEERS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
+import { AUTOMATION, AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, promote, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
+import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
-import { poachCooldown, poachTargets } from '../../sim/poaching';
+import { isPoachableManager, poachCooldown, poachTargets } from '../../sim/poaching';
+import { automationWaiting } from '../../sim/automation';
+import { boredom } from '../../sim/boredom';
+import { SENIORITY_NAMES, goingRate, nextSeniority, seniorityBlocker } from '../../sim/grades';
 import { engineeredShows, hostSkill, scheduledChannels, showLoad } from '../../sim/broadcast';
 import { sameSlot, standInFor } from '../../sim/backup';
 import { SHIFT_NAMES, vanCrews } from '../../sim/newsVans';
@@ -64,18 +68,18 @@ const ROLE_HELP: Record<Role, string> = {
   production: 'Make shows. Each genre needs a number of them.',
   writer: 'Write sitcoms, soaps and reality TV, which have no host, and make kids’ shows and radio drama better. Each needs a place in a writers’ room.',
   editor: 'Edit produced TV shows, two each, and make them better. Each needs an editing desk in an editing room.',
-  engineer: `Look after the sound of the radio shows on the air, ${ENGINEERS.showsEach} each, so that listeners tire of them more slowly. Each needs an audio desk in an audio room.`,
+  engineer: 'Look after the sound of one radio station, which you choose in its channel screen: every produced show on it goes stale more slowly. Each needs an audio desk in an audio room.',
   scheduler: `Look after one radio station that specialises in music, so that its music shows are more appealing, up to ${Math.round(SCHEDULERS.bonus * 100)}% for the best. Each needs a scheduling desk in a music scheduling office.`,
   channelManager: 'Every channel needs one to broadcast.',
-  manager: 'Boost the skill of up to 8 people in their department.',
+  manager: 'Boost the skill of up to 8 people in their department. With a skill above 50, the heads of Sales, Marketing and HR also take work off your hands, once their level is open.',
   sales: 'Bring in sponsor offers every Monday.',
-  marketing: 'Each runs one marketing campaign at a time.',
+  marketing: 'Each runs one campaign, one account or one event team at a time.',
   researcher: 'Earn research points every day for the tech tree.',
   cleaner: 'Clean the dirtiest room each day. Dirty rooms lower morale, output and show quality.',
   technician: 'Repair the most worn workstation or studio item each day, before it breaks.',
   maintenance: 'Fix the lighting and heating when they fail.',
   cook: 'Cook hot meals at a stove in the canteen, which lifts everyone’s morale. Each needs a stove of their own.',
-  clerk: 'Sort the post in the post room. Letters lift everyone’s morale, and fan mail makes the hosts famous faster. Each needs a sorting case.',
+  clerk: 'Sort the post in the post room. Letters lift everyone’s morale, and fan mail makes the hosts famous faster. With the time the letters leave over, they sort the gift shop’s goods and parcels. Each needs a sorting case.',
   guard: `Keep fans away from the famous hosts (fame ${SECURITY.minFame} or more), ${SECURITY.hostsEach} hosts each, the most famous first. A host nobody guards is on edge, and now and then a fan gets in. Each needs a security desk in a security room.`,
   talentManager: `Give courses in the workshop, for ${WORKSHOP.salaryMonths} month of salary instead of ${TRAINING.salaryMonths}, and as many at once as there are training seats. They run the talent programme for weak hosts too. Each needs a trainer’s desk in a workshop.`,
   recruiter: `Bring up to ${RECRUITING.extraEach} better candidates into the pool each month, for the jobs you have (${RECRUITING.max} count at most). They find someone in the place of a host who works out their notice. Each needs a workstation.`,
@@ -109,6 +113,8 @@ export function StaffScreen() {
       <Unrest game={game} onTeams={() => view.setTop('teams')} />
       <PoachOffers game={game} />
       <AwardRaises game={game} />
+      <ContractsToRenew game={game} />
+      <HrSwitch game={game} />
       <div className="segmented top-tabs" role="tablist" aria-label="Staff window">
         {tops.map((t) => (
           <button key={t.id} role="tab" data-guide={`staff-tab-${t.id}`} aria-selected={t.id === top} className={t.id === top ? 'active' : undefined} onClick={() => view.setTop(t.id)}>
@@ -555,7 +561,8 @@ function PoachOffers({ game }: { game: GameState }) {
     return (
       <div key={offer.id} className="banner warning poach-offer" role="alert">
         <span>
-          <strong>{rival.name}</strong> has offered <strong>{host.name}</strong> {formatMoney(offer.salary)}/mo
+          <strong>{rival.name}</strong> has offered <strong>{host.name}</strong>
+          {isPoachableManager(host) ? (host.role === 'channelManager' ? ', your channel manager,' : `, your ${DEPARTMENT_NAMES[host.department ?? 'production']} manager,`) : ''} {formatMoney(offer.salary)}/mo
           {offer.fee ? ` and a ${formatMoney(offer.fee)} signing fee from them` : ''} (now {formatMoney(host.salary)}).{offer.reason ? ` ${offer.reason}` : ''} Unless you match it by {formatDate(offer.expiresOn).slice(4)}, they sign, work out a month and go.
         </span>
         <button className="primary" onClick={() => run((s) => matchPoachOffer(s, offer.id))}>Match {formatMoney(offer.salary)}/mo</button>
@@ -563,6 +570,82 @@ function PoachOffers({ game }: { game: GameState }) {
       </div>
     );
   });
+}
+
+/** The HR manager's switches (0.24.0, #511, #550): once the level is open, an agency temp for everyone who is away with nobody in their place, and renewing host contracts. */
+function HrSwitch({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  if (!isUnlocked(game, 'hrManager')) return null;
+  const waiting = automationWaiting(game, 'hr');
+  return (
+    <>
+      <label className="settings-row">
+        <input type="checkbox" checked={game.automation.temps} onChange={(e) => run((s) => setAutomation(s, 'temps', e.target.checked))} />
+        <span>
+          Hire temps by themselves
+          <span className="muted small">
+            {' '}
+            · your HR manager takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place. Not for a host whose back-up stands in, nor where you sent a temp away.
+            {waiting ? ` ${waiting}` : ''}
+          </span>
+        </span>
+      </label>
+      <label className="settings-row">
+        <input type="checkbox" checked={game.automation.contracts} onChange={(e) => run((s) => setAutomation(s, 'contracts', e.target.checked))} />
+        <span>
+          Renew host contracts by themselves
+          <span className="muted small">
+            {' '}
+            · your HR manager renews every host who presents a show, at the pay they ask and for the length they had. A host who presents nothing is left for you to decide.
+            {waiting ? ` ${waiting}` : ''}
+          </span>
+        </span>
+      </label>
+      <label className="settings-row">
+        <input type="checkbox" checked={game.automation.promotions} onChange={(e) => run((s) => setAutomation(s, 'promotions', e.target.checked))} />
+        <span>
+          Promote staff by themselves
+          <span className="muted small">
+            {' '}
+            · your HR manager promotes everyone whose skill is past their grade, one grade at a time, at the raise that comes with it. Not if a year of the raise would leave less than {AUTOMATION.reserveDays} days of running costs in the bank.
+            {waiting ? ` ${waiting}` : ''}
+          </span>
+        </span>
+      </label>
+    </>
+  );
+}
+
+/** Hosts whose contract is nearly up (0.24.0, #550): one panel, a row for each, with the length to renew for. */
+function ContractsToRenew({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const [lengths, setLengths] = useState<Record<string, number>>({});
+  const hosts = contractsToRenew(game);
+  if (hosts.length === 0) return null;
+  return (
+    <div className="banner warning" role="alert" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <strong>Contracts to renew</strong>
+      {hosts.map((host) => {
+        const shows = lengths[host.id] ?? host.contract!.shows;
+        return (
+          <div key={host.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <span>
+              <strong>{host.name}</strong> asks {formatMoney(host.contract!.ask!)}/mo for a year (now {formatMoney(host.salary)}). Ends {formatDate(host.contract!.endsOn).slice(4)}.
+            </span>
+            <select aria-label={`Contract length for ${host.name}`} value={shows} onChange={(e) => setLengths({ ...lengths, [host.id]: Number(e.target.value) })}>
+              {HOST_CONTRACTS.lengths.map((n) => (
+                <option key={n} value={n}>
+                  {n} shows · {formatMoney(payForLength(host.contract!.ask!, n))}/mo
+                </option>
+              ))}
+            </select>
+            <button className="primary" onClick={() => run((s) => renewContract(s, host.id, shows))}>Renew</button>
+            <button className="link danger" onClick={() => run((s) => endContract(s, host.id))}>Let go</button>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Hosts who won an award and ask for the going rate at their new fame: pay it, or their morale drops. */
@@ -595,7 +678,8 @@ function RivalHosts({ game }: { game: GameState }) {
     <Panel title="Rival hosts" help="poaching" actions={wait > 0 && <span className="muted small">Next signing in {wait} day{wait === 1 ? '' : 's'}</span>}>
       <p className="muted small">
         Sign a rival’s host for a signing fee of {POACH.signingMonths} months’ salary. Their old show gets worse; you can
-        sign one host every {POACH.cooldownDays} days.
+        sign one host every {POACH.cooldownDays} days. Sign now and the rival may sue you for breaking their contract, or
+        pay half the fee, wait, and they join you the day it ends.
       </p>
       <div className="segmented" role="tablist" aria-label="Medium">
         {(['radio', 'tv'] as const).map((m) => (
@@ -616,14 +700,35 @@ function RivalHosts({ game }: { game: GameState }) {
               <span className="stat">Fame <Meter value={t.show.hostFame / 100} tone="yellow" label={`Fame ${t.show.hostFame}`} /> {t.show.hostFame}</span>
               <span className="stat">Best at {getGenre(t.show.genre).name}</span>
             </div>
+            <div className="muted small">Contract: {t.showsLeft} shows left (ends {formatDate(t.endsOn)})</div>
           </div>
           <div className="person-meta">
             <div>{formatMoney(t.salary)}/mo</div>
             <div className="muted small">{formatMoney(t.fee)} fee</div>
           </div>
-          <button className="primary" disabled={wait > 0} onClick={() => run((s) => poachHost(s, t.channel.id, t.slot))}>Sign</button>
+          <button
+            className="primary"
+            disabled={wait > 0}
+            title={t.claim > 0 ? `${t.rival.name} may sue for up to ${formatMoney(t.claim)}` : `Nothing to claim: fewer than ${HOST_CONTRACTS.noticeDays} shows are left`}
+            onClick={() => run((s) => poachHost(s, t.channel.id, t.slot))}
+          >
+            Sign now · {formatMoney(t.fee)}
+          </button>
+          <button disabled={wait > 0} title={`Joins on ${formatDate(t.endsOn)}`} onClick={() => run((s) => agreeRivalHost(s, t.channel.id, t.slot))}>
+            Wait · {formatMoney(Math.round(t.fee * POACH.waitFeeShare))}
+          </button>
         </div>
       ))}
+      {game.agreedHosts.length > 0 && (
+        <>
+          <h4>Agreed to join</h4>
+          {game.agreedHosts.map((a) => (
+            <div key={a.id} className="muted small">
+              {a.name} · from {a.rivalName} on {formatDate(a.on)} · {formatMoney(a.salary)}/mo
+            </div>
+          ))}
+        </>
+      )}
     </Panel>
   );
 }
@@ -751,7 +856,7 @@ function BackupSelect({ game, host }: { game: GameState; host: Employee }) {
 function EmployeeRow({ game, employee, context }: { game: GameState; employee: Employee; context: ThoughtContext }) {
   const run = useGameStore((s) => s.run);
   const thought = thoughtsOf(game, employee, context)[0];
-  const breakdown = `Morale target: ${describeMorale(moraleParts(game, employee, context.desked, context.shared, context.guarded))}`;
+  const breakdown = `Morale target: ${describeMorale(moraleParts(game, employee, context.desked, context.shared, context.guarded, context.apart))}`;
   const load = showLoad(game, employee.id);
   const desk = employeesWithDesk(game).get(employee.id);
   const hasDesk = desk !== undefined;
@@ -764,6 +869,8 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
   const headOf = promotionDepartment(employee.role);
   const noPromotion = headOf ? promotionBlocker(game, employee) : null;
   const noCoach = isUnsafe(employee) ? coachBlocker(game, employee, context.desked) : null;
+  // A promotion is due when their skill wants a higher grade (0.24.0, #558); the button only shows then, so a row stays as small as it was.
+  const nextGrade = seniorityBlocker(employee) === null ? nextSeniority(employee) : undefined;
 
   return (
     <div className="person">
@@ -772,6 +879,9 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
       <div className="person-meta">
         <div>{formatMoney(employee.salary)}/mo</div>
         <div className="tags">
+          {employee.seniority && <Tag tone={nextGrade ? 'warning' : undefined}>{SENIORITY_NAMES[employee.seniority]}{nextGrade ? ` · wants ${nextGrade}` : ''}</Tag>}
+          {boredom(game, employee) > 0 && <Tag tone="warning">Bored · same work since {formatDate(employee.sameWorkSince!)}</Tag>}
+          {employee.quitting && <Tag tone="danger">Leaves on {formatDate(employee.quitting.on)} · bored</Tag>}
           {onStrike(game, employee) && <Tag tone="danger">On strike until {formatDate(game.unrest[teamOf(employee.role)!]!.strikeUntil!)}</Tag>}
           {employee.away && <AwayTag game={game} employee={employee} />}
           {retiresSoon(game, employee) && <Tag tone="warning">Retires on {formatDate(retiresOn(employee.bornOn!))}</Tag>}
@@ -785,6 +895,12 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           )}
           {employee.talentUntil != null && <Tag tone="warning">In the talent programme until {formatDate(employee.talentUntil)}</Tag>}
           {isUnsafe(employee) && (isCoached(employee) ? <Tag tone="warning">Unsafe to work with · coached until {formatDate(employee.conduct!.coachedUntil!)}</Tag> : <Tag tone="danger">Unsafe to work with</Tag>)}
+          {employee.contract?.held && <Tag tone="warning">Held to the contract until {formatDate(employee.contract.endsOn)} · presents nothing</Tag>}
+          {employee.contract && !employee.contract.held && (
+            <Tag tone={employee.contract.ending || employee.contract.endsOn - game.day <= HOST_CONTRACTS.noticeDays ? 'warning' : undefined}>
+              Contract: {showsLeft(game, employee)} shows left{employee.contract.ending ? ', not renewed' : ''}
+            </Tag>
+          )}
           {employee.leaving && <Tag tone="danger">Leaves for {game.rivals.find((r) => r.id === employee.leaving!.rivalId)?.name ?? 'a rival'} on {formatDate(employee.leaving.on)}</Tag>}
         </div>
       </div>
@@ -802,7 +918,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           </button>
         )
       )}
-      {employee.role === 'host' && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupSelect game={game} host={employee} />}
+      {employee.role === 'host' && !employee.contract?.held && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupSelect game={game} host={employee} />}
       {employee.role === 'host' && employee.courtedOn != null && employee.courtedOn + POACH.restDays > game.day && (
         <p className="muted">Rivals leave them alone until {formatDate(employee.courtedOn + POACH.restDays).slice(4)}.</p>
       )}
@@ -826,6 +942,18 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           Talent programme · {formatMoney(talentCost(employee))}
         </button>
       )}
+      {nextGrade && (
+        <button
+          className="primary"
+          title={`Their skill asks for a ${nextGrade} grade. They are paid at least ${formatMoney(goingRate(employee, game, nextGrade))}/mo from then on. There is no way back down.`}
+          onClick={() => {
+            const pay = Math.max(employee.salary, goingRate(employee, game, nextGrade));
+            if (window.confirm(`Promote ${employee.name} to ${nextGrade}? They are paid ${formatMoney(pay)}/mo, up from ${formatMoney(employee.salary)}.`)) run((s) => promoteGrade(s, employee.id));
+          }}
+        >
+          Promote to {nextGrade} · +{formatMoney(Math.max(0, goingRate(employee, game, nextGrade) - employee.salary))}/mo
+        </button>
+      )}
       {headOf && !game.employees.some((e) => e.role === 'manager' && e.department === headOf) && (
         <button
           disabled={noPromotion !== null}
@@ -842,15 +970,22 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           Coach
         </button>
       )}
-      <button
-        className="link danger"
-        onClick={() => {
-          const severance = isUnsafe(employee) ? 'none, as it is for cause' : formatMoney(employee.salary * SEVERANCE_MONTHS);
-          if (window.confirm(`Fire ${employee.name}? Severance is ${severance}.`)) run((s) => fire(s, employee.id));
-        }}
-      >
-        Fire
-      </button>
+      {!employee.contract?.held && (
+        <button
+          className="link danger"
+          onClick={() => {
+            const severance = isUnsafe(employee) ? 'none, as it is for cause' : formatMoney(employee.salary * SEVERANCE_MONTHS);
+            const left = showsLeft(game, employee) ?? 0;
+            const within = employee.role === 'host' && left > 0 && !isUnsafe(employee);
+            const fine = within
+              ? ` ${left} shows are left on their contract: a fine of ${formatMoney(breakFine(employee, game.day))} and a month’s severance, ${severance}.${left >= HOST_CONTRACTS.noticeDays && !employee.leaving ? ` One host in five holds you to it instead: paid until ${formatDate(employee.contract!.endsOn)}, presenting nothing.` : ''}`
+              : ` Severance is ${severance}.`;
+            if (window.confirm(`Fire ${employee.name}?${fine}`)) run((s) => fire(s, employee.id));
+          }}
+        >
+          Fire
+        </button>
+      )}
     </div>
   );
 }
@@ -863,11 +998,10 @@ function promotionWarning(game: GameState, employee: Employee, department: Depar
   const leaves: string[] = [];
   const shows = game.shows.filter((s) => s.hostId === employee.id || [...(s.jury ?? []), ...s.staffIds, ...s.writerIds, ...s.editorIds].includes(employee.id));
   if (shows.length > 0) leaves.push(shows.map((s) => `“${s.name}”`).join(', '));
-  const campaign = game.campaigns.find((c) => c.marketerId === employee.id);
-  if (campaign) {
-    const target = game.channels.find((c) => c.id === campaign.targetId)?.name ?? game.shows.find((s) => s.id === campaign.targetId)?.name;
-    leaves.push(target ? `the campaign for ${target}, which ends` : 'their campaign, which ends');
-  }
+  const campaign = game.campaigns.find((c) => c.team.includes(employee.id));
+  if (campaign) leaves.push(campaign.team.length > 1 ? `the team of “${campaign.name}”` : `“${campaign.name}”, which ends`);
+  const planning = game.ownEvents.find((e) => e.status === 'planned' && e.team && Object.values(e.team).includes(employee.id));
+  if (planning) leaves.push(`the team of “${planning.name}”`);
   if (employee.brands?.length) leaves.push(`the brands ${employee.brands.join(', ')}`);
   const desk = employeesWithDesk(game).get(employee.id);
   if (desk) leaves.push(`their desk in ${roomName(game, desk.roomId)}`);
@@ -886,7 +1020,11 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
     case 'channelManager':
       return manages ? <Tag>Runs {manages}</Tag> : <Tag tone="warning">Unassigned</Tag>;
     case 'marketing':
-      return game.campaigns.some((c) => c.marketerId === employee.id) ? <Tag>Running a campaign</Tag> : <Tag>Free</Tag>;
+    {
+      const planning = game.ownEvents.find((e) => e.status === 'planned' && e.team && Object.values(e.team).includes(employee.id));
+      if (planning) return <Tag>Planning {planning.name}</Tag>;
+      return game.campaigns.some((c) => c.team.includes(employee.id)) ? <Tag>Running {game.campaigns.find((c) => c.team.includes(employee.id))!.name}</Tag> : <Tag>Free</Tag>;
+    }
     case 'sales':
       if (onDeals(employee)) return <Tag>On deals</Tag>;
       if (onAirtime(employee)) return <Tag>On airtime</Tag>;
@@ -900,7 +1038,7 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
     case 'host': {
       // A host presents one show; one from an older game may still present more.
       const shows = game.shows.filter((s) => s.hostId === employee.id);
-      if (employee.talentUntil != null) return null;
+      if (employee.talentUntil != null || employee.contract?.held) return null;
       return shows.length === 0 ? <Tag tone="warning">No show</Tag> : <Tag>{shows.length === 1 ? `Presents “${shows[0]!.name}”` : `Presents ${shows.length} shows`}</Tag>;
     }
     case 'production':
@@ -922,10 +1060,12 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
         </Tag>
       );
     case 'engineer': {
+      const station = game.channels.find((c) => c.engineerId === employee.id);
+      if (!station) return <Tag tone="warning">No station</Tag>;
       const desked = employeesWithDesk(game);
       if (!desked.has(employee.id)) return null;
       const shows = [...engineeredShows(game, desked).values()].filter((x) => x.engineerId === employee.id).length;
-      return <Tag tone={shows === 0 ? 'warning' : undefined}>Looks after {shows}/{ENGINEERS.showsEach} radio shows</Tag>;
+      return <Tag tone={shows === 0 ? 'warning' : undefined}>Looks after {station.name} · {shows} {shows === 1 ? 'show' : 'shows'}</Tag>;
     }
     case 'scheduler': {
       const desked = employeesWithDesk(game);
@@ -978,6 +1118,8 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
 function HiringPool({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const { poolRole, setPoolRole } = useStaffList();
+  // The contract length picked for each host in the pool (0.24.0, #550).
+  const [lengths, setLengths] = useState<Record<string, number>>({});
   // Only the jobs the company can hire for yet; the others are named under the list.
   const hirable = game.candidates.filter((c) => canHire(game, c.role, c.department));
   const groups = visiblePoolGroups(game);
@@ -1024,7 +1166,9 @@ function HiringPool({ game }: { game: GameState }) {
             <Avatar name={c.name} />
             <PersonDetails person={c} />
             <div className="person-meta">
-              <div>{formatMoney(c.salary)}/mo</div>
+              <div>
+                {formatMoney(c.salary)}/mo{c.seniority && <span className="muted"> · {SENIORITY_NAMES[c.seniority]}</span>}
+              </div>
               {(c.foundFor || c.rivalOffer) && (
                 <div className="tags">
                   {c.foundFor && <Tag tone="good">Found by your recruiter for {game.employees.find((e) => e.id === c.foundFor)?.name ?? 'a leaving host'}</Tag>}
@@ -1034,7 +1178,20 @@ function HiringPool({ game }: { game: GameState }) {
                 </div>
               )}
             </div>
-            <button className="primary" data-guide={index === 0 ? `hire-${role}` : undefined} onClick={() => run((s) => hire(s, c.id))}>Hire</button>
+            {c.role === 'host' && (
+              <select
+                aria-label={`Contract length for ${c.name}`}
+                value={lengths[c.id] ?? HOST_CONTRACTS.defaultShows}
+                onChange={(e) => setLengths({ ...lengths, [c.id]: Number(e.target.value) })}
+              >
+                {HOST_CONTRACTS.lengths.map((n) => (
+                  <option key={n} value={n}>
+                    {n} shows · {formatMoney(payForLength(c.salary, n))}/mo
+                  </option>
+                ))}
+              </select>
+            )}
+            <button className="primary" data-guide={index === 0 ? `hire-${role}` : undefined} onClick={() => run((s) => hire(s, c.id, lengths[c.id] ?? HOST_CONTRACTS.defaultShows))}>Hire</button>
           </div>
         ))
       )}

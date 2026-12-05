@@ -1626,6 +1626,59 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       ...[0.6, 1.5, 2.4].map((x): Spot => ({ at: [x, 0.3], turn: 2, activity: 'sit', up: 0.6 })),
     ],
   },
+  // The event hall's bar (#538): a long wooden counter with a dark top, three taps on a rail, bottles and
+  // glasses on it, and a back shelf of bottles on the wall side. The audience queues at the +z side; the
+  // barman stands behind it (the way the till has it), facing the front.
+  eventBar: {
+    parts: [
+      { box: [2.9, 0.8, 0.4], tone: 'wood', at: [1.5, 0, 0.72] },
+      { box: [2.96, 0.05, 0.48], tone: 'woodDark', at: [1.5, 0.8, 0.72] },
+      { box: [2.7, 0.14, 0.02], tone: 'woodDark', at: [1.5, 0.3, 0.93] },
+      { box: [2.7, 0.04, 0.08], tone: 'metal', at: [1.5, 0.1, 0.98] },
+      // Three taps on a rail, with drip tray.
+      { box: [0.8, 0.04, 0.2], tone: 'metalDark', at: [0.8, 0.85, 0.8] },
+      { box: [0.7, 0.05, 0.05], tone: 'metal', at: [0.8, 1.05, 0.72] },
+      ...[0.55, 0.8, 1.05].flatMap((x): Part[] => [
+        { box: [0.04, 0.16, 0.04], tone: 'metal', at: [x, 0.9, 0.72] },
+        { box: [0.03, 0.12, 0.03], tone: 'accent', at: [x, 1.07, 0.72] },
+      ]),
+      // Glasses in a row, and bottles at the other end.
+      ...[1.5, 1.65, 1.8, 1.95, 2.1].map((x): Part => ({ cylinder: [0.05, 0.12], tone: 'glass', at: [x, 0.85, 0.85] })),
+      ...[2.4, 2.55, 2.7].map((x, i): Part => ({ cylinder: [0.04, 0.26], tone: i === 1 ? 'plant' : 'onAir', at: [x, 0.85, 0.75] })),
+      // The back shelf: two uprights, two boards, bottles.
+      ...[0.06, 2.94].map((x): Part => ({ box: [0.06, 1.7, 0.14], tone: 'woodDark', at: [x, 0, 0.1] })),
+      ...[1.0, 1.4].map((y): Part => ({ box: [2.9, 0.04, 0.14], tone: 'woodDark', at: [1.5, y, 0.1] })),
+      ...[0.35, 0.6, 0.85, 1.1, 1.35, 1.6, 1.85, 2.1, 2.35, 2.6].flatMap((x, i): Part[] => [
+        { cylinder: [0.04, 0.24], tone: (['plant', 'onAir', 'lamp', 'glass', 'accent'] as const)[i % 5]!, at: [x, 1.04, 0.1] },
+        { cylinder: [0.04, 0.24], tone: (['glass', 'lamp', 'accent', 'onAir', 'plant'] as const)[i % 5]!, at: [x + 0.05, 1.44, 0.1] },
+      ]),
+    ],
+    spots: [{ at: [1.5, 0.4], turn: 2, activity: 'work' }],
+  },
+  // The event hall's food stall (#538): a small wooden stall with a red and white striped awning on two
+  // posts, a hot plate with a pan, and food on the counter. The cook stands behind it, facing the front (+z).
+  foodStall: {
+    parts: [
+      { box: [1.9, 0.78, 0.4], tone: 'wood', at: [1, 0, 0.72] },
+      { box: [1.96, 0.05, 0.48], tone: 'woodDark', at: [1, 0.78, 0.72] },
+      // The awning: posts at the front corners, and stripes sloping down towards the audience.
+      ...[0.06, 1.94].map((x): Part => ({ box: [0.06, 1.6, 0.06], tone: 'metalDark', at: [x, 0, 0.94] })),
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map((i): Part => ({ box: [0.25, 0.04, 0.6], tone: i % 2 ? 'white' : 'onAir', tilt: 15, at: [0.125 + i * 0.25, 1.6, 0.7] })),
+      { box: [1.96, 0.1, 0.04], tone: 'trim', at: [1, 1.48, 0.95] },
+      // The hot plate with a pan and steam-grey lid.
+      { box: [0.6, 0.06, 0.34], tone: 'metalDark', at: [0.5, 0.83, 0.72] },
+      { cylinder: [0.14, 0.07], tone: 'metalMid', at: [0.45, 0.89, 0.72] },
+      { box: [0.16, 0.03, 0.03], tone: 'metalMid', at: [0.68, 0.92, 0.72] },
+      { box: [0.06, 0.02, 0.02], tone: 'lamp', at: [0.5, 0.85, 0.9] },
+      // Food on the counter: a plate of buns, a hot dog tray and a pot.
+      { cylinder: [0.13, 0.02], tone: 'white', at: [1.15, 0.83, 0.82] },
+      ...[1.08, 1.2].map((x): Part => ({ cylinder: [0.05, 0.05], tone: 'lamp', at: [x, 0.85, 0.82] })),
+      { box: [0.4, 0.03, 0.16], tone: 'metal', at: [1.6, 0.83, 0.78] },
+      ...[1.5, 1.6, 1.7].map((x): Part => ({ box: [0.09, 0.05, 0.05], tone: 'accent', at: [x, 0.86, 0.78] })),
+      { cylinder: [0.1, 0.16], tone: 'metalMid', at: [1.35, 0.83, 0.62] },
+    ],
+    spots: [{ at: [1, 0.3], turn: 2, activity: 'work' }],
+  },
   // After the designer's photos of server racks. Tier 1: a beige computer cabinet with
   // drawers beside a dark rack of panels under a red header. Tier 2: two black cabinets with
   // rows of silver servers behind glass doors.
@@ -2019,6 +2072,51 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       { box: [0.3, 0.025, 0.01], tone: 'metalDark', tilt: -6, at: [0.5, 1, 0.63] },
     ],
   },
+  // The marketing team's campaign board: a cork board in a wooden frame on two wooden legs, with
+  // posters and cards pinned on it in the poster colors, each with a pin.
+  campaignBoard: {
+    parts: [
+      ...[0.14, 0.86].map((x): Part => ({ cylinder: [0.03, 1.1], tone: 'woodDark', at: [x, 0, 0.4] })),
+      ...[0.14, 0.86].map((x): Part => ({ box: [0.1, 0.04, 0.4], tone: 'woodDark', at: [x, 0, 0.4] })),
+      { box: [0.92, 0.8, 0.05], tone: 'wood', at: [0.5, 0.85, 0.4] },
+      { box: [0.82, 0.7, 0.02], tone: 'sand', at: [0.5, 0.9, 0.43] },
+      // Posters and cards.
+      { box: [0.26, 0.34, 0.01], tone: 'onAir', at: [0.33, 1.2, 0.445] },
+      { box: [0.18, 0.04, 0.01], tone: 'white', at: [0.33, 1.4, 0.455] },
+      { box: [0.24, 0.3, 0.01], tone: 'glass', at: [0.66, 1.16, 0.445] },
+      { box: [0.14, 0.14, 0.01], tone: 'lamp', at: [0.66, 1.22, 0.455] },
+      { box: [0.22, 0.18, 0.01], tone: 'white', at: [0.3, 0.97, 0.445] },
+      { box: [0.16, 0.02, 0.01], tone: 'accent', at: [0.3, 1.07, 0.455] },
+      { box: [0.2, 0.16, 0.01], tone: 'plant', at: [0.62, 0.94, 0.445] },
+      { box: [0.14, 0.12, 0.01], tone: 'accent', at: [0.8, 1.38, 0.445] },
+      ...([[0.33, 1.52, 'metalDark'], [0.66, 1.46, 'metalDark'], [0.3, 1.14, 'onAir'], [0.62, 1.09, 'lamp']] as const).map(([x, y, tone]): Part => ({
+        cylinder: [0.015, 0.012], tone, tilt: 90, at: [x, y, 0.46],
+      })),
+    ],
+  },
+  // The R&D team's research board: wide and low, a white board on two short legs with a tray of
+  // markers along its foot, leaning back a little. Dark marker lines of a diagram, a red circle and
+  // two magnets on it.
+  researchBoard: {
+    parts: [
+      ...[0.1, 0.9].flatMap((x): Part[] => [
+        { cylinder: [0.025, 0.6], tone: 'metalDark', roll: 8 * (x < 0.5 ? 1 : -1), at: [x, 0, 0.3] },
+        { box: [0.06, 0.04, 0.5], tone: 'metalDark', at: [x, 0, 0.4] },
+      ]),
+      { box: [0.98, 0.56, 0.04], tone: 'metalMid', tilt: -6, at: [0.5, 0.5, 0.4] },
+      { box: [0.92, 0.5, 0.02], tone: 'white', tilt: -6, at: [0.5, 0.53, 0.43] },
+      // The tray and the markers in it.
+      { box: [0.7, 0.03, 0.07], tone: 'metalMid', at: [0.5, 0.49, 0.47] },
+      ...([[0.3, 'onAir'], [0.4, 'metalDark'], [0.5, 'glass']] as const).map(([x, tone]): Part => ({ cylinder: [0.012, 0.1], tone, roll: 90, at: [x, 0.515, 0.47] })),
+      // The diagram: a line of workings, a curve's two arms and a circled result.
+      ...[0.9, 0.82, 0.74].map((y, i): Part => ({ box: [0.4 - i * 0.08, 0.015, 0.005], tone: 'metalDark', tilt: -6, at: [0.32 - i * 0.04, y, 0.45] })),
+      { box: [0.3, 0.015, 0.005], tone: 'metalDark', tilt: -6, roll: 25, at: [0.7, 0.72, 0.45] },
+      { box: [0.3, 0.015, 0.005], tone: 'metalDark', tilt: -6, roll: -25, at: [0.7, 0.72, 0.45] },
+      { cylinder: [0.09, 0.005], tone: 'onAir', tilt: 84, at: [0.74, 0.88, 0.45] },
+      { cylinder: [0.065, 0.006], tone: 'white', tilt: 84, at: [0.74, 0.88, 0.452] },
+      ...([[0.18, 0.62, 'accent'], [0.86, 0.64, 'plant']] as const).map(([x, y, tone]): Part => ({ cylinder: [0.025, 0.02], tone, tilt: 84, at: [x, y, 0.452] })),
+    ],
+  },
   // After the designer's photo of a big copier of the 1970s: a long cream machine with paper trays and
   // vents, a console with a small screen and a keyboard on its left end, and the copies coming out at
   // the right.
@@ -2137,17 +2235,74 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
   clothingTable: {
     parts: [0.5, 1.5].flatMap((x) => [0.5, 1.5].map((z): Part => ({ model: 'clothingTable', size: 0.85, at: [x, 0, z] }))),
   },
-  shelfBags: {
+  // The gift shop's mug shelf (#521): a wooden shelf of three rows, with a mug for every few centimetres,
+  // in the colours of a channel logo (red, blue-ish accent, yellow and white) and a handle on each.
+  mugShelf: {
     parts: [
-      { model: 'shelfBags', size: 0.95, at: [0.5, 0, 0.5] },
-      { model: 'shelfBags', size: 0.95, at: [1.5, 0, 0.5] },
+      { box: [1.84, 1.2, 0.05], tone: 'woodDark', at: [1, 0, 0.14] },
+      ...[0.1, 1.9].map((x): Part => ({ box: [0.06, 1.2, 0.32], tone: 'wood', at: [x, 0, 0.3] })),
+      ...[0.08, 0.46, 0.84].map((y): Part => ({ box: [1.84, 0.04, 0.32], tone: 'wood', at: [1, y, 0.3] })),
+      { box: [1.84, 0.04, 0.32], tone: 'wood', at: [1, 1.2, 0.3] },
+      ...[0, 1, 2].flatMap((row) => Array.from({ length: 7 }, (_, i): Part[] => {
+        const tone = (['onAir', 'white', 'accent', 'lamp', 'onAir', 'white', 'accent', 'lamp'] as const)[(i + row * 3) % 8]!;
+        const x = 0.32 + i * 0.22;
+        const y = [0.08, 0.46, 0.84][row]! + 0.04;
+        return [
+          { cylinder: [0.055, 0.12, 0.05], tone, at: [x, y, 0.32] },
+          { box: [0.03, 0.07, 0.02], tone, at: [x + 0.075, y + 0.025, 0.32] },
+        ];
+      }).flat()),
     ],
   },
-  displayCans: {
-    parts: [{ model: 'displayCans', size: 0.85, at: [0.5, 0, 0.5] }],
+  // A poster stand (#521): a wooden board on feet with two framed posters hung on it, and in front of it a
+  // bin of rolled posters standing on end.
+  posterStand: {
+    parts: [
+      ...[0.2, 0.8].map((x): Part => ({ box: [0.08, 0.06, 0.4], tone: 'woodDark', at: [x, 0, 0.3] })),
+      { box: [0.9, 1.3, 0.04], tone: 'wood', at: [0.5, 0.06, 0.2] },
+      { box: [0.36, 0.5, 0.03], tone: 'woodDark', at: [0.3, 0.7, 0.23] },
+      { box: [0.3, 0.44, 0.02], tone: 'onAir', at: [0.3, 0.73, 0.25] },
+      { box: [0.16, 0.2, 0.02], tone: 'lamp', at: [0.3, 0.85, 0.27] },
+      { box: [0.36, 0.5, 0.03], tone: 'metalDark', at: [0.7, 0.7, 0.23] },
+      { box: [0.3, 0.44, 0.02], tone: 'accent', at: [0.7, 0.73, 0.25] },
+      { box: [0.16, 0.2, 0.02], tone: 'white', at: [0.7, 0.85, 0.27] },
+      { box: [0.36, 0.5, 0.03], tone: 'woodDark', at: [0.5, 0.12, 0.23] },
+      { box: [0.3, 0.44, 0.02], tone: 'plant', at: [0.5, 0.15, 0.25] },
+      // The bin and the rolls.
+      { box: [0.6, 0.04, 0.3], tone: 'metalDark', at: [0.5, 0.06, 0.62] },
+      ...[0.28, 0.72].map((x): Part => ({ box: [0.03, 0.4, 0.3], tone: 'metalDark', at: [x, 0.06, 0.62] })),
+      { box: [0.6, 0.4, 0.03], tone: 'metalDark', at: [0.5, 0.06, 0.78] },
+      ...([[0.36, 0.55, 'white'], [0.44, 0.68, 'lamp'], [0.52, 0.58, 'onAir'], [0.6, 0.7, 'accent'], [0.4, 0.62, 'accent'], [0.56, 0.6, 'white']] as const)
+        .map(([x, z, tone], i): Part => ({ cylinder: [0.035, 0.7 - (i % 3) * 0.06], tone, at: [x, 0.1, z - 0.02 * i] })),
+    ],
   },
-  displayFlowers: {
-    parts: [{ model: 'displayFlowers', size: 0.5, at: [0.5, 0, 0.52] }],
+  // A toy and game shelf (#521): two rows of toys on top (a plush bear, a stack of blocks, a robot) and
+  // board game boxes standing on their edges in the row below, on a small shelf of wood.
+  toyShelf: {
+    parts: [
+      { box: [0.9, 1.1, 0.04], tone: 'woodDark', at: [0.5, 0, 0.14] },
+      ...[0.06, 0.94].map((x): Part => ({ box: [0.04, 1.1, 0.32], tone: 'wood', at: [x, 0, 0.3] })),
+      ...[0.04, 0.38, 0.72, 1.1].map((y): Part => ({ box: [0.9, 0.04, 0.32], tone: 'wood', at: [0.5, y, 0.3] })),
+      // Top row: a robot with an aerial, and a plush bear.
+      { box: [0.16, 0.18, 0.12], tone: 'metal', at: [0.3, 0.76, 0.3] },
+      { box: [0.12, 0.1, 0.1], tone: 'metalMid', at: [0.3, 0.94, 0.3] },
+      { box: [0.03, 0.02, 0.02], tone: 'onAir', at: [0.27, 0.99, 0.36] },
+      { box: [0.03, 0.02, 0.02], tone: 'onAir', at: [0.33, 0.99, 0.36] },
+      { cylinder: [0.01, 0.08], tone: 'metalDark', at: [0.3, 1.04, 0.3] },
+      { box: [0.07, 0.04, 0.07], tone: 'onAir', at: [0.3, 1.12, 0.3] },
+      { box: [0.18, 0.16, 0.14], tone: 'wood', at: [0.7, 0.76, 0.3] },
+      { box: [0.14, 0.12, 0.12], tone: 'wood', at: [0.7, 0.92, 0.3] },
+      ...[0.63, 0.77].map((x): Part => ({ box: [0.05, 0.05, 0.04], tone: 'wood', at: [x, 1.02, 0.3] })),
+      { box: [0.06, 0.04, 0.02], tone: 'white', at: [0.7, 0.92, 0.37] },
+      // Middle row: stacked blocks and a plush rabbit.
+      ...([[0.2, 0, 'onAir'], [0.36, 0, 'lamp'], [0.28, 1, 'accent']] as const).map(([x, level, tone]): Part => ({ box: [0.14, 0.14, 0.14], tone, turn: level ? 0.2 : 0, at: [x, 0.42 + level * 0.14, 0.3] })),
+      { box: [0.16, 0.18, 0.12], tone: 'white', at: [0.7, 0.42, 0.3] },
+      { box: [0.12, 0.1, 0.1], tone: 'white', at: [0.7, 0.6, 0.3] },
+      ...[0.66, 0.74].map((x): Part => ({ box: [0.03, 0.14, 0.03], tone: 'white', at: [x, 0.7, 0.3] })),
+      // Bottom row: board game boxes standing on their edges.
+      ...([['onAir', 0.22], ['accent', 0.26], ['lamp', 0.24], ['plant', 0.27], ['fabric', 0.23], ['white', 0.26]] as const)
+        .map(([tone, h], i): Part => ({ box: [0.11, h, 0.22], tone, at: [0.2 + i * 0.12, 0.08, 0.3] })),
+    ],
   },
   // On the kit's small display (Mike's wish): one at either end, between them a wooden shelf of three
   // rows, with cassettes (white and glass), VHS tapes (dark) and DVD cases (coloured) standing on their edges.

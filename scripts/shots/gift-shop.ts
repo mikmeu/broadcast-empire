@@ -34,7 +34,7 @@ async function scene(game: InPage): Promise<void> {
       const plan = rooms.proposeRoom(s, 1, 'giftShop');
       const built = must(office.buildRoom(s, { ...plan, type: 'giftShop' }));
       s = must(fixtures.addMissingEquipment(built.state, built.id)).state;
-      for (const type of ['tapeShelf', 'clothingTable', 'clothingRack', 'shelfBags', 'displayFlowers']) {
+      for (const type of ['tapeShelf', 'clothingTable', 'clothingRack', 'mugShelf', 'toyShelf', 'posterStand']) {
         const placed = fixtures.autoPlaceFurniture(s, built.id, type);
         if (placed.ok) s = placed.state;
       }
@@ -45,8 +45,24 @@ async function scene(game: InPage): Promise<void> {
       s.shows = [{ id: 'kids', name: 'Captain Cathode', genre: 'kids', hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal', fans: 0.9, hype: 0.9 }];
       const seller = (id: string, name: string, job: string) => ({ ...structuredClone(s.employees[0]), id, name, role: 'sales', salesJob: job, skill: 90, morale: 95 });
       s.employees = [...s.employees, seller('till-1', 'Rosa Marsh', 'till'), seller('orders-1', 'Ivan Pell', 'orders')];
-      for (const line of ['tapes', 'clothes', 'gifts']) s = must(merch.buyBoxes(s, 'kids', line, 2)).state;
-      s.lastDay = { day: s.day, channels: [], merchandise: 1_200, merchUnits: { kids: 400 } };
+      s.shows[0].daysAired = 400;
+      s.channels = [{ id: 'ch1', name: 'Channel One', logo: { shape: 'circle', color: '#c0392b', initials: 'C1' }, medium: 'tv', managerId: null, schedule: [], reputation: { capital: 0.6 }, lastEvent: null, social: null, adMinutes: 0 }];
+      const shelf = { seasonTape: 'tapeShelf', toy: 'toyShelf', mug: 'mugShelf' } as const;
+      for (const [kind, id, season, name] of [['seasonTape', 'kids', 1, 'Captain Cathode: season 1'], ['toy', 'kids', 1, 'Captain Cathode plush'], ['mug', 'ch1', 1, 'Channel One mug']] as const) {
+        const made = must(merch.createItem(s, id, kind, season, name));
+        // Each item stands on a piece of its own (#522), then boxes are bought for it.
+        const piece = s.rooms.find((r: { roomId: string }) => r.roomId === built.id).furniture.find((f: { type: string }) => f.type === shelf[kind]);
+        s = must(merch.placeItem(made.state, made.id, piece.id)).state;
+        s = must(merch.buyBoxes(s, made.id, 2)).state;
+      }
+      // The boxes have come and been sorted (#523): the shop is stocked as it was.
+      for (const lot of s.merch.deliveries.ordered) {
+        const item = s.merch.items.find((i: { id: string }) => i.id === lot.item);
+        item.units += lot.units;
+        item.paid += lot.paid;
+      }
+      s.merch.deliveries.ordered = [];
+      s.lastDay = { day: s.day, channels: [], merchandise: 1_200, merchUnits: { toy: 400 } };
       return s;
     });
     be.office.getState().setFloor(1);
@@ -86,6 +102,26 @@ const sales = (page: Page, game: InPage) =>
     await page.getByRole('button', { name: /^Sales/ }).first().click();
   });
 
+/** The Deliveries view of the Merchandise tab (#523): boxes on their way, goods in the post room that nobody sorts, and a parcel waiting. */
+const deliveries = (page: Page, game: InPage) =>
+  sales(page, game).then(async () => {
+    await game(async (be) => {
+      be.game.getState().change((state) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const s: any = structuredClone(state);
+        const item = s.merch.items[0];
+        s.merch.deliveries = {
+          ordered: [{ item: item.id, units: 100, paid: 400, day: s.day }],
+          unsorted: [{ item: item.id, units: 150, paid: 600, arrived: s.day - 5 }],
+          parcels: [{ item: item.id, name: item.name, units: 40, money: 380, sorted: false }],
+        };
+        s.lastDay = { ...s.lastDay, deliveries: { arrived: 100, sortedIn: 0, packed: 40, sortedOut: 0, sent: 0 } };
+        return s;
+      });
+    });
+    await page.getByRole('tab', { name: /^Deliveries/ }).click();
+  });
+
 const shots: Shot[] = [
   { name: 'gift-shop', file: 'website/media/gift-shop.png', viewport: { width: 1600, height: 900 }, selector: '.office3d canvas', css: HIDE_OVERLAYS, settle: 5000, prepare: shop(5) },
   { name: 'gift-shop-wiki', file: 'public/wiki/gift-shop.webp', viewport: { width: 1600, height: 900 }, selector: '.office3d canvas', css: HIDE_OVERLAYS, size: { width: 960, height: 540 }, quality: 0.8, settle: 5000, prepare: shop(8) },
@@ -93,6 +129,9 @@ const shots: Shot[] = [
   // To look at, not to keep: into dist/shots/.
   { name: 'storage-room', file: 'dist/shots/storage-room.png', viewport: { width: 1600, height: 900 }, selector: '.office3d canvas', css: HIDE_OVERLAYS, settle: 5000, prepare: shop(9) },
   { name: 'merchandise-narrow', file: 'dist/shots/merchandise-narrow.png', viewport: { width: 560, height: 800 }, settle: 5000, prepare: sales },
+  { name: 'deliveries', file: 'dist/shots/deliveries.png', viewport: { width: 1600, height: 900 }, settle: 5000, prepare: deliveries },
+  { name: 'deliveries-1024', file: 'dist/shots/deliveries-1024.png', viewport: { width: 1024, height: 768 }, settle: 5000, prepare: deliveries },
+  { name: 'deliveries-narrow', file: 'dist/shots/deliveries-narrow.png', viewport: { width: 560, height: 800 }, settle: 5000, prepare: deliveries },
   {
     name: 'wiki-money',
     file: 'dist/shots/wiki-money.png',

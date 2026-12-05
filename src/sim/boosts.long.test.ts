@@ -87,6 +87,7 @@ describe('the strongest pieces a mod may make (0.21.0)', () => {
     expect(mod.bankrupt).toBe(false);
     // The gap is a share of the money after three years, and with Uncle Tabby's gifts at €5,000 a level (0.23.0, #432) that
     // money is smaller (€130,000 with shelves): the same piece is 17.3% of it, about €22,000. The limit is 20%.
+    // 0.24.0 pay (grades, host raises) cut the money with shelves to €107,000 and the gap to 26% (#558); #577 eased it, and it is under 20% again.
     expect(gap(mod, shelves)).toBeLessThanOrEqual(0.2);
     expect(mod.black).toBeGreaterThanOrEqual(shelves.black! - 1);
   }, 600_000);

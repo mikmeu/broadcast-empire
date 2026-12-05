@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BRANDS, RELATIONS } from '../config/balance';
+import { BRANDS, GRADES, RELATIONS } from '../config/balance';
 import { acceptOffer, setBrands, setSalesJob, type ActionResult } from './actions';
 import { growthBot } from './bots';
 import { createInitialState } from './newGame';
@@ -69,6 +69,21 @@ describe('sales staff jobs (0.21.0, #360)', () => {
       for (let seed = 1; seed <= 20; seed++) refreshOffers(d, new Rng(seed), employeesWithDesk(d));
       expect(d.offers.length).toBeGreaterThan(0);
     }
+  });
+
+  it('a junior on deals works at full power, and a junior on brands at 90% of a medior (#559, #577)', () => {
+    const power = (seniority: 'junior' | 'medior') => {
+      const s = fresh('deals', 70);
+      for (const e of sales(s)) e.seniority = seniority;
+      return dealsPower(s, employeesWithDesk(s));
+    };
+    expect(power('junior')).toBeCloseTo(power('medior'), 6);
+    const b = fresh('brands', 100);
+    const desked = employeesWithDesk(b);
+    for (const e of sales(b)) e.seniority = 'medior';
+    const medior = salesGrade(b, seller(b), desked);
+    for (const e of sales(b)) e.seniority = 'junior';
+    expect(salesGrade(b, seller(b), desked)).toBe(Math.round(medior * GRADES.work.shortFactor));
   });
 
   it('a brand with nobody on it earns no points, and nobody on deals works on brands', () => {

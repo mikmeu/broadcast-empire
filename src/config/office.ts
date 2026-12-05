@@ -1,7 +1,7 @@
 // The office building, room types and furniture (prompt.md section 5.1).
 
 import type { Role } from '../sim/state';
-import { DECOR, ROYALTIES, type MerchLine } from './balance';
+import { DECOR, ROYALTIES, type MerchGroup } from './balance';
 import type { TechId, TechLine } from './tech';
 import type { RegionId } from './world';
 import { MAPS } from './maps';
@@ -140,14 +140,14 @@ export const ROOM_TYPE_NOTES: Record<RoomType, string> = {
   tvKidsStudio: 'A TV studio around the kids’ show decor: a playroom in every color, for a presenter and the children.',
   tvRealityStudio: 'A TV studio around the reality decor, a house to live in, with a confession booth beside it. Reality TV has no host: its writers make it.',
   weatherStudio: 'A green screen and a weather desk, where a meteorologist presents the weather. Build it wall to wall with a TV news studio or a radio talk studio, and the news made there draws more viewers and listeners. Sports and talk shows gain nothing. From level 9.',
-  eventHall: 'A stage with a screen and a truss of lights above, cameras, rows of audience seating and a control room next door. Hold your concerts, galas and telethons at home instead of paying for a venue: you save the rent and pay only the catering, the host’s month of salary and a technician on the staff. The more seating, the bigger the events it takes. From level 5.',
+  eventHall: 'A stage with a screen and a truss of lights above, cameras, rows of audience seating and a control room next door. Hold your concerts, galas and other events at home instead of paying for a venue: you save the rent and pay only the catering, the host’s month of salary and a technician on the staff. The more seating, the bigger the events it takes. From level 5.',
   writersRoom: 'Where the writers work, each at a place at the writers’ table, around a story board. They write the sitcoms, soaps and reality TV, and make kids’ shows and radio drama better.',
   editingRoom: 'Where a video editor works, at an editing desk: one to a room. An editor makes the TV shows they edit better.',
   dressingRoom: 'Make-up and wardrobe for the hosts of TV shows, who look better on screen for it. Each make-up table gets two of them ready.',
   musicSchedulingOffice: 'Where a music scheduler works, at a scheduling desk: one to a room. They look after one radio station that specialises in music, and its music shows are a little more appealing.',
   audioRoom: 'Where an audio engineer works, at an audio desk: one to a room. They keep the sound of the radio shows fresh, so listeners tire of them more slowly. With a recording booth beside the desk they record jingles and promos too, and their shows are a little better.',
   meetingRoom: 'A table to sit around. A manager calls their team here for a meeting, and the team is happier for a month.',
-  postRoom: 'Where the letters come in and are sorted, by a clerk at a sorting case. Post lifts everyone’s morale, and fan mail makes the hosts famous faster.',
+  postRoom: 'Where the letters come in and are sorted, by a clerk at a sorting case. Post lifts everyone’s morale, and fan mail makes the hosts famous faster. With the time the letters leave over, the clerks sort the goods of the gift shop: the boxes the delivery van brings, and the parcels of orders.',
   callCentre: 'Where call agents take the phone calls, each at a call desk: listeners phoning in to the radio talk shows, and viewers paying to vote on game shows, talent shows and reality TV. Every call answered is a better show or money in the bank.',
   securityRoom: 'Where a guard watches the building on a bank of small monitors, at a security desk. A famous host with a guard is safe from fans; one without is on edge, and now and then a fan gets in. A guard looks after four hosts, the most famous first.',
   workshop: 'Where your staff go on a course in the house, taught by a talent manager at a trainer’s desk. It costs less than a course outside, and as many go at once as there are training seats. The talent manager runs the talent programme as well.',
@@ -158,7 +158,7 @@ export const ROOM_TYPE_NOTES: Record<RoomType, string> = {
   toilets: 'Toilets and sinks. People on the same floor go here instead of down the stairs, and are a little happier for it.',
   reception: 'The entrance hall on the ground floor. It comes with the building; it only needs a desk.',
   giftShop: 'Where the merchandise of your own shows is sold: tapes, clothes and gifts on shelves and racks, and a till where someone from Sales rings it up. Ground floor only, from level 9.',
-  storageRoom: 'Boxes of stock, next door to the gift shop, and a hand truck. Someone from Sales packs the orders here: they come in by post and, with the Internet, from the web. Ground floor only, from level 9.',
+  storageRoom: 'Boxes of stock, next door to the gift shop, and a hand truck. Someone from Sales packs the orders here: they come in by post and, with the Internet, from the web. The boxes you buy arrive here from the post room, and the parcels go back to it for the afternoon van. Ground floor only, from level 9.',
 };
 
 /** A piece of furniture that ships with the game. */
@@ -210,6 +210,8 @@ export type BuiltInFurniture =
   | 'makeupTable'
   | 'clothesRail'
   | 'audienceSeating'
+  | 'eventBar'
+  | 'foodStall'
   | 'serverRack'
   | 'sink'
   | 'toilet'
@@ -222,6 +224,8 @@ export type BuiltInFurniture =
   | 'flipChart'
   | 'calendar'
   | 'salesChart'
+  | 'campaignBoard'
+  | 'researchBoard'
   | 'printer'
   | 'filingCabinet'
   | 'bin'
@@ -232,9 +236,9 @@ export type BuiltInFurniture =
   | 'shoppingBasket'
   | 'clothingRack'
   | 'clothingTable'
-  | 'shelfBags'
-  | 'displayCans'
-  | 'displayFlowers'
+  | 'mugShelf'
+  | 'posterStand'
+  | 'toyShelf'
   | 'tapeShelf'
   | 'boxStack'
   | 'handTruck';
@@ -294,6 +298,8 @@ export interface FurnitureSpec {
   note?: string;
   /** Not for sale until this technology is researched. */
   unlock?: TechId;
+  /** Not for sale until the company reaches this level (0.24.0, #520). Pieces placed before stay. */
+  level?: number;
   /** For a piece that is not on a line: the technologies that bring its tier 2, 3 and so on, in that order. */
   versions?: readonly TechId[];
   /** No longer sold. Pieces placed in older games stay where they are and can be sold. */
@@ -302,8 +308,8 @@ export interface FurnitureSpec {
   comfort?: boolean | number;
   /** What it does for the room or the company besides (see `FurnitureBoost`); read through `roomBoost` in sim/boosts.ts. */
   boosts?: readonly FurnitureBoost[];
-  /** Goods of a merchandise line it holds on show in a gift shop, in units; `storage` goods are kept in boxes in a storage room (0.21.0). */
-  holds?: { line: MerchLine | 'any'; units: number };
+  /** Goods of a shelf group (see MerchGroup) it holds on show in a gift shop, in units; `any` goods are kept in boxes in a storage room (0.21.0, groups 0.24.0). */
+  holds?: { group: MerchGroup | 'any'; units: number };
   /** What it is for, in a sentence: shown in the furniture catalog. */
   about: string;
   cost: number;
@@ -330,9 +336,9 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   canteenTable: { name: 'Canteen table', about: 'A table with four chairs. People take turns over the day.', note: `Serves ${STAFF_PER_TABLE} staff over the day`, cost: 800, w: 2, h: 2, rooms: ['canteen'], durable: true },
   coffeeMachine: { name: 'Coffee machine', about: 'A canteen needs one before anyone comes to eat there.', cost: 1_200, w: 1, h: 1, rooms: ['canteen'], durable: true },
   planter: { name: 'Planter', about: 'A plant in a pot. It does nothing but make a room nicer.', cost: 150, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, comfort: true },
-  tvScreen: { name: 'TV screen', about: 'A television for the canteen, tuned to your own channel, one hopes.', cost: 900, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
-  radio: { name: 'Radio', about: 'A radio for the canteen.', cost: 200, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
-  couch: { name: 'Couch', about: 'Somewhere soft to sit: in the canteen, for visitors at reception, in a manager’s room or in the dressing room.', cost: 600, w: 2, h: 1, rooms: ['canteen', 'reception', 'managementOffice', 'ceoOffice', 'dressingRoom'], durable: true, comfort: true },
+  tvScreen: { name: 'TV screen', about: 'A television for the canteen, tuned to your own channel, one hopes.', note: 'A new one eases boredom for a while', cost: 900, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
+  radio: { name: 'Radio', about: 'A radio for the canteen.', note: 'A new one eases boredom for a while', cost: 200, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
+  couch: { name: 'Couch', about: 'Somewhere soft to sit: in the canteen, for visitors at reception, in a manager’s room or in the dressing room.', cost: 600, w: 2, h: 1, rooms: ['canteen', 'reception', 'managementOffice', 'ceoOffice', 'dressingRoom'], durable: true, comfort: true, level: 6 },
   fridge: { name: 'Fridge', about: 'Keeps lunch cold. A canteen needs one.', cost: 700, w: 1, h: 1, rooms: ['canteen'], durable: true },
   counter: { name: 'Counter', about: 'A kitchen counter. A canteen needs one.', cost: 300, w: 1, h: 1, rooms: ['canteen'], durable: true },
   soapSet: { name: 'Soap opera decor', about: 'A pub of dark wood: the bar with its stools, a table by the window and a red curtain, where everybody meets every day. Soap operas are made on it.', note: 'The set of a soap opera studio', unlock: 'soapOperaFormat', cost: 12_000, w: 3, h: 2, rooms: ['tvSoapStudio'] },
@@ -353,7 +359,7 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   securityDesk: { name: 'Security desk', about: 'A steel desk with a row of small monitors above it, each showing a camera in grey, and a chair for the guard. One guard works here.', note: 'A place for one guard', cost: 2_000, w: 2, h: 2, rooms: ['securityRoom'], durable: true },
   greenScreen: { name: 'Green screen', about: 'A wall of green cloth on a frame. The weather map is put in behind the meteorologist where the green is. A weather studio needs one.', note: 'The backdrop of a weather studio', cost: 3_000, w: 3, h: 1, rooms: ['weatherStudio'], durable: true },
   weatherDesk: { name: 'Weather desk', about: 'A desk with a monitor that shows the map, beside the green screen. One meteorologist works here.', note: 'A place for one meteorologist', cost: 5_000, w: 2, h: 2, rooms: ['weatherStudio'], durable: true },
-  stage: { name: 'Stage', about: 'A raised black platform with a catwalk out to the front, a big screen behind it and a truss of lights above. Concerts, galas and telethons are held on it. An event hall needs one.', note: 'The stage of an event hall', cost: 25_000, w: 4, h: 3, rooms: ['eventHall'], durable: true },
+  stage: { name: 'Stage', about: 'A raised black platform with a catwalk out to the front, a big screen behind it and a truss of lights above. Concerts, galas and other events are held on it. An event hall needs one.', note: 'The stage of an event hall', cost: 25_000, w: 4, h: 3, rooms: ['eventHall'], durable: true },
   juryTable: { name: 'Jury table', about: 'A long, dark table with three seats facing the stage, a lamp and a microphone at each. Three of your hosts judge at it while a talent show is on.', note: 'The jury of a talent show', unlock: 'talentShowFormat', cost: 6_000, w: 3, h: 1, rooms: ['eventHall'], durable: true },
   trainingSeat: { name: 'Training seat', about: 'A small school desk with a chair. One person sits a course here at a time; a workshop needs two.', note: 'A seat for one on a course', cost: 400, w: 1, h: 1, rooms: ['workshop'], durable: true },
   whiteboard: { name: 'Whiteboard on wheels', about: 'A whiteboard in a frame on wheels, with markers in the tray, for the lesson. A workshop needs one.', cost: 500, w: 2, h: 1, rooms: ['workshop'], durable: true },
@@ -361,6 +367,8 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   clothesRail: { name: 'Clothes rail', about: 'A rail on wheels full of jackets, shirts and dresses for the hosts. A dressing room needs one.', cost: 800, w: 2, h: 1, rooms: ['dressingRoom'], durable: true },
   storyBoard: { name: 'Story board', about: 'A board on legs, full of cards with what happens in each episode. A writers’ room needs one.', cost: 600, w: 2, h: 1, rooms: ['writersRoom'], durable: true },
   audienceSeating: { name: 'Audience seating', about: `Rows of seats on steps. ${AUDIENCE_PER_SEATING} people come to watch while a show is on. A sitcom, a kids' show or a game show is 5% better for each block, up to two.`, cost: 3_000, w: 3, h: 2, rooms: STAGES, durable: true },
+  eventBar: { name: 'Bar', about: 'A long counter with taps, bottles and glasses, and a barman behind it. The audience of an event queues here in the breaks. An event hall needs one bar for every 20 seats, or the review is worse.', note: 'One for every 20 seats', cost: 6_000, w: 3, h: 1, rooms: ['eventHall'], durable: true },
+  foodStall: { name: 'Food stall', about: 'A little stall with a striped awning, a hot plate and a cook behind it. The audience of an event queues here in the breaks. An event hall needs one stall for every 30 seats, or the review is worse.', note: 'One for every 30 seats', cost: 4_000, w: 2, h: 1, rooms: ['eventHall'], durable: true },
   serverRack: { name: 'Server rack', about: 'Keeps titles on disks instead of on shelves, many more in the same space.', note: `Holds ${TITLES_PER_RACK[0]} titles, ${TITLES_PER_RACK[1]} at tier 2`, unlock: 'personalComputer', versions: ['cloudProduction'], cost: 9_000, w: 2, h: 1, rooms: ['library'] },
   sink: { name: 'Sink', about: 'For washing hands. Toilets need two.', cost: 300, w: 1, h: 1, rooms: ['toilets'] },
   toilet: { name: 'Toilet', about: 'A toilet in its own stall. Toilets need two.', cost: 400, w: 1, h: 1, rooms: ['toilets'] },
@@ -373,21 +381,23 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   flipChart: { name: 'Flip chart', about: 'A pad of paper on an easel, for drawing plans on. In a meeting room it makes every meeting held there lift morale a quarter more.', note: 'Better meetings', cost: 150, w: 1, h: 1, rooms: ['meetingRoom', 'office', 'managementOffice', 'writersRoom'], durable: true, boosts: [{ kind: 'meetingMorale', amount: DECOR.flipChart }] },
   calendar: { name: 'Production calendar', about: 'A year planner on the wall with every show and its deadlines. Production staff who work in an office with one get 5% more done.', note: 'Production +5%', cost: 100, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'production', amount: DECOR.calendar }] },
   salesChart: { name: 'Sales chart', about: 'A flip chart on an easel with the sales figures drawn on it, after the designer’s photo. The sales staff in an office with one work 5% better.', note: 'Sales +5%', cost: 200, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'sales', amount: DECOR.salesChart }] },
+  campaignBoard: { name: 'Campaign board', about: 'A cork board with the posters, the slogans and the dates of the campaigns pinned to it. The marketing staff in an office with one work 5% better.', note: 'Marketing +5%', cost: 200, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'marketing', amount: DECOR.campaignBoard }] },
+  researchBoard: { name: 'Research whiteboard', about: 'A whiteboard on the wall, full of sums, arrows and drawings of new equipment. The researchers in an office with one get 5% more done.', note: 'Research +5%', cost: 250, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'researcher', amount: DECOR.researchBoard }] },
   printer: { name: 'Printer', about: 'A big copier and printer, after the designer’s photo, for the posters and leaflets of your campaigns. With one in an office, every marketing campaign costs 10% less.', note: 'Campaigns −10%', cost: 3_500, w: 3, h: 1, rooms: ['office'], boosts: [{ kind: 'campaignCost', amount: DECOR.printer }] },
   filingCabinet: { name: 'Filing cabinet', about: 'A grey steel cabinet of three drawers with hanging files, after the designer’s photo. It keeps the paperwork out of sight and makes the room a little nicer.', cost: 250, w: 1, h: 1, rooms: DESK_ROOMS, durable: true, comfort: true },
   bin: { name: 'Bin', about: 'A waste paper bin. A room with one gets dirty a fifth more slowly.', note: 'Dirt −20%', cost: 30, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, boosts: [{ kind: 'dirt', amount: DECOR.bin }] },
-  dresser: { name: 'Dresser with certificates', about: 'A low cabinet of dark wood with the company’s framed certificates and a trophy on it. It makes the room a little nicer.', cost: 900, w: 2, h: 1, rooms: ['managementOffice', 'ceoOffice', 'reception', 'meetingRoom'], durable: true, comfort: true },
+  dresser: { name: 'Dresser with certificates', about: 'A low cabinet of dark wood with the company’s framed certificates and a trophy on it. It makes the room a little nicer.', cost: 900, w: 2, h: 1, rooms: ['managementOffice', 'ceoOffice', 'reception', 'meetingRoom'], durable: true, comfort: true, level: 10 },
   dishwasher: { name: 'Dishwasher', about: 'A dishwasher. A canteen with one gets dirty half as fast.', note: 'Canteen dirt −50%', cost: 1_400, w: 1, h: 1, rooms: ['canteen'], boosts: [{ kind: 'dirt', amount: DECOR.dishwasher, roomType: 'canteen' }] },
-  aquarium: { name: 'Aquarium', about: 'A tank of tropical fish among green plants, on a low white cabinet, after the designer’s photo. Watching them calms anyone down: it counts as much as three plants.', note: 'Comfort ×3', cost: 2_200, w: 2, h: 1, rooms: ['office', 'managementOffice', 'ceoOffice', 'reception', 'canteen', 'meetingRoom'], durable: true, comfort: 3 },
+  aquarium: { name: 'Aquarium', about: 'A tank of tropical fish among green plants, on a low white cabinet, after the designer’s photo. Watching them calms anyone down: it counts as much as three plants.', note: 'Comfort ×3', cost: 2_200, w: 2, h: 1, rooms: ['office', 'managementOffice', 'ceoOffice', 'reception', 'canteen', 'meetingRoom'], durable: true, comfort: 3, level: 13 },
   till: { name: 'Till', about: 'A counter with a cash register, where someone from Sales rings up what the shop sells. One person works here; the better their grade, the more they sell.', note: 'A place for one person', cost: 1_200, w: 2, h: 1, rooms: ['giftShop'], durable: true },
   shoppingBasket: { name: 'Shopping baskets', about: 'A stack of baskets by the door. A gift shop needs them before it opens.', cost: 100, w: 1, h: 1, rooms: ['giftShop'], durable: true },
-  clothingRack: { name: 'Clothing rack', about: 'A rail of T-shirts and hoodies with the names of your shows.', note: 'Holds 50 clothes', cost: 600, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'clothes', units: 50 } },
-  clothingTable: { name: 'Clothing table', about: 'A table piled with folded shirts and caps.', note: 'Holds 100 clothes', cost: 900, w: 2, h: 2, rooms: ['giftShop'], durable: true, holds: { line: 'clothes', units: 100 } },
-  shelfBags: { name: 'Shelf of bags', about: 'A shelf of tote bags, mugs and keyrings.', note: 'Holds 100 gifts', cost: 800, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'gifts', units: 100 } },
-  displayCans: { name: 'Display of cans', about: 'A pyramid of tins, souvenirs and sweets.', note: 'Holds 50 gifts', cost: 400, w: 1, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'gifts', units: 50 } },
-  displayFlowers: { name: 'Display of flowers', about: 'A stand of flowers in the colours of your shows, and plush toys.', note: 'Holds 50 gifts', cost: 400, w: 1, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'gifts', units: 50 } },
-  tapeShelf: { name: 'Tape shelf', about: 'A shelf for cassettes, VHS tapes and DVDs of your shows.', note: 'Holds 100 tapes', cost: 800, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { line: 'tapes', units: 100 } },
-  boxStack: { name: 'Stack of boxes', about: 'Cardboard boxes of stock on a pallet: five boxes, of any line. It adds room to keep goods that do not fit on the shop floor, and orders are packed from it.', note: 'Keeps 250 units', cost: 500, w: 2, h: 1, rooms: ['storageRoom'], durable: true, holds: { line: 'any', units: 250 } },
+  clothingRack: { name: 'Clothing rack', about: 'A rail of T-shirts and hoodies with the names of your shows and hosts.', note: 'Holds 50 clothes', cost: 600, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'clothes', units: 50 } },
+  clothingTable: { name: 'Clothing table', about: 'A table piled with folded shirts and caps.', note: 'Holds 100 clothes', cost: 900, w: 2, h: 2, rooms: ['giftShop'], durable: true, holds: { group: 'clothes', units: 100 } },
+  mugShelf: { name: 'Mug shelf', about: 'A shelf of mugs with the logo of your channels.', note: 'Holds 100 mugs', cost: 800, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'mugs', units: 100 } },
+  posterStand: { name: 'Poster stand', about: 'A stand of rolled and framed posters of your shows.', note: 'Holds 50 posters', cost: 400, w: 1, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'posters', units: 50 } },
+  toyShelf: { name: 'Toy and game shelf', about: 'A shelf of toys from your kids’ shows and board games from your game shows.', note: 'Holds 50 toys and games', cost: 400, w: 1, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'toys', units: 50 } },
+  tapeShelf: { name: 'Tape shelf', about: 'A shelf for mixtapes, CDs, season tapes and box sets of your shows.', note: 'Holds 100 tapes', cost: 800, w: 2, h: 1, rooms: ['giftShop'], durable: true, holds: { group: 'tapes', units: 100 } },
+  boxStack: { name: 'Stack of boxes', about: 'Cardboard boxes of stock on a pallet: five boxes, of any kind. It adds room to keep goods that do not fit on the shop floor, and orders are packed from it.', note: 'Keeps 250 units', cost: 500, w: 2, h: 1, rooms: ['storageRoom'], durable: true, holds: { group: 'any', units: 250 } },
   handTruck: { name: 'Hand truck', about: 'A hand truck beside the boxes. Someone from Sales packs the orders here: one person to a hand truck.', note: 'A place for one person', cost: 700, w: 1, h: 1, rooms: ['storageRoom'], durable: true },
 };
 
@@ -428,7 +438,7 @@ export const STUDIO_REQUIREMENTS: Partial<Record<RoomType, Partial<Record<Furnit
   tvSitcomStudio: { camera: 3, studioLights: 3, sitcomSet: 1, controlDesk: 1, audioMixer: 1 },
   tvKidsStudio: { camera: 2, studioLights: 2, kidsSet: 1, controlDesk: 1, audioMixer: 1 },
   tvRealityStudio: { camera: 3, studioLights: 2, realitySet: 1, confessionBooth: 1, controlDesk: 1, audioMixer: 1 },
-  writersRoom: { storyBoard: 1 },
+  writersRoom: { storyBoard: 1, writingDesk: 1 },
   editingRoom: { editingDesk: 1 },
   dressingRoom: { makeupTable: 1, clothesRail: 1 },
   audioRoom: { audioDesk: 1 },

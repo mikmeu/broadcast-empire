@@ -17,9 +17,11 @@ import { GarageScreen } from './screens/GarageScreen';
 import { InboxScreen } from './screens/InboxScreen';
 import { Newspaper } from './Newspaper';
 import { useInbox } from './inbox';
+import { cablesToDraw } from '../sim/control';
 import { firstParagraph, unreadCount } from '../sim/inbox';
 import { LicensesScreen } from './screens/LicensesScreen';
 import { OfficeOverview, OfficeStage } from './screens/OfficeScreen';
+import { EventsScreen } from './screens/EventsScreen';
 import { MarketingScreen } from './screens/MarketingScreen';
 import { MilestonesScreen } from './screens/MilestonesScreen';
 import { ResearchScreen } from './screens/ResearchScreen';
@@ -61,13 +63,14 @@ const WINDOWS = {
   office: { label: 'Office', icon: 'construction-helmet', Screen: OfficeOverview, narrow: true },
   inbox: { label: 'Inbox', icon: 'mail', Screen: InboxScreen },
   catalog: { label: 'Catalog', icon: 'catalog', Screen: CatalogScreen, narrow: true, folds: true },
-  cables: { label: 'Cables', icon: 'cables', Screen: CablesScreen, narrow: true, folds: true },
+  cables: { label: 'Cables', icon: 'cables', Screen: CablesScreen, folds: true },
   staff: { label: 'Staff', icon: 'people', Screen: StaffScreen },
   broadcast: { label: 'On air', icon: 'channel' },
   garage: { label: 'Garage', icon: 'garage', Screen: GarageScreen },
   licenses: { label: 'Licenses', icon: 'policy', Screen: LicensesScreen },
   sales: { label: 'Sales', icon: 'contract', Screen: SalesScreen },
   marketing: { label: 'Marketing', icon: 'marketing', Screen: MarketingScreen },
+  events: { label: 'Events', icon: 'events', Screen: EventsScreen },
   research: { label: 'Research', icon: 'research', Screen: ResearchScreen },
   finance: { label: 'Finance', icon: 'finance', Screen: FinanceScreen },
   milestones: { label: 'Milestones', icon: 'milestones', Screen: MilestonesScreen, narrow: true },
@@ -80,7 +83,7 @@ export type WindowId = keyof typeof WINDOWS;
 export type Destination = WindowId | `broadcast:${BroadcastSection}` | 'floor';
 
 /** The windows a new company cannot open yet, and what has to be open first. */
-const LOCKS: Partial<Record<WindowId, Feature>> = { sales: 'sales', marketing: 'marketing', research: 'research' };
+const LOCKS: Partial<Record<WindowId, Feature>> = { sales: 'sales', marketing: 'marketing', events: 'events', research: 'research' };
 
 /** Why a window is not open to the company yet, or null. Most follow a feature; the Garage opens with the research of the news van, or with the level of the helicopter. */
 function lockOf(id: WindowId, game: GameState): string | null {
@@ -306,6 +309,8 @@ function DockButton({ id, game, open, news, onToggle }: { id: WindowId; game: Ga
   }
   // The inbox counts what is unread, where the other windows have a dot.
   const unread = id === 'inbox' ? unreadCount(game) : 0;
+  // The cables still to draw (0.24.0, #516).
+  const toDraw = id === 'cables' ? cablesToDraw(game) : 0;
   return (
     <button data-guide={`dock-${id}`} className={open ? 'tab active' : 'tab'} aria-pressed={open} onClick={onToggle}>
       <Icon name={icon} size={28} />
@@ -314,6 +319,11 @@ function DockButton({ id, game, open, news, onToggle }: { id: WindowId; game: Ga
       {unread > 0 && (
         <span className="count" role="img" aria-label={`${unread} unread`}>
           {unread > 99 ? '99+' : unread}
+        </span>
+      )}
+      {toDraw > 0 && (
+        <span className="count" role="img" aria-label={`${toDraw} ${toDraw === 1 ? 'cable' : 'cables'} to draw`}>
+          {toDraw > 99 ? '99+' : toDraw}
         </span>
       )}
     </button>

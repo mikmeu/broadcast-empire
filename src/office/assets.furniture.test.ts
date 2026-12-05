@@ -1,7 +1,7 @@
 // The designer's basic furniture (0.21.0, #345): 20 pieces with new looks and seats, and two bigger desks.
 
 import { describe, expect, it } from 'vitest';
-import { furnitureSpec } from '../config/office';
+import { STUDIO_REQUIREMENTS, furnitureSpec } from '../config/office';
 import { FURNITURE_ASSETS, furnitureAsset, partsForTier } from './assets';
 import { rentRoom } from '../sim/fixtures';
 import { createInitialState } from '../sim/newGame';
@@ -20,7 +20,7 @@ describe('the 20 pieces', () => {
 
   it('keep the places for people the game relies on', () => {
     for (const [type, n] of Object.entries(spotsOf)) expect(FURNITURE_ASSETS[type as keyof typeof FURNITURE_ASSETS].spots, type).toHaveLength(n);
-    for (const type of ['dresser', 'flipChart', 'onAirLight', 'printer', 'salesChart', 'shelving'] as const) expect(FURNITURE_ASSETS[type].spots, type).toBeUndefined();
+    for (const type of ['campaignBoard', 'dresser', 'flipChart', 'onAirLight', 'printer', 'researchBoard', 'salesChart', 'shelving'] as const) expect(FURNITURE_ASSETS[type].spots, type).toBeUndefined();
     // The contestants of the game show take the second and third places.
     expect(FURNITURE_ASSETS.gameShowSet.spots!.slice(1, 3)).toHaveLength(2);
   });
@@ -35,6 +35,26 @@ describe('the 20 pieces', () => {
   it('give the two desks their new footprints', () => {
     expect(furnitureSpec('mixingDesk')).toMatchObject({ w: 2, h: 3, cost: 8_000 });
     expect(furnitureSpec('newsDesk')).toMatchObject({ w: 3, h: 2, cost: 6_000 });
+  });
+});
+
+describe('the bar and the food stall of an event hall (#538)', () => {
+  it('are sold for the event hall only, are durable, and stand in a row a tile deep', () => {
+    expect(furnitureSpec('eventBar')).toMatchObject({ w: 3, h: 1, cost: 6_000, rooms: ['eventHall'], durable: true });
+    expect(furnitureSpec('foodStall')).toMatchObject({ w: 2, h: 1, cost: 4_000, rooms: ['eventHall'], durable: true });
+  });
+
+  it('are not on the checklist, so that no working hall becomes unready', () => {
+    expect(STUDIO_REQUIREMENTS.eventHall).toEqual({ camera: 2, studioLights: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 });
+  });
+
+  it('have one place for the person who serves, behind the counter: on the side the queue is not', () => {
+    for (const type of ['eventBar', 'foodStall'] as const) {
+      const spots = FURNITURE_ASSETS[type].spots!;
+      expect(spots, type).toHaveLength(1);
+      // The front is the far edge of the unturned piece, so the server stands in its near half.
+      expect(spots[0]!.at[1], type).toBeLessThan(furnitureSpec(type).h / 2 + 0.01);
+    }
   });
 });
 

@@ -28,8 +28,13 @@ describe('renewal rounds', () => {
     /** The day a rival radio license in Transponder Valley enters its renewal round. */
     function rivalRound() {
       let s = station();
+      // The wait is up to nine years, and one channel does not pay for that many: at 0.23.0 the bot reached the round
+      // with its money nearly gone, and from 0.24.0 it went bankrupt first. The test is about the round, not the
+      // economy (the bots.* tests guard that), so the bot is kept in money while it waits.
       for (let i = 0; i < 9 * 366 && !s.auctions.some((a) => a.holder && a.holder.ownerId !== PLAYER && a.medium === 'radio' && a.regionId === 'north'); i++) {
+        if (s.money < 500_000) s = { ...s, money: 2_000_000 };
         s = tick(sensibleBot(s));
+        expect(s.bankrupt).toBe(false);
       }
       s = { ...structuredClone(s), money: 50_000_000 };
       const auction = s.auctions.find((a) => a.holder && a.holder.ownerId !== PLAYER && a.medium === 'radio' && a.regionId === 'north')!;

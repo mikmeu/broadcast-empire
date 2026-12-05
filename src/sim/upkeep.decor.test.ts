@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { xpForLevel } from '../config/levels';
 import { COMFORT, DECOR } from '../config/balance';
 import { FURNITURE, STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
 import { buildRoom, hire, type ActionResult } from './actions';
@@ -9,7 +10,7 @@ import { channelMeetingLiftToday } from './morale';
 import { createInitialState } from './newGame';
 import { employeesWithDesk, findRoom } from './office';
 import { proposeRoom } from './rooms';
-import { effectiveSkill } from './staff';
+import { departmentPower, effectiveSkill } from './staff';
 import type { GameState, Person } from './state';
 import { advance } from './tick';
 import { unlockAll } from './unlocks';
@@ -61,6 +62,34 @@ describe('version 0.16.0', () => {
       expect(skill(s, salesperson)).toBeCloseTo(before[1]! * (1 + DECOR.salesChart));
     });
 
+    it('a campaign board helps the marketing staff and a research whiteboard the researchers, in their own office only (#546)', () => {
+      let s = hirePerson(station(), { role: 'marketing', skill: 50 });
+      const marketer = s.lastId!;
+      s = hirePerson(s, { role: 'researcher', skill: 50 });
+      const researcher = s.lastId!;
+      const office = s.rooms.find((r) => r.type === 'office')!.roomId;
+      s = ok(autoPlaceFurniture(s, office, 'workstation'));
+      s = ok(autoPlaceFurniture(s, office, 'workstation'));
+      const other = room(s, 'office');
+      s = other;
+      const desked = (x: GameState) => employeesWithDesk(x);
+      const skill = (x: GameState, id: string) => effectiveSkill(x, x.employees.find((e) => e.id === id)!, desked(x));
+      // Both sit in the first office, so a piece in the second one does nothing.
+      expect(desked(s).get(marketer)?.roomId).toBe(office);
+      expect(desked(s).get(researcher)?.roomId).toBe(office);
+      const before = [skill(s, marketer), skill(s, researcher), departmentPower(s, 'marketing', desked(s)), departmentPower(s, 'researcher', desked(s))];
+      s = ok(autoPlaceFurniture(ok(autoPlaceFurniture(s, other.lastId!, 'campaignBoard')), other.lastId!, 'researchBoard'));
+      expect(skill(s, marketer)).toBeCloseTo(before[0]!);
+      expect(skill(s, researcher)).toBeCloseTo(before[1]!);
+      s = ok(autoPlaceFurniture(s, office, 'campaignBoard'));
+      expect(skill(s, marketer)).toBeCloseTo(before[0]! * (1 + DECOR.campaignBoard));
+      expect(skill(s, researcher)).toBeCloseTo(before[1]!);
+      expect(departmentPower(s, 'marketing', desked(s))).toBeCloseTo(before[2]! * (1 + DECOR.campaignBoard));
+      s = ok(autoPlaceFurniture(s, office, 'researchBoard'));
+      expect(skill(s, researcher)).toBeCloseTo(before[1]! * (1 + DECOR.researchBoard));
+      expect(departmentPower(s, 'researcher', desked(s))).toBeCloseTo(before[3]! * (1 + DECOR.researchBoard));
+    });
+
     it('a printer makes campaigns cheaper; a bin and a dishwasher keep rooms clean for longer', () => {
       let s = station();
       const office = s.rooms.find((r) => r.type === 'office')!.roomId;
@@ -78,7 +107,7 @@ describe('version 0.16.0', () => {
     });
 
     it('an aquarium counts as three pieces of comfort, and a flip chart makes meetings better', () => {
-      let s = station();
+      let s = { ...station(), xp: xpForLevel(13) }; // the aquarium opens at level 13 (#520)
       const office = s.rooms.find((r) => r.type === 'office')!.roomId;
       s = ok(autoPlaceFurniture(s, office, 'aquarium'));
       expect(FURNITURE.aquarium.comfort).toBe(3);

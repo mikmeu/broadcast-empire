@@ -4,25 +4,33 @@
 // window already shows. Nothing is saved, nothing is drawn from a random
 // stream and no number depends on them: they are only said.
 
-import { MORALE, THOUGHTS } from '../config/balance';
+import { BARE, MORALE, THOUGHTS } from '../config/balance';
+import { apartPeople } from './seating';
+import { wantedSeniority } from './grades';
 import { showLoad } from './broadcast';
 import { employeesWithDesk, needsDesk, ownDesk, type Desks } from './office';
 import type { Employee, GameState } from './state';
 import { awayWithoutTemp, onStrike, teamOf } from './teams';
 import { unsafeHost } from './conduct';
-import { guardedHosts, moraleParts, sharedMorale, workplaces, type MoraleParts } from './upkeep';
+import { bareCost, bareness, guardedHosts, moraleParts, sharedMorale, workplaces, type MoraleParts } from './upkeep';
 
 export type ThoughtKind =
   | 'noDesk'
   | 'brokenDesk'
   | 'noShow'
+  | 'held'
   | 'noChannel'
   | 'dirt'
   | 'fault'
+  | 'bare'
+  | 'apart'
+  | 'ambition'
+  | 'bored'
   | 'fans'
   | 'strings'
   | 'unsafe'
   | 'strike'
+  | 'quitting'
   | 'offer'
   | 'raise'
   | 'leaving'
@@ -46,11 +54,12 @@ export interface ThoughtContext {
   desked: Desks;
   shared: ReturnType<typeof sharedMorale>;
   guarded: ReturnType<typeof guardedHosts>;
+  apart: ReadonlySet<string>;
 }
 
 export function thoughtContext(state: GameState): ThoughtContext {
   const desked = employeesWithDesk(state);
-  return { desked, shared: sharedMorale(state, desked), guarded: guardedHosts(state, desked) };
+  return { desked, shared: sharedMorale(state, desked), guarded: guardedHosts(state, desked), apart: apartPeople(state, desked) };
 }
 
 /** A number from a person's id, so that the same person always says the same wording. */
@@ -64,14 +73,14 @@ const pick = (employee: Employee, kind: ThoughtKind, options: string[]) => optio
 
 /** The lowest number comes first: what the player can fix, then offers and leaving, then the good things. */
 const ORDER: Record<ThoughtKind, number> = {
-  noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, fans: 4, strings: 4, unsafe: 4, strike: 5,
-  offer: 10, raise: 11, leaving: 12, course: 20, talent: 21,
+  noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, bare: 3, apart: 3, ambition: 3, bored: 3, fans: 4, strings: 4, unsafe: 4, strike: 5, quitting: 5,
+  offer: 10, raise: 11, leaving: 12, course: 20, talent: 21, held: 22,
   meeting: 30, canteen: 31, meals: 32, post: 33, comfort: 34, mood: 40,
 };
 
 /** Up to `THOUGHTS.max` thoughts of someone, the most important first. */
 export function thoughtsOf(state: GameState, employee: Employee, context: ThoughtContext = thoughtContext(state)): Thought[] {
-  const { desked, shared, guarded } = context;
+  const { desked, shared, guarded, apart } = context;
   const found: Thought[] = [];
   const say = (kind: ThoughtKind, tone: Thought['tone'], ...options: string[]) => found.push({ kind, tone, text: pick(employee, kind, options) });
   const rival = (id: string) => state.rivals.find((r) => r.id === id)?.name ?? state.boughtRivals?.find((r) => r.id === id)?.name ?? 'a rival';
@@ -88,7 +97,8 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
     else say('noDesk', 'bad', 'I have no desk. How am I meant to work?', 'Still no desk for me.');
   }
   const load = showLoad(state, employee.id);
-  if (employee.role === 'host' && load === 0 && employee.talentUntil == null) say('noShow', 'bad', 'Nobody has given me a show.', 'I am a host with nothing to host.');
+  if (employee.contract?.held) say('held', 'good', 'You fired me, but the contract stands. I am paid to do nothing.', 'Paid to the end of the contract, and not a show to present.');
+  else if (employee.role === 'host' && load === 0 && employee.talentUntil == null) say('noShow', 'bad', 'Nobody has given me a show.', 'I am a host with nothing to host.');
   else if ((employee.role === 'production' || employee.role === 'writer' || employee.role === 'editor') && load === 0)
     say('noShow', 'bad', 'I am on no show at all. What am I here for?', 'No show needs me yet.');
   if (employee.role === 'channelManager' && !state.channels.some((c) => c.managerId === employee.id)) say('noChannel', 'bad', 'I manage no channel.', 'A channel manager without a channel. Odd.');
@@ -96,11 +106,12 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
   if (offer) say('offer', 'bad', `${rival(offer.rivalId)} has made me an offer.`, `${rival(offer.rivalId)} wants me, and pays more.`);
   if (state.awards.raises.some((r) => r.hostId === employee.id)) say('raise', 'bad', 'I won an award. I think I have earned a raise.', 'After that award, I expect the going rate.');
   if (employee.leaving) say('leaving', 'bad', `I am off to ${rival(employee.leaving.rivalId)}.`, `My notice is in. ${rival(employee.leaving.rivalId)} it is.`);
+  if (employee.quitting) say('quitting', 'bad', 'I have handed in my notice.', 'A month, then I am gone.');
   if (employee.trainingUntil != null) say('course', 'good', 'This course is teaching me things.', 'Back to school for a while. I do not mind.');
   if (employee.talentUntil != null) say('talent', 'good', 'The talent programme is a lot of work, but worth it.', 'They are making something of me in the programme.');
 
   // What drives their morale.
-  const parts = moraleParts(state, employee, desked, shared, guarded);
+  const parts = moraleParts(state, employee, desked, shared, guarded, apart);
   const min = THOUGHTS.threshold;
   const rooms = workplaces(state, employee, desked);
   if (parts.dirt >= min) {
@@ -113,6 +124,30 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
     const where = room?.name ?? 'here';
     if (room?.issue?.kind === 'heating') say('fault', 'bad', `The heating is off in ${where} again.`, `It is freezing in ${where}.`);
     else say('fault', 'bad', `The lights keep failing in ${where}.`, `I cannot see a thing in ${where}.`);
+  }
+  // A bare room and a split team cost a few points, under the usual threshold, so they show whenever they cost anything (like strings).
+  if (parts.bare > 0) {
+    const room = [...rooms].sort((a, b) => bareCost(b) - bareCost(a))[0];
+    const where = room?.name ?? 'This place';
+    const lacks = room ? bareness(room) : { comfort: 0, bin: false };
+    if (lacks.comfort >= BARE.comfort && lacks.bin) say('bare', 'bad', `${where} is dreadful. Not even a plant.`, `${where} is so bare. Not a single plant.`);
+    else if (lacks.bin) say('bare', 'bad', `There is nowhere to throw anything away in ${where}.`, `Not even a bin in ${where}.`);
+    else say('bare', 'bad', `${where} could do with a plant or two.`, `${where} is a bit bare.`);
+  }
+  if (parts.apart > 0) say('apart', 'bad', 'My team sits somewhere else.', 'I hardly see the people I work with.');
+  // Ambition costs a few points a grade, under the usual threshold, so it shows whenever it costs anything.
+  if (parts.ambition > 0) {
+    const wanted = wantedSeniority(employee);
+    const now = employee.seniority;
+    if (wanted === 'senior') say('ambition', 'bad', 'I should be senior by now.', `Senior work, ${now} title.`);
+    else say('ambition', 'bad', `I've been a ${now} long enough.`, `My skill says ${wanted}. My pay says ${now}.`);
+  }
+  // Boredom costs up to a few points, under the usual threshold, so it shows whenever it costs anything.
+  if (parts.bored > 0) {
+    if (employee.role === 'sales') say('bored', 'bad', 'Same calls, same desk, for years now.', 'I need something new to sell.');
+    else if (employee.role === 'marketing') say('bored', 'bad', 'Another campaign just like the last one.', 'I have run this for years.');
+    else if (employee.role === 'engineer') say('bored', 'bad', 'Same station, same faders, every day.', 'I could mix this station blind.');
+    else say('bored', 'bad', 'Same show, year after year.', 'I could make this show in my sleep.');
   }
   // Strings cost at most 3, under the usual threshold, so the thought shows whenever there are any (like a fault).
   if (parts.strings > 0) say('strings', 'bad', 'The sponsor tells me what to say.', 'Our sponsor wants a say in my show.');
@@ -148,10 +183,14 @@ export function describeMorale(parts: MoraleParts): string {
     part(parts.comfort, 'comfort'),
     part(parts.canteenComfort, 'canteen comfort'),
     part(-parts.dirt, 'dirt'),
+    part(-parts.bare, 'bare rooms'),
+    part(-parts.apart, 'away from their team'),
     part(-parts.issue, 'faults'),
     part(-parts.fans, 'fans'),
     part(-parts.strings, 'sponsor strings'),
     part(-parts.unsafe, 'a host who is hard to work with'),
+    part(-parts.ambition, 'ambition'),
+    part(-parts.bored, 'bored'),
   ]
     .filter(Boolean)
     .join(', ');
@@ -172,10 +211,15 @@ export const TALLY_NAMES: Partial<Record<ThoughtKind, string>> = {
   noChannel: 'without a channel',
   dirt: 'about dirt',
   fault: 'about faults',
+  bare: 'about bare rooms',
+  apart: 'away from their team',
+  ambition: 'waiting for a promotion',
+  bored: 'bored with their work',
   fans: 'afraid of fans',
   strings: 'about a sponsor’s strings',
   unsafe: 'about a host who is hard to work with',
   strike: 'ready to strike',
+  quitting: 'working out their notice',
   offer: 'with an offer',
   raise: 'asking for a raise',
   leaving: 'leaving',

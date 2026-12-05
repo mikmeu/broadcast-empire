@@ -11,8 +11,8 @@ import { PAVEMENT } from '../city';
 import { type Site } from '../sites';
 import { layoutOf } from '../townLayout';
 import { createTraffic, lightFor, placeOf, signalsOf, stepTraffic, vehiclesIn, type Traffic } from '../traffic';
-import { createStreet, stepStreet, stepVans, strollerAt, strollers, type Street } from '../street';
-import { CEO_ID, tripsOf, vanTripsOf, type Trip, type VanTrip } from '../day';
+import { createStreet, stepDeliveries, stepStreet, stepVans, strollerAt, strollers, type Street } from '../street';
+import { CEO_ID, deliveryTripsOf, tripsOf, vanTripsOf, type DeliveryTrip, type Trip, type VanTrip } from '../day';
 import { OFFICE_DAY } from '../../config/world';
 import { audienceBlocks, talkGuests } from '../layout';
 import { asideFor, easeAside, placedAside } from '../aside';
@@ -51,7 +51,7 @@ export function StreetLife({ seed, site, game, still, materials }: { seed: numbe
   const { now, hours } = useContext(World);
   const building = useContext(Shape);
   const life = useRef<Life | null>(null);
-  const plan = useRef<{ game: GameState | undefined; day: number; trips: Trip[]; vans: VanTrip[] } | null>(null);
+  const plan = useRef<{ game: GameState | undefined; day: number; trips: Trip[]; vans: VanTrip[]; deliveries: DeliveryTrip[] } | null>(null);
 
   const step = () => {
     const time = now();
@@ -65,13 +65,14 @@ export function StreetLife({ seed, site, game, still, materials }: { seed: numbe
     } else if (since > 0) {
       const day = Math.floor(clock / OFFICE_HOURS + 1e-9);
       if (!plan.current || plan.current.game !== game || plan.current.day !== day) {
-        plan.current = { game, day, trips: game ? tripsOf(game, day, audienceBlocks(game), talkGuests(game)) : [], vans: game ? vanTripsOf(game, day) : [] };
+        plan.current = { game, day, trips: game ? tripsOf(game, day, audienceBlocks(game), talkGuests(game)) : [], vans: game ? vanTripsOf(game, day) : [], deliveries: game ? deliveryTripsOf(game, day) : [] };
       }
-      const { trips, vans } = plan.current;
+      const { trips, vans, deliveries } = plan.current;
       stepTraffic(life.current.traffic, since, clock);
       stepStreet(life.current.street, life.current.traffic, trips, day * OFFICE_HOURS, clock, since);
-      // The company's news vans (0.20.0).
+      // The company's news vans (0.20.0) and its delivery van (0.24.0).
       stepVans(life.current.street, life.current.traffic, vans, day * OFFICE_HOURS, clock);
+      stepDeliveries(life.current.street, life.current.traffic, deliveries, day * OFFICE_HOURS, clock);
       life.current.at = time;
     }
   };

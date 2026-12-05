@@ -59,7 +59,7 @@ describe('migration 49 → 50: no mixing desk in a control room (#137)', () => {
   it('says nothing to a game without one, and loads again without a change', () => {
     const s = game([piece('mixer', 'audioMixer')]);
     const { state } = load(s, 49);
-    expect(state.messages.length).toBe(s.messages.length);
+    expect(state.messages.filter((m) => m.about !== 'cables').length).toBe(s.messages.length);
     expect(state.rooms[1]!.furniture[0]!.type).toBe('audioMixer');
   });
 });

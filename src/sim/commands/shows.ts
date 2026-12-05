@@ -9,14 +9,16 @@ import { toCalendarDate } from '../calendar';
 import { isLicensed } from '../content';
 import { formatDate } from '../calendar';
 import { airings, letRefusal, saleOf, saleRefusal } from '../deals';
-import { settleLawsuit } from '../legal';
+import { settleLawsuit, sueRival as sueRivalCase } from '../legal';
+import { freshWork } from '../boredom';
 import { brainstormBlocker, holdBrainstorm } from '../morale';
-import { clearanceOf } from '../merchandise';
+import { clearItemsOf } from '../merchClear';
 import { employeesWithDesk, findRoom } from '../office';
 import { endMakegoodsOf, exclusivityRefusal, settleContract } from '../sales';
+import { heldBlocker } from '../staff';
 import { genreAvailable } from '../tech';
-import { addMessage, newId, type GameState, type Id, type Show, type Tone } from '../state';
-import { type ActionResult, act, fail, formatEuro, pay } from './core';
+import { newId, type GameState, type Id, type Show, type Tone } from '../state';
+import { type ActionResult, act, fail, pay } from './core';
 
 export interface ShowInput {
   name: string;
@@ -65,6 +67,8 @@ function staffingError(draft: GameState, input: ShowInput, showId: Id | null): s
     const keeps = showId !== undefined && draft.shows.some((s) => s.id === showId && s.hostId === host.id);
     if (!keeps && load(host.id) >= MAX_SHOWS_PER_HOST) return `${host.name} already presents a show: a host is on the air once a day.`;
     if (host.talentUntil != null) return `${host.name} is in the talent programme until ${formatDate(host.talentUntil)}.`;
+    const held = heldBlocker(host);
+    if (held) return held;
   }
   if (genre.id === 'talentShow') {
     const jury = input.jury ?? [];
@@ -74,6 +78,8 @@ function staffingError(draft: GameState, input: ShowInput, showId: Id | null): s
       if (juror?.role !== 'host') return 'Only hosts can sit on the jury.';
       if (jurorId === input.hostId) return `${juror.name} presents the show: pick another host for the jury.`;
       if (juror.talentUntil != null) return `${juror.name} is in the talent programme until ${formatDate(juror.talentUntil)}.`;
+      const heldJuror = heldBlocker(juror);
+      if (heldJuror) return heldJuror;
       if (load(juror.id) >= MAX_SHOWS_PER_HOST) return `${juror.name} already has a show: a host is on the air once a day.`;
     }
   }
@@ -149,6 +155,7 @@ export function createShow(state: GameState, showInput: ShowInput): ActionResult
     // A new show is fresh, so its format starts on the cooldown.
     const written = hasFormat(input.genre) ? { format: format ?? defaultFormat(input.genre), formatChangedOn: draft.day } : {};
     draft.shows.push({ id, ...rest, ...written, name, freshness: 1, tone: input.tone ?? 'normal', fans: 0 });
+    freshWork(draft, [...input.staffIds, ...input.writerIds, ...input.editorIds]);
     return id;
   });
 }
@@ -166,6 +173,9 @@ export function updateShow(state: GameState, showId: Id, showInput: ShowInput): 
     if (error) return fail(error);
     // Changing the kind of show makes it a new show for the audience.
     const { format: _format, ...rest } = input;
+    // Whoever is new on the show has new work; so has everyone on it when its genre changes.
+    const before = new Set([...show.staffIds, ...show.writerIds, ...show.editorIds]);
+    freshWork(draft, [...input.staffIds, ...input.writerIds, ...input.editorIds].filter((id) => input.genre !== show.genre || !before.has(id)));
     if (input.genre !== show.genre) {
       show.freshness = 1;
       // A show that becomes one its writers lead gets that genre's first format, and one that stops being such a show loses it.
@@ -191,6 +201,11 @@ export function setShowTone(state: GameState, showId: Id, tone: Tone): ActionRes
   });
 }
 
+/** Sues the rival that lured a host away within their contract (0.24.0, #552): needs a lawyer at a desk. */
+export function sueRival(state: GameState, claimId: Id): ActionResult {
+  return act(state, (draft) => sueRivalCase(draft, claimId, employeesWithDesk(draft)) ?? undefined);
+}
+
 /** Settles a lawsuit for its price (0.19.0). */
 export function settleCase(state: GameState, lawsuitId: Id): ActionResult {
   return act(state, (draft) => settleLawsuit(draft, lawsuitId, employeesWithDesk(draft)) ?? undefined);
@@ -205,13 +220,7 @@ export function deleteShow(state: GameState, showId: Id): ActionResult {
     if (contract) settleContract(draft, contract, `“${show.name}” was cancelled`);
     endMakegoodsOf(draft, showId);
     // Boxes left on a cancelled show clear at a fifth of what they cost (0.21.0, #362).
-    const cleared = clearanceOf(show);
-    if (cleared > 0) {
-      draft.money += cleared;
-      draft.ledger.revenue += cleared;
-      draft.ledger.merchandise += cleared;
-      addMessage(draft, 'info', `The leftover boxes of “${show.name}” cleared for ${formatEuro(Math.round(cleared))}.`, undefined, undefined, undefined, 'salesReports');
-    }
+    clearItemsOf(draft, showId, `“${show.name}”`);
     draft.shows = draft.shows.filter((s) => s.id !== showId);
     draft.campaigns = draft.campaigns.filter((c) => c.targetId !== showId);
     delete draft.promotion[showId];
