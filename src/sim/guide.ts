@@ -28,6 +28,7 @@ import { getGenre, hasFormat } from '../config/genres';
 import { channelOffAirReason, channelRegions, talksOnly } from './broadcast';
 import { eventHosts, firstEventDay, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
 import { titleSupply, TITLES_LOW_DAYS } from './insight';
+import { canSupply, CAN_LOW_DAYS } from './recording';
 import { canteenCoverage, guardCapacity, targets } from './upkeep';
 import { PLAYER, type GameState, type Role } from './state';
 import { ANTENNA_CABLE_PROBLEM, cablesToDraw, headquartersMissing, isDrawn, masterControlProblem, masterControlRoom, studioConnected } from './control';
@@ -205,6 +206,7 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   stale: (s) => s.shows.some((show) => show.freshness < 0.8 && !hasFormat(show.genre)),
   'stale-format': (s) => s.shows.some((show) => show.freshness < 0.8 && hasFormat(show.genre)),
   'titles-low': (s) => titleSupply(s).some((x) => x.perDay > 0 && x.left > 0 && x.days <= TITLES_LOW_DAYS),
+  'canned-low': (s) => canSupply(s).some((x) => x.airsPerWeek > 0 && x.days <= CAN_LOW_DAYS),
   'stale-titles': (s) =>
     (s.lastDay?.channels ?? []).some((c) => c.isPlayer && c.slots.some((slot) => (s.library.find((t) => t.id === slot.titleId)?.freshness ?? 1) < 0.5)),
   audiences: (s) => guideFinished(s) && s.monthlyReports.length >= 4 && earning(s),

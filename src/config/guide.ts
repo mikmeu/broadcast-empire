@@ -432,6 +432,15 @@ export const HINTS: readonly Line[] = [
     to: 'broadcast:content',
   },
   {
+    id: 'canned-low',
+    wiki: 'television',
+    speaker: 'penny',
+    when: 'The first time a show made in advance has a week of episodes or less in the can.',
+    title: 'Running out of episodes',
+    say: 'One of your shows is running out of episodes. Soaps, sitcoms, reality and kids’ shows are shot ahead, and every day on the air uses one up. When the can is empty, the show airs its own reruns, and the viewers notice. More writers write faster, and a studio with free slots shoots more.',
+    to: 'broadcast:schedule',
+  },
+  {
     id: 'stale-titles',
     wiki: 'content-market',
     speaker: 'penny',

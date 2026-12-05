@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { DECOR, DRESSING, EDITORS, EPISODE_COST, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, REVAMP_COST, WRITERS } from '../../config/balance';
+import { DECOR, DRESSING, EDITORS, EPISODE_COST, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
+import { CAN_LOW_DAYS, canSupply, type CanSupply } from '../../sim/recording';
 import { ACTS, FORMATS, GENRES, defaultFormat, getGenre, hasFormat, hasHost, lawsuitSource, type Format, type Genre } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText, type RoomType } from '../../config/office';
 import { AUDIENCES, SLOT_NAMES, SLOTS, type Medium } from '../../config/world';
@@ -23,7 +24,7 @@ import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { roomPicture } from '../RoomKinds';
 import { useGameStore } from '../store';
-import { ShowAppeal, ShowAudience, ShowEarnings, ShowTitles } from './ShowInsight';
+import { ShowAppeal, ShowAudience, ShowCan, ShowEarnings, ShowTitles } from './ShowInsight';
 
 function slotOf(game: GameState, showId: string): string | null {
   for (const channel of game.channels) {
@@ -118,6 +119,23 @@ function ShowFormat({ game, show }: { game: GameState; show: Show }) {
   );
 }
 
+/** The can of a show made in advance in one line: episodes, scripts, the pace of the writers against the airings, and a tag when it runs low (0.25.0, #590). */
+function CanLine({ supply }: { supply: CanSupply }) {
+  const week = (n: number) => Math.round(n * 10) / 10;
+  const empty = supply.episodes <= 0 && supply.airsPerWeek > 0;
+  const low = !empty && supply.days <= CAN_LOW_DAYS && supply.airsPerWeek > 0;
+  return (
+    <div className="small">
+      <span className="muted">
+        In the can: {supply.episodes} episode{supply.episodes === 1 ? '' : 's'} at {formatPercent(supply.quality)} · {Math.floor(supply.scripts)} script{Math.floor(supply.scripts) === 1 ? '' : 's'} · writes {week(supply.scriptsPerWeek)} a week
+        {supply.airsPerWeek > 0 ? `, airs ${supply.airsPerWeek}` : ''}
+      </span>{' '}
+      {empty && <Tag tone="danger">Can empty: airs its own rerun</Tag>}
+      {low && <Tag tone="warning">Can lasts {supply.days} more day{supply.days === 1 ? '' : 's'}</Tag>}
+    </div>
+  );
+}
+
 /** A show in full: what it is made of, how good it is, and the buttons to change, revamp or cancel it. */
 export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; onEdit: () => void }) {
   const run = useGameStore((s) => s.run);
@@ -131,6 +149,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
   const genre = getGenre(show.genre);
   const licensed = isLicensed(show.genre);
   const episode = EPISODE_COST[show.genre];
+  const supply = isRecorded(show.genre) ? canSupply(game).find((c) => c.show.id === show.id) : undefined;
   const hosted = hasHost(genre);
   const writers = show.writerIds.length;
   const people = hosted ? `host ${host?.name ?? 'none'}` : `${writers === 0 ? 'no' : writers} writer${writers === 1 ? '' : 's'}`;
@@ -146,7 +165,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
             {licensed
               ? `${genre.name} from the library · ${airingsByGenre(game).get(show.genre) ?? 0} airings left`
               : `${genre.name} · ${people} · ${show.staffIds.length} staff · studio ${studio}`}
-            {episode ? ` · ${formatMoney(episode)} per episode` : ''}
+            {episode ? ` · ${formatMoney(episode)} per ${supply ? 'new ' : ''}episode` : ''}
           </div>
         </div>
         <div className="tags">
@@ -161,8 +180,9 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
           {slot ? <Tag>{slot}</Tag> : !sale && <Tag tone="warning">Not scheduled</Tag>}
         </div>
       </header>
+      {supply && <CanLine supply={supply} />}
       {q.problems.length > 0 ? (
-        <div className="tags">{q.problems.map((p) => <Tag key={p} tone="danger">{p}</Tag>)}</div>
+        <div className="tags">{q.problems.map((p) => <Tag key={p} tone="danger">{supply ? `Can’t shoot: ${p}` : p}</Tag>)}</div>
       ) : licensed ? (
         <div className="quality-grid">
           <span>Best title</span>
@@ -171,9 +191,16 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
         </div>
       ) : (
         <div className="quality-grid">
-          <span>Quality</span>
-          <Meter value={q.quality} label={`Quality ${formatPercent(q.quality)}`} />
+          <span>{supply ? 'New episodes' : 'Quality'}</span>
+          <Meter value={q.quality} label={`${supply ? 'New episodes' : 'Quality'} ${formatPercent(q.quality)}`} />
           <span>{formatPercent(q.quality)}</span>
+          {supply && (
+            <>
+              <span title="What airs: the quality of the episodes in the can, fixed on the day they were shot">In the can</span>
+              <Meter value={supply.quality} label={`In the can ${formatPercent(supply.quality)}`} />
+              <span>{formatPercent(supply.quality)}</span>
+            </>
+          )}
           <span className="muted" title={hosted ? undefined : 'A show its writers make has no host: their writing counts in its place'}>{hosted ? 'Host' : 'Writers'}</span>
           <Meter value={q.host} tone="green" />
           <span className="muted">{formatPercent(q.host)}</span>
@@ -237,6 +264,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
       <ToneChoice genre={genre} value={show.tone} onChange={(tone) => run((s) => setShowTone(s, show.id, tone))} />
       {hasFormat(show.genre) && <ShowFormat game={game} show={show} />}
       {licensed && <ShowTitles game={game} show={show} />}
+      {supply && <ShowCan game={game} show={show} />}
       <ShowAppeal game={game} show={show} />
       <ShowAudience game={game} show={show} />
       <SellShow game={game} show={show} />
@@ -466,7 +494,11 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
             <span className="muted small">
               {genre.kind === 'licensed' ? `Airs a ${genre.name.toLowerCase()} title from your library every day. Buy titles on the Content screen.` : ''}
               {genre.usesRights ? ' With sports broadcast rights it shows the games; without them it can only talk about sport, and fewer people watch. Buy rights on the Content screen.' : ''}
-              {EPISODE_COST[genre.id] ? ` Costs ${formatMoney(EPISODE_COST[genre.id]!)} per episode.` : ''}
+              {isRecorded(genre.id)
+                ? ` Made in advance: its writers write about ${Math.round(RECORDED.perDay * 7)} episodes a week, and its producers shoot them in the studio’s free slots. Each new episode costs ${formatMoney(EPISODE_COST[genre.id] ?? 0)} when it airs; when none are left it airs its own rerun, free.`
+                : EPISODE_COST[genre.id]
+                  ? ` Costs ${formatMoney(EPISODE_COST[genre.id]!)} per episode.`
+                  : ''}
               {royaltyShare(game, genre.id) > 0 ? ` Pays ${Math.round(royaltyShare(game, genre.id) * 1000) / 10}% of what it earns in music royalties; record shelves in its studio make it ${formatPercent(DECOR.recordShelves)} better.` : ''}
             </span>
           )}

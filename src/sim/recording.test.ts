@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RECORDED } from '../config/balance';
-import { runRecording, scriptsPerDay } from './recording';
+import { canSupply, runRecording, scriptsPerDay, warnAboutCans } from './recording';
 import { employeesWithDesk } from './office';
 import { showQuality } from './broadcast';
 import { slotConflict } from './commands/shows';
@@ -100,5 +100,55 @@ describe('recording shows in advance (#589)', () => {
     const s = kids();
     const next = tick(s);
     expect(showOf(next).canned!.episodes).toBe(RECORDED.startScripts);
+  });
+});
+
+describe('the can in the news and in numbers (#590)', () => {
+  const aired = () => producedTvShow(tvStation(), 'kids', 'J', 'tvKidsStudio', 3, 0);
+  const news = (s: GameState) => s.messages.filter((m) => m.text.includes('Produced'));
+
+  it('counts the can against the pace of the writers and the airings', () => {
+    const s = aired();
+    showOf(s).canned = { episodes: 20, quality: 0.6 };
+    const supply = canSupply(s).find((c) => c.show.id === s.lastId)!;
+    expect(supply.airsPerWeek).toBe(7);
+    expect(supply.episodes).toBe(20);
+    expect(supply.days).toBe(Math.floor((20 * 7) / (7 - supply.scriptsPerWeek)));
+    // Nothing airs it: the can does not run down.
+    expect(canSupply(producedTvShow(tvStation(), 'kids', 'J', 'tvKidsStudio', 3, null))[0]!.days).toBe(Infinity);
+  });
+
+  it('says once when the can runs low, once when it is dry, and again after a refill', () => {
+    const s = aired();
+    const show = showOf(s);
+    const desked = employeesWithDesk(s);
+    show.canned = { episodes: 4, quality: 0.6 };
+    warnAboutCans(s, desked);
+    expect(news(s)).toHaveLength(1);
+    expect(show.bufferNews).toBe('low');
+    expect(news(s)[0]!.text).toMatch(/4 episodes in the can/);
+    warnAboutCans(s, desked);
+    expect(news(s)).toHaveLength(1);
+    show.canned = { episodes: 0, quality: 0.6 };
+    show.lastEpisode = 0.6;
+    warnAboutCans(s, desked);
+    expect(news(s)).toHaveLength(2);
+    expect(show.bufferNews).toBe('dry');
+    warnAboutCans(s, desked);
+    expect(news(s)).toHaveLength(2);
+    // A can that lasts 14 days again re-arms the news.
+    show.canned = { episodes: 60, quality: 0.6 };
+    warnAboutCans(s, desked);
+    expect(show.bufferNews).toBeUndefined();
+    show.canned = { episodes: 3, quality: 0.6 };
+    warnAboutCans(s, desked);
+    expect(news(s)).toHaveLength(3);
+  });
+
+  it('says nothing about a show that airs nowhere', () => {
+    const s = producedTvShow(tvStation(), 'kids', 'J', 'tvKidsStudio', 3, null);
+    showOf(s).canned = { episodes: 1, quality: 0.6 };
+    warnAboutCans(s, employeesWithDesk(s));
+    expect(news(s)).toHaveLength(0);
   });
 });

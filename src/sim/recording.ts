@@ -8,9 +8,10 @@ import { getGenre } from '../config/genres';
 import { SLOTS } from '../config/world';
 import { showQuality } from './broadcast';
 import { airings, letOf } from './deals';
+import { fromChannel } from './inbox';
 import { employeesWithDesk, type Desks } from './office';
 import { effectiveSkill } from './staff';
-import type { DayResult, GameState, Id, Show } from './state';
+import { addMessage, type DayResult, type GameState, type Id, type Show } from './state';
 import { meetingFactor, onStrike } from './teams';
 
 export { isRecorded };
@@ -36,17 +37,16 @@ function bufferOf(show: Show): { episodes: number; quality: number } {
   return (show.canned ??= { episodes: 0, quality: 0 });
 }
 
-/** Every day, before broadcasting: the writers turn in scripts, and the producers shoot them where the studio is free. */
-export function runRecording(draft: GameState, desked: Desks): void {
-  const recorded = draft.shows.filter((s) => isRecorded(s.genre));
-  if (recorded.length === 0) return;
-  for (const show of recorded) {
-    show.scripts = Math.min(RECORDED.maxScripts, (show.scripts ?? 0) + scriptsPerDay(draft, show, desked));
-  }
-
+/**
+ * The slots each recorded show shoots in, with the scripts it has (`scripts`, by show; a show missing from it has none): the
+ * shoots `runRecording` makes, which the Staffing screen shares to show them (0.25.0, #590). Reads the game, changes nothing;
+ * a show that does not shoot has no entry.
+ */
+export function shootingPlan(state: GameState, desked: Desks, scripts: ReadonlyMap<Id, number>): Map<Id, number[]> {
+  const plan = new Map<Id, number[]>();
   // Who is on a live show in each slot, and which studios it uses: the shoot has to wait for them.
-  const live = airings(draft).flatMap((a) => {
-    const s = draft.shows.find((x) => x.id === a.showId);
+  const live = airings(state).flatMap((a) => {
+    const s = state.shows.find((x) => x.id === a.showId);
     return s && !isRecorded(s.genre) ? [{ slot: a.slot, show: s }] : [];
   });
   const busyPeople: Set<Id>[] = SLOTS.map(() => new Set<Id>());
@@ -56,21 +56,109 @@ export function runRecording(draft: GameState, desked: Desks): void {
     for (const id of [show.hostId, ...show.staffIds, ...(show.jury ?? [])]) if (id) busyPeople[slot]!.add(id);
   }
 
-  for (const show of recorded) {
-    if (!show.studioId || letOf(draft, show.studioId) || (show.scripts ?? 0) < 1) continue;
-    const buffer = bufferOf(show);
-    if (buffer.episodes >= RECORDED.maxCanned) continue;
-    const quality = showQuality(draft, show, desked).quality;
-    if (quality <= 0) continue;
+  for (const show of state.shows.filter((s) => isRecorded(s.genre))) {
+    let left = scripts.get(show.id) ?? 0;
+    if (!show.studioId || letOf(state, show.studioId) || left < 1) continue;
+    let room = RECORDED.maxCanned - (show.canned?.episodes ?? 0);
+    if (room <= 0) continue;
+    if (showQuality(state, show, desked).quality <= 0) continue;
     const crew = [show.hostId, ...show.staffIds].filter((id): id is Id => id !== null);
     for (let slot = 0; slot < SLOTS.length && slot < RECORDED.perDayMax; slot++) {
-      if ((show.scripts ?? 0) < 1 || buffer.episodes >= RECORDED.maxCanned) break;
+      if (left < 1 || room <= 0) break;
       if (busyStudios[slot]!.has(show.studioId) || crew.some((id) => busyPeople[slot]!.has(id))) continue;
       busyStudios[slot]!.add(show.studioId);
       for (const id of crew) busyPeople[slot]!.add(id);
+      left -= 1;
+      room -= 1;
+      plan.set(show.id, [...(plan.get(show.id) ?? []), slot]);
+    }
+  }
+  return plan;
+}
+
+/** The scripts a recorded show has after another day of writing. */
+export function scriptsTomorrow(state: GameState, show: Show, desked: Desks): number {
+  return Math.min(RECORDED.maxScripts, (show.scripts ?? 0) + scriptsPerDay(state, show, desked));
+}
+
+/** Every day, before broadcasting: the writers turn in scripts, and the producers shoot them where the studio is free. */
+export function runRecording(draft: GameState, desked: Desks): void {
+  const recorded = draft.shows.filter((s) => isRecorded(s.genre));
+  if (recorded.length === 0) return;
+  for (const show of recorded) show.scripts = scriptsTomorrow(draft, show, desked);
+
+  const plan = shootingPlan(draft, desked, new Map(recorded.map((s) => [s.id, s.scripts ?? 0])));
+  for (const show of recorded) {
+    const quality = plan.has(show.id) ? showQuality(draft, show, desked).quality : 0;
+    const buffer = bufferOf(show);
+    for (const _ of plan.get(show.id) ?? []) {
       show.scripts = show.scripts! - 1;
       buffer.quality = (buffer.quality * buffer.episodes + quality) / (buffer.episodes + 1);
       buffer.episodes += 1;
+    }
+  }
+}
+
+// --- What the can holds, and how long (0.25.0, #590) ---
+
+export interface CanSupply {
+  show: Show;
+  /** Episodes in the can, and their quality. */
+  episodes: number;
+  quality: number;
+  scripts: number;
+  /** Scripts its writers turn in a week. */
+  scriptsPerWeek: number;
+  /** Airings a week that take an episode: 7 for each of your schedules it is on, and 7 if it is sold. */
+  airsPerWeek: number;
+  /** Days until the can is empty at that pace; Infinity when the writers keep up (or nothing airs it). */
+  days: number;
+}
+
+/** Days of episodes at which the game warns. */
+export const CAN_LOW_DAYS = 7;
+/** The days at which a warned can counts as refilled, and may warn again. */
+export const CAN_REFILLED_DAYS = 14;
+
+/** For every recorded show: its can against the pace of its airings. */
+export function canSupply(state: GameState, desked: Desks = employeesWithDesk(state)): CanSupply[] {
+  const airs = new Map<Id, number>();
+  for (const channel of state.channels) for (const id of channel.schedule) if (id) airs.set(id, (airs.get(id) ?? 0) + 7);
+  for (const deal of state.showSales) airs.set(deal.showId, (airs.get(deal.showId) ?? 0) + 7);
+  return state.shows
+    .filter((s) => isRecorded(s.genre))
+    .map((show) => {
+      const episodes = show.canned?.episodes ?? 0;
+      const scriptsPerWeek = scriptsPerDay(state, show, desked) * 7;
+      const airsPerWeek = airs.get(show.id) ?? 0;
+      const net = airsPerWeek - scriptsPerWeek;
+      return { show, episodes, quality: show.canned?.quality ?? 0, scripts: show.scripts ?? 0, scriptsPerWeek, airsPerWeek, days: airsPerWeek > 0 && net > 0 ? Math.floor((episodes * 7) / net) : Infinity };
+    });
+}
+
+/**
+ * Daily, after the airings took their episodes: news, said once, when a can has a week left while the writers are slower than
+ * the airings, and when it has none left and the show airs its own rerun. A can that lasts 14 days again may warn once more.
+ */
+export function warnAboutCans(draft: GameState, desked: Desks): void {
+  for (const supply of canSupply(draft, desked)) {
+    const { show } = supply;
+    if (supply.airsPerWeek <= 0) continue;
+    const channel = draft.channels.find((c) => c.schedule.includes(show.id));
+    const say = (text: string) => addMessage(draft, 'warning', text, undefined, 'broadcast:staffing', fromChannel(channel?.id));
+    if (supply.episodes <= 0) {
+      if (show.bufferNews !== 'dry' && (show.lastEpisode ?? 0) > 0) {
+        say(`“${show.name}” has no episodes left in the can: it airs its own rerun, at less quality, until new ones are shot. Reruns cost nothing.`);
+        show.bufferNews = 'dry';
+      }
+    } else if (supply.days <= CAN_LOW_DAYS) {
+      if (!show.bufferNews) {
+        const week = (n: number) => (Math.round(n * 10) / 10).toString();
+        say(`“${show.name}” has ${supply.episodes} episode${supply.episodes === 1 ? '' : 's'} in the can, about ${supply.days} day${supply.days === 1 ? '' : 's'}. Its writers turn in ${week(supply.scriptsPerWeek)} a week and it airs ${supply.airsPerWeek}: more writers, or a free slot in its studio, would keep up.`);
+        show.bufferNews = 'low';
+      }
+    } else if (supply.days > CAN_REFILLED_DAYS && show.bufferNews) {
+      delete show.bufferNews;
     }
   }
 }

@@ -4,7 +4,8 @@
 // fresh they stay.
 
 import { Fragment, useMemo } from 'react';
-import { DAYS_PER_YEAR, GRADES } from '../../config/balance';
+import { DAYS_PER_YEAR, GRADES, RECORDED } from '../../config/balance';
+import { CAN_LOW_DAYS, canSupply } from '../../sim/recording';
 import { getGenre, hasFormat } from '../../config/genres';
 import { AUDIENCES, type AudienceId } from '../../config/world';
 import { slotFactors } from '../../sim/broadcast';
@@ -58,6 +59,7 @@ export function ShowAppeal({ game, show }: { game: GameState; show: Show }) {
   if (now.promotion > 0.005 || (before?.promotion ?? 0) > 0.005) rows.push({ label: 'Marketing', value: now.promotion * 2, shown: `+${formatPercent(now.promotion)}`, before: before && before.promotion * 2, tone: 'green', title: 'What campaigns and social media add; a campaign fades after it ends' });
   if (Math.abs(now.bonus - 1) > 0.001) rows.push({ label: 'Bonus', value: Math.min(1, now.bonus - 0.5), shown: `${now.bonus > 1 ? '+' : '−'}${formatPercent(Math.abs(now.bonus - 1))}`, title: 'Specialization of the channel, sports rights, big sports events and breaking news' });
 
+  const rerun = game.lastDay?.channels.find((c) => c.channelId === place.channelId)?.slots[place.slot]?.rerun === true;
   const changes = before ? changesSince(before, now).slice(0, 2) : [];
   const against = now.rival ? now.appeal / Math.max(0.0001, now.rival.appeal) : null;
   return (
@@ -68,6 +70,11 @@ export function ShowAppeal({ game, show }: { game: GameState; show: Show }) {
           <AppealRow key={r.label} row={r} />
         ))}
       </div>
+      {rerun && (
+        <p className="small">
+          <Tag tone="danger">Own rerun yesterday: the can was empty, quality ×{Math.round(RECORDED.rerun * 100)}%</Tag>
+        </p>
+      )}
       {now.noSenior && (
         <p className="small">
           <Tag tone="warning">No senior producer in the best slot: −{formatPercent(GRADES.work.bestSlot)} quality</Tag>
@@ -84,7 +91,7 @@ export function ShowAppeal({ game, show }: { game: GameState; show: Show }) {
           ? 'Arrows compare with a week ago, from the next week on.'
           : changes.length === 0
             ? 'Nothing much changed since a week ago.'
-            : `Since a week ago: ${changes.map((c) => describeChange(c, before, now, licensed)).join('; ')}.`}
+            : `Since a week ago: ${changes.map((c) => describeChange(c, before, now, licensed, rerun)).join('; ')}.`}
       </p>
     </section>
   );
@@ -183,6 +190,36 @@ export function ShowTitles({ game, show }: { game: GameState; show: Show }) {
             : ''}
       </p>
       {settles < 0.6 && titles.length > 0 && <Tag tone="warning">Stale titles: buy more so each one can rest</Tag>}
+    </section>
+  );
+}
+
+/** For a show made in advance: the can, the scripts, the pace of the writers against the airings, and how long the can lasts (0.25.0, #590). */
+export function ShowCan({ game, show }: { game: GameState; show: Show }) {
+  const supply = canSupply(game).find((c) => c.show.id === show.id);
+  if (!supply) return null;
+  const week = (n: number) => Math.round(n * 10) / 10;
+  return (
+    <section className="show-titles">
+      <h4>Episodes in the can</h4>
+      <p className="small">
+        {supply.episodes <= 0 && supply.airsPerWeek > 0 ? (
+          <Tag tone="danger">None left: it airs its own rerun until new ones are shot</Tag>
+        ) : supply.airsPerWeek > 0 && supply.days <= CAN_LOW_DAYS ? (
+          <Tag tone="warning">Enough for {supply.days} more day{supply.days === 1 ? '' : 's'}</Tag>
+        ) : supply.days === Infinity ? (
+          <>The writers keep up with the airings.</>
+        ) : (
+          <>Enough for {supply.days} more days.</>
+        )}
+      </p>
+      <p className="small">
+        {supply.episodes} episode{supply.episodes === 1 ? '' : 's'} at {formatPercent(supply.quality)} quality, {Math.floor(supply.scripts)} script{Math.floor(supply.scripts) === 1 ? '' : 's'} waiting to be shot. Its writers turn in {week(supply.scriptsPerWeek)} a week
+        {supply.airsPerWeek > 0 ? ` and it airs ${supply.airsPerWeek}` : ''}.
+      </p>
+      <p className="muted small">
+        Each new episode aired takes one from the can and costs its price; its own rerun is free, at {Math.round(RECORDED.rerun * 100)}% of the last new episode’s quality. More writers write faster, and free slots in its studio let its producers shoot more.
+      </p>
     </section>
   );
 }
