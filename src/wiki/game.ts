@@ -1675,6 +1675,7 @@ export const GAME_ARTICLES = {
         body: [
           `A channel’s day has five slots: ${list(SLOTS.map((slot) => lower(SLOT_NAMES[slot])))}. The schedule repeats every day. A show fills one slot on one channel.`,
           'Each channel has a schedule of its own: in On air, press “Schedule” on the channel. Above the slots are the shows of its medium that are in no slot yet, and those on your other channels. To put a show in a slot, drag it there, or press the show and then the slot. A show dragged onto a slot that is taken changes places with the show that was there; one dragged back to the row above goes off the air.',
+          'The morning show can only air in the morning slot, so a channel has at most one a day.',
           'An empty slot is filled by the channel manager with a **rerun**, which hardly anyone tunes in for. A show that can’t air, because its studio is not ready or it has no host, becomes a rerun too; its slot names the problem.',
           'A studio and a host can’t be in two places at once: two shows in the same slot on different channels need different studios and different hosts.',
         ],

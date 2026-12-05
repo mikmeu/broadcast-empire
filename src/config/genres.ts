@@ -1,7 +1,7 @@
 // Show genres (prompt.md section 6.3).
 
 import type { FurnitureType, RoomType } from './office';
-import type { AudienceId, Medium } from './world';
+import { SLOTS, type AudienceId, type Medium, type Slot } from './world';
 
 export type GenreId =
   | 'top40'
@@ -60,6 +60,8 @@ export interface Genre {
    * little better (see WRITERS in balance.ts).
    */
   writers?: { needed: number; lead: boolean };
+  /** The slots the genre may air in (0.25.0, #587). Without it, any slot. */
+  slots?: readonly Slot[];
 }
 
 const H = 1;
@@ -110,6 +112,7 @@ export const GENRES: readonly Genre[] = [
     requiredStaff: 2,
     unlockYear: 1970,
     fit: { teens: M, students: M, families: H, workers: H, professionals: M, seniors: M },
+    slots: ['morning'],
   },
   {
     id: 'radioDrama',
@@ -434,6 +437,11 @@ export function lawsuitSource(id: GenreId): 'libel' | 'injury' | null {
 
 /** The genres family-friendly sponsors turn down (0.21.0, #361): rock, talk, radio talk, the talk show and reality TV. */
 export const isEdgy = (id: GenreId) => id === 'rock' || id === 'talk' || id === 'podcastTalk' || id === 'talkShow' || id === 'reality';
+
+/** Whether the genre may air in the slot (by index in SLOTS). */
+export function canAirIn(genre: Genre, slot: number): boolean {
+  return !genre.slots || genre.slots.some((s) => SLOTS.indexOf(s) === slot);
+}
 
 export function getGenre(id: GenreId): Genre {
   const genre = GENRES.find((g) => g.id === id);
