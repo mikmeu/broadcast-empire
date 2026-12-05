@@ -17,6 +17,7 @@ import { withoutRecordRooms, addMissingEquipment, autoPlaceFurniture } from './f
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
 import { buildRoom, hire, type ActionResult } from './actions';
 import { proposeRoom } from './rooms';
+import { producedTvShow, tvStation } from './tvFixtures';
 
 /** The sensible bot's day-0 station: one channel in the Capital, five shows, free desks for two more staff. */
 const station = () => structuredClone(unlockAll(sensibleBot(createInitialState(1))));
@@ -963,5 +964,26 @@ describe('saves from before the new milestones (#520)', () => {
     const loaded = fromSaveFile({ version: 113, savedAt: 1, state: s as never });
     expect(loaded.state.xp).toBeGreaterThanOrEqual(xpForLevel(12));
     expect(levelOf(loaded.state.xp)).toBeGreaterThanOrEqual(12);
+  });
+});
+
+// Version 114 (0.25.0, #589).
+describe('saves from before episodes in the can (#589)', () => {
+  it('give a recorded show 14 episodes at today’s quality, no scripts, and none to one that cannot be made', () => {
+    const made = producedTvShow(tvStation(), 'kids', 'J', 'tvKidsStudio', 3, 0);
+    const s = structuredClone(made) as unknown as Record<string, any>;
+    const show = s.shows.find((x: any) => x.id === made.lastId);
+    delete show.canned;
+    delete show.scripts;
+    s.shows.push({ ...structuredClone(show), id: 'broken', hostId: null });
+    const loaded = fromSaveFile({ version: 114, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const kids = loaded.state.shows.find((x) => x.id === made.lastId)!;
+    expect(kids.canned!.episodes).toBe(14);
+    expect(kids.canned!.quality).toBeGreaterThan(0);
+    expect(kids.lastEpisode).toBe(kids.canned!.quality);
+    expect(kids.scripts).toBe(0);
+    expect(loaded.state.shows.find((x) => x.id === 'broken')!.canned).toEqual({ episodes: 0, quality: 0 });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });

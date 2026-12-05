@@ -37,6 +37,8 @@ import {
   SHOW_SALES,
   SPONSOR_TERMS,
   GRADES,
+  RECORDED,
+  isRecorded,
 } from '../config/balance';
 import { getGenre, hasHost, hasSignature, lawsuitSource, type Genre, type GenreGroup, type GenreId } from '../config/genres';
 import { furnitureSpec, type FurnitureType } from '../config/office';
@@ -522,6 +524,17 @@ interface Program {
   saleId?: Id;
   /** A made show in the channel's best slot with no senior producer (0.24.0, #559). */
   noSenior?: true;
+  /** A recorded show with an empty buffer airs its own rerun (0.25.0, #589). */
+  rerun?: true;
+}
+
+/**
+ * What a show made in advance airs today (0.25.0, #589): the quality fixed when its episodes were shot while there are some in
+ * the can; else its own rerun, at RECORDED.rerun of the last new episode; else 0 (the channel's generic rerun).
+ */
+export function cannedAir(show: Show): { quality: number; rerun: boolean } {
+  if ((show.canned?.episodes ?? 0) > 0) return { quality: show.canned!.quality, rerun: false };
+  return { quality: (show.lastEpisode ?? 0) * RECORDED.rerun, rerun: true };
 }
 
 const RERUN_FIT = Object.fromEntries(AUDIENCES.map((a) => [a.id, RERUN.fit])) as Record<AudienceId, number>;
@@ -649,7 +662,8 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
       if (offAir) return null;
       const show = state.shows.find((s) => s.id === showId);
       const title = titles.get(`${channel.id}:${slot}`);
-      const made = !show ? 0 : title ? titleQuality(state, title.quality) : isLicensed(show.genre) ? 0 : showQuality(state, show, desked).quality;
+      const canned = show && !title && isRecorded(show.genre) ? cannedAir(show) : null;
+      const made = !show ? 0 : title ? titleQuality(state, title.quality) : isLicensed(show.genre) ? 0 : canned ? canned.quality : showQuality(state, show, desked).quality;
       // A made show in the channel's best slot with no senior producer loses a little quality (0.24.0, #559).
       const noSenior = !!show && !title && made > 0 && slot === bestSlot && lacksSenior(state, show);
       const quality = noSenior ? made * (1 - GRADES.work.bestSlot) : made;
@@ -684,7 +698,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
       return {
         showId: show.id,
         titleId: title?.id ?? null,
-        name: title ? `${show.name}: ${title.name}` : show.name,
+        name: title ? `${show.name}: ${title.name}` : canned?.rerun ? `${show.name} (rerun)` : show.name,
         quality,
         fit: genre.fit,
         // A temp at the microphone brings no fame (0.20.0).
@@ -700,6 +714,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         revenueBoost: owesAirtime ? 0 : (title ? licensedRevenue : 1) * (bulletin ? BREAKING.adsKept : 1),
         ads: { dial: channel.adMinutes, sponsored: contract !== undefined },
         ...(noSenior && { noSenior: true }),
+        ...(canned?.rerun && { rerun: true as const }),
       };
     }),
   };
@@ -718,7 +733,8 @@ function eventCoverage(state: GameState, events: EventContext): RivalShow | null
  */
 function soldProgram(state: GameState, sale: ShowSale, desked: Desks, events: EventContext): Program {
   const show = state.shows.find((s) => s.id === sale.showId);
-  const quality = show ? showQuality(state, show, desked).quality : 0;
+  const canned = show && isRecorded(show.genre) ? cannedAir(show) : null;
+  const quality = !show ? 0 : canned ? canned.quality : showQuality(state, show, desked).quality;
   if (!show || quality === 0) {
     return { showId: null, titleId: null, name: 'Rerun', quality: RERUN.quality, fit: RERUN_FIT, fame: 0, freshness: 1, bonus: 1, promotedIds: [], cpmMultiplier: 1, preferredAudience: null, fixedFee: 0, reachBoost: 1, revenueBoost: 1 };
   }
@@ -726,7 +742,7 @@ function soldProgram(state: GameState, sale: ShowSale, desked: Desks, events: Ev
   return {
     showId: null,
     titleId: null,
-    name: show.name,
+    name: canned?.rerun ? `${show.name} (rerun)` : show.name,
     quality,
     fit: genre.fit,
     fame: showFame(state, show),
@@ -739,6 +755,7 @@ function soldProgram(state: GameState, sale: ShowSale, desked: Desks, events: Ev
     reachBoost: 1,
     revenueBoost: 1,
     saleId: sale.id,
+    ...(canned?.rerun && { rerun: true as const }),
   };
 }
 
@@ -802,6 +819,7 @@ export function simulateDay(state: GameState): DayResult {
       showId: c.programs[slot]?.showId ?? null,
       titleId: c.programs[slot]?.titleId ?? null,
       programName: c.programs[slot]?.name ?? 'Off air',
+      ...(c.programs[slot]?.rerun && { rerun: true as const }),
       quality: c.programs[slot]?.quality ?? 0,
       listeners: 0,
       share: 0,

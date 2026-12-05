@@ -1,6 +1,6 @@
 // The shows and their place in the schedule.
 
-import { JURY_SIZE, MAX_SHOWS_PER_HOST, MAX_SHOWS_PER_PERSON, REVAMP_COST, WRITERS, EDITORS, FORMAT } from '../../config/balance';
+import { JURY_SIZE, MAX_SHOWS_PER_HOST, MAX_SHOWS_PER_PERSON, REVAMP_COST, WRITERS, EDITORS, FORMAT, RECORDED, isRecorded } from '../../config/balance';
 import { ACTS, canAirIn, defaultFormat, getGenre, hasFormat, hasHost, validFormat, type Format, type GenreId } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText } from '../../config/office';
 import { SLOTS } from '../../config/world';
@@ -129,6 +129,8 @@ export function slotConflict(draft: GameState, show: Show): string | null {
     for (const other of all.filter((a) => a.slot === here.slot && a.key !== here.key)) {
       const otherShow = draft.shows.find((s) => s.id === other.showId);
       if (!otherShow) continue;
+      // A show made in advance airs from its buffer, so its studio and host are free (0.25.0, #589): two of them can air together.
+      if (isRecorded(show.genre) && isRecorded(otherShow.genre)) continue;
       if (show.studioId && otherShow.studioId === show.studioId) {
         return `The studio is already in use by “${otherShow.name}” in that slot.`;
       }
@@ -162,7 +164,9 @@ export function createShow(state: GameState, showInput: ShowInput): ActionResult
     const id = newId(draft, 's');
     // A new show is fresh, so its format starts on the cooldown.
     const written = hasFormat(input.genre) ? { format: format ?? defaultFormat(input.genre), formatChangedOn: draft.day } : {};
-    draft.shows.push({ id, ...rest, ...written, name, freshness: 1, tone: input.tone ?? 'normal', fans: 0 });
+    // A show made in advance starts with some scripts, so it can shoot on its first day (0.25.0, #589).
+    const recorded = isRecorded(input.genre) ? { scripts: RECORDED.startScripts, canned: { episodes: 0, quality: 0 } } : {};
+    draft.shows.push({ id, ...rest, ...written, ...recorded, name, freshness: 1, tone: input.tone ?? 'normal', fans: 0 });
     freshWork(draft, [...input.staffIds, ...input.writerIds, ...input.editorIds]);
     return id;
   });
@@ -192,6 +196,14 @@ export function updateShow(state: GameState, showId: Id, showInput: ShowInput): 
       show.formatChangedOn = hasFormat(input.genre) ? draft.day : undefined;
       if (!show.format) delete show.format;
       if (show.formatChangedOn === undefined) delete show.formatChangedOn;
+      // A new kind of show has no episodes in the can: one made in advance starts over (0.25.0, #589).
+      delete show.canned;
+      delete show.scripts;
+      delete show.lastEpisode;
+      if (isRecorded(input.genre)) {
+        show.scripts = RECORDED.startScripts;
+        show.canned = { episodes: 0, quality: 0 };
+      }
     }
     // A show that stops being a talent show loses its jury.
     if (!rest.jury) delete show.jury;

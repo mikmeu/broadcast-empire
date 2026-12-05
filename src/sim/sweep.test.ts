@@ -367,6 +367,18 @@ describe('the sweep: the TV breakdown (#467)', () => {
     expect(tallies.size).toBe(0);
   });
 
+  it('counts an own rerun apart, at no cost, and episodes only for new ones (#589)', () => {
+    const { state, day } = setUp();
+    const tallies: TvTallies = new Map();
+    const reran = day({});
+    reran.channels[0]!.slots[1] = slot({ showId: 'soap1', rerun: true, listeners: 30, revenue: 200 });
+    tallyTvDay(tallies, state, day({}));
+    tallyTvDay(tallies, state, reran);
+    const figures = takeTvFigures(tallies, state)!;
+    expect(figures.slots.find((s) => s.kind === 'ownRerun')).toMatchObject({ days: 1, viewers: 30, cost: 0 });
+    expect(figures.episodeCost).toBe(EPISODE_COST.soap!);
+  });
+
   it('weighs the title quality by airings', () => {
     const { state, day } = setUp();
     const tallies: TvTallies = new Map();

@@ -594,6 +594,30 @@ export const EPISODE_COST: Partial<Record<GenreId, number>> = {
   talentShow: 900,
 };
 
+/**
+ * Shows made in advance (0.25.0, #589): their writers turn in scripts, the show's producers shoot them in the studio's free slots,
+ * and each airing takes an episode from the buffer. With none left the show airs its own rerun, free. The talent show stays live.
+ */
+export const RECORDED = {
+  genres: ['kids', 'soap', 'sitcom', 'reality'] as readonly GenreId[],
+  /** Scripts a day from as many writers as the genre needs, at skill 50: 5 a week. */
+  perDay: 5 / 7,
+  /** The pace of a show whose writers do not lead it and that has none at work (its host and producers write), as a share of `perDay`. */
+  unwritten: 0.5,
+  /** Scripts waiting to be shot, and episodes in the can, at most. */
+  maxScripts: 20,
+  maxCanned: 65,
+  /** A rerun airs at this share of the quality of the last new episode. */
+  rerun: 0.7,
+  /** A new show starts with this many scripts. */
+  startScripts: 5,
+  /** Shoots in a day: one in each slot. */
+  perDayMax: 5,
+};
+
+/** Whether a genre is made in advance. */
+export const isRecorded = (genre: string): boolean => RECORDED.genres.includes(genre as GenreId);
+
 /** The jury of a talent show (0.23.0, #405): three of your own hosts, each adding half their fame to the show's (the total is capped at 100). */
 export const JURY_SIZE = 3;
 export const JURY_FAME_WEIGHT = 0.5;

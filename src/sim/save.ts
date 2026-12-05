@@ -9,7 +9,8 @@ import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
 import { campaignForecast } from './marketing';
-import { ACTIVE_REGIONS, AUTOMATION, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
+import { showQuality } from './broadcast';
+import { ACTIVE_REGIONS, isRecorded, AUTOMATION, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
 import { birthAt } from './life';
 import type { RegionId } from '../config/world';
 import { PERSONALITIES, type Personality } from '../config/rivals';
@@ -31,7 +32,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 114;
+export const SAVE_VERSION = 115;
 
 export interface SaveFile {
   version: number;
@@ -1300,6 +1301,20 @@ const MIGRATIONS: Record<number, Migration> = {
     };
     catchUpMilestones(s as GameState);
     s.xp = Math.max(s.xp ?? 0, xpForLevel(s.level ?? 0));
+    return s;
+  },
+  // Episodes in the can (0.25.0, #589): a kids', soap, sitcom or reality show gets 14 episodes at the quality it is made at today, so nothing drops on
+  // loading; a show that can't be made today has none. Its writers start from no scripts.
+  114: (old) => {
+    const s = structuredClone(old) as any;
+    const desked = employeesWithDesk(s as GameState);
+    for (const show of s.shows ?? []) {
+      if (!isRecorded(show.genre)) continue;
+      const quality = showQuality(s as GameState, show, desked).quality;
+      show.scripts = 0;
+      show.canned = { episodes: quality > 0 ? 14 : 0, quality };
+      if (quality > 0) show.lastEpisode = quality;
+    }
     return s;
   },
 };

@@ -45,6 +45,7 @@ import { runHostContracts } from './hostContracts';
 import { resolvePoachOffers, resolvePoolOffers, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import { findReplacements, recruitedCandidates } from './recruiting';
 import { runDeals } from './deals';
+import { runRecording, takeEpisodes } from './recording';
 import { presenterOf } from './backup';
 import { notWorking } from './teams';
 import { applyRivalMoves, expandRivals, isSeasonStart, payRival, planRivalMoves, refreshRivalShows, updateRivalry } from './rivals';
@@ -75,8 +76,10 @@ export function tick(state: GameState): GameState {
   const decadeWasReady = decadeReady(state);
   const desked = employeesWithDesk(draft);
   runMeetings(draft, desked);
+  runRecording(draft, desked);
 
   const result = simulateDay(draft);
+  takeEpisodes(draft, result);
   applyBroadcast(draft, result, desked);
   checkRules(draft, result);
   checkVotes(draft, result);

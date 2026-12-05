@@ -85,10 +85,10 @@ export function payTitles(draft: GameState, airedTitleIds: ReadonlySet<Id>): voi
   for (const title of draft.library) if (airedTitleIds.has(title.id) && title.perAiring > 0) spend(draft, title.perAiring, 'titles');
 }
 
-/** Daily: every produced TV show that aired today costs its episode budget. */
+/** Daily: every produced TV show that aired today costs its episode budget; a recorded show's own rerun costs nothing (0.25.0, #589). */
 export function payEpisodes(draft: GameState, result: DayResult): void {
   for (const slot of result.channels.filter((c) => c.isPlayer).flatMap((c) => c.slots)) {
-    const show = slot.showId && !slot.titleId ? draft.shows.find((s) => s.id === slot.showId) : undefined;
+    const show = slot.showId && !slot.titleId && !slot.rerun ? draft.shows.find((s) => s.id === slot.showId) : undefined;
     const cost = show ? (EPISODE_COST[show.genre] ?? 0) : 0;
     if (cost > 0) spend(draft, cost, 'production');
   }
