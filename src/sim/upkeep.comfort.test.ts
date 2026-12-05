@@ -3,7 +3,7 @@ import { xpForLevel } from '../config/levels';
 import { BARE, COMFORT, MORALE } from '../config/balance';
 import type { FurnitureType, RoomType } from '../config/office';
 import { setRoomType, type ActionResult } from './actions';
-import { addMissingEquipment, autoPlaceFurniture, rentRoom } from './fixtures';
+import { addMissingEquipment, autoPlaceFurniture, rentRoom, withStaff } from './fixtures';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
@@ -23,7 +23,8 @@ const place = (s: GameState, id: string, ...types: FurnitureType[]) => types.red
 function station(): GameState {
   let s = createInitialState(1);
   for (let day = 0; day < 30; day++) s = tick(sensibleBot(s));
-  return rich({ ...s, rooms: s.rooms.filter((r) => r.type !== 'canteen') });
+  // Padded to the staff a bare room is asked for from (BARE.from is 20 since #577).
+  return rich(withStaff({ ...s, rooms: s.rooms.filter((r) => r.type !== 'canteen') }, BARE.from));
 }
 
 describe('comfort', () => {
@@ -34,7 +35,7 @@ describe('comfort', () => {
     const office = desked.get(worker.id)!.roomId;
     const before = moraleTarget(s, worker, desked);
     const one = place(s, office, 'planter');
-    // The station has 11 staff, so the plant also makes the room less bare (#515).
+    // The station has BARE.from staff, so the plant also makes the room less bare (#515).
     expect(moraleTarget(one, worker, employeesWithDesk(one))).toBe(before + COMFORT.perPiece + BARE.perMissing);
     let many = s;
     for (let i = 0; i < 6; i++) many = place(many, office, 'planter');
@@ -118,7 +119,7 @@ describe('a bare room (#515)', () => {
     expect(bareness(withAquarium.rooms.find((r) => r.roomId === room.roomId)!)).toEqual({ comfort: 0, bin: false });
   });
 
-  it('is not asked for before the company has 10 staff', () => {
+  it('is not asked for before the company has 20 staff (#577)', () => {
     const { s, worker } = bareStation();
     const small = { ...s, employees: [worker, ...s.employees.filter((e) => e !== worker).slice(0, 4)] };
     expect(moraleParts(small, worker, employeesWithDesk(small)).bare).toBe(0);

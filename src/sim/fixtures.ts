@@ -24,6 +24,16 @@ export function withoutContracts<T extends GameState>(state: T): T {
   return state;
 }
 
+/**
+ * The company with guards added until it has `staff` people (0.24.0, #577): bare rooms and scattered teams cost morale only from `BARE.from` and
+ * `TOGETHER.from` staff, 20 now, and a test of those costs on a small station pads it. A guard with no desk has no workplace and does no work, so nothing else moves.
+ */
+export function withStaff(state: GameState, staff: number): GameState {
+  const template = state.employees[0]!;
+  const extra = Array.from({ length: Math.max(0, staff - state.employees.length) }, (_, i) => ({ ...template, id: `pad-${i}`, role: 'guard' as const, desk: null }));
+  return { ...state, employees: [...state.employees, ...extra] };
+}
+
 /** The id of a room of a kind, for tests that look up what a bot built: the first of that kind, or the `nth` after it. */
 export function roomOfKind(state: GameState, type: RoomType, nth = 0): string {
   const room = state.rooms.filter((r) => r.type === type)[nth];

@@ -70,10 +70,11 @@ describe('host contracts (#550)', () => {
     expect(ask).toBeGreaterThanOrEqual(host.salary);
     expect(ask).toBeLessThanOrEqual(Math.round((Math.max(host.salary, 6_000) * 1.1) / 50) * 50);
     expect(askFor(s, host)).toBe(ask);
-    // Over many hosts, some ask for no raise and some for one.
-    const asks = Array.from({ length: 40 }, (_, i) => askFor(s, { ...host, id: `h${i}`, salary: 2_000, skill: 10, fame: 0 }));
-    expect(asks.some((a) => a === 2_000)).toBe(true);
-    expect(asks.some((a) => a > 2_000)).toBe(true);
+    // No random raise on top since #577 (HOST_CONTRACTS.maxRaise is 0): a host paid under the going rate asks for the going rate, one paid over it for no more.
+    const asks = Array.from({ length: 40 }, (_, i) => askFor(s, { ...host, id: `h${i}`, salary: 2_000, skill: 90, fame: 40 }));
+    expect(new Set(asks).size).toBe(1);
+    expect(asks[0]!).toBeGreaterThan(2_000);
+    expect(askFor(s, { ...host, id: 'rich', salary: 20_000, skill: 10, fame: 0 })).toBe(20_000);
   });
 
   it('renewing pays what was asked for the length, and the new contract starts where the old one ends', () => {

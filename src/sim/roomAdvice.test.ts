@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { BARE } from '../config/balance';
 import { furnitureSpec, registerFurniture, unregisterFurniture, type FurnitureType } from '../config/office';
 import { sensibleBot } from './bots';
-import { autoPlaceFurniture } from './fixtures';
+import { autoPlaceFurniture, withStaff } from './fixtures';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import { roomAdvice } from './roomAdvice';
 import type { Employee, GameState } from './state';
 import { unlockAll } from './unlocks';
 
-/** The sensible bot's station on its first day: 11 staff, and no bin or plants anywhere. */
+/** The sensible bot's station on its first day, padded to BARE.from staff (20 since #577), and no bin or plants anywhere. */
 function station(): GameState {
-  const s = structuredClone(unlockAll(sensibleBot(createInitialState(1))));
+  const s = structuredClone(withStaff(unlockAll(sensibleBot(createInitialState(1))), BARE.from));
   s.money = 5_000_000;
   for (const room of s.rooms) room.furniture = room.furniture.filter((f) => f.type !== 'bin' && f.type !== 'planter');
   return s;

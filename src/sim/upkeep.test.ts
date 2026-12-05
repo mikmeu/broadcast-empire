@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CLEANLINESS, ISSUES, MORALE, WEAR, MASTER_CONTROL } from '../config/balance';
+import { BARE, CLEANLINESS, ISSUES, MORALE, WEAR, MASTER_CONTROL } from '../config/balance';
 import { STAFF_PER_TABLE } from '../config/office';
 import { research, sellFurniture, setRoomType, type ActionResult } from './actions';
-import { addMissingEquipment, autoPlaceFurniture, rentRoom, roomOfKind, setUpPostRoom } from './fixtures';
+import { addMissingEquipment, autoPlaceFurniture, rentRoom, roomOfKind, setUpPostRoom, withStaff } from './fixtures';
 import { showQuality, studioLevel } from './broadcast';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
@@ -194,7 +194,7 @@ describe('building issues', () => {
   const worked = (r: GameState['rooms'][number]) => r.issue !== null && r.type !== 'ceoOffice' && r.type !== 'reception';
 
   it('happen now and then, lower morale in that room and stay until fixed', () => {
-    const s = untilIssue(station());
+    const s = untilIssue(withStaff(station(), BARE.from));
     const faulty = s.rooms.find(worked)!;
     expect(faulty.issue!.workLeft).toBe(ISSUES.work);
     expect(s.messages.some((m) => /has failed in/.test(m.text))).toBe(true);
@@ -202,7 +202,7 @@ describe('building issues', () => {
     for (const r of clean.rooms) r.cleanliness = 100;
     const desked = employeesWithDesk(clean);
     const affected = clean.employees.find((e) => (e.role === 'host' ? clean.shows.some((x) => x.hostId === e.id && x.studioId === faulty.roomId) : desked.get(e.id)?.roomId === faulty.roomId))!;
-    // The station has 11 staff, so a room with no bin and no plants costs morale too (#515).
+    // The station is padded to BARE.from staff (20 since #577), so a room with no bin and no plants costs morale too (#515).
     expect(moraleTarget(clean, affected, desked)).toBe(MORALE.neutral - MORALE.issuePenalty - bareCost(faulty));
     expect(days(s, 30).rooms.find((r) => r.roomId === faulty.roomId)!.issue).not.toBeNull();
   });
@@ -226,10 +226,10 @@ describe('morale and the canteen', () => {
   });
 
   it('drifts down in a dirty office', () => {
-    const s = station();
+    const s = withStaff(station(), BARE.from);
     room(s, OFFICE).cleanliness = 0;
     const worker = s.employees.find((e) => e.role === 'production')!;
-    // The station has 11 staff, so a room with no bin and no plants costs morale too (#515).
+    // The station is padded to BARE.from staff (20 since #577), so a room with no bin and no plants costs morale too (#515).
     const lost = MORALE.dirtPenalty + bareCost(room(s, OFFICE));
     expect(moraleTarget(s, worker, employeesWithDesk(s))).toBe(MORALE.neutral - lost);
     expect(tick(s).employees.find((e) => e.id === worker.id)!.morale).toBeCloseTo(MORALE.neutral - lost * MORALE.rate);
@@ -244,7 +244,7 @@ describe('morale and the canteen', () => {
     s = ok(autoPlaceFurniture(s, 'G', 'canteenTable'));
     expect(canteenCoverage(s)).toBe(1);
     const worker = s.employees.find((e) => e.role === 'production')!;
-    expect(moraleTarget(s, worker, employeesWithDesk(s))).toBe(MORALE.neutral + MORALE.canteenBonus - bareCost(room(s, OFFICE)));
+    expect(moraleTarget(s, worker, employeesWithDesk(s))).toBe(MORALE.neutral + MORALE.canteenBonus); // 11 staff: bare rooms cost nothing before BARE.from (#577)
     room(s, 'G').cleanliness = 0;
     expect(canteenCoverage(s)).toBe(0);
   });

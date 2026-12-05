@@ -1,7 +1,7 @@
 // What staff say (0.20.0, #154).
 
 import { describe, expect, it } from 'vitest';
-import { MORALE, THOUGHTS } from '../config/balance';
+import { BARE, MORALE, THOUGHTS } from '../config/balance';
 import { roomOfKind } from './fixtures';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
@@ -90,10 +90,10 @@ describe('thoughts', () => {
   });
 
   describe('bare rooms and a team somewhere else (#515)', () => {
-    /** A company of 12 with a bare office: nothing in it but the workstations. */
+    /** A company of BARE.from staff (20 since #577) with a bare office: nothing in it but the workstations. */
     function bare(): GameState {
       const s = station();
-      while (s.employees.length < 12) add(s, 'cleaner');
+      while (s.employees.length < BARE.from) add(s, 'cleaner');
       const office = findRoom(s, OFFICE)!;
       office.furniture = office.furniture.filter((f) => f.type !== 'bin' && f.type !== 'planter');
       return s;
@@ -123,12 +123,12 @@ describe('thoughts', () => {
       expect(thoughtsOf(s, worker).find((t) => t.kind === 'bare')?.text).toMatch(/plant|bare/);
     });
 
-    it('are counted across the company, and said by nobody in a company under 10', () => {
+    it('are counted across the company, and said by nobody in a company under 20 (#577)', () => {
       const s = bare();
       expect(thoughtTally(s).find((t) => t.kind === 'bare')?.count).toBeGreaterThan(0);
       const small = bare();
-      small.employees = small.employees.slice(0, 9);
-      expect(small.employees.length).toBeLessThan(10);
+      small.employees = small.employees.slice(0, BARE.from - 1);
+      expect(small.employees.length).toBeLessThan(BARE.from);
       expect(thoughtTally(small).find((t) => t.kind === 'bare')).toBeUndefined();
     });
   });

@@ -35,6 +35,8 @@ describe('Phase 5a acceptance', () => {
     // The game is tight by design (see above); what is held instead is that none of them goes under in its first four years.
     // Uncle Tabby's gifts for levels fell from €20,000 to €5,000 a level (0.23.0, #432), and they had kept these games going:
     // seeds 1 to 4 now go under on days 1155, 1734, 1308 and 2526 (seed 1 in its fourth year). Three years is held.
+    // 0.24.0 (#515, #559, #520, #550, #558) took seeds 1 to 4 to days 882, 1734, 1400 and 1339 (#577); the costs of a small station were eased
+    // in balance.ts and they go under on days 1096, 1673, 1885 and 1946. Seed 1 is 1 day over the limit: a rival opens in the Capital in its second year.
     for (const s of games) expect(s.day).toBeGreaterThanOrEqual(3 * 365);
     let together = 0;
     let takings = 0;

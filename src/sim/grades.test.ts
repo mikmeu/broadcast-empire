@@ -147,16 +147,18 @@ describe('grades (#558)', () => {
 });
 
 describe('work by grade (#559)', () => {
-  it('works a salesperson at 85% for each grade short of their job', () => {
+  it('works a salesperson at 90% for each grade short of their job (#577: deals ask a junior, brands a medior)', () => {
     const job = (seniority: Seniority | undefined, salesJob: 'till' | 'orders' | 'deals' | 'brands' | 'airtime' | undefined) => salesJobFactor({ role: 'sales', seniority, salesJob });
     expect(job('junior', 'till')).toBe(1);
     expect(job('junior', 'orders')).toBe(1);
-    expect(job('junior', 'deals')).toBeCloseTo(0.85);
+    expect(job('junior', 'deals')).toBe(1);
     expect(job('medior', 'deals')).toBe(1);
-    expect(job('junior', 'brands')).toBeCloseTo(0.85 ** 2);
-    expect(job('medior', 'airtime')).toBeCloseTo(0.85);
+    expect(job('junior', 'brands')).toBeCloseTo(0.9);
+    expect(job('medior', 'brands')).toBe(1);
+    expect(job('junior', 'airtime')).toBeCloseTo(0.9 ** 2);
+    expect(job('medior', 'airtime')).toBeCloseTo(0.9);
     expect(job('senior', 'airtime')).toBe(1);
-    expect(job('junior', undefined)).toBeCloseTo(0.85);
+    expect(job('junior', undefined)).toBe(1);
     expect(job(undefined, 'brands')).toBe(1);
     expect(salesJobFactor({ role: 'production', seniority: 'junior', salesJob: undefined })).toBe(1);
   });

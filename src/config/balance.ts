@@ -1115,38 +1115,41 @@ export const COMFORT = {
 /**
  * A bare room (0.24.0, #515): a workroom should have `comfort` comfort points and a bin. Each one missing
  * costs `perMissing` morale, so a room with none of the three costs 3 × `perMissing`. Nothing before the
- * company has `from` staff, so a first station is left alone.
+ * company has `from` staff, so a first station is left alone. `from` was 10 until #577: a first station of
+ * one or two channels (11 to 19 staff) paid it and the test players on hard went under in their second year.
  */
-export const BARE = { from: 10, comfort: 2, perMissing: 2 };
+export const BARE = { from: 20, comfort: 2, perMissing: 2 };
 
 /**
  * A team scattered over rooms (0.24.0, #515): someone at a workstation who has fewer than `mates` of their
  * team in the room (or fewer than all of them, when the team has fewer at workstations) loses `penalty` morale.
- * Nothing before the company has `from` staff.
+ * Nothing before the company has `from` staff (10 until #577, see `BARE`).
  */
-export const TOGETHER = { from: 10, mates: 3, penalty: 3 };
+export const TOGETHER = { from: 20, mates: 3, penalty: 3 };
 
 /**
  * Grades (0.24.0, #518, #558). Production, sales and marketing have three: junior under skill `three.medior`, medior from there, senior from
  * `three.senior`. The other specialist jobs have two: junior under `two.senior`, senior from there. `raise` is what a grade's pay is of the going rate.
  * Someone below the grade their skill wants loses `ambition` morale for each grade they are short.
+ * #577: the raises were 10% and 25% (three grades) and 15% (two): a small station's pay bill with them, with the host raises, put the sensible
+ * player under in 1972 and one radio channel under in its third year. A medior is paid the going rate, a senior 10% (5%) over it.
  */
 export const GRADES = {
   three: { medior: 60, senior: 80 },
   two: { senior: 75 },
   raise: {
-    three: { junior: 1, medior: 1.1, senior: 1.25 },
-    two: { junior: 1, senior: 1.15 },
+    three: { junior: 1, medior: 1, senior: 1.1 },
+    two: { junior: 1, senior: 1.05 },
   },
   ambition: 4,
   /** Work by grade (0.24.0, #518, #559). */
   work: {
     /** The grade a sales job asks for. */
-    salesJob: { till: 'junior', orders: 'junior', deals: 'medior', brands: 'senior', airtime: 'senior' } as Record<'till' | 'orders' | 'deals' | 'brands' | 'airtime', 'junior' | 'medior' | 'senior'>,
+    salesJob: { till: 'junior', orders: 'junior', deals: 'junior', brands: 'medior', airtime: 'senior' } as Record<'till' | 'orders' | 'deals' | 'brands' | 'airtime', 'junior' | 'medior' | 'senior'>,
     /** The factor on someone's work for each grade they are short for their sales job. */
-    shortFactor: 0.85,
-    /** The share of quality lost in a channel's best slot without a senior producer (5% broke six early-game guards of the test players, 2.5% four, 1% two). */
-    bestSlot: 0.01,
+    shortFactor: 0.9,
+    /** The share of quality lost in a channel's best slot without a senior producer (5% broke six early-game guards of the test players, 2.5% four, 1% two; 1% still took the one radio channel on seed 1 under 122 days sooner, so it is 0 since #577 and the slot only shows in the Ratings window when it is set). */
+    bestSlot: 0,
   },
 };
 
@@ -1726,7 +1729,7 @@ export const HOST_CONTRACTS = {
   /** What a host is paid at each length, against the price of a year: a longer contract costs more. */
   lengthPay: { 90: 0.9, 180: 0.95, 365: 1, 500: 1.1 } as Record<number, number>,
   /** The raise a host asks for is drawn between nothing and this share of the higher of their pay and the going rate… */
-  maxRaise: 0.1,
+  maxRaise: 0, // 0.1 until #577: with the grades' raises it put the sensible player under in 1972 (and a mod piece 20.8% over the record shelves)
   /** …except that this share of hosts ask for no more than they have now. */
   noRaiseChance: 0.25,
   /** A game from before contracts: every host has at least this many shows left, and at most a year. */
@@ -1784,9 +1787,10 @@ export const MILESTONES = {
 
 export const COMPANY_XP = {
   /** Company XP in total at which levels 1 to 10 are reached (index 0 is level 1). */
-  totals: [30, 40, 70, 110, 170, 250, 350, 700, 1000, 1400] as readonly number[],
+  totals: [30, 40, 70, 110, 140, 250, 350, 550, 1000, 1400] as readonly number[],
   /** Past level 10 each step is this much bigger than the one before. Levels 8 to 10 and this were slowed in 0.24.0 (#520): the new milestones add XP, and a game should reach level 11 around 1978 and level 13 around 1985. */
   growth: 1.15,
+  // #577: level 5 comes at 140 XP (it was 170) and level 8 at 550 (700 after #520, 480 before), so Uncle Tabby's €25,000 and €40,000 come earlier in a small station's years.
   /** XP for a month that ends in the black (after the first profit, which is a milestone of its own). */
   blackMonth: 5,
   /** XP for each award the company wins. */
