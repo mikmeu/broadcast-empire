@@ -250,7 +250,7 @@ export function channelSummary(games: GameRecord[]): string {
 
 // --- The TV breakdown (#467) ---
 
-export type TvKind = 'title' | 'own' | 'rerun';
+export type TvKind = 'title' | 'own' | 'ownRerun' | 'rerun';
 
 /** What one slot of one TV channel aired in a year, of one kind: bought titles, own productions, or a rerun / off air. */
 export interface TvSlotFigures {
@@ -301,7 +301,8 @@ export function tallyTvDay(tallies: TvTallies, before: GameState, day: DayResult
   for (const result of day.channels) {
     if (!result.isPlayer || result.medium !== 'tv') continue;
     result.slots.forEach((slot, index) => {
-      const kind: TvKind = slot.titleId ? 'title' : slot.showId ? 'own' : 'rerun';
+      // A recorded show with an empty buffer airs its own rerun, free (0.25.0, #589).
+      const kind: TvKind = slot.titleId ? 'title' : slot.showId ? (slot.rerun ? 'ownRerun' : 'own') : 'rerun';
       let cost = 0;
       if (kind === 'title') cost = before.library.find((t) => t.id === slot.titleId)?.perAiring ?? 0;
       if (kind === 'own') cost = EPISODE_COST[before.shows.find((s) => s.id === slot.showId)?.genre as GenreId] ?? 0;
@@ -369,6 +370,7 @@ export function tvSummary(games: GameRecord[]): string {
         episodeCost: mean((y) => y.tvBreakdown!.episodeCost),
         quality: mean((y) => y.tvBreakdown!.titleQuality),
         rerunDays: mean((y) => of(y, 'rerun').reduce((x, s) => x + s.days, 0)),
+        ownRerunDays: mean((y) => of(y, 'ownRerun').reduce((x, s) => x + s.days, 0)),
         rivals: mean((y) => Math.max(0, ...Object.values(y.tvBreakdown!.rivalChannels))),
       };
       const key = `${game.setup.bot}|${decade}`;
@@ -378,11 +380,11 @@ export function tvSummary(games: GameRecord[]): string {
   if (groups.size === 0) return '';
   const m = (list: Record<string, number>[], field: string) => median(list.map((r) => r[field]!));
   const million = (n: number) => (n / 1e6).toFixed(1);
-  const lines = ['| bot | decade | games | title viewers | own viewers | title revenue | own revenue | title cost | episode cost | title quality | rerun days | rival TV channels |', '|---|---|---|---|---|---|---|---|---|---|---|---|'];
+  const lines = ['| bot | decade | games | title viewers | own viewers | title revenue | own revenue | title cost | episode cost | title quality | rerun days | own rerun days | rival TV channels |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|'];
   for (const [key, list] of [...groups].sort()) {
     const [bot, decade] = key.split('|');
     lines.push(
-      `| ${bot} | ${decade} | ${list.length} | ${Math.round(m(list, 'titleViewers') / 1000)}k | ${Math.round(m(list, 'ownViewers') / 1000)}k | ${million(m(list, 'titleRevenue'))} | ${million(m(list, 'ownRevenue'))} | ${million(m(list, 'titleCost'))} | ${million(m(list, 'episodeCost'))} | ${m(list, 'quality').toFixed(2)} | ${Math.round(m(list, 'rerunDays'))} | ${m(list, 'rivals').toFixed(1)} |`,
+      `| ${bot} | ${decade} | ${list.length} | ${Math.round(m(list, 'titleViewers') / 1000)}k | ${Math.round(m(list, 'ownViewers') / 1000)}k | ${million(m(list, 'titleRevenue'))} | ${million(m(list, 'ownRevenue'))} | ${million(m(list, 'titleCost'))} | ${million(m(list, 'episodeCost'))} | ${m(list, 'quality').toFixed(2)} | ${Math.round(m(list, 'rerunDays'))} | ${Math.round(m(list, 'ownRerunDays'))} | ${m(list, 'rivals').toFixed(1)} |`,
     );
   }
   return `TV by decade, medians over the games: average viewers per aired day (thousands), and revenue and costs a year in millions of euros, for bought titles and own productions; reruns are slot-days a year; rival TV channels are the most in any of the bot's TV regions:\n\n${lines.join('\n')}`;

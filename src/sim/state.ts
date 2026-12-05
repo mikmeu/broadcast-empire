@@ -387,6 +387,12 @@ export interface Show {
   daysAired?: number;
   /** Set once the show's merchandise has first sold, so the player is told only once. */
   sells?: boolean;
+  /** For a show made in advance (0.25.0, #589; see sim/recording.ts): the scripts its writers have turned in and nobody has shot yet; fractional, so the pace adds up. */
+  scripts?: number;
+  /** The episodes in the can: how many, and their mean quality, fixed on the days they were shot. */
+  canned?: { episodes: number; quality: number };
+  /** The quality of the last new episode that aired: its rerun is made from it. */
+  lastEpisode?: number;
 }
 
 /**
@@ -1019,6 +1025,8 @@ export interface SlotResult {
   /** The library title that aired, for licensed programs. */
   titleId: Id | null;
   programName: string;
+  /** The show aired its own rerun, because its buffer was empty (0.25.0, #589): it costs nothing. */
+  rerun?: true;
   /** Quality of what aired (0 when off air). */
   quality: number;
   listeners: number;
