@@ -150,7 +150,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Cables',
     say: 'Open Cables, in the menu. Draw a line from the studio to master control, and from there to the antenna. Nothing travels on good intentions.',
-    how: ['Press “Cables” in the menu on the left.', 'Drag from the radio studio to the master control room, and from there to the antenna. Or click one, then the other.', 'A line that is drawn turns green once a channel goes out on it. A grey one carries nothing yet. A red one cannot go out.', 'Later, a TV studio needs a line from each camera to its video mixer, and from both mixers to master control. A line you draw by mistake is taken away with “Remove”.'],
+    how: ['Press “Cables” in the menu on the left.', 'Drag from the radio studio to the master control room, and from there to the antenna. Or click one, then the other.', 'Or click the plugs over the equipment in the office: one, then the other.', 'A line that is drawn turns green once a channel goes out on it. A grey one carries nothing yet. A red one cannot go out.', 'Later, a TV studio needs a line from each camera to its video mixer, and from both mixers to master control. A line you draw by mistake is taken away with “Remove”.'],
   },
   {
     id: 'office',

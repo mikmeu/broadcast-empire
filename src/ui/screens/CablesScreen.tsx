@@ -1,7 +1,6 @@
-import { useMemo } from 'react';
 import { channelOffAirReason } from '../../sim/broadcast';
-import { cableChain, cableDebt, cablePlan, cables as cablesOf, studioConnected } from '../../sim/control';
-import { connectStudio, drawCable, removeCable } from '../../sim/actions';
+import { cableChain, cableDebt, cables as cablesOf, studioConnected } from '../../sim/control';
+import { connectStudio, removeCable } from '../../sim/actions';
 import { floorsOf } from '../../config/office';
 import { buildingOf, controlRoomOf, inOrder, isTvStudio, roomName } from '../../sim/office';
 import { isUnlocked } from '../../sim/unlocks';
@@ -12,6 +11,7 @@ import { layoutChain } from '../cableLayout';
 import { Panel } from '../components';
 import { floorLabel } from '../officeView';
 import { useGame, useGameStore } from '../store';
+import { useCableDraw } from '../useCableDraw';
 
 const KIND_NAME = { camera: 'Camera', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
 
@@ -32,8 +32,7 @@ export function CablesScreen() {
     (id) => roomName(game, id),
   );
   const toDraw = cableDebt(game).count;
-  const needs = useMemo(() => cablePlan(game).needs, [game]);
-  const ends = (id: string): ReadonlySet<string> => new Set(needs.filter((n) => n.from === id || n.to === id).map((n) => (n.from === id ? n.to : n.from)));
+  const { draw, ends } = useCableDraw();
   const nameOf = (id: string) => {
     const point = chain.points.find((p) => p.id === id);
     if (!point) return id;
@@ -48,17 +47,6 @@ export function CablesScreen() {
       if (anchor?.room) connect.set(anchor.room, owner);
     }
   }
-
-  const draw = (a: string, b: string): string | null => {
-    const check = drawCable(game, a, b);
-    if (!check.ok) {
-      play('denied');
-      return check.error;
-    }
-    run((s) => drawCable(s, a, b));
-    play('confirm');
-    return null;
-  };
 
   const end = { mcr: 'master control', antenna: 'antenna', dish: 'dish' } as const;
   const state = { live: 'on the air', idle: 'nothing on it', cut: 'cut off' } as const;

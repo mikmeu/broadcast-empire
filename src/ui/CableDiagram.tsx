@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChainKind } from '../sim/control';
+import { useGameStore } from './store';
 import type { DiagramLayout, DiagramLine, DiagramPoint } from './cableLayout';
 
 const COLOUR = { live: 'var(--good)', cut: 'var(--negative)', idle: 'var(--text-muted)' } as const;
@@ -111,7 +112,9 @@ export function CableDiagram({ layout, ends, onDraw, onRemove, connect, onConnec
   const wrap = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [zoom, setZoom] = useState(1);
-  const [pick, setPick] = useState<string | null>(null);
+  // The picked point is kept in the store: a pick made in the office is finished here, and the other way round (#548).
+  const pick = useGameStore((s) => s.cablePick);
+  const setPick = useGameStore((s) => s.setCablePick);
   const [drag, setDrag] = useState<{ from: string; moved: boolean } | null>(null);
   const [pointer, setPointer] = useState<[number, number] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);

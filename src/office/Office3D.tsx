@@ -265,7 +265,7 @@ export function Office3D(props: Props) {
           <World.Provider value={world}>
             <Shape.Provider value={building}>
               <Suspense fallback={null}>
-                {props.floor > building.floors ? <Roof game={props.game} still={props.still} materials={materials} cables={props.cables} /> : <Floor {...props} materials={materials} anchor={anchor} />}
+                {props.floor > building.floors ? <Roof game={props.game} still={props.still} materials={materials} cables={props.cables} cableDraw={props.cableDraw} /> : <Floor {...props} materials={materials} anchor={anchor} />}
               </Suspense>
             </Shape.Provider>
           </World.Provider>

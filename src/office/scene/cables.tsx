@@ -2,16 +2,18 @@
 
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useContext, useMemo, useRef } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { CORE, FLOOR, coreFrame, coreOf, coreTurn, partsOf, type Building } from '../../config/office';
 import { wallPieces } from '../buildingPieces';
 import { BuildingKit } from './BuildingKit';
-import { doorTiles, findRoom } from '../../sim/office';
-import { cables as cablesOf, type Cable } from '../../sim/control';
+import { doorTiles, findRoom, isTvStudio, roomName } from '../../sim/office';
+import { cableChain, isDrawn, studioConnected, type Cable, type ChainLink, type ChainPoint } from '../../sim/control';
 import { channelOffAirReason } from '../../sim/broadcast';
-import type { GameState } from '../../sim/state';
+import type { GameState, RentedRoom } from '../../sim/state';
 import { ownsTech } from '../../sim/tech';
+import { cableSpot } from '../cableSpots';
+import type { CableDraw } from './props';
 import { HELICOPTER_ROTOR_AT, HELICOPTER_TAIL_AT, ROOF_ASSETS, type Part } from '../assets';
 import { helicopterHoursOf } from '../day';
 import { airConditioningOf, ANTENNA_Z, DISH_Z, flightAt, helipadSpot, hourOfDay, type HelipadSpot } from '../helipad';
@@ -66,13 +68,18 @@ const CABLE_Y = 0.1;
 const cableMaterial = (materials: Materials, status: Cable['status']) => (status === 'live' ? materials.good : status === 'cut' ? materials.bad : materials.metalMid);
 
 /** A straight stretch of cable between two points on a floor, as a thin bar. */
-function CableRun({ from, to, y = CABLE_Y, thick = 0.1, material }: { from: [number, number]; to: [number, number]; y?: number; thick?: number; material: THREE.Material }) {
+function CableRun({ from, to, y = CABLE_Y, thick = 0.1, material, onClick }: { from: [number, number]; to: [number, number]; y?: number; thick?: number; material: THREE.Material; onClick?: () => void }) {
   const [x1, z1] = from;
   const [x2, z2] = to;
   const length = Math.hypot(x2 - x1, z2 - z1);
   if (length < 1e-6) return null;
   return (
-    <mesh position={[(x1 + x2) / 2, y, (z1 + z2) / 2]} rotation={[0, -Math.atan2(z2 - z1, x2 - x1), 0]} material={material}>
+    <mesh
+      position={[(x1 + x2) / 2, y, (z1 + z2) / 2]}
+      rotation={[0, -Math.atan2(z2 - z1, x2 - x1), 0]}
+      material={material}
+      onClick={onClick && ((e) => (e.stopPropagation(), onClick()))}
+    >
       <boxGeometry args={[length + thick, thick, thick]} />
     </mesh>
   );
@@ -88,28 +95,105 @@ const worst = (statuses: Cable['status'][]): Cable['status'] | null => (statuses
  * room and up to the roof. Each is colored by what it carries, and the room it
  * starts in is marked on the floor in the same color.
  */
-export function CableLayer({ game, floor, materials }: { game: GameState; floor: number; materials: Materials }) {
-  const all = useMemo(() => cablesOf(game, (channel) => channelOffAirReason(game, channel) === null), [game]);
+export function CableLayer({ game, floor, materials, draw }: { game: GameState; floor: number; materials: Materials; draw?: CableDraw }) {
+  const chain = useMemo(() => cableChain(game, (channel) => channelOffAirReason(game, channel) === null), [game]);
+  /** The drawn cable that was clicked: it has a Remove button. */
+  const [cut, setCut] = useState<string | null>(null);
+  const spots =useMemo(() => new Map(chain.points.map((p) => [p.id, cableSpot(game, p.id)])), [game, chain]);
   const building = useContext(Shape);
   const riser = riserOf(building);
-  const here = all.filter((cable) => findRoom(game, cable.from)?.floor === floor);
-  // The master control room's own cable to the antenna stands for the shaft; on a floor without it, the shaft carries what comes from it or goes to it.
-  const shaft = worst(all.map((c) => c.status));
+  const drawn = chain.links.filter((l) => l.drawn);
+  const isUp = (l: ChainLink) => l.to.startsWith('mcr:') || l.to === 'antenna' || l.to === 'dish';
+  const mcr = chain.points.find((p) => p.kind === 'mcr');
+  const mcrRoom = mcr?.room ? findRoom(game, mcr.room) : undefined;
+  const roomOf = (id: string) => {
+    const point = chain.points.find((p) => p.id === id);
+    return point?.room ? findRoom(game, point.room) : undefined;
+  };
+  const doorOf = (room: RentedRoom | undefined): [number, number] | null => {
+    const outside = room ? doorTiles(room, room.door)?.outside[0] : undefined;
+    return outside ? [outside[0] + 0.5, outside[1] + 0.5] : null;
+  };
+  /** From a piece to the door of its room: along the way that goes through the wall the door is in. */
+  const toDoor = (at: { x: number; z: number }, room: RentedRoom, door: [number, number]): [number, number][] => {
+    const sideways = door[1] < room.y || door[1] > room.y + room.h;
+    return [[at.x, at.z], sideways ? [door[0], at.z] : [at.x, door[1]], door];
+  };
+  const shaft = worst(drawn.filter(isUp).map((l) => l.status));
+  // What the rooms that send are marked with on the floor, and what master control carries.
+  const marked = new Map<string, Cable['status']>();
+  const mcrStatus = worst(drawn.filter((l) => l.to === mcr?.id || l.from === mcr?.id).map((l) => l.status));
+  const lines = drawn.filter((l) => !l.to.startsWith('mcr:') && l.to !== 'antenna' && l.to !== 'dish');
+  const ups = drawn.filter((l) => l.to.startsWith('mcr:'));
+  const upHere = ups.filter((l) => spots.get(l.from)?.floor === floor);
+  for (const l of ups) {
+    const room = roomOf(l.from);
+    if (room && room.floor === floor) marked.set(room.roomId, worst([l.status, marked.get(room.roomId) ?? l.status])!);
+  }
+  const mcrOnFloor = mcrRoom?.floor === floor && mcrStatus !== null;
+  const mcrDoor = doorOf(mcrRoom);
+  const mcrSpot = mcr ? spots.get(mcr.id) : null;
+  if (mcrOnFloor && mcrRoom && mcrStatus) marked.set(mcrRoom.roomId, mcrStatus);
+  // The loose ends: a line that is needed and not drawn ends in a plug.
+  const loose = [...new Set(chain.links.filter((l) => l.due).map((l) => l.from))].flatMap((id) => {
+    const spot = spots.get(id);
+    return spot && spot.floor === floor ? [{ id, spot }] : [];
+  });
+  // A studio that is not connected has a coil of cable at its door.
+  const coils = game.rooms.flatMap((room) => {
+    if (room.floor !== floor || !mcr) return [];
+    const studio = isTvStudio(room.type) || room.type === 'radioStudio' || room.type === 'radioTalkStudio';
+    const open = studio ? !studioConnected(game, room) : room.roomId === mcr.room && !isDrawn(game, mcr.id, 'antenna');
+    const door = doorOf(room);
+    return open && door ? [{ room, door, studio }] : [];
+  });
+  const plugs = draw ? chain.points.flatMap((p) => (spots.get(p.id)?.floor === floor ? [{ id: p.id, spot: spots.get(p.id)!, label: pointLabel(game, p) }] : [])) : [];
   return (
     <group>
-      {here.map((cable, i) => {
-        const room = findRoom(game, cable.from)!;
-        const outside = doorTiles(room, room.door)?.outside[0];
-        if (!outside) return null;
-        const door: [number, number] = [outside[0] + 0.5, outside[1] + 0.5];
-        const material = cableMaterial(materials, cable.status);
-        const mcr = room.type === 'masterControl';
-        const route = cableRoute(building, room, door, i);
+      {lines.map((l) => {
+        const a = spots.get(l.from);
+        const b = spots.get(l.to);
+        if (!a || !b || a.floor !== floor || b.floor !== floor) return null;
+        const route: [number, number][] = [[a.x, a.z], [b.x, a.z], [b.x, b.z]];
         return (
-          <group key={`${cable.from}-${cable.to}`}>
+          <group key={`${l.from}>${l.to}`}>
             {route.slice(1).map((to, k) => (
-              <CableRun key={k} from={route[k]!} to={to} material={material} thick={mcr ? 0.16 : 0.1} />
+              <CableRun key={k} from={route[k]!} to={to} y={0.14} thick={cut === key(l) ? 0.18 : 0.1} material={cableMaterial(materials, l.status)} onClick={draw && (() => setCut(key(l)))} />
             ))}
+            {draw && cut === key(l) && <RemoveButton at={route[1]!} link={l} draw={draw} done={() => setCut(null)} />}
+          </group>
+        );
+      })}
+      {upHere.map((l, i) => {
+        const room = roomOf(l.from)!;
+        const door = doorOf(room);
+        const a = spots.get(l.from)!;
+        if (!door) return null;
+        const material = cableMaterial(materials, l.status);
+        const route = [...toDoor(a, room, door), ...cableRoute(building, room, door, i).slice(1)];
+        return (
+          <group key={`${l.from}>${l.to}`}>
+            {route.slice(1).map((to, k) => (
+              <CableRun key={k} from={route[k]!} to={to} thick={cut === key(l) ? 0.18 : 0.1} material={material} onClick={draw && (() => setCut(key(l)))} />
+            ))}
+            {draw && cut === key(l) && <RemoveButton at={route[1]!} link={l} draw={draw} done={() => setCut(null)} />}
+          </group>
+        );
+      })}
+      {mcrOnFloor && mcrRoom && mcrDoor && mcrSpot && mcrStatus && (
+        <group>
+          {(() => {
+            const route = [...cableRoute(building, mcrRoom, mcrDoor, 0).reverse(), ...toDoor(mcrSpot, mcrRoom, mcrDoor).reverse().slice(1)];
+            return route.slice(1).map((to, k) => <CableRun key={k} from={route[k]!} to={to} material={cableMaterial(materials, mcrStatus)} thick={0.16} />);
+          })()}
+        </group>
+      )}
+      {[...marked].map(([id, status]) => {
+        const room = findRoom(game, id);
+        if (!room) return null;
+        const material = cableMaterial(materials, status);
+        return (
+          <group key={`mark-${id}`}>
             {partsOf(room).map((part, n) => (
               <mesh key={n} position={[part.x + part.w / 2, 0.03, part.y + part.h / 2]} rotation={[-Math.PI / 2, 0, 0]}>
                 <planeGeometry args={[part.w - 0.3, part.h - 0.3]} />
@@ -124,29 +208,135 @@ export function CableLayer({ game, floor, materials }: { game: GameState; floor:
           <boxGeometry args={[0.24, 3, 0.24]} />
         </mesh>
       )}
+      {loose.map(({ id, spot }) => (
+        <LooseEnd key={`loose-${id}`} at={[spot.x, spot.z]} materials={materials} />
+      ))}
+      {coils.map(({ room, door, studio }) => (
+        <group key={`coil-${room.roomId}`}>
+          <LooseCoil at={door} materials={materials} />
+          {studio && draw?.onConnect && (
+            <Html position={[door[0], 0.6, door[1]]} center zIndexRange={[6, 0]}>
+              <div className="o3-plug-wrap" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+                <button type="button" className="o3-connect" data-sound="none" onClick={() => draw.onConnect?.(room.roomId)}>
+                  Connect this studio
+                </button>
+              </div>
+            </Html>
+          )}
+        </group>
+      ))}
+      {draw && plugs.map((p) => <PlugButton key={p.id} id={p.id} at={[p.spot.x, p.spot.z]} label={p.label} draw={draw} />)}
     </group>
   );
 }
 
-/** The cables on the roof (0.16.0): up the shaft beside the stairs and across to the antenna, and to the dish once there is one. */
-function RoofCables({ game, materials, antenna, dish }: { game: GameState; materials: Materials; antenna: [number, number]; dish: [number, number] }) {
-  const all = useMemo(() => cablesOf(game, (channel) => channelOffAirReason(game, channel) === null), [game]);
-  const RISER = riserOf(useContext(Shape));
-  const to = (end: 'antenna' | 'dish') => worst(all.filter((c) => c.to === end || (end === 'antenna' && c.to === 'mcr')).map((c) => c.status));
-  const ends = [['antenna', antenna, to('antenna')], ['dish', dish, ownsTech(game, 'satelliteUplink') ? to('dish') : null]] as const;
+const key = (l: ChainLink) => `${l.from}>${l.to}`;
+
+/** The button over a cable that was clicked in the office: it takes the cable away. */
+function RemoveButton({ at, link, draw, done }: { at: [number, number]; link: ChainLink; draw: CableDraw; done: () => void }) {
+  return (
+    <Html position={[at[0], 0.7, at[1]]} center zIndexRange={[6, 0]}>
+      <div className="o3-plug-wrap" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className="o3-connect"
+          data-sound="none"
+          onClick={() => {
+            draw.onRemove(link.from, link.to);
+            done();
+          }}
+          onKeyDown={(e) => e.key === 'Escape' && done()}
+        >
+          Remove cable
+        </button>
+      </div>
+    </Html>
+  );
+}
+
+/** What a point is called, for the label of its plug: the unit, and the room it is in. */
+function pointLabel(game: GameState, point: ChainPoint): string {
+  const kind = { camera: 'Camera', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' }[point.kind];
+  return point.room ? `${kind} in ${roomName(game, point.room)}` : kind;
+}
+
+/** The round plug above a piece, that you click to start a cable, and again to end it: it lights up where the cable may go, and dims where it may not. */
+function PlugButton({ id, at, label, draw, y = 1.5 }: { id: string; at: [number, number]; label: string; draw: CableDraw; y?: number }) {
+  const picked = draw.picked === id;
+  const role = picked ? 'picked' : draw.allowed ? (draw.allowed.has(id) ? 'ok' : 'dim') : '';
+  const note = draw.message?.at === id ? draw.message.text : null;
+  return (
+    <Html position={[at[0], y, at[1]]} center zIndexRange={[6, 0]}>
+      <div className="o3-plug-wrap" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+        <button type="button" className={`o3-plug ${role}`} data-sound="none" aria-label={label} aria-pressed={picked} title={label} onClick={() => draw.onPlug(id)} />
+        {note && (
+          <span className="o3-plug-note" role="status">
+            {note}
+          </span>
+        )}
+      </div>
+    </Html>
+  );
+}
+
+/** A cable that stops short, with a yellow plug at its end. */
+function LooseEnd({ at, materials }: { at: [number, number]; materials: Materials }) {
+  const end: [number, number] = [at[0] + 0.55, at[1] + 0.2];
   return (
     <group>
-      {ends.map(([end, [x, z], status]) => {
-        if (!status) return null;
-        const material = cableMaterial(materials, status);
+      <CableRun from={at} to={end} y={0.14} thick={0.07} material={materials.metalMid} />
+      <mesh position={[end[0] + 0.1, 0.14, end[1]]} material={materials.warn}>
+        <boxGeometry args={[0.2, 0.14, 0.14]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** The loose cable of a studio that is not connected: a coil on the floor at its door, with a yellow plug. */
+function LooseCoil({ at, materials }: { at: [number, number]; materials: Materials }) {
+  return (
+    <group position={[at[0], 0.08, at[1]]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} material={materials.metalMid}>
+        <torusGeometry args={[0.24, 0.05, 6, 20]} />
+      </mesh>
+      <mesh position={[0.32, 0, 0.1]} material={materials.warn}>
+        <boxGeometry args={[0.2, 0.14, 0.14]} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * The cables on the roof (0.16.0): up the shaft beside the stairs and across to the antenna, and to the dish once there is one. A line that is not
+ * drawn ends in a loose cable with a yellow plug (#548).
+ */
+function RoofCables({ game, materials, antenna, dish, draw }: { game: GameState; materials: Materials; antenna: [number, number]; dish: [number, number]; draw?: CableDraw }) {
+  const chain = useMemo(() => cableChain(game, (channel) => channelOffAirReason(game, channel) === null), [game]);
+  const RISER = riserOf(useContext(Shape));
+  const [cut, setCut] = useState<string | null>(null);
+  const ends =[['antenna', antenna], ['dish', dish]] as const;
+  return (
+    <group>
+      {ends.map(([end, [x, z]]) => {
+        const point = chain.points.find((p) => p.id === end);
+        if (!point) return null;
+        const link = chain.links.find((l) => l.to === end && l.drawn);
+        const material = link ? cableMaterial(materials, link.status) : null;
         return (
           <group key={end}>
-            <mesh position={[RISER.x, 0.4, RISER.z]} material={material}>
-              <boxGeometry args={[0.24, 0.8, 0.24]} />
-            </mesh>
-            <CableRun from={[RISER.x, RISER.z]} to={[RISER.x, z + 0.9]} y={0.18} material={material} />
-            <CableRun from={[RISER.x, z + 0.9]} to={[x, z + 0.9]} y={0.18} material={material} />
-            <CableRun from={[x, z + 0.9]} to={[x, z]} y={0.18} material={material} />
+            {link && material && (
+              <>
+                <mesh position={[RISER.x, 0.4, RISER.z]} material={material}>
+                  <boxGeometry args={[0.24, 0.8, 0.24]} />
+                </mesh>
+                {([[[RISER.x, RISER.z], [RISER.x, z + 0.9]], [[RISER.x, z + 0.9], [x, z + 0.9]], [[x, z + 0.9], [x, z]]] as [number, number][][]).map(([a, b], k) => (
+                  <CableRun key={k} from={a!} to={b!} y={0.18} thick={cut === end ? 0.18 : 0.1} material={material} onClick={draw && (() => setCut(end))} />
+                ))}
+                {draw && cut === end && <RemoveButton at={[x, z + 0.9]} link={link} draw={draw} done={() => setCut(null)} />}
+              </>
+            )}
+            {!link && <LooseEnd at={[x, z + 0.9]} materials={materials} />}
+            {draw && <PlugButton id={end} at={[x, z]} label={pointLabel(game, point)} draw={draw} y={2.4} />}
           </group>
         );
       })}
@@ -220,14 +410,14 @@ export function RoofSlab({ building, materials }: { building: Building; material
  * company broadcasts from. Once the satellite uplink is researched a dish stands
  * beside it. It is there to look at: nothing on it is bought or placed.
  */
-export function Roof({ game, still, materials, cables }: { game: GameState; still: boolean; materials: Materials; cables?: boolean }) {
+export function Roof({ game, still, materials, cables, cableDraw }: { game: GameState; still: boolean; materials: Materials; cables?: boolean; cableDraw?: CableDraw }) {
   const building = useContext(Shape);
   const { stairs, lifts } = coreOf(building);
   const { point } = coreFrame(building);
   /** The door onto the roof is in the side of the stairs' housing that faces the hall. */
   const roofDoor = point(1.5, CORE.stairs.h + 0.01);
   const label = point(1.2, CORE.entry.y + 0.5);
-  useRedraw([game.techs, materials]);
+  useRedraw([game.techs, materials, cables, cableDraw?.picked, cableDraw?.message]);
   const pad = useMemo(() => helipadSpot(building), [building]);
   // The Building Kit's plain wall (#305), a low edge all the way round.
   const edge = useMemo(() => wallPieces(building, { plain: true, shut: true }), [building]);
@@ -270,7 +460,7 @@ export function Roof({ game, still, materials, cables }: { game: GameState; stil
       {pad && game.helicopter && <Helicopter game={game} still={still} materials={materials} pad={pad} />}
       {parts('antenna', ROOF_ASSETS.antenna, [building.w - 4, ANTENNA_Z])}
       {ownsTech(game, 'satelliteUplink') && parts('dish', ROOF_ASSETS.dish, [building.w - 10, DISH_Z])}
-      {cables && <RoofCables game={game} materials={materials} antenna={[building.w - 4, ANTENNA_Z]} dish={[building.w - 10, DISH_Z]} />}
+      {cables && <RoofCables game={game} materials={materials} antenna={[building.w - 4, ANTENNA_Z]} dish={[building.w - 10, DISH_Z]} draw={cableDraw} />}
       <Html position={[label.x, 0.05, label.z]} center className="o3-corridor" zIndexRange={[4, 0]}>
         {game.companyName.toUpperCase()} · ROOF
       </Html>

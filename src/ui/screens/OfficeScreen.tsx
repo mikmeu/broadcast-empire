@@ -14,6 +14,7 @@ import { placeSound } from '../../audio/sounds';
 import { floorLabel, stepFloor, useOfficeView } from '../officeView';
 import { useGame, useGameStore } from '../store';
 import { clock } from '../useGameLoop';
+import { useCableDraw } from '../useCableDraw';
 import { BuildPanel, withRect } from './office/BuildPanel';
 import { BuildTray } from './office/BuildTray';
 import { buildDrawing } from './office/buildDrawing';
@@ -67,6 +68,19 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
   const covered = useGameStore((s) => s.atHome || s.ceremony !== undefined);
   const beat = useBeat(game.day);
   const pace = useGameStore((s) => s.speed);
+  // Drawing cables here while the Cables window is open (#548): the picked plug is the store's, so the window shares it, and Escape cancels it.
+  const { draft: cableDraw } = useCableDraw();
+  const setCablePick = useGameStore((s) => s.setCablePick);
+  const picking = cables && cableDraw.picked !== null;
+  useEffect(() => {
+    if (!cables) setCablePick(null);
+  }, [cables, setCablePick]);
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !isTextField(e.target as HTMLElement | null) && setCablePick(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picking, setCablePick]);
 
   // Escape cancels what is going on: placing, moving or drawing, or else the selected piece. R turns what is
   // being placed or moved, or else the selected piece. I stores the selected piece (not while placing, moving or drawing).
@@ -222,6 +236,7 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
           onDrawRect={(rect) => drawing && draw(withRect(game, floor, drawing, rect))}
           onDrawDoor={(door) => drawing && draw({ ...drawing, door })}
           cables={cables}
+          cableDraw={cables ? cableDraw : undefined}
         />
       </Suspense>
 

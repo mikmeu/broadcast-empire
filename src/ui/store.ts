@@ -98,6 +98,9 @@ interface GameStore {
   ceremony: Ceremony | undefined;
   /** Settings of this player; see persistence/settings.ts. */
   settings: Settings;
+  /** The point of the cables a line is being drawn from (#548): picked in the office or in the Cables window, finished in either. Not saved. */
+  cablePick: string | null;
+  setCablePick(id: string | null): void;
 
   boot(): Promise<void>;
   refreshSaves(): Promise<void>;
@@ -198,6 +201,8 @@ export const useGameStore = create<GameStore>()((setState, getState) => {
     celebration: undefined,
     ceremony: undefined,
     settings: readSettings(),
+    cablePick: null,
+    setCablePick: (id) => setState({ cablePick: id }),
 
     async boot() {
       await modsFolder();
