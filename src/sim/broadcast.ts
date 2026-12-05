@@ -4,6 +4,7 @@ import {
   ACTIVE_REGIONS,
   BASELINE_APPEAL,
   BREAKING,
+  CALLS,
   EXTRA_PRODUCER,
   FAME_APPEAL,
   JURY_FAME_WEIGHT,
@@ -41,7 +42,7 @@ import { getGenre, hasHost, hasSignature, lawsuitSource, type Genre, type GenreG
 import { furnitureSpec, type FurnitureType } from '../config/office';
 import { roomBoostAmount } from './boosts';
 import { AUDIENCES, SLOTS, type AudienceId, type Medium, type RegionId } from '../config/world';
-import { activeRights, hasRecords, isLicensed, libraryCapacity, pickTitles, playsRecords, titleQuality } from './content';
+import { activeRights, hasRecords, isLicensed, libraryCapacity, pickTitles, recordsOf, titleQuality } from './content';
 import { promotionFor } from './marketing';
 import { adAppeal, adDemand, adIncome, adSold, averageReputation } from './adMinutes';
 import { toCalendarDate } from './calendar';
@@ -52,7 +53,7 @@ import { eventBroadcastLift } from './eventBroadcast';
 import { crewRates, shiftOf, vanAppeal } from './newsVans';
 import { weatherAppeal, weatherPairs } from './weather';
 import { helicopterAppeal } from './helicopter';
-import { callCapacity, callInAppeal, callInShare, dayCalls, takesCallIns, takesVotes, votesWanted, votingOpen } from './calls';
+import { callCapacity, callInAppeal, callInShare, dayCalls, letterRoom, requestAppeal, requestShare, takesCallIns, takesVotes, votesWanted, votingOpen } from './calls';
 import { rivalStrength } from './generate';
 import { equipmentLevel, techMultiplier } from './tech';
 import { borrowedDesks, controlRoomOf, employeesWithDesk, findRoom, isBroken, isFurnished, isStudioReady, isTvStudio, studioKit, type Desks } from './office';
@@ -73,9 +74,9 @@ export function hostSkill(host: Pick<Employee, 'skill' | 'specialties' | 'away'>
   return (skillAtWork(host) / 100) * (fitsGenre(host, genre) ? 1 : OFF_SPECIALTY_SKILL);
 }
 
-/** Whether a genre is one of a host's specialties; a game show specialist counts in full on a talent show (0.23.0, #405). */
+/** Whether a genre is one of a host's specialties; a game show specialist counts in full on a talent show (0.23.0, #405), a Top 40 specialist on a hit list (#585). */
 export const fitsGenre = (host: Pick<Employee, 'specialties'>, genre: GenreId): boolean =>
-  host.specialties.includes(genre) || (genre === 'talentShow' && host.specialties.includes('gameShow'));
+  host.specialties.includes(genre) || (genre === 'talentShow' && host.specialties.includes('gameShow')) || (genre === 'hitList' && host.specialties.includes('top40'));
 
 /** Whether a person sits on a show's jury (0.23.0, #405). */
 export const onJury = (show: Pick<Show, 'jury'>, personId: Id): boolean => show.jury?.includes(personId) ?? false;
@@ -425,7 +426,12 @@ export function showQuality(state: GameState, show: Show, desked = employeesWith
   else if (missingSet(state, show)) problems.push(`Its studio has no ${furnitureSpec(missingSet(state, show)!).name.toLowerCase()}`);
   else if (breakdown.studio === 0) problems.push(studioUnplugged(state, show) ? 'Its studio is not connected to master control: draw the cables in Cables' : 'Studio is missing equipment');
   // A music show plays records: without that genre's collection in the library it has nothing to play (0.18.0).
-  if (playsRecords(show.genre) && !hasRecords(state, show.genre)) problems.push(`No ${genre.name} records in the library`);
+  const records = recordsOf(show.genre);
+  if (records && !hasRecords(state, records)) problems.push(`No ${getGenre(records).name} records in the library`);
+  // A hit list needs someone to take its requests: an agent at a call desk, or a clerk at a sorting case (0.25.0, #585).
+  if (show.genre === 'hitList' && !state.employees.some((e) => (e.role === 'callAgent' || e.role === 'clerk') && desked.has(e.id))) {
+    problems.push('No one takes the requests: put a clerk in a post room or an agent in a call centre');
+  }
 
   const quality =
     problems.length > 0
@@ -581,6 +587,13 @@ export function callInSlots(state: GameState, desked: Desks): number {
     .reduce((sum, c) => sum + c.schedule.filter((id) => takesCallIns(state.shows.find((s) => s.id === id)?.genre ?? '')).length, 0);
 }
 
+/** How many hit lists are on the air today across the player's radio channels (0.25.0, #585). */
+export function requestSlots(state: GameState, desked: Desks): number {
+  return state.channels
+    .filter((c) => c.medium === 'radio' && channelOffAirReason(state, c, desked) === null)
+    .reduce((sum, c) => sum + c.schedule.filter((id) => state.shows.find((s) => s.id === id)?.genre === 'hitList').length, 0);
+}
+
 /** The slot of a channel with the most people tuned in across its regions, the earliest on a tie (0.24.0, #518, #559). */
 export function bestSlotOf(state: GameState, channel: Channel): number {
   const regionIds = channelRegions(state, channel.id);
@@ -613,6 +626,8 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
   const scheduled = specialization === 'Music' && channel.medium === 'radio' ? 1 + (scheduledChannels(state, desked).get(channel.id)?.bonus ?? 0) : 1;
   // Listeners who get through to a call agent make a talk show better (0.20.0; see sim/calls.ts).
   const callIns = callInAppeal(callInShare(callCapacity(state, desked), callInSlots(state, desked)));
+  // A hit list is more appealing the more of its requests are answered: agents with what the call-ins leave, and clerks with what the letters leave (0.25.0, #585).
+  const requests = requestAppeal(requestShare(Math.max(0, callCapacity(state, desked) - callInSlots(state, desked) * CALLS.callIn) + letterRoom(state, desked), requestSlots(state, desked)));
   // A news van with a journalist makes the news shows of its shift more appealing (0.20.0; see sim/newsVans.ts).
   const vans = crewRates(state, desked);
   // A weather studio next to a news studio, with a meteorologist at its desk, lifts the news made there (0.22.0; see sim/weather.ts).
@@ -675,7 +690,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         // A temp at the microphone brings no fame (0.20.0).
         fame: showFame(state, show),
         freshness: title ? title.freshness : show.freshness,
-        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
+        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * (show.genre === 'hitList' ? requests : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
         promotedIds: [channel.id, show.id],
         cpmMultiplier: contract?.cpmMultiplier ?? 1,
         ...(contract?.length === 'long' && { premiumCap: contract.minListeners * SPONSOR_TERMS.length.premiumCap }),
@@ -885,7 +900,7 @@ export function simulateDay(state: GameState): DayResult {
   const capacity = callCapacity(state, desked);
   const voting = capacity > 0 && votingOpen(state) ? results.flatMap((r) => (r.isPlayer ? r.slots : [])).filter((s) => s.showId && !s.titleId && takesVotes(state.shows.find((x) => x.id === s.showId)?.genre ?? '')) : [];
   const wanted = voting.map((s) => votesWanted(s.listeners));
-  const calls = dayCalls(capacity, callInSlots(state, desked), wanted);
+  const calls = dayCalls(capacity, callInSlots(state, desked), wanted, requestSlots(state, desked), letterRoom(state, desked));
   if (calls && calls.votes.wanted > 0) {
     const answered = calls.votes.answered / calls.votes.wanted;
     voting.forEach((slot, i) => {

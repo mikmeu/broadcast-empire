@@ -79,7 +79,8 @@ export const PERSONALITIES: Record<Personality, PersonalitySpec> = {
   },
   youth: {
     label: 'Youth and music',
-    channels: [{ schedule: ['top40', 'top40', 'rock', 'rock', 'top40'] }],
+    // One of its Top 40 shows is a hit list (0.25.0, #585): it draws as the Top 40 does, and a channel has one.
+    channels: [{ schedule: ['top40', 'hitList', 'rock', 'rock', 'top40'] }],
     tv: { launchYear: 1979, schedule: ['kids', 'series', 'sitcom', 'movies', 'movies'] },
     quality: { min: 0.65, max: 0.85 },
     hostFame: { min: 40, max: 70 },

@@ -145,6 +145,7 @@ import {
   LIFE,
   RECRUITING,
   POST,
+  REQUESTS,
   MEETINGS,
   STRIKES,
   DRESSING,
@@ -874,13 +875,13 @@ export const GAME_ARTICLES = {
                 ['Technician', 'Repairs worn equipment ([[upkeep]]).', `${euro(SALARY.technician.min)}–${euro(SALARY.technician.max)}`, String(CANDIDATE_POOL.technician)],
                 ['Maintenance', 'Fixes the lighting and the heating ([[upkeep]]).', `${euro(SALARY.maintenance.min)}–${euro(SALARY.maintenance.max)}`, String(CANDIDATE_POOL.maintenance)],
                 ['Cook', 'Cooks hot meals in the canteen ([[morale]]).', `${euro(SALARY.cook.min)}–${euro(SALARY.cook.max)}`, String(COOK_CANDIDATES)],
-                ['Post room clerk', 'Sorts the post ([[morale]]) and, with the time left, the goods of the gift shop ([[money]]).', `${euro(SALARY.clerk.min)}–${euro(SALARY.clerk.max)}`, String(CLERK_CANDIDATES)],
+                ['Post room clerk', 'Sorts the post ([[morale]]) and, with the time left, the hit list’s requests ([[call-centre]]) and the goods of the gift shop ([[money]]).', `${euro(SALARY.clerk.min)}–${euro(SALARY.clerk.max)}`, String(CLERK_CANDIDATES)],
                 ['Guard', 'Keeps the fans away from the famous hosts ([[hosts]]).', `${euro(SALARY.guard.min)}–${euro(SALARY.guard.max)}`, String(GUARD_CANDIDATES)],
                 ['Talent manager', 'Gives courses in the workshop and runs the talent programme (below).', `${euro(SALARY.talentManager.min)}–${euro(SALARY.talentManager.max)}`, String(TALENT_MANAGER_CANDIDATES)],
                 ['Recruiter', 'Brings better people into the pool, and finds a host in the place of one who leaves.', `${euro(SALARY.recruiter.min)}–${euro(SALARY.recruiter.max)}`, String(RECRUITER_CANDIDATES)],
                 ['Lawyer', 'Lowers the chance of losing a [[lawsuits|lawsuit]] and what it costs to settle one.', `${euro(SALARY.lawyer.min)}–${euro(SALARY.lawyer.max)}`, String(LAWYER_CANDIDATES)],
                 ['Psychologist', 'Makes a reality show less likely to be sued for an injury, and coaches a host who is unsafe to work with ([[lawsuits]]).', `${euro(SALARY.psychologist.min)}–${euro(SALARY.psychologist.max)}`, String(PSYCHOLOGIST_CANDIDATES)],
-                ['Call agent', 'Answers the phone in the call centre: call-ins, paid votes and mail orders ([[call-centre]]).', `${euro(SALARY.callAgent.min)}–${euro(SALARY.callAgent.max)}`, String(CALL_AGENT_CANDIDATES)],
+                ['Call agent', 'Answers the phone in the call centre: call-ins, hit list requests, paid votes and mail orders ([[call-centre]]).', `${euro(SALARY.callAgent.min)}–${euro(SALARY.callAgent.max)}`, String(CALL_AGENT_CANDIDATES)],
                 ['Journalist', 'Crews a news van, so that the news shows of its shift draw more ([[news-van]]).', `${euro(SALARY.journalist.min)}–${euro(SALARY.journalist.max)}`, String(JOURNALIST_CANDIDATES)],
                 ['Meteorologist', 'Presents the weather at a weather desk, so that the news made in the studio next door draws more ([[weather-studio]]).', `${euro(SALARY.meteorologist.min)}–${euro(SALARY.meteorologist.max)}`, String(METEOROLOGIST_CANDIDATES)],
               ],
@@ -1538,7 +1539,13 @@ export const GAME_ARTICLES = {
       {
         body: [
           `A **call centre** is a room with **call desks** (${euro(FURNITURE.callDesk.cost)}), one for each **call agent** you hire ([[staff]]). A call agent of average skill answers about ${CALLS.each} calls a day; a weaker or unhappy one answers fewer ([[morale]]). They belong to the support staff. The room’s panel on the Office screen shows yesterday’s calls.`,
-          'The agents answer the calls in turn: first the call-ins, then the votes, and with whatever time is left, the mail orders. A call centre that is short loses votes first, never call-ins.',
+          'The agents answer the calls in turn: first the call-ins, then the hit list’s requests, then the votes, and with whatever time is left, the mail orders. A call centre that is short loses votes first, never call-ins.',
+        ],
+      },
+      {
+        heading: 'Hit list requests',
+        body: [
+          `Each ${getGenre('hitList').name.toLowerCase()} on the air brings ${REQUESTS.perShow} requests a day for the tracks listeners want to hear. The agents answer them after the call-ins. The clerks of a post room answer the rest by letter, with the time the staff’s post leaves over: ${REQUESTS.perStaff} requests for each person’s worth of it, so a clerk takes about as many as an agent. The goods of the gift shop come after them ([[money]]). A hit list whose requests are all answered is ${percent(REQUESTS.bonus - 1)} more appealing, and its fans grow ${REQUESTS.fans} times as fast, in proportion to the share answered. Without any agent or clerk at their desks the show can’t be made ([[genres]]).`,
         ],
       },
       {
@@ -1654,7 +1661,13 @@ export const GAME_ARTICLES = {
           'A show’s genre decides which studio it needs, how many producers, and how much each [[audiences|audience]] cares for it: **High** counts in full, **Medium** for 60% and **Low** for 25%. “From” is the year the genre exists; some also need [[research]] before you can make them.',
         ],
       },
-      { heading: 'Radio', body: [{ table: { head: genreHead, rows: genreRows('radio') } }] },
+      {
+        heading: 'Radio',
+        body: [
+          { table: { head: genreHead, rows: genreRows('radio') } },
+          `${getGenre('hitList').name} plays the charts, so it needs the Top 40 records, and a channel can air only one. Listeners send in ${REQUESTS.perShow} requests a day, by phone to the call centre or by letter to the post room: the more are answered, the more appealing the show is, up to ${percent(REQUESTS.bonus - 1)}, and the faster its fans grow ([[call-centre]]). With no call agent and no clerk at their desks it can’t be made, and a rerun airs.`,
+        ],
+      },
       {
         heading: 'Television',
         body: [
@@ -2269,6 +2282,7 @@ export const GAME_ARTICLES = {
               rows: Object.values(THEME_WEEKS).map((w) => [w.name, `×${w.lift}`, w.shows, euro(w.costPerRegion), `+${Math.round(w.reputation * 100)}`]),
             },
           },
+          'A hit list show (the genre) is a music show like any other: it gets the lift of the hit list week, and nothing more.',
           'The cost is paid when you book. A week that has not started yet can be cancelled for the full price back. The costs are the same on every difficulty.',
         ],
       },

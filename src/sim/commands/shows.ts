@@ -17,7 +17,7 @@ import { employeesWithDesk, findRoom } from '../office';
 import { endMakegoodsOf, exclusivityRefusal, settleContract } from '../sales';
 import { heldBlocker } from '../staff';
 import { genreAvailable } from '../tech';
-import { newId, type GameState, type Id, type Show, type Tone } from '../state';
+import { newId, type Channel, type GameState, type Id, type Show, type Tone } from '../state';
 import { type ActionResult, act, fail, pay } from './core';
 
 export interface ShowInput {
@@ -142,6 +142,14 @@ export function slotConflict(draft: GameState, show: Show): string | null {
   return null;
 }
 
+/** A channel airs one show of a genre that allows only one (0.25.0, #585): refuses `show` on `channel` while another show of its genre is scheduled there. */
+export function genreLimitConflict(draft: GameState, channel: Channel, show: Show): string | null {
+  const genre = getGenre(show.genre);
+  if (!genre.onePerChannel) return null;
+  const other = channel.schedule.map((id) => draft.shows.find((s) => s.id === id)).find((s) => s && s.id !== show.id && s.genre === show.genre);
+  return other ? `This station already has a ${genre.name.toLowerCase()}: “${other.name}”.` : null;
+}
+
 export function createShow(state: GameState, showInput: ShowInput): ActionResult {
   const input = normalize(showInput);
   return act(state, (draft) => {
@@ -171,6 +179,7 @@ export function updateShow(state: GameState, showId: Id, showInput: ShowInput): 
     if (input.genre !== show.genre && saleOf(draft, showId)) return fail(saleRefusal(draft, showId)!);
     const error = staffingError(draft, input, showId);
     if (error) return fail(error);
+    const wasGenre = show.genre;
     // Changing the kind of show makes it a new show for the audience.
     const { format: _format, ...rest } = input;
     // Whoever is new on the show has new work; so has everyone on it when its genre changes.
@@ -189,6 +198,13 @@ export function updateShow(state: GameState, showId: Id, showInput: ShowInput): 
     Object.assign(show, { ...rest, name, tone: input.tone ?? show.tone });
     const conflict = slotConflict(draft, show);
     if (conflict) return fail(conflict);
+    // A show that becomes a hit list may not join another one on its station.
+    if (input.genre !== wasGenre) {
+      for (const channel of draft.channels.filter((c) => c.schedule.includes(showId))) {
+        const limit = genreLimitConflict(draft, channel, show);
+        if (limit) return fail(limit);
+      }
+    }
   });
 }
 
@@ -296,6 +312,8 @@ export function scheduleShow(state: GameState, channelId: Id, slot: number, show
     if (getGenre(show.genre).medium !== channel.medium) return fail('That show is for a different medium.');
     if (saleOf(draft, showId)) return fail(saleRefusal(draft, showId)!);
     if (!canAirIn(getGenre(show.genre), slot)) return fail(`The ${getGenre(show.genre).name.toLowerCase()} can only go in the morning slot.`);
+    const limit = genreLimitConflict(draft, channel, show);
+    if (limit) return fail(limit);
     // A sponsor that is exclusive, or has an exclusive rival, can't be moved onto that rival's channel (0.21.0, #361).
     const contract = draft.contracts.find((c) => c.showId === showId);
     const rival = contract && exclusivityRefusal(draft, contract.sponsor, contract.exclusive, showId, channel);

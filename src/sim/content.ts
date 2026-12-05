@@ -31,6 +31,9 @@ export function libraryCapacity(state: GameState): number {
 /** Whether a genre's shows play records, so that they need a collection in the library (0.18.0). */
 export const playsRecords = (genre: GenreId) => ROYALTIES.genres.includes(genre);
 
+/** The genre whose record collection a show of this genre plays, or null if it plays none: a hit list plays the Top 40 records (0.25.0, #585). */
+export const recordsOf = (genre: GenreId): GenreId | null => ROYALTIES.plays[genre] ?? (playsRecords(genre) ? genre : null);
+
 /** Whether the library holds the record collection of a genre. */
 export const hasRecords = (state: GameState, genre: GenreId) => state.records.includes(genre);
 

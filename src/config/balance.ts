@@ -834,14 +834,19 @@ export type BoostLimit = keyof typeof BOOSTS;
  * tipped the Capital radio guard (bots.oneChannel.long.test.ts, seed 1, ten years): each
  * point of share is about €30k there, so it is 1.5%.
  */
-export const ROYALTIES = { share: 0.015, genres: ['top40', 'rock', 'classical'] as readonly string[] };
+export const ROYALTIES = {
+  share: 0.015,
+  genres: ['top40', 'rock', 'classical'] as readonly string[],
+  /** Shows of these genres play another genre's records, and pay its royalties: the hit list plays the charts (0.25.0, #585). */
+  plays: { hitList: 'top40' } as Readonly<Record<string, GenreId>>,
+};
 
 /**
  * Phone lines (0.20.0). Call agents at call desks in a call centre each answer `each` calls a day (× SUPPORT,
  * like a clerk). Listeners phone in to the radio shows of `callInGenres`, `callIn` calls a day each; a show whose
  * calls are answered is `callInBonus` times as appealing (in proportion to the share answered). These are free;
  * the agents come with "Phone-in lines" (phoneIns). With "Premium-rate lines" (premiumLines) viewers of a game show or reality show vote:
- * `share` of the viewers call, each call paying `price`. Calls are taken in that order: call-ins, votes, mail.
+ * `share` of the viewers call, each call paying `price`. Calls are taken in that order: call-ins, requests (see REQUESTS), votes, mail.
  * Only the votes answered pay. A day on which more than `overload` of the votes go unanswered, the authority may
  * get a complaint of the rule "votes", with chance `scandalChance`. Mail orders: the agents left over take
  * orders for the merchandise, which sells `lift` more for every `each` calls of spare capacity, up to `max`.
@@ -849,6 +854,13 @@ export const ROYALTIES = { share: 0.015, genres: ['top40', 'rock', 'classical'] 
 export const CALLS = { each: 300, callIn: 100, callInBonus: 1.08, callInGenres: ['talk', 'sportsCommentary', 'morningShow'] as readonly GenreId[] };
 export const VOTES = { share: 0.002, price: 0.5, overload: 0.5, scandalChance: 0.02, genres: ['gameShow', 'talentShow', 'reality'] as readonly GenreId[] };
 export const MAIL = { lift: 0.05, max: 0.25 };
+/**
+ * Requests (0.25.0, #585). Each hit list on the air brings `perShow` requests a day, by phone or by letter. Agents answer them after
+ * the call-ins and before the votes; the clerks of the post room, with the time the staff's letters leave over and before the goods,
+ * answer the rest, `perStaff` requests for each person's worth of that time (a clerk about as many as an agent). A hit list with all its
+ * requests answered is `bonus` times as appealing and its fans grow `fans` times as fast, in proportion to the share answered.
+ */
+export const REQUESTS = { perShow: 100, bonus: 1.15, fans: 1.5, perStaff: 7.5 };
 
 /**
  * News vans (0.20.0). A van costs `price` once and is sent out on a shift: the day (the morning, lunch and afternoon
@@ -929,6 +941,7 @@ export const MERCH_KINDS: Readonly<Record<MerchKind, { name: string; group: Merc
 /** What each genre's shows sell (the channel's mug and the host's T-shirt are not here). A genre not listed, and any bought title, sells nothing of its own. */
 export const MERCH_BY_GENRE: Readonly<Partial<Record<GenreId, readonly MerchKind[]>>> = {
   top40: ['mixtape'],
+  hitList: ['mixtape'],
   rock: ['mixtape'],
   classical: ['mixtape'],
   radioDrama: ['seasonTape', 'boxSet'],
@@ -973,7 +986,7 @@ export const MERCH = {
   base: 16,
   listeners: { per: 20_000, cap: 400_000, floor: 0.15 },
   /** How devoted the fans of a genre are, so how much they buy; else `devotionOther`. */
-  devotion: { kids: 1.2, sitcom: 1, soap: 1, rock: 1, talk: 0.7, top40: 0.4, morningShow: 0.3, news: 0.2, tvNews: 0.2 } as Readonly<Record<string, number>>,
+  devotion: { kids: 1.2, sitcom: 1, soap: 1, rock: 1, talk: 0.7, top40: 0.4, hitList: 0.5, morningShow: 0.3, news: 0.2, tvNews: 0.2 } as Readonly<Record<string, number>>,
   devotionOther: 0.5,
   /** A day on air moves the fans this part of the way to the quality; a day off air loses `fade`. */
   grow: 1 / 120,

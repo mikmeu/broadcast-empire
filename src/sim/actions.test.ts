@@ -175,6 +175,35 @@ describe('channels and shows', () => {
   });
 });
 
+describe('the hit list, one to a station (#585)', () => {
+  it('refuses a second hit list on a channel, and a show that would become one', () => {
+    const s = station();
+    const first = scheduled(s, 1);
+    const second = scheduled(s, 2);
+    expect(first.genre).toBe('top40');
+    expect(second.genre).toBe('top40');
+    const one = ok(updateShow(s, first.id, { ...inputOf(first), genre: 'hitList' }));
+    expect(one.shows.find((x) => x.id === first.id)!.genre).toBe('hitList');
+    expect(error(updateShow(one, second.id, { ...inputOf(second), genre: 'hitList' }))).toMatch(/already has a hit list: “.+”/);
+    expect(one.shows.find((x) => x.id === second.id)!.genre).toBe('top40');
+    // The same hit list may move to another slot.
+    expect(ok(scheduleShow(one, one.channels[0]!.id, 3, first.id)).channels[0]!.schedule[3]).toBe(first.id);
+  });
+
+  it('refuses to schedule a hit list on a channel that has one, and allows one on each channel', () => {
+    let s = ok(updateShow(station(), scheduled(station(), 1).id, { ...inputOf(scheduled(station(), 1)), genre: 'hitList' }));
+    const hit = scheduled(s, 1);
+    const other = structuredClone(s.channels[0]!);
+    other.id = 'ch-other';
+    other.schedule = s.channels[0]!.schedule.map(() => null);
+    s = { ...s, channels: [...s.channels, other] };
+    s.shows = [...s.shows, { ...structuredClone(hit), id: 'hit2', name: 'Second hits', hostId: null, studioId: null }];
+    // On the channel with a hit list, a second is refused; on the other channel, a hit list may go.
+    expect(error(scheduleShow(s, s.channels[0]!.id, 4, 'hit2'))).toMatch(/already has a hit list/);
+    expect(ok(scheduleShow(s, 'ch-other', 0, 'hit2')).channels[1]!.schedule[0]).toBe('hit2');
+  });
+});
+
 describe('editing shows and channels', () => {
   it('cancelling a show also takes it off the schedule', () => {
     const s = station();

@@ -16,7 +16,7 @@ import { isMusicStation, scheduledChannels } from '../../../sim/broadcast';
 import { channelTeamText } from '../../../sim/morale';
 import { TEAMS, TEAM_IDS, notWorking } from '../../../sim/teams';
 import { workshops } from '../../../sim/staff';
-import { votingOpen } from '../../../sim/calls';
+import { requestAppeal, votingOpen } from '../../../sim/calls';
 import { Tag } from '../../components';
 import { formatPercent } from '../../format';
 import { OTHER_PLACES, ROLE_TITLES } from './people';
@@ -76,9 +76,12 @@ export function postText(game: GameState): string {
   const sorted = postSorted(game, desked);
   // Goods of the gift shop wait here too (0.24.0, #523).
   const waiting = unsortedUnits(game) + parcelsToSort(game);
-  const goods = waiting > 0 ? ` ${Math.round(waiting)} units of goods and parcels wait to be sorted: the clerks sort them with the time the letters leave over (${Math.round(sortCapacity(game, desked))} a day).` : '';
-  if (sorted === 0) return `Nobody sorts it: a clerk at a sorting case sorts the post of ${POST.staffEach} staff (+${POST.morale} morale), and fan mail makes the hosts famous faster.${goods}`;
-  return `Sorted for ${Math.min(game.employees.length, Math.floor(sorted))} of ${game.employees.length} staff (+${POST.morale} morale). Fan mail makes the hosts famous ${POST.fameGrowth} times as fast.${goods}`;
+  const goods = waiting > 0 ? ` ${Math.round(waiting)} units of goods and parcels wait to be sorted: the clerks sort them with the time the letters leave over (${Math.round(sortCapacity(game, desked, game.lastDay?.calls))} a day).` : '';
+  // The hit list's requests that came by letter, answered with what the staff's post leaves (0.25.0, #585).
+  const requests = game.lastDay?.calls?.requests;
+  const asked = requests ? ` Requests for the hit list: ${Math.round(requests.answered).toLocaleString('en-IE')} of ${Math.round(requests.wanted).toLocaleString('en-IE')} answered in all (+${Math.round((requestAppeal(requests.answered / requests.wanted) - 1) * 100)}% appeal), ${Math.round(requests.letters).toLocaleString('en-IE')} of them by letter.` : '';
+  if (sorted === 0) return `Nobody sorts it: a clerk at a sorting case sorts the post of ${POST.staffEach} staff (+${POST.morale} morale), and fan mail makes the hosts famous faster.${goods}${asked}`;
+  return `Sorted for ${Math.min(game.employees.length, Math.floor(sorted))} of ${game.employees.length} staff (+${POST.morale} morale). Fan mail makes the hosts famous ${POST.fameGrowth} times as fast.${goods}${asked}`;
 }
 
 /** The calls the agents took yesterday: call-ins, votes and mail orders (0.20.0). */
@@ -92,6 +95,7 @@ export function callsText(game: GameState): string {
   const count = (n: number) => Math.round(n).toLocaleString('en-IE');
   const parts = [
     calls.callIns.wanted > 0 ? `call-ins ${count(calls.callIns.answered)} of ${count(calls.callIns.wanted)} answered` : 'no talk show on the air to phone in to',
+    ...(calls.requests ? [`hit list requests ${count(calls.requests.answered - calls.requests.letters)} of ${count(calls.requests.wanted)} answered by phone`] : []),
     open ? (calls.votes.wanted > 0 ? `votes ${count(calls.votes.answered)} of ${count(calls.votes.wanted)} answered` : 'no votes: no game show or reality show on the air') : 'paid votes come with “Premium-rate lines”',
     `${count(calls.orders)} mail orders`,
   ];
