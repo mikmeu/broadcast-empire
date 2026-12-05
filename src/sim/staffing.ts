@@ -3,7 +3,7 @@
 // more work. It only reads the game; the one thing it keeps is which shows on
 // the air were short yesterday, so that the player hears when one falls short.
 
-import { EXTRA_PRODUCER } from '../config/balance';
+import { EXTRA_PRODUCER, isRecorded } from '../config/balance';
 import { getGenre, hasHost } from '../config/genres';
 import { furnitureSpec, ROOM_TYPE_NAMES, inText, isStudioType } from '../config/office';
 import { SLOTS } from '../config/world';
@@ -12,7 +12,8 @@ import { isLicensed } from './content';
 import { fromChannel } from './inbox';
 import { airings, onAirIds } from './deals';
 import { presenterOf } from './backup';
-import { deskOf, deskRoomOf, isTvStudio, type Desks } from './office';
+import { deskOf, deskRoomOf, employeesWithDesk, isTvStudio, type Desks } from './office';
+import { scriptsTomorrow, shootingPlan } from './recording';
 import { addMessage, type Channel, type Employee, type GameState, type Id, type RentedRoom, type Role, type Show } from './state';
 import { awayWithoutTemp, isStriking, onStrike } from './teams';
 
@@ -144,28 +145,40 @@ export function shortOnAir(state: GameState, desked: Desks): Show[] {
 export interface StudioDay {
   room: RentedRoom;
   tv: boolean;
-  slots: ({ show: Show; channel: Channel } | null)[];
+  /** A live show sits in the slot it airs; a show made in advance where it shoots (see `shootingPlan`). */
+  slots: ({ kind: 'live'; show: Show; channel: Channel } | { kind: 'shoot'; show: Show } | null)[];
+  /** Shows made there that are on no schedule (a recorded show that shoots is not idle: see `shootsOnly`). */
   unscheduled: Show[];
+  /** The recorded shows made there that shoot but air nowhere yet. */
+  shootsOnly: Show[];
 }
 
-/** Each studio's day, radio studios first, then television. A studio makes one show per slot (see `scheduleShow`). */
-export function studioDays(state: GameState): StudioDay[] {
+/**
+ * Each studio's day, radio studios first, then television. A studio makes one show per slot (see `scheduleShow`). A live show is in
+ * the slot it airs; a show made in advance in the slots it shoots tomorrow (0.25.0, #590): today's scripts and one more day of writing.
+ */
+export function studioDays(state: GameState, desked: Desks = employeesWithDesk(state)): StudioDay[] {
   const scheduled = onAirIds(state);
+  const recorded = state.shows.filter((s) => isRecorded(s.genre));
+  const plan = recorded.length > 0 ? shootingPlan(state, desked, new Map(recorded.map((s) => [s.id, scriptsTomorrow(state, s, desked)]))) : new Map<Id, number[]>();
   return state.rooms
     .filter((r) => r.type !== null && isStudioType(r.type))
     .map((room) => {
       const made = state.shows.filter((s) => s.studioId === room.roomId);
+      const live = made.filter((s) => !isRecorded(s.genre));
       return {
         room,
         tv: isTvStudio(room.type),
-        slots: SLOTS.map((_, slot) => {
+        slots: SLOTS.map((_, slot): StudioDay['slots'][number] => {
           for (const channel of state.channels) {
-            const show = made.find((s) => s.id === channel.schedule[slot]);
-            if (show) return { show, channel };
+            const show = live.find((s) => s.id === channel.schedule[slot]);
+            if (show) return { kind: 'live', show, channel };
           }
-          return null;
+          const shooting = made.find((s) => plan.get(s.id)?.includes(slot));
+          return shooting ? { kind: 'shoot', show: shooting } : null;
         }),
-        unscheduled: made.filter((s) => !scheduled.has(s.id)),
+        unscheduled: made.filter((s) => !scheduled.has(s.id) && !(isRecorded(s.genre) && plan.has(s.id))),
+        shootsOnly: made.filter((s) => !scheduled.has(s.id) && isRecorded(s.genre) && plan.has(s.id)),
       };
     })
     .sort((a, b) => Number(a.tv) - Number(b.tv));

@@ -987,3 +987,18 @@ describe('saves from before episodes in the can (#589)', () => {
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });
+
+// Version 115 (0.25.0, #590).
+describe('saves from before the news about a can (#590)', () => {
+  it('mark a show on the air whose can is low or empty, and leave a full one alone', () => {
+    const made = producedTvShow(tvStation(), 'kids', 'J', 'tvKidsStudio', 3, 0);
+    const mark = (episodes: number) => {
+      const s = structuredClone(made) as unknown as Record<string, any>;
+      s.shows.find((x: any) => x.id === made.lastId).canned = { episodes, quality: 0.6 };
+      return fromSaveFile({ version: 115, savedAt: 1, state: s as never }).state.shows.find((x) => x.id === made.lastId)!;
+    };
+    expect(mark(0).bufferNews).toBe('dry');
+    expect(mark(3).bufferNews).toBe('low');
+    expect(mark(60).bufferNews).toBeUndefined();
+  });
+});

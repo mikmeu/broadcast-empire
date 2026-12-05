@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { isRecorded } from '../../config/balance';
 import { getGenre } from '../../config/genres';
 import { SLOT_NAMES, SLOTS } from '../../config/world';
 import { employeesWithDesk } from '../../sim/office';
@@ -21,7 +22,7 @@ export function StaffingScreen() {
   const game = useGame();
   const desked = employeesWithDesk(game);
   const crews = crewReport(game, desked);
-  const studios = studioDays(game);
+  const studios = studioDays(game, desked);
   const free = freeHands(game);
   return (
     <div className="stack">
@@ -30,7 +31,7 @@ export function StaffingScreen() {
           <Empty>No studios yet. Build one in the office.</Empty>
         ) : (
           <>
-            <p className="muted small">The show in each studio in every slot of the day, and its channel. A studio makes one show per slot.</p>
+            <p className="muted small">Live shows in the slot they air; shows made in advance where they are shot, one episode a slot.</p>
             <div className="table-scroll studio-grid">
               <table className="data-table">
                 <thead>
@@ -49,7 +50,7 @@ export function StaffingScreen() {
                         <div className="muted small">{day.tv ? 'Television' : 'Radio'}</div>
                       </th>
                       {day.slots.map((cell, slot) => (
-                        <td key={slot}>{cell ? <SlotCell show={cell.show.name} channel={cell.channel.name} /> : <span className="muted small">Free</span>}</td>
+                        <td key={slot}>{cell ? <SlotCell show={cell.show.name} note={cell.kind === 'live' ? cell.channel.name : 'Shooting'} /> : <span className="muted small">Free</span>}</td>
                       ))}
                     </tr>
                   ))}
@@ -61,6 +62,16 @@ export function StaffingScreen() {
                 <StudioList key={day.room.roomId} day={day} />
               ))}
             </div>
+            {studios.some((d) => d.shootsOnly.length > 0) && (
+              <p className="muted small">
+                Shoots, airs nowhere yet:{' '}
+                {studios
+                  .filter((d) => d.shootsOnly.length > 0)
+                  .map((d) => `${d.shootsOnly.map((s) => `“${s.name}”`).join(', ')} (${d.room.name})`)
+                  .join('; ')}
+                .
+              </p>
+            )}
             {studios.some((d) => d.unscheduled.length > 0) && (
               <p className="muted small">
                 Made in a studio but in no slot:{' '}
@@ -121,11 +132,11 @@ export function StaffingScreen() {
   );
 }
 
-function SlotCell({ show, channel }: { show: string; channel: string }) {
+function SlotCell({ show, note }: { show: string; note: string }) {
   return (
     <>
       {show}
-      <div className="muted small">{channel}</div>
+      <div className="muted small">{note}</div>
     </>
   );
 }
@@ -142,7 +153,7 @@ function StudioList({ day }: { day: StudioDay }) {
           const cell = day.slots[i];
           return (
             <li key={slot}>
-              <span className="muted small">{SLOT_NAMES[slot]}:</span> {cell ? `${cell.show.name} · ${cell.channel.name}` : <span className="muted small">free</span>}
+              <span className="muted small">{SLOT_NAMES[slot]}:</span> {cell ? (cell.kind === 'live' ? `${cell.show.name} · ${cell.channel.name}` : `Shooting: ${cell.show.name}`) :<span className="muted small">free</span>}
             </li>
           );
         })}
@@ -192,6 +203,11 @@ function CrewCard({ game, crew }: { game: GameState; crew: ShowCrew }) {
         {verdictTag(crew)}
       </header>
       <div className="muted small">{crew.airs.length > 0 ? crew.airs.map((a) => `${a.channel.name}, ${SLOT_NAMES[SLOTS[a.slot]!].toLowerCase()}`).join('; ') : 'In no slot'}</div>
+      {isRecorded(crew.show.genre) && (
+        <div className="muted small">
+          {crew.show.canned?.episodes ?? 0} in the can, {Math.floor(crew.show.scripts ?? 0)} scripts
+        </div>
+      )}
       <ul className="crew-list">
         {crew.hosted && (
           <li>

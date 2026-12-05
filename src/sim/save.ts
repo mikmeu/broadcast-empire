@@ -26,13 +26,14 @@ import { formatDate, toCalendarDate } from './calendar';
 import { catchUpElections, startingPolitics } from './politics';
 import { Rng } from './rng';
 import { senderFor } from './inbox';
+import { canSupply, CAN_LOW_DAYS } from './recording';
 import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState, type Guide, type RentedRoom } from './state';
 
 /**
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 115;
+export const SAVE_VERSION = 116;
 
 export interface SaveFile {
   version: number;
@@ -1314,6 +1315,17 @@ const MIGRATIONS: Record<number, Migration> = {
       show.scripts = 0;
       show.canned = { episodes: quality > 0 ? 14 : 0, quality };
       if (quality > 0) show.lastEpisode = quality;
+    }
+    return s;
+  },
+  // News about a can running low or dry (0.25.0, #590): a show whose can is already low or empty is marked, so an old game does not open with a burst of news.
+  115: (old) => {
+    const s = structuredClone(old) as any;
+    for (const supply of canSupply(s as GameState)) {
+      if (supply.airsPerWeek <= 0) continue;
+      const show = (s.shows as any[]).find((x) => x.id === supply.show.id);
+      if (supply.episodes <= 0) show.bufferNews = 'dry';
+      else if (supply.days <= CAN_LOW_DAYS) show.bufferNews = 'low';
     }
     return s;
   },

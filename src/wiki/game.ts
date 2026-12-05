@@ -30,6 +30,7 @@ import {
   CPM,
   DIVIDEND,
   EPISODE_COST,
+  RECORDED,
   EXTRA_PRODUCER,
   EVENTS,
   FAME_APPEAL,
@@ -786,7 +787,7 @@ export const GAME_ARTICLES = {
     sections: [
       {
         body: [
-          'A produced show is made in a studio of the kind its genre asks for ([[genres]]). A studio makes one show per time slot, so two shows in the same slot on different channels need two studios.',
+          'A produced show is made in a studio of the kind its genre asks for ([[genres]]). A studio makes one show per time slot, so two shows in the same slot on different channels need two studios. A show made in advance ([[television]]) is shot in the slots where its studio is free: the free slots are what keep its can full.',
           'A studio can be used once everything on its checklist stands in it ([[office]]).',
         ],
       },
@@ -1131,6 +1132,7 @@ export const GAME_ARTICLES = {
         body: [
           'A **writer** writes shows. Writers work in a **writers’ room**: it needs a story board, and a **writer’s place** at the table for each of them. Places put side by side make one long table. A writer without a place in a writers’ room with its story board writes nothing, and still gets paid ([[staff]]). Like a workstation, a newer place gets more written.',
           'Writers are picked in a show’s form, as many as you like up to what the show can use; each writes for at most ' + `${WRITERS.showsEach}` + ' shows.',
+          'For a show made in advance ([[television]]), more writers write scripts faster, so its can of episodes lasts longer.',
         ],
       },
       {
@@ -1929,9 +1931,27 @@ export const GAME_ARTICLES = {
       {
         heading: 'Produced shows',
         body: [
-          'A produced TV show costs money every day it airs, for sets, costumes and crew:',
-          { table: { head: ['Genre', 'A day'], rows: Object.entries(EPISODE_COST).map(([id, cost]) => [getGenre(id as Genre['id']).name, euro(cost)]) } },
+          'A produced TV show costs money every time a new episode airs, for sets, costumes and crew. A kids’ show, a soap, a sitcom and reality TV are made in advance (see below): the cost is paid when a new episode airs, and its own rerun is free.',
+          { table: { head: ['Genre', 'Per new episode'], rows: Object.entries(EPISODE_COST).map(([id, cost]) => [getGenre(id as Genre['id']).name, euro(cost)]) } },
           'Each needs its studio and what stands in it ([[studios]]). The decor for game shows, soap operas and reality TV has to be [[research|researched]] first. A sitcom and reality TV have no host: their [[writers]] make them.',
+        ],
+      },
+      {
+        heading: 'Made in advance',
+        body: [
+          'A kids’ show, a soap, a sitcom and reality TV are not made on the day they air. Their writers turn in scripts, the show’s producers shoot them in the free slots of its studio, and finished episodes wait in the **can** until they air.',
+          {
+            list: [
+              `**Writing.** A show gets about ${Math.round(RECORDED.perDay * 7)} scripts a week from as many writers as its genre needs at skill 50. More writers, or better ones, write faster; a writer’s time is split over the writer’s shows. Up to ${RECORDED.maxScripts} scripts wait to be shot. A show its writers do not lead, like a kids’ show, still gets ${percent(RECORDED.unwritten)} of that pace with no writer at work: its host and producers write it.`,
+              `**Shooting.** Each day its producers shoot one script in every slot where its studio is free, at most ${RECORDED.perDayMax} a day. A live show, a studio let out, or the show’s own people being busy on a live show in that slot stops the shoot there.`,
+              'The quality of an episode is fixed on the day it is shot: its cast, crew, studio and conditions that day.',
+              `**The can** holds up to ${RECORDED.maxCanned} episodes, about a season. Every airing of a new episode takes one, on your channels and on a rival’s that bought the show.`,
+              `**Empty.** With none left, the show airs its own rerun at ${percent(RECORDED.rerun)} of the last new episode’s quality, and it costs nothing. You are told when a can has a week left and when it runs dry.`,
+              'A strike, or a host who is ill, stops the shooting, not the airing: the can carries the show over.',
+            ],
+          },
+          { tip: 'Watch the pace on the show’s card: the writers’ scripts a week against the airings a week. When the writers are slower, the can runs down; more writers, or a studio with free slots, keeps it full.' },
+          'The talent show stays live: it is made as it airs.',
         ],
       },
       {

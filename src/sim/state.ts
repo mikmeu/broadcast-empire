@@ -393,6 +393,8 @@ export interface Show {
   canned?: { episodes: number; quality: number };
   /** The quality of the last new episode that aired: its rerun is made from it. */
   lastEpisode?: number;
+  /** The news said about its can (0.25.0, #590), once: it has a week left ('low') or none ('dry'). Cleared when the can lasts 14 days again. */
+  bufferNews?: 'low' | 'dry';
 }
 
 /**

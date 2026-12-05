@@ -13,6 +13,7 @@ import { SPECIALIZATION } from '../../config/balance';
 import { isLicensed, mayAir, pickTitles } from '../../sim/content';
 import { REGULATOR } from '../../config/balance';
 import { bestGenres, channelAudience, channelGroups, slotAudience, suitability, titleSupply, TITLES_LOW_DAYS, type Suitability } from '../../sim/insight';
+import { CAN_LOW_DAYS, canSupply } from '../../sim/recording';
 import { genreAvailable } from '../../sim/tech';
 import { moveNote } from '../../sim/rivals';
 import { employeesWithDesk } from '../../sim/office';
@@ -143,6 +144,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
   const picks = pickTitles(game);
   const shopping = channel.schedule.filter((id) => game.shows.find((s) => s.id === id)?.genre === 'teleshopping').length;
   const desked = employeesWithDesk(game);
+  const cans = canSupply(game, desked);
   const groups = channelGroups(game, channel);
   const drawn = channelAudience(game, channel.id);
 
@@ -241,6 +243,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
               const everyone = crowd.reduce((sum, a) => sum + a.people, 0);
               const suits = (genre: Show['genre']) => suitability(audience, genre).label;
               const supply = show && isLicensed(show.genre) ? supplies.find((s) => s.genre === show.genre) : undefined;
+              const can = show ? cans.find((c) => c.show.id === show.id) : undefined;
               const aired = ours?.slots[slot]?.titleId ? game.library.find((t) => t.id === ours.slots[slot]!.titleId) : undefined;
               const result = ours?.slots[slot];
               const topRivals = [...rivals].sort((a, b) => (b.slots[slot]?.listeners ?? 0) - (a.slots[slot]?.listeners ?? 0)).slice(0, 2);
@@ -303,6 +306,8 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
                     )}
                   </div>
                   {supply && supply.left > 0 && supply.days <= TITLES_LOW_DAYS && <Tag tone="warning">Titles for {supply.days} more day{supply.days === 1 ? '' : 's'}</Tag>}
+                  {can && can.episodes <= 0 && can.airsPerWeek > 0 && <Tag tone="danger">Own rerun</Tag>}
+                  {can && can.episodes > 0 && can.days <= CAN_LOW_DAYS && <Tag tone="warning">Can: {can.days} more day{can.days === 1 ? '' : 's'}</Tag>}
                   {aired && aired.freshness < STALE && <Tag tone="warning">Stale titles</Tag>}
                   {picks.get(`${channel.id}:${slot}`) && !mayAir(picks.get(`${channel.id}:${slot}`)!, slot) && <Tag tone="danger">A film for adults airs here: it breaks the authority’s rules</Tag>}
                   {show?.genre === 'teleshopping' && shopping > REGULATOR.teleshoppingSlots && <Tag tone="danger">Too much teleshopping: it breaks the authority’s rules</Tag>}

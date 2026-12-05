@@ -5,6 +5,8 @@ import { SLOTS } from '../config/world';
 import { growthBot, sensibleBot } from './bots';
 import { productionSkill } from './broadcast';
 import { createInitialState } from './newGame';
+import { scriptsPerDay } from './recording';
+import { producedTvShow, tvStation } from './tvFixtures';
 import { employeesWithDesk, type Desks } from './office';
 import { SAVE_VERSION, fromSaveFile, toSaveFile } from './save';
 import { crewReport, freeHands, shortOfProducers, shortOnAir, showCrew, studioDays, watchCrews } from './staffing';
@@ -124,7 +126,7 @@ describe('the staffing report (0.17.0)', () => {
     for (const day of days) {
       expect(day.slots).toHaveLength(SLOTS.length);
       day.slots.forEach((cell, slot) => {
-        if (cell) expect(cell.channel.schedule[slot]).toBe(cell.show.id);
+        if (cell?.kind === 'live') expect(cell.channel.schedule[slot]).toBe(cell.show.id);
         if (cell) expect(cell.show.studioId).toBe(day.room.roomId);
       });
     }
@@ -135,6 +137,24 @@ describe('the staffing report (0.17.0)', () => {
       });
     }
     expect(crewReport(s, employeesWithDesk(s)).every((c) => getGenre(c.show.genre).kind === 'produced')).toBe(true);
+  });
+
+  it('puts a show made in advance where it shoots, not where it airs (#590)', () => {
+    const s = producedTvShow(tvStation(), 'kids', 'J', 'tvKidsStudio', 3, 0);
+    const show = s.shows.find((x) => x.id === s.lastId)!;
+    show.scripts = 2;
+    const day = studioDays(s).find((d) => d.room.roomId === 'J')!;
+    // Two scripts, plus a day of writing, make two shoots in the first two free slots; the airing slot is not special.
+    const shoots = Math.floor(2 + scriptsPerDay(s, show));
+    expect(day.slots.filter((c) => c?.kind === 'shoot')).toHaveLength(shoots);
+    expect(shoots).toBeGreaterThanOrEqual(2);
+    expect(day.slots.every((c) => c === null || (c.kind === 'shoot' && c.show.id === show.id))).toBe(true);
+    expect(day.shootsOnly).toEqual([]);
+    // Off the schedule, a show that shoots is not idle: it is "shoots, airs nowhere yet".
+    s.channels.find((c) => c.id === s.tvId)!.schedule[0] = null;
+    const off = studioDays(s).find((d) => d.room.roomId === 'J')!;
+    expect(off.shootsOnly.map((x) => x.id)).toEqual([show.id]);
+    expect(off.unscheduled).toEqual([]);
   });
 
   it('lists hosts without a show and producers with room for one more', () => {
