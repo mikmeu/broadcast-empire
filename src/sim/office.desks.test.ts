@@ -3,7 +3,7 @@ import { xpForLevel } from '../config/levels';
 import { FURNITURE, RENTABLE_ROOM_TYPES, ROOM_SIZES, STUDIO_REQUIREMENTS, furnitureSpec, ONE_DESK_ROOMS, RECEPTION, type FurnitureType, type RoomType } from '../config/office';
 import { deskSeats, peopleOnFloor } from '../office/layout';
 import { assignDesk, buildRoom, moveFurniture, seatGroup, seatTeams, sellFurniture, setRoomType, type ActionResult, buyLicense, createChannel, hire, placeFurniture, setChannelManager } from './actions';
-import { autoPlaceFurniture, setUpPostRoom, addMissingEquipment } from './fixtures';
+import { autoPlaceFurniture, setUpPostRoom, addMissingEquipment, withStaff } from './fixtures';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
 import { deskFor, deskHolders, deskRoomFor, employeesWithDesk, findRoom, isStudioReady, needsDesk, ownDesk, ownerOf, workplacesIn, findFreeSpot } from './office';
@@ -99,7 +99,7 @@ describe('who sits where (Phase 13f)', () => {
     const third = buildRoom(before, { floor: 3, x: 0, y: 0, w: 8, h: 5, door: { x: 4.5, z: 5 }, type: 'office' });
     let withThird = ok(third);
     for (let n = 0; n < 4; n++) withThird = ok(autoPlaceFurniture(withThird, String(third.ok && third.id), 'workstation'));
-    const s = add(withThird, 'sales', 5);
+    const s = withStaff(add(withThird, 'sales', 5), 20);
     const team = staff(s, 'sales');
     const mine = workplacesIn(findRoom(s, second)!)[0]!;
     const given = ok(assignDesk(s, team[0]!.id, mine.id));
