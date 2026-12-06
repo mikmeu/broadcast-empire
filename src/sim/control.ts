@@ -2,14 +2,14 @@
 // master control room every channel goes out from, the
 // technicians who work their desks, and the cables between them, which the player draws (0.24.0, #516).
 
-import { CONTROL_ROOM, MASTER_CONTROL } from '../config/balance';
+import { CONTROL_ROOM, MASTER_CONTROL, SWITCH_BOARD } from '../config/balance';
 import { getGenre } from '../config/genres';
 import type { RoomType } from '../config/office';
 import { RECEPTION, STUDIO_REQUIREMENTS } from '../config/office';
 import { onAirIds } from './deals';
-import { borrowedDesks, controlRoomOf, findRoom, inGrace, inOrder, isFurnished, isTvStudio, tvControlRooms } from './office';
+import { borrowedDesks, cableDistance, controlRoomOf, findRoom, inGrace, inOrder, inReach, isFurnished, isTvStudio, switchBoards, tvControlRooms } from './office';
 import { ownsTech } from './tech';
-import type { Channel, GameState, Id, RentedRoom } from './state';
+import type { Channel, Furniture, GameState, Id, RentedRoom } from './state';
 import { notWorking } from './teams';
 import { weatherPairs } from './weather';
 
@@ -142,9 +142,11 @@ export type CableEnd = 'mcr' | 'antenna' | 'dish';
  * the other end.
  */
 export interface Cable {
-  /** The room it starts in: a studio, or for a TV studio its control room; or the master control room. */
+  /** The room it starts in: a studio, or for a TV studio its control room; a switch room; or the master control room. */
   from: string;
-  to: CableEnd;
+  /** `board` is a switch board (0.25.0, #631); `toRoom` is its room. */
+  to: CableEnd | 'board';
+  toRoom?: string;
   status: 'live' | 'idle' | 'cut';
 }
 
@@ -158,7 +160,7 @@ const cableMcr = (state: GameState): RentedRoom | undefined => masterControlRoom
 export const isDrawn = (state: GameState, from: string, to: string) => (state.wires ?? []).some((w) => w.from === from && w.to === to);
 
 /** What a point of the cable drawing is. */
-export type ChainKind = 'camera' | 'mic' | 'video' | 'audio' | 'studio' | 'mcr' | 'antenna' | 'dish';
+export type ChainKind = 'camera' | 'mic' | 'video' | 'audio' | 'studio' | 'board' | 'mcr' | 'antenna' | 'dish';
 
 /** One point of the cable drawing: a source or a unit, in its room (`room` is null on the roof). */
 export interface ChainPoint {
@@ -173,13 +175,22 @@ export interface ChainPoint {
 /**
  * A line the building needs (0.24.0, #516). `owner` is the studio it belongs to (null for the lines of the roof: master
  * control to the antenna and the dish). A `camera` line counts towards the cameras the studio needs (a `mic` line towards its ceiling microphones, #625), an `extra` line is
- * the camera of its weather studio, and a `dish` line stops nothing if it is missing.
+ * the camera of its weather studio, and a `dish` line stops nothing if it is missing. A `board` line (0.25.0, #631) goes
+ * from a mixer or radio studio out of master control's reach to a switch board in reach: any one of them serves, so the
+ * unit counts one cable. An `old` line is a direct line to master control that a game from before the boards keeps while
+ * its grace lasts.
  */
 export interface CableNeed {
   from: string;
   to: string;
   owner: string | null;
-  kind: 'line' | 'camera' | 'mic' | 'extra' | 'dish';
+  kind: 'line' | 'camera' | 'mic' | 'extra' | 'dish' | 'board' | 'old';
+}
+
+/** A mixer or radio studio that master control and every switch board are too far from (or on another floor): its studio is short one cable. */
+export interface FarUnit {
+  unit: string;
+  owner: string;
 }
 
 /**
@@ -190,17 +201,44 @@ export interface CableNeed {
  * master control room the mixers have nothing to be drawn to yet. One function decides which lines are allowed: the
  * drawing, the commands, the button, the test players and the migration all go by it.
  */
-export function cablePlan(state: GameState): { points: ChainPoint[]; needs: CableNeed[] } {
+export function cablePlan(state: GameState): { points: ChainPoint[]; needs: CableNeed[]; far: FarUnit[] } {
   const rooms: ChainPoint[] = [];
   const needs: CableNeed[] = [];
+  const far: FarUnit[] = [];
   const mcr = cableMcr(state);
   const mcrId = mcr ? `mcr:${mcr.roomId}` : null;
   const controls = tvControlRooms(state);
   const borrowed = borrowedDesks(state);
   const pairs = weatherPairs(state);
+  const boards = switchBoards(state);
+  const grace = inGrace(state, 'switchBoards');
+  /** The switch boards a unit has a line to. */
+  const used = new Set<string>();
   const point = (id: string, kind: ChainKind, room: RentedRoom | undefined, missing = false) => {
     rooms.push({ id, kind, room: room?.roomId ?? null, floor: room?.floor ?? null, missing });
     return id;
+  };
+  /**
+   * The lines a mixer or radio studio needs to get to master control (0.25.0, #631): straight to it when it is within
+   * reach, and otherwise to a switch board within reach, nearest first, with the line of the board on to master control.
+   * While a game from before the boards has its grace, a line straight to master control is allowed from anywhere.
+   */
+  const route = (unit: string, from: RentedRoom, piece: Furniture | undefined, owner: string) => {
+    if (!mcr || !mcrId) return;
+    if (inReach(from, piece, mcr)) {
+      needs.push({ from: unit, to: mcrId, owner, kind: 'line' });
+      return;
+    }
+    const near = boards
+      .map((board) => ({ board, distance: cableDistance(from, piece, board) }))
+      .filter((b): b is { board: RentedRoom; distance: number } => b.distance !== null && b.distance <= SWITCH_BOARD.reach)
+      .sort((a, b) => a.distance - b.distance);
+    for (const { board } of near) {
+      needs.push({ from: unit, to: `board:${board.roomId}`, owner, kind: 'board' });
+      if (isDrawn(state, unit, `board:${board.roomId}`)) used.add(board.roomId);
+    }
+    if (grace) needs.push({ from: unit, to: mcrId, owner, kind: near.some(({ board }) => isDrawn(state, unit, `board:${board.roomId}`)) ? 'old' : 'line' });
+    else if (near.length === 0) far.push({ unit, owner });
   };
   for (const room of inOrder(state.rooms)) {
     if (isTvStudio(room.type)) {
@@ -209,7 +247,8 @@ export function cablePlan(state: GameState): { points: ChainPoint[]; needs: Cabl
       const has = (type: string) => control.furniture.some((f) => f.type === type);
       const video = point(`video:${control.roomId}`, 'video', control, !has('controlDesk'));
       const audio = point(`audio:${control.roomId}`, 'audio', control, !has('audioMixer'));
-      if (mcrId) needs.push({ from: video, to: mcrId, owner: room.roomId, kind: 'line' }, { from: audio, to: mcrId, owner: room.roomId, kind: 'line' });
+      route(video, control, control.furniture.find((f) => f.type === 'controlDesk'), room.roomId);
+      route(audio, control, control.furniture.find((f) => f.type === 'audioMixer'), room.roomId);
       for (const camera of room.furniture.filter((f) => f.type === 'camera')) {
         needs.push({ from: point(`camera:${camera.id}`, 'camera', room), to: video, owner: room.roomId, kind: 'camera' });
       }
@@ -228,24 +267,29 @@ export function cablePlan(state: GameState): { points: ChainPoint[]; needs: Cabl
       if (lent) {
         const audio = point(`audio:${lent.item.id}`, 'audio', state.rooms.find((r) => r.roomId === lent.roomId));
         needs.push({ from: studio, to: audio, owner: room.roomId, kind: 'line' });
-        if (mcrId) needs.push({ from: audio, to: mcrId, owner: room.roomId, kind: 'line' });
-      } else if (mcrId) {
-        needs.push({ from: studio, to: mcrId, owner: room.roomId, kind: 'line' });
+        route(audio, state.rooms.find((r) => r.roomId === lent.roomId) ?? room, lent.item, room.roomId);
+      } else {
+        route(studio, room, room.furniture.find((f) => f.type === 'mixingDesk'), room.roomId);
       }
     }
   }
-  if (rooms.length === 0 && !mcr) return { points: [], needs: [] };
+  if (rooms.length === 0 && !mcr) return { points: [], needs: [], far: [] };
   const points: ChainPoint[] = [];
   if (mcr && mcrId) points.push({ id: mcrId, kind: 'mcr', room: mcr.roomId, floor: mcr.floor, missing: !mcr.furniture.some((f) => f.type === 'mcrDesk') });
   points.push({ id: 'antenna', kind: 'antenna', room: null, floor: null, missing: false });
   if (mcrId) {
+    // Each board takes one line on to master control, from any floor; it is due once a mixer is drawn to the board.
+    for (const board of boards) {
+      points.push({ id: `board:${board.roomId}`, kind: 'board', room: board.roomId, floor: board.floor, missing: false });
+      needs.push({ from: `board:${board.roomId}`, to: mcrId, owner: null, kind: used.has(board.roomId) ? 'line' : 'extra' });
+    }
     needs.push({ from: mcrId, to: 'antenna', owner: null, kind: 'line' });
     if (ownsTech(state, 'satelliteUplink')) {
       points.push({ id: 'dish', kind: 'dish', room: null, floor: null, missing: false });
       needs.push({ from: mcrId, to: 'dish', owner: null, kind: 'dish' });
     }
   }
-  return { points: [...points, ...rooms], needs };
+  return { points: [...points, ...rooms], needs, far };
 }
 
 /**
@@ -263,13 +307,28 @@ function toWire(state: GameState, room: RentedRoom, type: 'camera' | 'ceilingMic
  * that is. A camera counts only while its studio has fewer cameras wired than it needs; the weather studio's camera and
  * the dish never count.
  */
-export function cableDebt(state: GameState, needs: readonly CableNeed[] = cablePlan(state).needs): { due: Set<string>; count: number; short: Map<string, number> } {
+export function cableDebt(state: GameState, plan: { needs: readonly CableNeed[]; far: readonly FarUnit[] } = cablePlan(state)): { due: Set<string>; count: number; short: Map<string, number> } {
+  const { needs, far } = plan;
   const due = new Set<string>();
   /** The cameras and microphones still to wire, by studio (0.25.0, #630: the tabs of the Cables window count them). */
   const short = new Map<string, number>();
   let count = 0;
   const wired = new Map<string, number>();
   const wiredMics = new Map<string, number>();
+  // A mixer or radio studio out of master control's reach counts one cable until a line to a switch board in reach is drawn; the nearest board is marked (0.25.0, #631).
+  const boardLines = new Map<string, CableNeed[]>();
+  for (const need of needs) if (need.kind === 'board') boardLines.set(need.from, [...(boardLines.get(need.from) ?? []), need]);
+  if (!inGrace(state, 'switchBoards')) {
+    for (const lines of boardLines.values()) {
+      if (lines.some((n) => isDrawn(state, n.from, n.to))) continue;
+      due.add(`${lines[0]!.from}>${lines[0]!.to}`);
+      count += 1;
+    }
+    for (const unit of far) {
+      count += 1;
+      short.set(unit.owner, (short.get(unit.owner) ?? 0) + 1);
+    }
+  }
   for (const need of needs) {
     const drawn = isDrawn(state, need.from, need.to);
     if (need.kind === 'line' && !drawn) {
@@ -302,18 +361,23 @@ export function studioConnected(state: GameState, room: RentedRoom): boolean {
   const mcr = cableMcr(state);
   if (!mcr) return true;
   const mcrId = `mcr:${mcr.roomId}`;
+  /** Whether a unit gets to master control: straight, when it is within reach (or its game is in grace), or through a switch board in reach whose line goes on to master control (0.25.0, #631). */
+  const routed = (unit: string, from: RentedRoom, piece: Furniture | undefined) => {
+    if (isDrawn(state, unit, mcrId) && (inReach(from, piece, mcr) || inGrace(state, 'switchBoards'))) return true;
+    return switchBoards(state).some((board) => inReach(from, piece, board) && isDrawn(state, unit, `board:${board.roomId}`) && isDrawn(state, `board:${board.roomId}`, mcrId));
+  };
   if (isTvStudio(room.type)) {
     const control = controlRoomOf(state, room.roomId);
     if (!control) return true;
-    if (!isDrawn(state, `video:${control.roomId}`, mcrId) || !isDrawn(state, `audio:${control.roomId}`, mcrId)) return false;
+    if (!routed(`video:${control.roomId}`, control, control.furniture.find((f) => f.type === 'controlDesk')) || !routed(`audio:${control.roomId}`, control, control.furniture.find((f) => f.type === 'audioMixer'))) return false;
     const cameras = room.furniture.filter((f) => f.type === 'camera' && isDrawn(state, `camera:${f.id}`, `video:${control.roomId}`)).length;
     const mics = room.furniture.filter((f) => f.type === 'ceilingMic' && isDrawn(state, `mic:${f.id}`, `audio:${control.roomId}`)).length;
     return cameras >= toWire(state, room, 'camera') && mics >= toWire(state, room, 'ceilingMic');
   }
   if (!room.type || !SENDING.includes(room.type)) return true;
   const lent = borrowedDesks(state).get(room.roomId);
-  if (!lent) return isDrawn(state, `studio:${room.roomId}`, mcrId);
-  return isDrawn(state, `studio:${room.roomId}`, `audio:${lent.item.id}`) && isDrawn(state, `audio:${lent.item.id}`, mcrId);
+  if (!lent) return routed(`studio:${room.roomId}`, room, room.furniture.find((f) => f.type === 'mixingDesk'));
+  return isDrawn(state, `studio:${room.roomId}`, `audio:${lent.item.id}`) && routed(`audio:${lent.item.id}`, state.rooms.find((r) => r.roomId === lent.roomId) ?? room, lent.item);
 }
 
 /**
@@ -328,6 +392,13 @@ export function cableCheck(state: GameState, a: string, b: string): { ok: true; 
   if (a === b) return { ok: false, error: 'A cable needs two ends.' };
   const match = needs.find((n) => (n.from === a && n.to === b) || (n.from === b && n.to === a));
   if (match) return { ok: true, from: match.from, to: match.to };
+  /** Why a mixer or radio studio can't go to master control or to a switch board (0.25.0, #631). */
+  const farReason = (unit: ChainPoint, hub: ChainPoint): string => {
+    if (hub.kind === 'board' && needs.some((n) => n.from === unit.id && n.to.startsWith('mcr:') && n.kind === 'line')) return 'Master control is in reach of this mixer: it goes straight there.';
+    if (unit.floor !== hub.floor && hub.kind === 'board') return 'A switch board only takes cables from its own floor.';
+    if (hub.kind === 'board') return `Too far from this switch board: it reaches ${SWITCH_BOARD.reach} tiles.`;
+    return `Master control is too far from this mixer: it reaches ${SWITCH_BOARD.reach} tiles. Use a switch board.`;
+  };
   // Why not: look at the end the line would start from.
   const [source, target] = (['antenna', 'dish'] as ChainKind[]).includes(first.kind) ? [second, first] : [first, second];
   switch (source.kind) {
@@ -338,9 +409,13 @@ export function cableCheck(state: GameState, a: string, b: string): { ok: true; 
     case 'video':
     case 'audio':
       if (!points.some((p) => p.kind === 'mcr')) return { ok: false, error: 'Build a master control room first: the mixers go to it.' };
-      return { ok: false, error: source.kind === 'audio' && target.kind === 'studio' ? 'A radio studio goes to the audio mixer it borrows.' : 'A mixer goes to master control.' };
+      if (target.kind === 'board' || target.kind === 'mcr') return { ok: false, error: farReason(source, target) };
+      return { ok: false, error: source.kind === 'audio' && target.kind === 'studio' ? 'A radio studio goes to the audio mixer it borrows.' : 'A mixer goes to master control, or to a switch board.' };
     case 'studio':
-      return { ok: false, error: needs.some((n) => n.from === source.id && n.to.startsWith('audio:')) ? 'This studio goes through the audio mixer it borrows next door.' : 'A radio studio goes to master control.' };
+      if (!needs.some((n) => n.from === source.id && n.to.startsWith('audio:')) && (target.kind === 'board' || target.kind === 'mcr')) return { ok: false, error: farReason(source, target) };
+      return { ok: false, error: needs.some((n) => n.from === source.id && n.to.startsWith('audio:')) ? 'This studio goes through the audio mixer it borrows next door.' : 'A radio studio goes to master control, or to a switch board.' };
+    case 'board':
+      return { ok: false, error: 'A switch board takes one line on to master control.' };
     case 'mcr':
       return { ok: false, error: target.kind === 'dish' ? 'The dish comes with the satellite uplink.' : 'Master control goes up to the antenna.' };
     default:
@@ -348,26 +423,48 @@ export function cableCheck(state: GameState, a: string, b: string): { ok: true; 
   }
 }
 
+/**
+ * The lines to draw to connect everything (or one studio): every line of the plan, but a mixer or radio studio gets one
+ * line to a switch board, the nearest, and that board one line on to master control (0.25.0, #631). The direct lines a
+ * game in grace may keep are not drawn again.
+ */
+function linesToDraw(state: GameState, studioId?: string): CableNeed[] {
+  const { needs } = cablePlan(state);
+  const grace = inGrace(state, 'switchBoards');
+  const lines: CableNeed[] = [];
+  const boards = new Set<string>();
+  const served = new Set(needs.filter((n) => n.kind === 'board' && isDrawn(state, n.from, n.to)).map((n) => n.from));
+  for (const need of needs) {
+    if (studioId !== undefined && need.owner !== studioId) continue;
+    if (need.kind === 'old' || need.from.startsWith('board:')) continue;
+    if (need.kind === 'board') {
+      if (isDrawn(state, need.from, need.to)) boards.add(need.to);
+      if (served.has(need.from) || grace) continue;
+      served.add(need.from);
+      boards.add(need.to);
+    }
+    if (!isDrawn(state, need.from, need.to)) lines.push(need);
+  }
+  for (const need of needs) if (need.from.startsWith('board:') && boards.has(need.from) && !isDrawn(state, need.from, need.to)) lines.push(need);
+  return lines;
+}
+
 /** Draws every line a studio needs, up to master control, and returns how many it drew (0.24.0, #516). */
 export function wireStudio(state: GameState, studioId: string): number {
-  let drawn = 0;
-  for (const need of cablePlan(state).needs) {
-    if (need.owner !== studioId || isDrawn(state, need.from, need.to)) continue;
-    state.wires.push({ from: need.from, to: need.to });
-    drawn += 1;
-  }
-  return drawn;
+  const lines = linesToDraw(state, studioId);
+  for (const need of lines) state.wires.push({ from: need.from, to: need.to });
+  return lines.length;
 }
 
 /** Draws every line the building needs: for the test players, the fixtures and the migration of older games. */
 export function wireAll(state: GameState): void {
   state.wires ??= [];
-  for (const need of cablePlan(state).needs) if (!isDrawn(state, need.from, need.to)) state.wires.push({ from: need.from, to: need.to });
+  for (const need of linesToDraw(state)) state.wires.push({ from: need.from, to: need.to });
 }
 
 /** The company with every line drawn, for the test players and the fixtures: the same state if nothing is left to draw. */
 export function withEveryCable(state: GameState): GameState {
-  const missing = cablePlan(state).needs.filter((n) => !isDrawn(state, n.from, n.to));
+  const missing = linesToDraw(state);
   return missing.length === 0 ? state : { ...state, wires: [...(state.wires ?? []), ...missing.map((n) => ({ from: n.from, to: n.to }))] };
 }
 
@@ -412,7 +509,15 @@ export function cables(state: GameState, onAir: (channel: Channel) => boolean): 
     if (!tv && !(room.type && SENDING.includes(room.type))) continue;
     const from = tv ? controls.get(room.roomId)?.roomId : room.roomId;
     if (!from || !studioConnected(state, room)) continue;
-    out.push({ from, to: 'mcr', status: status(room.roomId) });
+    // A studio out of master control's reach has its cable run to the switch board it is drawn to, and the board has one on to master control (0.25.0, #631).
+    const lent = borrowedDesks(state).get(room.roomId);
+    const units = tv ? [`video:${from}`, `audio:${from}`] : lent ? [`audio:${lent.item.id}`] : [`studio:${room.roomId}`];
+    const wire = (state.wires ?? []).find((w) => units.includes(w.from) && w.to.startsWith('board:') && isDrawn(state, w.to, `mcr:${mcr.roomId}`));
+    const board = wire ? switchBoards(state).find((b) => `board:${b.roomId}` === wire.to) : undefined;
+    if (board && !isDrawn(state, units[0]!, `mcr:${mcr.roomId}`)) {
+      out.push({ from, to: 'board', toRoom: board.roomId, status: status(room.roomId) });
+      if (!out.some((c) => c.from === board.roomId && c.to === 'mcr')) out.push({ from: board.roomId, to: 'mcr', status: status(room.roomId) });
+    } else out.push({ from, to: 'mcr', status: status(room.roomId) });
   }
   if (isDrawn(state, `mcr:${mcr.roomId}`, 'antenna')) out.push({ from: mcr.roomId, to: 'antenna', status: status(null) });
   if (ownsTech(state, 'satelliteUplink') && isDrawn(state, `mcr:${mcr.roomId}`, 'dish')) out.push({ from: mcr.roomId, to: 'dish', status: status(null) });
@@ -441,10 +546,11 @@ export interface ChainLink {
  * line takes the colour of the cable of its room in `cables()`, so the drawing and the list never disagree.
  */
 export function cableChain(state: GameState, onAir: (channel: Channel) => boolean): { points: ChainPoint[]; links: ChainLink[] } {
-  const { points, needs } = cablePlan(state);
+  const plan = cablePlan(state);
+  const { points, needs } = plan;
   if (points.length === 0) return { points, links: [] };
   const status = statusOfStudios(state, onAir);
-  const { due } = cableDebt(state, needs);
+  const { due } = cableDebt(state, plan);
   const links = needs.map((n): ChainLink => ({
     from: n.from,
     to: n.to,
@@ -452,7 +558,7 @@ export function cableChain(state: GameState, onAir: (channel: Channel) => boolea
     owner: n.owner,
     drawn: isDrawn(state, n.from, n.to),
     due: due.has(`${n.from}>${n.to}`),
-    optional: n.kind === 'extra' || n.kind === 'dish',
+    optional: n.kind === 'extra' || n.kind === 'dish' || n.kind === 'old',
   }));
   return { points, links };
 }

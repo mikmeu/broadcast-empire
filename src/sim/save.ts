@@ -18,7 +18,7 @@ import { DEFAULT_SETUP, createInitialState } from './newGame';
 import { defaultLook, isLook } from '../config/looks';
 import { furnitureSpec, BUILDINGS, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, ROOM_TYPE_NAMES, inText, plotsOf, receptionOf, type FurnitureType, type RoomType } from '../config/office';
 import { buildingOf, employeesWithDesk, findFreeSpot, fitError, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
-import { headquartersMissing, licensedChannels, masterControlRoom, wireAll } from './control';
+import { cablePlan, headquartersMissing, licensedChannels, masterControlRoom, wireAll } from './control';
 import { itemValue, ownedTier } from './tech';
 import { BUILD_COST_PER_TILE, GRACE } from '../config/balance';
 import { TECHS, getTech, techFor, unlockingTech, type TechId } from '../config/tech';
@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 130;
+export const SAVE_VERSION = 131;
 
 export interface SaveFile {
   version: number;
@@ -1450,6 +1450,18 @@ const MIGRATIONS: Record<number, Migration> = {
     if ((s.rooms ?? []).some((r) => (r.furniture ?? []).some((f) => f.type === 'securityDesk'))) {
       s.grace.securityCameras = s.day + GRACE.days;
       addMessage(s, 'warning', `A guard needs cameras now: each keeps one famous host safe, and a guard watches up to four. Hang them on a wall in any room before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
+    }
+    return s as unknown as Record<string, unknown>;
+  },
+  // Switch boards (0.25.0, #631): a mixer or radio studio more than 15 tiles from master control, or on another floor, goes to a switch board. A game that has such a line gets the usual time to build one, with its direct lines still working.
+  130: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    s.wires ??= [];
+    const far = cablePlan(s).far;
+    if (far.length > 0) {
+      s.grace.switchBoards = s.day + GRACE.days;
+      addMessage(s, 'warning', `A mixer or radio studio that is more than 15 tiles from master control, or on another floor, goes to a switch board now: a small room within 15 tiles on its own floor, with one cable on to master control. Build one and draw the cables before ${formatDate(s.grace.switchBoards)}, or ${far.length === 1 ? 'that studio goes' : 'those studios go'} quiet.`);
     }
     return s as unknown as Record<string, unknown>;
   },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILD_COST_PER_TILE, RENT_PER_TILE } from '../config/balance';
-import { BUILDINGS, CORE, FLOOR, RENTABLE_ROOM_TYPES, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_SIZES, ROOM_TYPE_NAMES, WEST, buildable, getPlot, plotsOf, type RoomType } from '../config/office';
+import { BUILDINGS, CORE, FLOOR, RENTABLE_ROOM_TYPES, ROOM_MIN_LONG, ROOM_MIN_SHORT, roomMin, ROOM_SIZES, ROOM_TYPE_NAMES, WEST, buildable, getPlot, plotsOf, type RoomType } from '../config/office';
 import { SERVICE } from '../office/layout';
 import { floorGrid, walkPath, wallsOn } from '../office/routes';
 import { buildRoom, placeFurniture, releaseRoom, reshapeRoom, setRoomType, type ActionResult } from './actions';
@@ -272,7 +272,8 @@ describe('drawing rooms (Phase 13d)', () => {
     expect(proposeRoom(s, 1, 'managementOffice')).toMatchObject({ x: 4, y: 0 });
     // Every kind has a usual size that can be built, and a proposal on an empty floor.
     for (const type of RENTABLE_ROOM_TYPES) {
-      expect(ROOM_SIZES[type].w).toBeGreaterThanOrEqual(ROOM_MIN_LONG);
+      expect(Math.max(ROOM_SIZES[type].w, ROOM_SIZES[type].h)).toBeGreaterThanOrEqual(roomMin(type).long);
+      expect(Math.min(ROOM_SIZES[type].w, ROOM_SIZES[type].h)).toBeGreaterThanOrEqual(roomMin(type).short);
       expect(roomError(fresh(), proposeRoom(fresh(), 2, type)!)).toBeNull();
     }
     // Upstairs the first place is behind the stairs.

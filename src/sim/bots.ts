@@ -108,7 +108,7 @@ import { brainstormBlocker, brainstormCost, brainstormShows } from './morale';
 import { poachCooldown, poachTargets } from './poaching';
 import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { repayLoan, takeLoan } from './commands/money';
-import { addMissingEquipment, autoPlaceFurniture } from './fixtures';
+import { addMissingEquipment, autoPlaceFurniture, withSwitchRooms } from './fixtures';
 import { EVENT_SIZE } from '../config/venues';
 import { eventHosts, eventKindsFor, eventTeam, firstEventDay, ownEventBlocker, ownEventCost } from './ownEvents';
 import { TECHS, type TechId } from '../config/tech';
@@ -2290,7 +2290,8 @@ function runGiftShop(state: GameState): GameState {
 /** What a bot hands back to the game: the state it played, without the id of what it built last, which is the bot's own business. */
 function played(state: GameState): GameState {
   // The test players draw every cable the building needs, as soon as there is one to draw (0.24.0, #516).
-  const wired = withEveryCable(state);
+  // A studio out of reach of master control gets a switch room near it first (0.25.0, #631).
+  const wired = withEveryCable(withSwitchRooms(state));
   if (!('lastId' in wired)) return wired;
   const { lastId: _, ...game } = wired as GameState & { lastId?: Id };
   return game;

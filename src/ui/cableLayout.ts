@@ -24,6 +24,7 @@ const KIND_LABEL: Record<ChainKind, string> = {
   video: 'Video mixer',
   audio: 'Audio mixer',
   studio: 'Radio studio',
+  board: 'Switch board',
   mcr: 'Master control',
   antenna: 'Antenna',
   dish: 'Dish',

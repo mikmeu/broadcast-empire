@@ -3,7 +3,7 @@
 // of whole tiles with one door; whatever floor is left over is corridor.
 
 import { BUILD_COST_PER_TILE, FLOOR_LEVEL } from '../config/balance';
-import { furnitureSpec, mountOf, WALL_EDGES, FLOOR, JOIN_MIN_WALL, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_SIZES, ROOM_TYPE_NAMES, ONE_DESK_ROOMS, STUDIO_REQUIREMENTS, buildableAt, coreOf, hallOf, inRoom, onFloor, partsOf, tileCount, type Building, type Rect, type FurnitureType, type RoomShape, type RoomType, inText } from '../config/office';
+import { furnitureSpec, mountOf, WALL_EDGES, FLOOR, JOIN_MIN_WALL, roomMin, ROOM_SIZES, ROOM_TYPE_NAMES, ONE_DESK_ROOMS, STUDIO_REQUIREMENTS, buildableAt, coreOf, hallOf, inRoom, onFloor, partsOf, tileCount, type Building, type Rect, type FurnitureType, type RoomShape, type RoomType, inText } from '../config/office';
 import { postRoomNeeded } from './content';
 import { buildingOf, controlRoomOf, doorOnEdge, doorTiles, findRoom, footprint, isTvStudio, sharedWall } from './office';
 import { saleBlocker } from './tech';
@@ -20,6 +20,8 @@ export interface RoomPlan extends Rect {
   floor: number;
   parts?: Rect[];
   door: Door | null;
+  /** The kind of room it is to be, when it is known: a switch room may be smaller than the rest (0.25.0, #631). */
+  type?: RoomType | null;
 }
 
 type Shape = Rect & { parts?: readonly Rect[] };
@@ -81,7 +83,8 @@ export function roomError(state: GameState, plan: RoomPlan, roomId?: string): st
   if (!Number.isInteger(plan.floor) || plan.floor < 1 || plan.floor > building.floors) return 'That floor doesn’t exist.';
   if (plan.floor > state.floorsUnlocked) return `Floor ${plan.floor} isn’t available yet. It opens at company level ${FLOOR_LEVEL[plan.floor] ?? '?'}.`;
   if (![plan.x, plan.y, plan.w, plan.h].every(Number.isInteger)) return 'A room is made of whole tiles.';
-  if (Math.min(plan.w, plan.h) < ROOM_MIN_SHORT || Math.max(plan.w, plan.h) < ROOM_MIN_LONG) return `A room is at least ${ROOM_MIN_SHORT} by ${ROOM_MIN_LONG} tiles.`;
+  const least = roomMin(plan.type ?? (roomId ? state.rooms.find((r) => r.roomId === roomId)?.type : null));
+  if (Math.min(plan.w, plan.h) < least.short || Math.max(plan.w, plan.h) < least.long) return `A room is at least ${least.short} by ${least.long} tiles.`;
   if (!partsOf(plan).every((p) => [...Array(p.w).keys()].every((dx) => [...Array(p.h).keys()].every((dy) => buildableAt(building, plan.floor, p.x + dx, p.y + dy))))) {
     return `A room has to stay on the floor, clear of ${building.wings.length > 1 ? 'the courtyard, ' : ''}the stairs and the lifts.`;
   }
@@ -175,7 +178,7 @@ export function proposeRoom(state: GameState, floor: number, type: RoomType): (R
     }
   }
   for (const plan of candidatePlans(buildingOf(state), floor, ROOM_SIZES[type])) {
-    if (roomError(state, plan) !== null) continue;
+    if (roomError(state, { ...plan, type }) !== null) continue;
     // A TV studio is only proposed where its control room fits beside it (0.16.0): without one it can't be used.
     if (!isTvStudio(type) || roomForControl(state, plan)) return plan;
   }

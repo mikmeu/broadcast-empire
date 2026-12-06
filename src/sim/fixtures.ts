@@ -1,14 +1,15 @@
 // Short cuts for the tests and the bots: ways of doing in one call what a
 // player does in several. The game itself offers none of this.
 
-import { furnitureSpec, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, plotsOf, type FurnitureType, type RoomType } from '../config/office';
+import { SWITCH_BOARD } from '../config/balance';
+import { furnitureSpec, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, ROOM_SIZES, plotsOf, type FurnitureType, type RoomType } from '../config/office';
 import type { TechId } from '../config/tech';
 import { buildRoom, hire, placeFurniture, type ActionResult } from './actions';
-import { withEveryCable } from './control';
+import { cablePlan, withEveryCable } from './control';
 import { spend } from './economy';
-import { buildingOf, controlRoomOf, deskFor, deskRoomFor, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
-import { buildCost, proposeBeside, proposeRoom, roomError } from './rooms';
-import type { GameState, OwnEvent } from './state';
+import { buildingOf, cableDistance, controlRoomOf, deskFor, deskRoomFor, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
+import { buildCost, candidatePlans, proposeBeside, proposeRoom, roomError, roomNameFor } from './rooms';
+import { newId, type GameState, type OwnEvent, type RentedRoom } from './state';
 
 const fail = (error: string): ActionResult => ({ ok: false, error });
 
@@ -134,7 +135,37 @@ export function addMissingEquipment(state: GameState, roomId: string): ActionRes
     next = result.state;
   }
   // The cables are drawn too (0.24.0, #516): a test that is not about cables keeps its stations on the air.
-  return { ok: true, state: withEveryCable(next) };
+  return { ok: true, state: withEveryCable(withSwitchRooms(next)) };
+}
+
+/**
+ * The company with a switch room, with its board, near every mixer or radio studio that master control and every board are too far from (0.25.0, #631):
+ * put in without spending anything, so a test that is not about cables keeps its money and its stations on the air. Where no place is left the
+ * studio stays out of reach.
+ */
+export function withSwitchRooms(state: GameState): GameState {
+  let s = state;
+  for (let guard = 0; guard < 24; guard++) {
+    const plan = cablePlan(s);
+    const unit = plan.far[0];
+    const room = unit && s.rooms.find((r) => r.roomId === plan.points.find((p) => p.id === unit.unit)?.room);
+    if (!room) return s;
+    const near = candidatePlans(buildingOf(s), room.floor, ROOM_SIZES.switchRoom)
+      .filter((p) => roomError(s, { ...p, type: 'switchRoom' }) === null)
+      .map((p) => ({ p, distance: cableDistance(room, undefined, p as unknown as RentedRoom) ?? Infinity }))
+      .filter((x) => x.distance <= SWITCH_BOARD.reach - 3)
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (!near) return s;
+    const draft = structuredClone(s);
+    const { floor, x, y, w, h, door } = near.p;
+    const made: RentedRoom = { roomId: newId(draft, 'r'), name: roomNameFor(draft, 'switchRoom'), floor, x, y, w, h, door: { ...door }, type: 'switchRoom', furniture: [], cleanliness: 100, issue: null };
+    draft.rooms.push(made);
+    const spot = findFreeSpot(draft, made, 'switchBoard');
+    if (!spot) return s;
+    made.furniture.push({ id: newId(draft, 'f'), type: 'switchBoard', ...spot, tier: 1, condition: 100, boughtOn: draft.day });
+    s = draft;
+  }
+  return s;
 }
 
 /** The letters at which the companies of older games had their rooms, by kind, in the order they were taken. */
@@ -191,7 +222,7 @@ export function setUpMasterControl(state: GameState): ActionResult {
     draft.employees.push({ id, name: 'Test Technician', role: 'technician', skill: 50, salary: 1_500, specialties: [], fame: 0, department: null, hiredOn: draft.day, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null });
     s = draft;
   }
-  return { ok: true, state: withEveryCable(s) };
+  return { ok: true, state: withEveryCable(withSwitchRooms(s)) };
 }
 
 /**

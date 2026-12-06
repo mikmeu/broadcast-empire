@@ -1596,7 +1596,7 @@ export interface OffAir {
  * The rules a game from before 0.16.0 got time for: a master control room for a second channel, a CEO's office and a
  * reception desk, and a control room for every TV studio; and from before 0.17.0, a post room before buying titles.
  */
-export type GraceRule = 'masterControl' | 'headquarters' | 'controlRooms' | 'postRoom' | 'ceilingMics' | 'securityCameras';
+export type GraceRule = 'masterControl' | 'headquarters' | 'controlRooms' | 'postRoom' | 'ceilingMics' | 'securityCameras' | 'switchBoards';
 
 export const emptyLedger = (): Ledger => ({
   revenue: 0,
