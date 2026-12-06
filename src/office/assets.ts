@@ -1910,6 +1910,31 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
     ],
     spots: [{ at: [1, 1.3], turn: 0, activity: 'sit' }],
   },
+  // A tall dark rack for a switch room, one tile: five patch panels one above the other, each a metal strip
+  // with a row of small ports and a few lit ones (green, yellow, red) at the end, and cables in colours
+  // looped down its front from the top panels to the bottom. One look for all the years.
+  switchBoard: {
+    parts: [
+      // The cabinet, a plinth and a cap on top.
+      { box: [0.84, 1.9, 0.7], tone: 'metalDark', at: [0.5, 0.06, 0.5] },
+      { box: [0.9, 0.06, 0.76], tone: 'metalMid', at: [0.5, 0, 0.5] },
+      { box: [0.9, 0.06, 0.76], tone: 'metalMid', at: [0.5, 1.96, 0.5] },
+      // Five patch panels: a strip, a row of eight ports and three lamps.
+      ...[0, 1, 2, 3, 4].flatMap((row): Part[] => [
+        { box: [0.74, 0.2, 0.02], tone: 'metal', at: [0.5, 0.45 + row * 0.28, 0.86] },
+        ...Array.from({ length: 8 }, (_, i): Part => ({ box: [0.05, 0.05, 0.02], tone: 'metalDark', at: [0.2 + i * 0.065, 0.5 + row * 0.28, 0.88] })),
+        ...[0, 1, 2].map((i): Part => ({ box: [0.03, 0.03, 0.02], tone: (['plant', 'lamp', 'onAir'] as const)[(row + i) % 3]!, at: [0.68 + i * 0.045, 0.53 + row * 0.28, 0.88] })),
+      ]),
+      // A vent under the bottom panel.
+      ...[0, 1, 2].map((i): Part => ({ box: [0.6, 0.02, 0.02], tone: 'metalMid', at: [0.5, 0.14 + i * 0.07, 0.86] })),
+      // Cables looped down the front: out of a port, down the side and back into a lower one.
+      ...([['onAir', 0.24], ['lamp', 0.34], ['plant', 0.48], ['water', 0.58]] as const).flatMap(([tone, x], i): Part[] => [
+        { box: [0.03, 0.5 + (i % 2) * 0.2, 0.03], tone, at: [x, 0.5 + i * 0.1, 0.92] },
+        { box: [0.03, 0.03, 0.06], tone, at: [x, 0.5 + i * 0.1, 0.89] },
+        { box: [0.03, 0.03, 0.06], tone, at: [x, 0.47 + i * 0.1 + (i % 2) * 0.2, 0.89] },
+      ]),
+    ],
+  },
   // The backdrop of a weather studio: a wall of bright chroma-green cloth, a little taller than a person,
   // stretched on a light metal frame with a foot at each end, and a small clip light on the top bar. It
   // stands at the back and faces the front. One look for all the years.
