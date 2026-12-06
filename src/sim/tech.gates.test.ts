@@ -79,6 +79,11 @@ describe('formats wait for their research', () => {
     expect(saleBlocker(createInitialState(1), 'flatScreen')).toBe('Research Flat screens first.');
     expect(saleBlocker(withTechs(createInitialState(1), 'flatScreens'), 'flatScreen')).toBeNull();
   });
+
+  it('the dome camera waits for Dome cameras (#627)', () => {
+    expect(saleBlocker(createInitialState(1), 'domeCamera')).toBe('Research Dome cameras first.');
+    expect(saleBlocker(withTechs(createInitialState(1), 'domeCameras'), 'domeCamera')).toBeNull();
+  });
 });
 
 describe('the news van', () => {

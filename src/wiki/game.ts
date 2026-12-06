@@ -895,7 +895,7 @@ export const GAME_ARTICLES = {
                 ['Maintenance', 'Fixes the lighting and the heating ([[upkeep]]).', `${euro(SALARY.maintenance.min)}–${euro(SALARY.maintenance.max)}`, String(CANDIDATE_POOL.maintenance)],
                 ['Cook', 'Cooks hot meals in the canteen ([[morale]]).', `${euro(SALARY.cook.min)}–${euro(SALARY.cook.max)}`, String(COOK_CANDIDATES)],
                 ['Post room clerk', 'Sorts the post ([[morale]]) and, with the time left, the hit list’s requests ([[call-centre]]) and the goods of the gift shop ([[money]]).', `${euro(SALARY.clerk.min)}–${euro(SALARY.clerk.max)}`, String(CLERK_CANDIDATES)],
-                ['Guard', 'Keeps the fans away from the famous hosts ([[hosts]]).', `${euro(SALARY.guard.min)}–${euro(SALARY.guard.max)}`, String(GUARD_CANDIDATES)],
+                ['Guard', 'Keeps the fans away from the famous hosts ([[hosts]]), on the cameras.', `${euro(SALARY.guard.min)}–${euro(SALARY.guard.max)}`, String(GUARD_CANDIDATES)],
                 ['Talent manager', 'Gives courses in the workshop and runs the talent programme (below).', `${euro(SALARY.talentManager.min)}–${euro(SALARY.talentManager.max)}`, String(TALENT_MANAGER_CANDIDATES)],
                 ['Recruiter', 'Brings better people into the pool, and finds a host in the place of one who leaves.', `${euro(SALARY.recruiter.min)}–${euro(SALARY.recruiter.max)}`, String(RECRUITER_CANDIDATES)],
                 ['Lawyer', 'Lowers the chance of losing a [[lawsuits|lawsuit]] and what it costs to settle one.', `${euro(SALARY.lawyer.min)}–${euro(SALARY.lawyer.max)}`, String(LAWYER_CANDIDATES)],
@@ -1080,6 +1080,7 @@ export const GAME_ARTICLES = {
         body: [
           `A host of fame ${SECURITY.minFame} or more, with about ${count(FAME_HALF_LISTENERS)} listeners at their best, has fans at the door, and not all of them are friendly. A famous host nobody guards is on edge: their morale aims ${SECURITY.penalty} points lower ([[morale]]), which weakens their shows. And each day there is a ${percent(SECURITY.incidentChance)} chance that a fan gets in and shakes them, which takes ${SECURITY.incidentMorale} points off their morale at once. The news says who.`,
           `A **security room** has a **security desk** (${euro(FURNITURE.securityDesk.cost)}) for a guard, with a bank of small monitors. A guard of average skill looks after ${SECURITY.hostsEach} hosts, the most famous first, and a guarded host has neither the penalty nor the fans. A host who is not famous enough needs no guard.`,
+          `A guard also needs **cameras**. A ${FURNITURE.securityCamera.name.toLowerCase()} (${euro(FURNITURE.securityCamera.cost)}) hangs on a wall, in any room of the building, and keeps one famous host safe. A guard watches up to ${SECURITY.camerasEach} cameras, so extra cameras do nothing. Once Dome cameras is researched ([[research]]), a ${FURNITURE.domeCamera.name.toLowerCase()} (${euro(FURNITURE.domeCamera.cost)}) hangs from the ceiling and keeps ${SECURITY.domeHosts} hosts safe; a guard watches the domes first. A guard with no camera guards nobody. A game from before cameras got ${GRACE.days} days to hang them.`,
         ],
       },
     ],

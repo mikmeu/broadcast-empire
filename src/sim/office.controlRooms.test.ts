@@ -53,8 +53,8 @@ describe('control rooms (Phase 8b)', () => {
 
   it('is not a studio, and takes only the desks', () => {
     expect(isStudioType('controlRoom')).toBe(false);
-    // The control desk and the audio mixer, which a TV studio has here (0.16.0) and a radio studio has in place of its mixing desk (0.19.0); besides a planter and a bin, which go anywhere.
-    expect(furnitureTypes().filter((t) => furnitureSpec(t).rooms.includes('controlRoom'))).toEqual(['controlDesk', 'planter', 'audioMixer', 'bin']);
+    // The control desk and the audio mixer, which a TV studio has here (0.16.0) and a radio studio has in place of its mixing desk (0.19.0); besides a planter and a bin, which go anywhere, and the security cameras (#627), which hang in any room.
+    expect(furnitureTypes().filter((t) => furnitureSpec(t).rooms.includes('controlRoom'))).toEqual(['controlDesk', 'planter', 'audioMixer', 'securityCamera', 'domeCamera', 'bin']);
     expect(placeFurniture(wing(), 'B', 'mixingDesk', 0, 0).ok).toBe(false);
     expect(placeFurniture(wing(), 'B', 'onAirLight', 0, 0).ok).toBe(false);
   });

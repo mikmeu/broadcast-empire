@@ -622,6 +622,15 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
     if (desks <= guards() && findFreeSpot(s, security, 'securityDesk')) s = must(autoPlaceFurniture(s, security.roomId, 'securityDesk'));
     s = hireBest(s, 'guard', 1);
   }
+  // Cameras (0.25.0, #627): a guard watches SECURITY.camerasEach of them, hung in the security room, or when its walls are full in the studios of the famous hosts.
+  const cameraCount = () => s.rooms.reduce((n, r) => n + r.furniture.filter((f) => f.type === 'securityCamera' || f.type === 'domeCamera').length, 0);
+  const camerasWanted = Math.min(guards() * SECURITY.camerasEach, famous);
+  while (security && cameraCount() < camerasWanted) {
+    const studios = s.shows.filter((x) => targets(s).some((h) => h.id === x.hostId)).map((x) => x.studioId);
+    const spot = [security.roomId, ...studios].map((id) => s.rooms.find((r) => r.roomId === id)).find((r) => r && findFreeSpot(s, r, 'securityCamera'));
+    if (!spot) break;
+    s = must(autoPlaceFurniture(s, spot.roomId, 'securityCamera'));
+  }
   // Phone lines (0.20.0): a call centre with an agent for each CALLS.each calls a talk show or a vote on a game show wants.
   const desked = employeesWithDesk(s);
   const voters = (s.lastDay?.channels ?? []).filter((c) => c.isPlayer).flatMap((c) => c.slots).filter((slot) => slot.showId && !slot.titleId && takesVotes(s.shows.find((x) => x.id === slot.showId)?.genre ?? ''));

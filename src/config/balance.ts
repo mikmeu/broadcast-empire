@@ -1295,9 +1295,11 @@ export const POST = { staffEach: 40, morale: 4, fameGrowth: 1.5 };
  * security desk looks after `hostsEach` targets (× SUPPORT), the most famous
  * first. A target nobody looks after has `penalty` less morale to aim for, and
  * each day a fan gets in with chance `incidentChance`, which costs the host
- * `incidentMorale` morale at once.
+ * `incidentMorale` morale at once. A guard also needs cameras (0.25.0): they watch
+ * `camerasEach` cameras, the dome cameras first. A wall camera keeps one target
+ * safe, a dome camera (after research) `domeHosts`.
  */
-export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15 };
+export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15, camerasEach: 4, domeHosts: 2 };
 
 /**
  * Team meetings in a meeting room (0.15.0). A manager calls one for their

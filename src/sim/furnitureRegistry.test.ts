@@ -34,8 +34,8 @@ afterEach(() => {
 });
 
 describe('furniture as data (0.21.0)', () => {
-  it('has 86 built-in pieces, and only the fourteen decor pieces carry boosts, each equal to its DECOR number', () => {
-    expect(furnitureTypes()).toHaveLength(86);
+  it('has 88 built-in pieces, and only the fourteen decor pieces carry boosts, each equal to its DECOR number', () => {
+    expect(furnitureTypes()).toHaveLength(88);
     for (const type of Object.keys(FURNITURE) as BuiltInFurniture[]) {
       expect(furnitureSpec(type).boosts, type).toEqual(type in BOOSTS ? [BOOSTS[type]] : undefined);
     }
@@ -43,7 +43,7 @@ describe('furniture as data (0.21.0)', () => {
 
   it('adds a piece with registerFurniture, and its boost slows dirt exactly like a bin', () => {
     registerFurniture('mod:testBin', testBin);
-    expect(furnitureTypes()).toHaveLength(87);
+    expect(furnitureTypes()).toHaveLength(89);
     expect(furnitureSpec('mod:testBin').name).toBe('Test bin');
     expect(dirtFactor(room('office', 'mod:testBin'))).toBe(dirtFactor(room('office', 'bin')));
     expect(dirtFactor(room('office', 'mod:testBin'))).toBe(1 - DECOR.bin);

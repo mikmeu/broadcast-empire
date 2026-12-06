@@ -6,13 +6,13 @@ import { TO_RECORD } from '../config/voiceOver';
 import { buildRoom, hire, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { generateCandidates } from './generate';
-import { addMissingEquipment } from './fixtures';
+import { addMissingEquipment, autoPlaceFurniture, withTechs } from './fixtures';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import { Rng } from './rng';
 import { proposeRoom } from './rooms';
 import { advance } from './tick';
-import { guardCapacity, guardedHosts, moraleTarget, runFans, targets } from './upkeep';
+import { camerasCover, guardCapacity, guardedHosts, moraleTarget, runFans, targets } from './upkeep';
 import type { Employee, GameState } from './state';
 import { unlockAll } from './unlocks';
 
@@ -38,11 +38,12 @@ function withHosts(fames: number[]): GameState {
   return s;
 }
 
-/** A security room with its desk, and one guard hired at it. */
-function withGuard(state: GameState, skill = 50): GameState {
+/** A security room with its desk, `cameras` of them on its walls (#627), and one guard hired at it. */
+function withGuard(state: GameState, skill = 50, cameras = SECURITY.camerasEach): GameState {
   const floor = Array.from({ length: state.floorsUnlocked }, (_, i) => i + 1).find((f) => proposeRoom(state, f, 'securityRoom'))!;
   const built = ok(buildRoom(state, { ...proposeRoom(state, floor, 'securityRoom')!, type: 'securityRoom' }));
-  const equipped = ok(addMissingEquipment(built, built.lastId!));
+  let equipped = ok(addMissingEquipment(built, built.lastId!));
+  for (let i = 0; i < cameras; i++) equipped = ok(autoPlaceFurniture(equipped, built.lastId!, 'securityCamera'));
   const s = structuredClone(equipped);
   s.candidates.push({ id: 'guard-1', name: 'Test guard', role: 'guard', skill, salary: 500, specialties: [], fame: 0, department: null, foundFor: null });
   return ok(hire(s, 'guard-1'));
@@ -143,6 +144,67 @@ describe('Security room and guards (0.18.0, #41)', () => {
   it('has Penny speak of it once a host is famous and no guard is at a desk, and records it', () => {
     const line = HINTS.find((h) => h.id === 'security')!;
     expect(line.say).toContain('security room');
-    expect(TO_RECORD.security).toBeUndefined();
+    expect(line.say).toContain('cameras');
+    expect(TO_RECORD.security).toBe('changed');
+  });
+});
+
+describe('security cameras: four per guard (#627)', () => {
+  const fames = [90, 80, 70, 60, 55, 52];
+  const hostsGuarded = (s: GameState) => guardedHosts(s, employeesWithDesk(s)).size;
+  const hangIn = (s: GameState, type: 'securityCamera' | 'domeCamera', n: number, roomType: string = 'securityRoom'): GameState => {
+    let r = s;
+    for (let i = 0; i < n; i++) r = ok(autoPlaceFurniture(r, r.rooms.find((x) => x.type === roomType)!.roomId, type));
+    return r;
+  };
+
+  it('has a guard with no camera guard nobody', () => {
+    const s = withGuard(withHosts(fames), 50, 0);
+    expect(guardCapacity(s, employeesWithDesk(s))).toBeGreaterThan(0);
+    expect(hostsGuarded(s)).toBe(0);
+  });
+
+  it('keeps one host safe with each camera, the most famous first', () => {
+    const s = withGuard(withHosts(fames), 50, 2);
+    expect([...guardedHosts(s, employeesWithDesk(s))].sort()).toEqual(['host-0', 'host-1']);
+  });
+
+  it('stops at what a guard watches', () => {
+    const s = hangIn(withGuard(withHosts(fames), 50, 3), 'securityCamera', 3);
+    expect(guardCapacity(s, employeesWithDesk(s))).toBe(SECURITY.hostsEach);
+    expect(hostsGuarded(s)).toBe(SECURITY.hostsEach);
+  });
+
+  it('counts a camera in any room', () => {
+    const s = withGuard(withHosts(fames), 50, 0);
+    const office = s.rooms.find((r) => r.type === 'office')!;
+    const hung = ok(autoPlaceFurniture(s, office.roomId, 'securityCamera'));
+    expect(hostsGuarded(hung)).toBe(1);
+  });
+
+  it('lets a dome camera keep two hosts safe, and a guard watches the domes first', () => {
+    const s = hangIn(withTechs(withGuard(withHosts(fames), 50, 4), 'domeCameras'), 'domeCamera', 1);
+    expect(camerasCover(s, employeesWithDesk(s))).toBe(SECURITY.domeHosts + 3);
+    expect(hostsGuarded(s)).toBe(SECURITY.hostsEach);
+  });
+
+  it('needs the Dome cameras research for the dome', () => {
+    expect(FURNITURE.domeCamera.unlock).toBe('domeCameras');
+    expect(FURNITURE.securityCamera.unlock).toBeUndefined();
+  });
+
+  it('lets a guard work with no cameras while the grace runs', () => {
+    const s = withGuard(withHosts(fames), 50, 0);
+    s.grace = { securityCameras: s.day + 10 };
+    expect(hostsGuarded(s)).toBe(SECURITY.hostsEach);
+    s.day += 10;
+    expect(hostsGuarded(s)).toBe(0);
+  });
+
+  it('says what was missing when a fan gets in past a guard with no camera', () => {
+    const s = withGuard(withHosts([90]), 50, 0);
+    const draft = structuredClone(s);
+    for (let seed = 0; seed < 3_000 && !draft.messages.some((m) => /No camera was on/.test(m.text)); seed++) runFans(draft, new Rng(seed), employeesWithDesk(draft));
+    expect(draft.messages.some((m) => /No camera was on Host 0: a guard watches up to 4/.test(m.text))).toBe(true);
   });
 });
