@@ -43,6 +43,15 @@ describe('company levels (#205)', () => {
     expect(pieceBlocker(s, 'planter')).toBeNull();
   });
 
+  it('has the oil painting open at level 9 and the old master at level 15 (#624)', () => {
+    const s = createInitialState(1);
+    expect(pieceBlocker(s, 'printSmall')).toBeNull();
+    expect(pieceBlocker(s, 'oilPainting')).toBe('Opens at company level 9.');
+    expect(pieceBlocker({ ...s, xp: xpForLevel(9) }, 'oilPainting')).toBeNull();
+    expect(pieceBlocker({ ...s, xp: xpForLevel(14) }, 'oldMaster')).toBe('Opens at company level 15.');
+    expect(pieceBlocker({ ...s, xp: xpForLevel(15) }, 'oldMaster')).toBeNull();
+  });
+
   it('works out the level from the XP', () => {
     expect(levelOf(0)).toBe(0);
     expect(levelOf(29)).toBe(0);

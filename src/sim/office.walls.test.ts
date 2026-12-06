@@ -109,6 +109,19 @@ describe('pieces on walls and ceilings (#623)', () => {
     expect(roomOf(ok(placeFurniture(s, 'C', 'mod:test-ceiling-lamp', 1, 0))).furniture).toHaveLength(3);
   });
 
+  it('hangs a two-tile old master along two tiles of one wall, and not past the end of it (#624)', () => {
+    let s = { ...office(), xp: 1_000_000 };
+    const room = roomOf(s);
+    const spot = findFreeSpot(s, room, 'oldMaster')!;
+    expect(spot).not.toBeNull();
+    expect(placementError(s, room, 'oldMaster', spot.x, spot.y, spot.turn)).toBeNull();
+    // The last tile of the north wall has no tile of the room beside it.
+    expect(placementError(s, room, 'oldMaster', room.w - 1, 0, 0)).not.toBeNull();
+    s = ok(placeFurniture(s, 'C', 'oldMaster', spot.x, spot.y, spot.turn));
+    // A one-tile print cannot hang where the old master covers the edge.
+    expect(error(placeFurniture(s, 'C', 'printSmall', spot.x, spot.y, spot.turn))).toMatch(/already there/);
+  });
+
   it('snaps the pointer to the wall nearest it, also from a tile in the middle of the room', () => {
     const s = office();
     const room = roomOf(s);
