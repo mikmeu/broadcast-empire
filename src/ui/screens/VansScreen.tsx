@@ -66,21 +66,21 @@ export function VansScreen() {
   const rates = crewRates(game, desked);
   const events = eventContext(game);
   const blocked = vanBlocker(game);
-  const journalists = game.employees.filter((e) => e.role === 'journalist').length;
+  const reporters = game.employees.filter((e) => e.role === 'reporter').length;
   return (
     <div className="two-col">
       <div className="stack">
         <Panel title="Your news vans" help="news-van">
           <p className="muted small">
-            A van goes out with a journalist on a shift, the day (morning, lunch and afternoon) or the evening (evening and late night), and every radio and TV
+            A van goes out with a reporter on a shift, the day (morning, lunch and afternoon) or the evening (evening and late night), and every radio and TV
             news show on the air then draws about {Math.round((NEWS_VAN.lift - 1) * 100)}% more ({Math.round((NEWS_VAN.uplinkLift - 1) * 100)}% with a satellite uplink). Sports shows gain on days with a sports
-            event on, and in an election campaign. A trip costs {formatMoney(NEWS_VAN.trip)} on each day the van goes out. Each van needs a journalist at a workstation.
+            event on, and in an election campaign. A trip costs {formatMoney(NEWS_VAN.trip)} on each day the van goes out. Each van needs a reporter at a workstation.
           </p>
           <button className="primary" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => run((s) => buyNewsVan(s))}>
             Buy a news van ({formatMoney(NEWS_VAN.price)})
           </button>
           {blocked && <p className="muted small">{blocked}</p>}
-          {journalists < game.vans.length && <p className="muted small">You have more vans than journalists: hire one in Staff.</p>}
+          {reporters < game.vans.length && <p className="muted small">You have more vans than reporters: hire one in Staff.</p>}
         </Panel>
         <HelicopterPanel game={game} />
         {game.vans.length === 0 ? (
@@ -101,7 +101,7 @@ export function VansScreen() {
                   ))}
                 </div>
                 <p className="small">
-                  {van.shift === null ? 'Parked in the lot.' : crew ? <>Crewed by <strong>{crew.name}</strong>.</> : <Tag tone="warning">No journalist at a desk</Tag>}
+                  {van.shift === null ? 'Parked in the lot.' : crew ? <>Crewed by <strong>{crew.name}</strong>.</> : <Tag tone="warning">No reporter at a desk</Tag>}
                 </p>
                 <button onClick={() => run((s) => sellNewsVan(s, van.id))}>Sell for {formatMoney(vanValue(van, game.day))}</button>
               </Panel>

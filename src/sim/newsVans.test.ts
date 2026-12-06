@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAYS_PER_YEAR, JOURNALIST_CANDIDATES, NEWS_VAN, SALARY } from '../config/balance';
+import { DAYS_PER_YEAR, REPORTER_CANDIDATES, NEWS_VAN, SALARY } from '../config/balance';
 import { HINTS } from '../config/guide';
 import { getGenre } from '../config/genres';
 import { SLOTS } from '../config/world';
@@ -35,13 +35,13 @@ const station = (): GameState => {
 
 const EVENING = SLOTS.indexOf('evening');
 
-/** The station with a van sent out on a shift and, if asked, a journalist at a workstation to crew it. */
-function withVan(state: GameState, shift: 'day' | 'evening' | null, journalist = true): GameState {
+/** The station with a van sent out on a shift and, if asked, a reporter at a workstation to crew it. */
+function withVan(state: GameState, shift: 'day' | 'evening' | null, reporter = true): GameState {
   let s = ok(buyNewsVan(state));
   s = ok(assignVan(s, s.vans[0]!.id, shift));
-  if (!journalist) return s;
+  if (!reporter) return s;
   const hired = structuredClone(s);
-  hired.candidates.push({ id: 'journo', name: 'Jo Urnalist', role: 'journalist', skill: 50, salary: 1_500, specialties: [], fame: 0, department: null, foundFor: null });
+  hired.candidates.push({ id: 'journo', name: 'Jo Urnalist', role: 'reporter', skill: 50, salary: 1_500, specialties: [], fame: 0, department: null, foundFor: null });
   s = ok(hire(hired, 'journo'));
   const office = roomOfKind(s, 'office');
   for (let i = 0; i < 6 && !employeesWithDesk(s).has('journo'); i++) s = ok(autoPlaceFurniture(s, office, 'workstation'));
@@ -57,11 +57,11 @@ const noEvent: EventContext = { election: false, sports: null, holderId: undefin
 
 describe('The news van (0.20.0, #20)', () => {
   it('has a job of its own, in the hiring pool every month', () => {
-    expect(SALARY.journalist.min).toBeLessThan(SALARY.journalist.max);
+    expect(SALARY.reporter.min).toBeLessThan(SALARY.reporter.max);
     const pool = generateCandidates(station(), new Rng(5), 1980);
-    const journalists = pool.filter((p) => p.role === 'journalist');
-    expect(journalists).toHaveLength(JOURNALIST_CANDIDATES);
-    for (const j of journalists) expect(j.salary).toBeGreaterThanOrEqual(SALARY.journalist.min);
+    const reporters = pool.filter((p) => p.role === 'reporter');
+    expect(reporters).toHaveLength(REPORTER_CANDIDATES);
+    for (const j of reporters) expect(j.salary).toBeGreaterThanOrEqual(SALARY.reporter.min);
   });
 
   describe('buying, selling and sending it out', () => {
@@ -101,18 +101,18 @@ describe('The news van (0.20.0, #20)', () => {
   });
 
   describe('the crew', () => {
-    it('is a journalist at a desk for each van that has a shift, in the order they were hired', () => {
+    it('is a reporter at a desk for each van that has a shift, in the order they were hired', () => {
       const crewed = withVan(station(), 'evening');
       expect([...vanCrews(crewed, employeesWithDesk(crewed)).values()].map((e) => e.id)).toEqual(['journo']);
       // A van that stands parked takes nobody.
       const parked = withVan(station(), null);
       expect(vanCrews(parked, employeesWithDesk(parked)).size).toBe(0);
-      // Without a journalist, nobody goes.
+      // Without a reporter, nobody goes.
       const alone = withVan(station(), 'evening', false);
       expect(crewRates(alone, employeesWithDesk(alone))).toEqual({ day: 0, evening: 0 });
     });
 
-    it('rates a weaker or unhappier journalist lower', () => {
+    it('rates a weaker or unhappier reporter lower', () => {
       const good = withVan(station(), 'evening');
       const poor = structuredClone(good);
       poor.employees.find((e) => e.id === 'journo')!.skill = 15;
@@ -162,7 +162,7 @@ describe('The news van (0.20.0, #20)', () => {
       const evening = withVan(station(), 'evening');
       const noCrew = withVan(station(), 'evening', false);
       expect(eveningListeners(evening)).toBeGreaterThan(eveningListeners(bare));
-      // A van in the other shift, or without a journalist, changes nothing.
+      // A van in the other shift, or without a reporter, changes nothing.
       expect(eveningListeners(day)).toBe(eveningListeners(bare));
       expect(eveningListeners(noCrew)).toBe(eveningListeners(bare));
       // The slots of the other shift are untouched.
@@ -221,12 +221,12 @@ describe('The news van (0.20.0, #20)', () => {
   });
 
   describe('Penny', () => {
-    it('speaks of it once there is news on the air, no van and a journalist to hire, and has it recorded', () => {
+    it('speaks of it once there is news on the air, no van and a reporter to hire, and has it recorded', () => {
       const line = HINTS.find((h) => h.id === 'news-van')!;
       expect(line.say).toContain('news van');
       const due = DUE['news-van']!;
       const s = station();
-      s.candidates.push({ id: 'jo', name: 'Jo', role: 'journalist', skill: 50, salary: 1_000, specialties: [], fame: 0, department: null, foundFor: null });
+      s.candidates.push({ id: 'jo', name: 'Jo', role: 'reporter', skill: 50, salary: 1_000, specialties: [], fame: 0, department: null, foundFor: null });
       expect(due(s)).toBe(true);
       expect(due(ok(buyNewsVan(s)))).toBe(false);
       expect(due({ ...s, candidates: [] })).toBe(false);
@@ -234,7 +234,7 @@ describe('The news van (0.20.0, #20)', () => {
   });
 
   describe('the bot', () => {
-    it('buys one van and hires one journalist for it once it has news on the air and money to spare', () => {
+    it('buys one van and hires one reporter for it once it has news on the air and money to spare', () => {
       let s = createInitialState(1);
       for (let i = 0; i < 3 * 365 && s.vans.length === 0 && !s.bankrupt; i++) s = advance(sensibleBot(s), 1);
       expect(s.vans.length).toBeLessThanOrEqual(1);

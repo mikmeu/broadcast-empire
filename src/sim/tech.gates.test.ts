@@ -47,8 +47,8 @@ describe('jobs wait for their research', () => {
     expect(ok(hire(open, `c-${role}`)).employees.some((e) => e.role === role)).toBe(true);
   });
 
-  it('journalists and the other jobs need no research', () => {
-    for (const role of ['journalist', 'host', 'production', 'writer', 'cleaner'] as const) expect(canHire(unlockAll(createInitialState(1)), role)).toBe(true);
+  it('reporters and the other jobs need no research', () => {
+    for (const role of ['reporter', 'host', 'production', 'writer', 'cleaner'] as const) expect(canHire(unlockAll(createInitialState(1)), role)).toBe(true);
   });
 });
 

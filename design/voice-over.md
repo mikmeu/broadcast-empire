@@ -12,7 +12,7 @@ Everything Uncle Tabby and Penny Cash say in the tutorial, in the order a player
 
 ## To record
 
-1 lines wait for a recording. Until a file is in, the line is shown and not heard: `canned-low.mp3` (new). Each is marked below.
+3 lines wait for a recording. Until a file is in, the line is shown and not heard: `canned-low.mp3` (new), `news-van.mp3` (new words), `breaking.mp3` (new words). Each is marked below.
 
 ## The four voices
 
@@ -520,9 +520,10 @@ Said: Once a radio channel has been on the air for a year and has no theme week 
 ### 36. A news van
 
 File: `news-van.mp3`  
-Said: The first time a news or sports show is on the air, the company has no news van and a journalist is in the hiring pool.
+Said: The first time a news or sports show is on the air, the company has no news van and a reporter is in the hiring pool.  
+**To record again: the words have changed.**
 
-> Your newsroom never leaves the building. Buy a news van and hire a journalist, and send the van out on the day shift or the evening shift. The news on the air then, on radio and on television, draws more viewers and listeners. Every trip costs fuel and a crew, so send it where the news is.
+> Your newsroom never leaves the building. Buy a news van and hire a reporter, and send the van out on the day shift or the evening shift. The news on the air then, on radio and on television, draws more viewers and listeners. Every trip costs fuel and a crew, so send it where the news is.
 
 ### 37. A weather studio
 
@@ -541,9 +542,10 @@ Said: Once the helicopter is open, the company has none and a news show is on th
 ### 39. Breaking news
 
 File: `breaking.mp3`  
-Said: The first time a news story breaks while the company has a channel.
+Said: The first time a news story breaks while the company has a channel.  
+**To record again: the words have changed.**
 
-> Something has happened, and the whole country wants to hear about it. Your news shows draw more while the story runs, and more still with a van and a journalist. You can also break in on a channel: one slot gives way to a bulletin, which draws a crowd and a little reputation, but loses part of its ads, and the sponsor of that show counts the day as missed. It is in the Channels window.
+> Something has happened, and the whole country wants to hear about it. Your news shows draw more while the story runs, and more still with a van and a reporter. You can also break in on a channel: one slot gives way to a bulletin, which draws a crowd and a little reputation, but loses part of its ads, and the sponsor of that show counts the day as missed. It is in the Channels window.
 
 ### 40. A nomination
 

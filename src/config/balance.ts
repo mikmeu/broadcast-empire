@@ -185,9 +185,9 @@ export const RECRUITING = { extraEach: 4, max: 2, replaceDays: 7, skillSpread: 1
 export const LAWYER_CANDIDATES = 2;
 /** Call agents in the hiring pool each month (0.20.0), drawn after the lawyers. */
 export const CALL_AGENT_CANDIDATES = 2;
-/** Journalists in the hiring pool each month (0.20.0), drawn after the call agents. */
-export const JOURNALIST_CANDIDATES = 2;
-/** Meteorologists in the hiring pool each month (0.22.0), drawn after the journalists. */
+/** Reporters in the hiring pool each month (0.20.0), drawn after the call agents. */
+export const REPORTER_CANDIDATES = 2;
+/** Meteorologists in the hiring pool each month (0.22.0), drawn after the reporters. */
 export const METEOROLOGIST_CANDIDATES = 2;
 /** Psychologists in the hiring pool each month (0.22.0, #259), drawn after the meteorologists. */
 export const PSYCHOLOGIST_CANDIDATES = 1;
@@ -329,7 +329,7 @@ export const SALARY = {
   recruiter: { min: 1_000, max: 2_600 },
   lawyer: { min: 1_800, max: 4_000 },
   callAgent: { min: 400, max: 800 },
-  journalist: { min: 900, max: 2_500 },
+  reporter: { min: 900, max: 2_500 },
   meteorologist: { min: 800, max: 2_000 },
   psychologist: { min: 1_600, max: 3_600 },
   /**
@@ -888,10 +888,10 @@ export const REQUESTS = { perShow: 100, bonus: 1.15, fans: 1.5, perStaff: 7.5 };
 
 /**
  * News vans (0.20.0). A van costs `price` once and is sent out on a shift: the day (the morning, lunch and afternoon
- * slots, by index in SLOTS) or the evening (the evening and late-night slots). With a journalist at a desk to crew it,
+ * slots, by index in SLOTS) or the evening (the evening and late-night slots). With a reporter at a desk to crew it,
  * it goes out on every day it has something to report, and each radio and TV news show on the air in its shift
  * is `lift` times as appealing (`uplinkLift` with "Satellite uplink": the dish sends live), scaled by the
- * journalist's skill and morale as call agents are (at most `maxCrew`). Sports shows gain only on a day with a
+ * reporter's skill and morale as call agents are (at most `maxCrew`). Sports shows gain only on a day with a
  * sports event on, or in an election campaign. Each trip costs `trip`, paid on days the van goes out.
  */
 export const NEWS_VAN = {

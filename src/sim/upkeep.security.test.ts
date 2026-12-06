@@ -136,7 +136,7 @@ describe('Security room and guards (0.18.0, #41)', () => {
     const pool = generateCandidates(s, new Rng(7), 1972);
     expect(pool.filter((c) => c.role === 'guard')).toHaveLength(GUARD_CANDIDATES);
     // (The head of HR of 0.24.0 comes last of all.)
-    const withoutLawyers = pool.filter((c) => c.department !== 'hr' && c.role !== 'lawyer' && c.role !== 'callAgent' && c.role !== 'journalist' && c.role !== 'meteorologist' && c.role !== 'psychologist');
+    const withoutLawyers = pool.filter((c) => c.department !== 'hr' && c.role !== 'lawyer' && c.role !== 'callAgent' && c.role !== 'reporter' && c.role !== 'meteorologist' && c.role !== 'psychologist');
     expect(withoutLawyers.slice(-GUARD_CANDIDATES).every((c) => c.role === 'guard')).toBe(true);
   });
 

@@ -633,7 +633,7 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
     }
     s = hireBest(s, 'callAgent', 1);
   }
-  // News vans (0.20.0): once there is a news show on the air, one van and one journalist, for the shift with more news shows.
+  // News vans (0.20.0): once there is a news show on the air, one van and one reporter, for the shift with more news shows.
   const newsIn = (shift: 'day' | 'evening') =>
     s.channels.reduce((n, c) => n + c.schedule.filter((id, slot) => shiftOf(slot) === shift && (NEWS_VAN.newsGenres as readonly string[]).includes(s.shows.find((x) => x.id === id)?.genre ?? '')).length, 0);
   const newsShift = newsIn('evening') >= newsIn('day') ? 'evening' : 'day';
@@ -641,7 +641,7 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
     const bought = attempt(s, buyNewsVan);
     if (bought.vans.length > 0) s = attempt(bought, (x) => assignVan(x, x.vans[0]!.id, newsShift));
   }
-  if (s.vans.length > 0 && !s.employees.some((e) => e.role === 'journalist') && s.candidates.some((c) => c.role === 'journalist')) s = seat(hireBest(s, 'journalist', 1));
+  if (s.vans.length > 0 && !s.employees.some((e) => e.role === 'reporter') && s.candidates.some((c) => c.role === 'reporter')) s = seat(hireBest(s, 'reporter', 1));
   // The weather studio (0.22.0): once there is a news show on the air, one weather studio wall to wall with the studio it is made in, and a meteorologist.
   const newsStudios = [...new Set(s.channels.flatMap((c) => c.schedule).map((id) => s.shows.find((x) => x.id === id)).filter((show) => show && (WEATHER.newsGenres as readonly string[]).includes(show.genre) && show.studioId).map((show) => show!.studioId!))];
   if (!leftOut('weather') && !room('weatherStudio') && isUnlocked(s, 'weather') && s.money >= budget + WEATHER_BUDGET && newsStudios.some((id) => !weatherStudioOf(s, id) && proposeBeside(s, id, 'weatherStudio'))) {

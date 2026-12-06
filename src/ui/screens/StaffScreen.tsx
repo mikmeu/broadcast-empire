@@ -55,7 +55,7 @@ const ROLE_NAMES: Record<Role, string> = {
   recruiter: 'Recruiters',
   lawyer: 'Lawyers',
   callAgent: 'Call agents',
-  journalist: 'Journalists',
+  reporter: 'Reporters',
   meteorologist: 'Meteorologists',
   psychologist: 'Psychologists',
 };
@@ -85,7 +85,7 @@ const ROLE_HELP: Record<Role, string> = {
   recruiter: `Bring up to ${RECRUITING.extraEach} better candidates into the pool each month, for the jobs you have (${RECRUITING.max} count at most). They find someone in the place of a host who works out their notice. Each needs a workstation.`,
   lawyer: `Defend your shows when they are sued: each lawyer takes ${Math.round(LEGAL.lawyerCut * 100)} points off the chance of losing in court (${LEGAL.lawyers} count at most), and settling costs ${Math.round(LEGAL.settle.lawyer * 100)}% of the claim instead of ${Math.round(LEGAL.settle.alone * 100)}%. Each needs a workstation.`,
   callAgent: `Answer the phone: listeners phoning in to the radio talk shows (free, and the shows are better for it), then viewers paying to vote on game shows, talent shows and reality TV, then, with what is left, more orders for the gift shop. Each answers about ${CALLS.each} calls a day. Each needs a call desk in a call centre.`,
-  journalist: `Crew a news van, one each, so that the news shows of its shift draw ${Math.round((NEWS_VAN.lift - 1) * 100)}% more. Each needs a workstation in an office, and a van to go out in.`,
+  reporter: `Crew a news van, one each, so that the news shows of its shift draw ${Math.round((NEWS_VAN.lift - 1) * 100)}% more. Each needs a workstation in an office, and a van to go out in.`,
   meteorologist: `Present the weather at a weather desk, one each, so that the news made in the TV news studio or radio talk studio next door draws ${Math.round((WEATHER.lift - 1) * 100)}% more, less for a weak or unhappy one. Sports and talk shows gain nothing. Each needs a weather desk in a weather studio.`,
   psychologist: `Look after the reality shows: with one at a workstation, a reality show is sued for an injury ${Math.round(PSYCHOLOGY.injuryCut * 100)}% less often (the best one counts). Can coach a host who is unsafe to work with, for ${PSYCHOLOGY.coachDays} days, so that they can stay. Each needs a workstation.`,
 };
@@ -756,7 +756,7 @@ const ROLE_TITLES: Record<Role, string> = {
   recruiter: 'Recruiter',
   lawyer: 'Lawyer',
   callAgent: 'Call agent',
-  journalist: 'Journalist',
+  reporter: 'Reporter',
   meteorologist: 'Meteorologist',
   psychologist: 'Psychologist',
 };
@@ -1096,10 +1096,10 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
     }
     case 'callAgent':
       return employeesWithDesk(game).has(employee.id) ? <Tag>Answers the phone</Tag> : null;
-    case 'journalist': {
+    case 'reporter': {
       const desked = employeesWithDesk(game);
       if (!desked.has(employee.id)) return null;
-      const vanId = [...vanCrews(game, desked)].find(([, journalist]) => journalist.id === employee.id)?.[0];
+      const vanId = [...vanCrews(game, desked)].find(([, reporter]) => reporter.id === employee.id)?.[0];
       const shift = game.vans.find((v) => v.id === vanId)?.shift;
       return shift ? <Tag>Crews the {SHIFT_NAMES[shift].toLowerCase()} van</Tag> : <Tag tone="warning">No van to crew</Tag>;
     }

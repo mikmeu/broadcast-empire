@@ -121,7 +121,7 @@ import {
   COOK_CANDIDATES,
   CLERK_CANDIDATES,
   CALL_AGENT_CANDIDATES,
-  JOURNALIST_CANDIDATES,
+  REPORTER_CANDIDATES,
   METEOROLOGIST_CANDIDATES,
   PSYCHOLOGIST_CANDIDATES,
   PSYCHOLOGY,
@@ -883,7 +883,7 @@ export const GAME_ARTICLES = {
                 ['Lawyer', 'Lowers the chance of losing a [[lawsuits|lawsuit]] and what it costs to settle one.', `${euro(SALARY.lawyer.min)}–${euro(SALARY.lawyer.max)}`, String(LAWYER_CANDIDATES)],
                 ['Psychologist', 'Makes a reality show less likely to be sued for an injury, and coaches a host who is unsafe to work with ([[lawsuits]]).', `${euro(SALARY.psychologist.min)}–${euro(SALARY.psychologist.max)}`, String(PSYCHOLOGIST_CANDIDATES)],
                 ['Call agent', 'Answers the phone in the call centre: call-ins, hit list requests, paid votes and mail orders ([[call-centre]]).', `${euro(SALARY.callAgent.min)}–${euro(SALARY.callAgent.max)}`, String(CALL_AGENT_CANDIDATES)],
-                ['Journalist', 'Crews a news van, so that the news shows of its shift draw more ([[news-van]]).', `${euro(SALARY.journalist.min)}–${euro(SALARY.journalist.max)}`, String(JOURNALIST_CANDIDATES)],
+                ['Reporter', 'Crews a news van, so that the news shows of its shift draw more ([[news-van]]).', `${euro(SALARY.reporter.min)}–${euro(SALARY.reporter.max)}`, String(REPORTER_CANDIDATES)],
                 ['Meteorologist', 'Presents the weather at a weather desk, so that the news made in the studio next door draws more ([[weather-studio]]).', `${euro(SALARY.meteorologist.min)}–${euro(SALARY.meteorologist.max)}`, String(METEOROLOGIST_CANDIDATES)],
               ],
             },
@@ -893,7 +893,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Desks',
         body: [
-          'Production, sales, marketing and research staff, recruiters, lawyers, psychologists and journalists each need a **workstation** in an office. A producer without one leaves their show short ([[shows]]): Staffing, in On air, shows who is where and who has room for another show. Managers need a **manager’s desk** in a management office instead ([[managers]]), writers a **writer’s place** in a writers’ room with a story board, video editors an **editing desk** in an editing room and audio engineers an **audio desk** in an audio room ([[writers]]). A music scheduler needs a **scheduling desk** in a music scheduling office. A cook needs a **stove** in a canteen that has all it needs, and a post room clerk a **sorting case** in a post room ([[morale]]). A call agent needs a **call desk** in a call centre ([[call-centre]]). A talent manager needs a **trainer’s desk** in a workshop that has all it needs. A meteorologist needs a **weather desk** in a weather studio ([[weather-studio]]). Hosts, cleaners, technicians and maintenance staff need no desk. Someone without a working desk does nothing at all, and still gets paid. Newer workstations get more work out of the same person: ' + list(TIERS.officeOutput.slice(1).map((o, i) => `+${percent(o - 1)} at version ${i + 2}`)) + '.',
+          'Production, sales, marketing and research staff, recruiters, lawyers, psychologists and reporters each need a **workstation** in an office. A producer without one leaves their show short ([[shows]]): Staffing, in On air, shows who is where and who has room for another show. Managers need a **manager’s desk** in a management office instead ([[managers]]), writers a **writer’s place** in a writers’ room with a story board, video editors an **editing desk** in an editing room and audio engineers an **audio desk** in an audio room ([[writers]]). A music scheduler needs a **scheduling desk** in a music scheduling office. A cook needs a **stove** in a canteen that has all it needs, and a post room clerk a **sorting case** in a post room ([[morale]]). A call agent needs a **call desk** in a call centre ([[call-centre]]). A talent manager needs a **trainer’s desk** in a workshop that has all it needs. A meteorologist needs a **weather desk** in a weather studio ([[weather-studio]]). Hosts, cleaners, technicians and maintenance staff need no desk. Someone without a working desk does nothing at all, and still gets paid. Newer workstations get more work out of the same person: ' + list(TIERS.officeOutput.slice(1).map((o, i) => `+${percent(o - 1)} at version ${i + 2}`)) + '.',
         ],
       },
       {
@@ -992,7 +992,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Grades',
         body: [
-          `Production, sales and marketing staff have three grades: **junior** under skill ${GRADES.three.medior}, **medior** from ${GRADES.three.medior}, **senior** from ${GRADES.three.senior}. Writers, editors, engineers, journalists, meteorologists, schedulers, researchers, lawyers and call agents have two: junior, and senior from skill ${GRADES.two.senior}. Hosts, managers and support staff have none.`,
+          `Production, sales and marketing staff have three grades: **junior** under skill ${GRADES.three.medior}, **medior** from ${GRADES.three.medior}, **senior** from ${GRADES.three.senior}. Writers, editors, engineers, reporters, meteorologists, schedulers, researchers, lawyers and call agents have two: junior, and senior from skill ${GRADES.two.senior}. Hosts, managers and support staff have none.`,
           `Each grade is paid more than the going rate for the skill: medior ${percent(GRADES.raise.three.medior - 1)} more and senior ${percent(GRADES.raise.three.senior - 1)} more for the first three jobs, senior ${percent(GRADES.raise.two.senior - 1)} more for the others. New people in the hiring pool come at the grade their skill asks for, and the pool shows it.`,
           `When someone's skill grows past their grade, they want a promotion: they lose ${GRADES.ambition} [[morale]] for each grade they are short, and say so. The Staff window shows a "Promote" button; it asks you first, shows the new pay and moves them up one grade at a time. There is no way back down. A head of HR can promote for you ([[managers]]): switch on "Promote staff by themselves" in the Staff window.`,
           `The grade also decides the work. In sales the till and the storage room suit anyone, deals ask for a medior, brands and airtime for a senior. Someone a grade short for their job works at ${percent(GRADES.work.shortFactor)} for each, so a junior on brands works at ${percent(GRADES.work.shortFactor ** 2)}. The medium of a campaign asks for a grade: a junior can lead a newspaper ad, online ads or a conference, a medior billboards, bus shelters or virals, a senior a pop-up store or guerrilla marketing ([[marketing]]). And on each channel, the show in the slot with the most people tuned in loses ${percent(GRADES.work.bestSlot)} of its quality when none of its producers is senior: the show's page says so. Shows you buy and reruns are left alone.`,
@@ -2098,7 +2098,7 @@ export const GAME_ARTICLES = {
   'news-van': {
     title: 'The news van',
     category: 'air',
-    summary: 'A van and a journalist go out on a shift, and the news on the air then draws more (since 0.20.0).',
+    summary: 'A van and a reporter go out on a shift, and the news on the air then draws more (since 0.20.0).',
     facts: [
       ['A van costs', euro(NEWS_VAN.price)],
       ['A trip costs', `${euro(NEWS_VAN.trip)} on each day the van goes out`],
@@ -2108,14 +2108,14 @@ export const GAME_ARTICLES = {
       {
         body: [
           `Buy a **news van** in the Garage, for ${euro(NEWS_VAN.price)}, and send it out on a shift: the **day shift** (the morning, lunch and afternoon slots) or the **evening shift** (the evening and late night). A shift has one van. It stands in the van zone of the parking lot when it is not out ([[headquarters]]).`,
-          `A van goes out only with a **journalist** ([[staff]]) at a workstation to crew it: journalists are matched to the vans that have a shift, in the order the vans were bought. Without one, it stays in the lot. ${JOURNALIST_CANDIDATES} journalists join the hiring pool each month.`,
+          `A van goes out only with a **reporter** ([[staff]]) at a workstation to crew it: reporters are matched to the vans that have a shift, in the order the vans were bought. Without one, it stays in the lot. ${REPORTER_CANDIDATES} reporters join the hiring pool each month.`,
           `You can buy a van once you have researched **${getTech('newsGathering').name}** (${getTech('newsGathering').year}).`,
         ],
       },
       {
         heading: 'What it lifts',
         body: [
-          `Every radio and TV news show on the air in its shift is ${percent(NEWS_VAN.lift - 1)} more appealing (${percent(NEWS_VAN.uplinkLift - 1)} once you have researched **${getTech('satelliteUplink').name}**: the dish on the roof sends live), less for a weak or unhappy journalist and a little more for a very good one. It stacks with the lifts of elections and theme weeks ([[ratings]]), and with the lifts of a [[weather-studio]] next to the studio the show is made in and of the [[helicopter]] in the rush hours.`,
+          `Every radio and TV news show on the air in its shift is ${percent(NEWS_VAN.lift - 1)} more appealing (${percent(NEWS_VAN.uplinkLift - 1)} once you have researched **${getTech('satelliteUplink').name}**: the dish on the roof sends live), less for a weak or unhappy reporter and a little more for a very good one. It stacks with the lifts of elections and theme weeks ([[ratings]]), and with the lifts of a [[weather-studio]] next to the studio the show is made in and of the [[helicopter]] in the rush hours.`,
           'Sports shows gain only on a day with a sports event on (on TV, only if you hold its rights), or in an election campaign ([[history]], [[sports-rights]]). The rest of the year a van has nothing to report for them.',
         ],
       },
@@ -2123,7 +2123,7 @@ export const GAME_ARTICLES = {
         heading: 'What it costs',
         body: [
           `Each trip costs ${euro(NEWS_VAN.trip)}, paid on every day the van goes out: a day with a news show on the air in its shift, or a sports show on a big day. It has a line of its own in Finance ([[money]]). A van sells for what it is worth, as furniture does, less as it ages.`,
-          { tip: 'A second van needs a second journalist. Look at the shows of each shift in the Garage before you buy one.' },
+          { tip: 'A second van needs a second reporter. Look at the shows of each shift in the Garage before you buy one.' },
         ],
       },
     ],
@@ -2263,7 +2263,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           'Now and then the world gives the news something to say: a scandal, an earthquake, a new gadget, a cow elected mayor. The stories follow the times (the secret tapes are the 1970s, the first smartphone the 2010s) and some can happen at any time. Serious ones are told plainly; light ones may make you smile. A story of its time comes once per game. The government falling, polling day and a drama in the World Cup or Olympics break as stories too ([[history]]).',
-          `A story runs for ${BREAKING.majorDays} days if it is big and ${BREAKING.minorDays} if it is small. The paper, The Media Times, puts it on the front page under a red label, and Penny (or your journalist, if you have one) writes to you about it.`,
+          `A story runs for ${BREAKING.majorDays} days if it is big and ${BREAKING.minorDays} if it is small. The paper, The Media Times, puts it on the front page under a red label, and Penny (or your reporter, if you have one) writes to you about it.`,
         ],
       },
       {
