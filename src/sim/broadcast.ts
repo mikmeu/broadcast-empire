@@ -46,7 +46,7 @@ import { furnitureSpec, type FurnitureType } from '../config/office';
 import { roomBoostAmount } from './boosts';
 import { AUDIENCES, SLOTS, type AudienceId, type Medium, type RegionId } from '../config/world';
 import { activeRights, hasRecords, isLicensed, libraryCapacity, pickTitles, recordsOf, titleQuality } from './content';
-import { jingleLift, showJingleLift } from './jingles';
+import { jingleLift, showJingleLift, tvJingleLift } from './jingles';
 import { promotionFor } from './marketing';
 import { adAppeal, adDemand, adIncome, adSold, averageReputation } from './adMinutes';
 import { toCalendarDate } from './calendar';
@@ -710,8 +710,8 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         // A temp at the microphone brings no fame (0.20.0).
         fame: showFame(state, show),
         // The station's jingle pack makes everything on it sound fresher, bought titles too (0.25.0, #581).
-        // The jingles made for the show itself come on top (0.25.0, #582).
-        freshness: Math.min(1, (title ? title.freshness : show.freshness) + jingleLift(state, channel) + showJingleLift(state, show, channel)),
+        // The jingles made for the show itself come on top (0.25.0, #582), and a TV show's jingle (#583).
+        freshness: Math.min(1, (title ? title.freshness : show.freshness) + jingleLift(state, channel) + showJingleLift(state, show, channel) + tvJingleLift(state, show)),
         bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * (show.genre === 'hitList' ? requests : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
         promotedIds: [channel.id, show.id],
         cpmMultiplier: contract?.cpmMultiplier ?? 1,

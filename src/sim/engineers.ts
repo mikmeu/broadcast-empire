@@ -15,7 +15,7 @@ export function taskDays(kind: EngineerTaskKind, skill: number): number {
 }
 
 /** What a task is called in the interface. */
-export const TASK_NAMES: Record<EngineerTaskKind, string> = { promos: 'Promos and moods', jingles: 'Jingle pack', showJingles: 'Show jingles' };
+export const TASK_NAMES: Record<EngineerTaskKind, string> = { promos: 'Promos and moods', jingles: 'Jingle pack', showJingles: 'Show jingles', tvJingle: 'TV jingle' };
 
 /** The task an engineer is on: the one stored, or promos and moods for their station (one day, always) when they have none. Undefined for someone on no station. */
 export function engineerTask(state: GameState, engineer: Employee): EngineerTask | undefined {
@@ -37,29 +37,47 @@ export function runEngineers(draft: GameState, desked: Desks): void {
       continue;
     }
     const task = engineer.task;
-    if (task) {
-      task.daysLeft -= 1;
-      if (task.daysLeft <= 0) {
-        engineer.task = null;
-        // A finished jingle pack (0.25.0, #581): the station's shows sound fresher from today.
-        if (task.kind === 'jingles') {
-          channel.jinglesOn = draft.day;
-          addMessage(draft, 'good', `${engineer.name} finished a jingle pack for ${channel.name}: its shows sound fresh for six months.`);
-        }
-        // Jingles for one show (0.25.0, #582); a show cancelled meanwhile has nothing to mark.
-        if (task.kind === 'showJingles') {
-          const show = draft.shows.find((s) => s.id === task.showId);
-          if (show) {
-            show.jingleOn = draft.day;
-            addMessage(draft, 'good', `${engineer.name} made jingles for “${show.name}”: it sounds fresher for a couple of weeks.`);
-          }
-        }
-      }
-    }
+    if (task) workOnTask(draft, engineer, task);
     // A task of another kind has the engineer's days; promos and moods are the work of one without.
     if (task && task.kind !== 'promos') continue;
     const current = channel.promos ?? 0;
     const target = (effectiveSkill(draft, engineer, desked) / 100) * workFactor(draft, engineer, desked);
     channel.promos = Math.min(1, Math.max(0, current + (target - current) * PROMOS.buildRate));
+  }
+  // An engineer on no station can still make a jingle for a TV show (0.25.0, #583); the ones on a station were counted above.
+  for (const engineer of draft.employees) {
+    if (engineer.role !== 'engineer' || engineer.task?.kind !== 'tvJingle' || !desked.has(engineer.id) || stationOf(draft, engineer.id)) continue;
+    workOnTask(draft, engineer, engineer.task);
+  }
+}
+
+/** A day of a task: it runs down and, at its end, gives what it was for. */
+function workOnTask(draft: GameState, engineer: Employee, task: EngineerTask): void {
+  task.daysLeft -= 1;
+  if (task.daysLeft > 0) return;
+  engineer.task = null;
+  // A finished jingle pack (0.25.0, #581): the station's shows sound fresher from today.
+  if (task.kind === 'jingles') {
+    const channel = draft.channels.find((c) => c.id === task.channelId);
+    if (channel) {
+      channel.jinglesOn = draft.day;
+      addMessage(draft, 'good', `${engineer.name} finished a jingle pack for ${channel.name}: its shows sound fresh for six months.`);
+    }
+  }
+  // Jingles for one show (0.25.0, #582); a show cancelled meanwhile has nothing to mark.
+  if (task.kind === 'showJingles') {
+    const show = draft.shows.find((s) => s.id === task.showId);
+    if (show) {
+      show.jingleOn = draft.day;
+      addMessage(draft, 'good', `${engineer.name} made jingles for “${show.name}”: it sounds fresher for a couple of weeks.`);
+    }
+  }
+  // A jingle for a TV show (0.25.0, #583).
+  if (task.kind === 'tvJingle') {
+    const show = draft.shows.find((s) => s.id === task.showId);
+    if (show) {
+      show.jingleOn = draft.day;
+      addMessage(draft, 'good', `${engineer.name} finished a jingle for “${show.name}”: it sounds fresher for three years.`);
+    }
   }
 }

@@ -290,7 +290,7 @@ export const ADS = {
 export const ENGINEERS = { slower: 0.5 };
 /** What an audio engineer's tasks take (0.25.0, #580): `days` at skill 50 for each kind; the days halve at skill 100 and double at skill 25 or less, never under one. */
 export const ENGINEER_TASKS = {
-  days: { promos: 1, jingles: 8, showJingles: 1 },
+  days: { promos: 1, jingles: 8, showJingles: 1, tvJingle: 10 },
   /** Skill under which a task takes the longest, and the skill the base days are for. */
   slowestSkill: 25,
   baseSkill: 50,
@@ -311,6 +311,11 @@ export const JINGLES = { lift: 0.1, fade: 180, every: 365 };
  * that specialises in music), fading in a straight line to nothing over `fade` days. The same show can have a new set `every` days after the last.
  */
 export const SHOW_JINGLES = { lift: 0.08, musicLift: 0.16, fade: 14, every: 30 };
+/**
+ * A jingle for a TV show (0.25.0, #583): the engineer's task (`ENGINEER_TASKS.days.tvJingle`), for any audio engineer at a desk, with or without a station. Done, the
+ * show airs `lift` fresher, fading in a straight line to nothing over `fade` days; a new one can be made `every` days after the last.
+ */
+export const TV_JINGLES = { lift: 0.1, fade: 1095, every: 1095 };
 /** Music schedulers in the hiring pool each month (0.18.0), drawn after the recruiters. */
 export const SCHEDULER_CANDIDATES = 2;
 /** Guards in the hiring pool each month (0.18.0), drawn after the music schedulers. */

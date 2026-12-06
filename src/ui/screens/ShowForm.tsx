@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
+import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, TV_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
 import { CAN_LOW_DAYS, canSupply, type CanSupply } from '../../sim/recording';
 import { ACTS, FORMATS, GENRES, defaultFormat, getGenre, hasFormat, hasHost, lawsuitSource, type Format, type Genre } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText, type RoomType } from '../../config/office';
 import { AUDIENCES, SLOT_NAMES, SLOTS, type Medium } from '../../config/world';
-import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, startShowJingles, updateShow, type ShowInput } from '../../sim/actions';
+import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, startShowJingles, startTvJingle, updateShow, type ShowInput } from '../../sim/actions';
 import { taskDays } from '../../sim/engineers';
-import { showJingleBlocker, showJingleLift } from '../../sim/jingles';
+import { showJingleBlocker, showJingleLift, tvJingleBlocker, tvJingleDays, tvJingleLift } from '../../sim/jingles';
 import { formatDate } from '../../sim/calendar';
 import { showsLeft } from '../../sim/hostContracts';
 import { buyersFor, channelName, estimateSale, fightsYou, saleBlocker, saleOf } from '../../sim/deals';
@@ -167,6 +167,43 @@ function ShowJingles({ game, show }: { game: GameState; show: Show }) {
   );
 }
 
+/** A jingle for a TV show (0.25.0, #583): any audio engineer at a desk makes it, in days; the show airs fresher for three years, fading, and a new one can be made after that. */
+function TvJingle({ game, show }: { game: GameState; show: Show }) {
+  const run = useGameStore((s) => s.run);
+  const engineers = game.employees.filter((e) => e.role === 'engineer').sort((a, b) => b.skill - a.skill);
+  const [picked, setPicked] = useState<string>('');
+  if (getGenre(show.genre).medium !== 'tv' || isLicensed(show.genre) || engineers.length === 0) return null;
+  const maker = game.employees.find((e) => e.task?.kind === 'tvJingle' && e.task.showId === show.id);
+  const chosen = engineers.find((e) => e.id === picked) ?? engineers.find((e) => tvJingleBlocker(game, show.id, e.id) === null) ?? engineers[0]!;
+  const blocker = tvJingleBlocker(game, show.id, chosen.id);
+  const days = tvJingleDays(chosen.skill);
+  const lift = tvJingleLift(game, show);
+  const status = maker?.task
+    ? `Being made by ${maker.name}, ${maker.task.daysLeft} working ${maker.task.daysLeft === 1 ? 'day' : 'days'} left`
+    : show.jingleOn != null
+      ? `Made ${formatDate(show.jingleOn)}${lift > 0 ? `, +${Math.round(lift * 100)}% fresh` : ''}, next from ${formatDate(show.jingleOn + TV_JINGLES.every)}`
+      : 'No jingle yet';
+  return (
+    <div className="row show-jingles">
+      <span className="muted">Jingle: {status}</span>
+      <select value={chosen.id} onChange={(e) => setPicked(e.target.value)} aria-label="Audio engineer">
+        {engineers.map((e) => {
+          const why = tvJingleBlocker(game, show.id, e.id);
+          return (
+            <option key={e.id} value={e.id}>
+              {e.name} · skill {Math.round(e.skill)}
+              {why && e.id !== chosen.id ? ' · busy' : ''}
+            </option>
+          );
+        })}
+      </select>
+      <button onClick={() => run((s) => startTvJingle(s, show.id, chosen.id))} disabled={blocker !== null} title={blocker ?? `${days} working ${days === 1 ? 'day' : 'days'}, free: +${Math.round(TV_JINGLES.lift * 100)}% fresh, fading over three years`}>
+        Make a jingle
+      </button>
+    </div>
+  );
+}
+
 export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; onEdit: () => void }) {
   const run = useGameStore((s) => s.run);
   const q = showQuality(game, show);
@@ -299,6 +336,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
       <ShowAudience game={game} show={show} />
       <SellShow game={game} show={show} />
       <ShowJingles game={game} show={show} />
+      <TvJingle game={game} show={show} />
       <footer className="row">
         <button onClick={onEdit}><Icon name="edit" size={13} /> Edit</button>
         {!licensed && !hasFormat(show.genre) && (
