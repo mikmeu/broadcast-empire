@@ -52,6 +52,14 @@ describe('company levels (#205)', () => {
     expect(pieceBlocker({ ...s, xp: xpForLevel(15) }, 'oldMaster')).toBeNull();
   });
 
+  it('has the ceiling spotlight open at level 8 (#625)', () => {
+    const s = createInitialState(1);
+    expect(pieceBlocker(s, 'ceilingSpot')).toBe('Opens at company level 8.');
+    expect(pieceBlocker({ ...s, xp: xpForLevel(8) }, 'ceilingSpot')).toBeNull();
+    expect(pieceBlocker(s, 'ceilingMic')).toBeNull();
+    expect(pieceBlocker(s, 'speaker')).toBeNull();
+  });
+
   it('works out the level from the XP', () => {
     expect(levelOf(0)).toBe(0);
     expect(levelOf(29)).toBe(0);

@@ -158,7 +158,7 @@ const cableMcr = (state: GameState): RentedRoom | undefined => masterControlRoom
 export const isDrawn = (state: GameState, from: string, to: string) => (state.wires ?? []).some((w) => w.from === from && w.to === to);
 
 /** What a point of the cable drawing is. */
-export type ChainKind = 'camera' | 'video' | 'audio' | 'studio' | 'mcr' | 'antenna' | 'dish';
+export type ChainKind = 'camera' | 'mic' | 'video' | 'audio' | 'studio' | 'mcr' | 'antenna' | 'dish';
 
 /** One point of the cable drawing: a source or a unit, in its room (`room` is null on the roof). */
 export interface ChainPoint {
@@ -172,14 +172,14 @@ export interface ChainPoint {
 
 /**
  * A line the building needs (0.24.0, #516). `owner` is the studio it belongs to (null for the lines of the roof: master
- * control to the antenna and the dish). A `camera` line counts towards the cameras the studio needs, an `extra` line is
+ * control to the antenna and the dish). A `camera` line counts towards the cameras the studio needs (a `mic` line towards its ceiling microphones, #625), an `extra` line is
  * the camera of its weather studio, and a `dish` line stops nothing if it is missing.
  */
 export interface CableNeed {
   from: string;
   to: string;
   owner: string | null;
-  kind: 'line' | 'camera' | 'extra' | 'dish';
+  kind: 'line' | 'camera' | 'mic' | 'extra' | 'dish';
 }
 
 /**
@@ -213,6 +213,9 @@ export function cablePlan(state: GameState): { points: ChainPoint[]; needs: Cabl
       for (const camera of room.furniture.filter((f) => f.type === 'camera')) {
         needs.push({ from: point(`camera:${camera.id}`, 'camera', room), to: video, owner: room.roomId, kind: 'camera' });
       }
+      for (const mic of room.furniture.filter((f) => f.type === 'ceilingMic')) {
+        needs.push({ from: point(`mic:${mic.id}`, 'mic', room), to: audio, owner: room.roomId, kind: 'mic' });
+      }
       const weather = pairs.get(room.roomId);
       if (weather) {
         for (const camera of weather.furniture.filter((f) => f.type === 'camera')) {
@@ -245,10 +248,14 @@ export function cablePlan(state: GameState): { points: ChainPoint[]; needs: Cabl
   return { points: [...points, ...rooms], needs };
 }
 
-/** How many cameras a TV studio has to have wired: the cameras its kind asks for, or all it has if there are fewer. */
-function camerasToWire(room: RentedRoom): number {
-  const cameras = room.furniture.filter((f) => f.type === 'camera').length;
-  return Math.min(cameras, (room.type ? STUDIO_REQUIREMENTS[room.type]?.camera : undefined) ?? 0);
+/**
+ * How many of a piece a TV studio has to have wired: the number its kind asks for, or all it has if there are fewer. The
+ * ceiling microphones wait while a game from before them is given time to fit them (0.25.0, #625).
+ */
+function toWire(state: GameState, room: RentedRoom, type: 'camera' | 'ceilingMic'): number {
+  if (type === 'ceilingMic' && inGrace(state, 'ceilingMics')) return 0;
+  const have = room.furniture.filter((f) => f.type === type).length;
+  return Math.min(have, (room.type ? STUDIO_REQUIREMENTS[room.type]?.[type] : undefined) ?? 0);
 }
 
 /**
@@ -260,6 +267,7 @@ export function cableDebt(state: GameState, needs: readonly CableNeed[] = cableP
   const due = new Set<string>();
   let count = 0;
   const wired = new Map<string, number>();
+  const wiredMics = new Map<string, number>();
   for (const need of needs) {
     const drawn = isDrawn(state, need.from, need.to);
     if (need.kind === 'line' && !drawn) {
@@ -267,14 +275,18 @@ export function cableDebt(state: GameState, needs: readonly CableNeed[] = cableP
       count += 1;
     } else if (need.kind === 'camera' && drawn) {
       wired.set(need.owner!, (wired.get(need.owner!) ?? 0) + 1);
+    } else if (need.kind === 'mic' && drawn) {
+      wiredMics.set(need.owner!, (wiredMics.get(need.owner!) ?? 0) + 1);
     }
   }
   for (const room of state.rooms) {
     if (!isTvStudio(room.type)) continue;
-    const short = camerasToWire(room) - (wired.get(room.roomId) ?? 0);
-    if (short <= 0) continue;
-    count += short;
-    for (const need of needs) if (need.kind === 'camera' && need.owner === room.roomId && !isDrawn(state, need.from, need.to)) due.add(`${need.from}>${need.to}`);
+    for (const [kind, type, drawnCount] of [['camera', 'camera', wired], ['mic', 'ceilingMic', wiredMics]] as const) {
+      const short = toWire(state, room, type) - (drawnCount.get(room.roomId) ?? 0);
+      if (short <= 0) continue;
+      count += short;
+      for (const need of needs) if (need.kind === kind && need.owner === room.roomId && !isDrawn(state, need.from, need.to)) due.add(`${need.from}>${need.to}`);
+    }
   }
   return { due, count };
 }
@@ -292,7 +304,8 @@ export function studioConnected(state: GameState, room: RentedRoom): boolean {
     if (!control) return true;
     if (!isDrawn(state, `video:${control.roomId}`, mcrId) || !isDrawn(state, `audio:${control.roomId}`, mcrId)) return false;
     const cameras = room.furniture.filter((f) => f.type === 'camera' && isDrawn(state, `camera:${f.id}`, `video:${control.roomId}`)).length;
-    return cameras >= camerasToWire(room);
+    const mics = room.furniture.filter((f) => f.type === 'ceilingMic' && isDrawn(state, `mic:${f.id}`, `audio:${control.roomId}`)).length;
+    return cameras >= toWire(state, room, 'camera') && mics >= toWire(state, room, 'ceilingMic');
   }
   if (!room.type || !SENDING.includes(room.type)) return true;
   const lent = borrowedDesks(state).get(room.roomId);
@@ -317,6 +330,8 @@ export function cableCheck(state: GameState, a: string, b: string): { ok: true; 
   switch (source.kind) {
     case 'camera':
       return { ok: false, error: target.kind === 'video' ? 'This camera belongs to the control room next door.' : 'A camera goes to the video mixer of its control room.' };
+    case 'mic':
+      return { ok: false, error: 'A microphone goes to the audio mixer of its control room.' };
     case 'video':
     case 'audio':
       if (!points.some((p) => p.kind === 'mcr')) return { ok: false, error: 'Build a master control room first: the mixers go to it.' };

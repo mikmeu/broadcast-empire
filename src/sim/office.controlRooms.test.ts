@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WEAR } from '../config/balance';
+import { xpForLevel } from '../config/levels';
 import { furnitureTypes, furnitureSpec, BUILDINGS, isStudioType, plotsOf, type FurnitureType, type RoomType } from '../config/office';
 import { DAY_BEATS, peopleAt, showsInStudio, slotAt, whereabouts } from '../office/layout';
 import { buildRoom, placeFurniture, sellFurniture, setRoomType, type ActionResult } from './actions';
@@ -110,6 +111,45 @@ describe('control rooms (Phase 8b)', () => {
     // Without the audio mixer it is not ready.
     s = sellAll(s, 'G', 'audioMixer');
     expect(missingFurniture(s, room(s, 'F'))).toEqual([['audioMixer', 1]]);
+  });
+
+  describe('ceiling pieces of a TV studio (#625)', () => {
+    /** A news studio with a control room next door and everything on its checklist. */
+    function news(): GameState {
+      let s = rent(rich(createInitialState(1)), 'F', 'tvNewsStudio');
+      s = rent(s, 'G', 'controlRoom');
+      return ok(addMissingEquipment(s, 'F'));
+    }
+    const count = (s: GameState, type: FurnitureType) => room(s, 'F').furniture.filter((f) => f.type === type).length;
+
+    it('a news studio needs a ceiling microphone, hung under the ceiling', () => {
+      let s = news();
+      expect(count(s, 'ceilingMic')).toBe(1);
+      expect(isStudioReady(s, room(s, 'F'))).toBe(true);
+      s = sellAll(s, 'F', 'ceilingMic');
+      expect(missingFurniture(s, room(s, 'F'))).toEqual([['ceilingMic', 1]]);
+      expect(isStudioReady(s, room(s, 'F'))).toBe(false);
+    });
+
+    it('a studio that has no microphone yet is ready while the game from before is given time, and not after', () => {
+      const s = { ...sellAll(news(), 'F', 'ceilingMic'), day: 10, grace: { ceilingMics: 100 } };
+      expect(isStudioReady(s, room(s, 'F'))).toBe(true);
+      expect(missingFurniture(s, room(s, 'F'))).toEqual([['ceilingMic', 1]]);
+      expect(isStudioReady({ ...s, day: 100 }, room(s, 'F'))).toBe(false);
+      // The grace is for microphones only: a missing light still stops it.
+      const dark = sellAll(s, 'F', 'studioLights');
+      expect(isStudioReady(dark, room(dark, 'F'))).toBe(false);
+    });
+
+    it('a ceiling spotlight counts as studio lights, and a stand with a spotlight as two', () => {
+      let s = { ...sellAll(news(), 'F', 'studioLights'), xp: xpForLevel(8) };
+      expect(missingFurniture(s, room(s, 'F'))).toEqual([['studioLights', 2]]);
+      s = ok(autoPlaceFurniture(s, 'F', 'ceilingSpot'));
+      expect(missingFurniture(s, room(s, 'F'))).toEqual([['studioLights', 1]]);
+      s = ok(autoPlaceFurniture(s, 'F', 'studioLights'));
+      expect(isStudioReady(s, room(s, 'F'))).toBe(true);
+      expect(count(s, 'studioLights')).toBe(1);
+    });
   });
 
   /**

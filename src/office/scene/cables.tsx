@@ -256,7 +256,7 @@ function RemoveButton({ at, link, draw, done }: { at: [number, number]; link: Ch
 
 /** What a point is called, for the label of its plug: the unit, and the room it is in. */
 function pointLabel(game: GameState, point: ChainPoint): string {
-  const kind = { camera: 'Camera', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' }[point.kind];
+  const kind = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' }[point.kind];
   return point.room ? `${kind} in ${roomName(game, point.room)}` : kind;
 }
 

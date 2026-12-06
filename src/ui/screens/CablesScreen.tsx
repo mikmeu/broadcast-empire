@@ -13,7 +13,7 @@ import { floorLabel } from '../officeView';
 import { useGame, useGameStore } from '../store';
 import { useCableDraw } from '../useCableDraw';
 
-const KIND_NAME = { camera: 'Camera', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
+const KIND_NAME = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
 
 /**
  * The cables, drawn by you (0.24.0, #516): a big drawing floor by floor, where you draw a line from each camera to its control room, from there to master control

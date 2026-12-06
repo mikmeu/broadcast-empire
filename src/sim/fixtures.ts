@@ -244,10 +244,10 @@ export const ownEventFixture = (over: Partial<OwnEvent> = {}): OwnEvent => ({
 });
 
 /**
- * What an event hall needs for its audience (#538), put in for a test: `bars` and `stalls` in the hall, and a toilet room on its floor with `toilets`
+ * What an event hall needs for its audience (#538), put in for a test: `bars` and `stalls` in the hall, `speakers` on its wall, and a toilet room on its floor with `toilets`
  * toilets (two come with the room's checklist). The toilets are built only when there are any to build.
  */
-export function stockHall(state: GameState, hallId: string, { bars = 0, stalls = 0, toilets = 0 }: { bars?: number; stalls?: number; toilets?: number }): GameState {
+export function stockHall(state: GameState, hallId: string, { bars = 0, stalls = 0, toilets = 0, speakers = 0 }: { bars?: number; stalls?: number; toilets?: number; speakers?: number }): GameState {
   const need = (result: ActionResult): GameState => {
     if (!result.ok) throw new Error(result.error);
     return result.state;
@@ -255,6 +255,7 @@ export function stockHall(state: GameState, hallId: string, { bars = 0, stalls =
   let next = state;
   for (let n = 0; n < bars; n++) next = need(autoPlaceFurniture(next, hallId, 'eventBar'));
   for (let n = 0; n < stalls; n++) next = need(autoPlaceFurniture(next, hallId, 'foodStall'));
+  for (let n = 0; n < speakers; n++) next = need(autoPlaceFurniture(next, hallId, 'speaker'));
   if (toilets > 0) {
     const floor = findRoom(next, hallId)!.floor;
     const built = buildRoom(next, { ...proposeRoom(next, floor, 'toilets')!, type: 'toilets' });

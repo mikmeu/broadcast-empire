@@ -1400,6 +1400,12 @@ export const SPECIALIZATION = { minSlots: 3, bonus: 1.1 };
 /** A studio audience lifts the quality of these shows by `perBlock` for each block of audience seating in their studio, up to `maxBlocks` (0.13.0). */
 export const STUDIO_AUDIENCE = { genres: ['sitcom', 'kids', 'gameShow', 'talentShow'] as readonly GenreId[], perBlock: 0.05, maxBlocks: 2 };
 
+/**
+ * Speakers on the wall of a stage (0.25.0, #625): each covers `blocksEach` blocks of audience seating, and a block that
+ * no speaker covers counts for `unheard` of a block, in a studio audience and in the review of an event hall.
+ */
+export const SPEAKERS = { blocksEach: 2, unheard: 0.5 };
+
 /** Host fame moves toward 100 × L / (L + FAME_HALF_LISTENERS), where L is their best show's listeners. */
 export const FAME_HALF_LISTENERS = 250_000;
 export const FAME_GROWTH_RATE = 0.01;

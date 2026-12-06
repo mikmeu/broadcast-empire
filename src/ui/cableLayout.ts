@@ -20,6 +20,7 @@ export const DIAGRAM = {
 
 const KIND_LABEL: Record<ChainKind, string> = {
   camera: 'Camera',
+  mic: 'Microphone',
   video: 'Video mixer',
   audio: 'Audio mixer',
   studio: 'Radio studio',

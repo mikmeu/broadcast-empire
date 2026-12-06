@@ -1005,7 +1005,7 @@ export interface EventNeed {
 /** The review of an event in your own hall: a score from 0 to 1 and the needs it was worked out from. */
 export interface EventReview {
   score: number;
-  needs: { bars: EventNeed; stalls: EventNeed; toilets: EventNeed };
+  needs: { bars: EventNeed; stalls: EventNeed; toilets: EventNeed; speakers: EventNeed };
 }
 
 /** A rival's offer to one of the player's hosts; the host leaves unless the player matches it in time. */
@@ -1574,7 +1574,7 @@ export interface OffAir {
  * The rules a game from before 0.16.0 got time for: a master control room for a second channel, a CEO's office and a
  * reception desk, and a control room for every TV studio; and from before 0.17.0, a post room before buying titles.
  */
-export type GraceRule = 'masterControl' | 'headquarters' | 'controlRooms' | 'postRoom';
+export type GraceRule = 'masterControl' | 'headquarters' | 'controlRooms' | 'postRoom' | 'ceilingMics';
 
 export const emptyLedger = (): Ledger => ({
   revenue: 0,

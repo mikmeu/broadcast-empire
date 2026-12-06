@@ -9,7 +9,7 @@ import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
 import type { GameState, Person, Show } from './state';
 import { tick, advance } from './tick';
 import { PENNY } from './inbox';
-import { AUTOMATION, BARE, DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
+import { AUTOMATION, BARE, DAYS_PER_YEAR, GRACE, MORALE, RENEWAL, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { levelOf, xpForLevel } from '../config/levels';
 import { MILESTONE_LIST } from '../config/milestones';
@@ -1123,5 +1123,48 @@ describe('saves from before pieces hung on walls (#623)', () => {
     const stored = loaded.state.storage.find((f) => f.id === 'f-old-1');
     expect(Boolean(hung) !== Boolean(stored)).toBe(true);
     if (hung) expect(placementError(loaded.state, { ...now, furniture: now.furniture.filter((f) => f.id !== hung.id) }, 'calendar', hung.x, hung.y, hung.turn)).toBeNull();
+  });
+});
+
+// Version 125 (0.25.0, #625).
+describe('saves from before ceiling microphones and speakers (#625)', () => {
+  const base = () => {
+    const s = structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+    s.rooms = s.rooms.filter((r) => r.type !== 'tvNewsStudio' && r.type !== 'eventHall');
+    s.grace = {};
+    return s;
+  };
+  const studio = (s: GameState, type: 'tvNewsStudio' | 'eventHall') => {
+    const room = structuredClone(s.rooms.find((r) => r.type === 'office')!);
+    s.rooms.push({ ...room, roomId: `old-${type}`, name: 'Old studio', type, furniture: [] });
+  };
+
+  it('give a game with a TV studio the usual time to fit microphones, and one warning', () => {
+    const s = base();
+    studio(s, 'tvNewsStudio');
+    const loaded = fromSaveFile({ version: 125, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.ceilingMics).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /ceiling microphone/.test(m.text))).toHaveLength(1);
+  });
+
+  it('give the event hall the same time', () => {
+    const s = base();
+    studio(s, 'eventHall');
+    expect(fromSaveFile({ version: 125, savedAt: 1, state: structuredClone(s) as never }).state.grace.ceilingMics).toBe(s.day + GRACE.days);
+  });
+
+  it('say nothing to a game without a TV studio', () => {
+    const loaded = fromSaveFile({ version: 125, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.ceilingMics).toBeUndefined();
+    expect(loaded.state.messages.filter((m) => /ceiling microphone/.test(m.text))).toHaveLength(0);
+  });
+
+  it('give the reviews of events already held no speakers to count, and keep their score', () => {
+    const s = base() as unknown as Record<string, any>;
+    s.ownEvents = [{ id: 'e1', review: { score: 0.6, needs: { bars: { have: 1, need: 2 }, stalls: { have: 1, need: 1 }, toilets: { have: 2, need: 2 } } } }, { id: 'e2', review: null }];
+    const loaded = fromSaveFile({ version: 125, savedAt: 1, state: s as never });
+    expect(loaded.state.ownEvents[0]!.review).toMatchObject({ score: 0.6, needs: { speakers: { have: 0, need: 0 } } });
+    expect(loaded.state.ownEvents[1]!.review).toBeNull();
   });
 });

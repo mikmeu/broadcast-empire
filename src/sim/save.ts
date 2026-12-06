@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 125;
+export const SAVE_VERSION = 126;
 
 export interface SaveFile {
   version: number;
@@ -1414,6 +1414,19 @@ const MIGRATIONS: Record<number, Migration> = {
         }
       }
     }
+    return s as unknown as Record<string, unknown>;
+  },
+  // Ceiling microphones and speakers (0.25.0, #625): every TV studio needs ceiling microphones, cabled to the audio mixer of its control room, and a game that has
+  // a studio gets the usual time to fit them. A review of an event that was held has no speakers to count: its score stays as it was.
+  125: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    const studios = (s.rooms ?? []).filter((r) => isTvStudio(r.type));
+    if (studios.length > 0) {
+      s.grace.ceilingMics = s.day + GRACE.days;
+      addMessage(s, 'warning', `Every TV studio needs a ceiling microphone now (two in a soap, a sitcom, reality or an event hall), cabled to the audio mixer in its control room. Fit them before ${formatDate(s.grace.ceilingMics)}, or ${studios.length === 1 ? 'the studio stops' : 'the studios stop'} working. Audience seating also wants a speaker on the wall for every two blocks.`);
+    }
+    for (const event of s.ownEvents ?? []) if (event.review) event.review.needs.speakers ??= { have: 0, need: 0 };
     return s as unknown as Record<string, unknown>;
   },
 };
