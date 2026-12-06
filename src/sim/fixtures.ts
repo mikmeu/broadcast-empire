@@ -179,7 +179,10 @@ const OLD_ROOMS: Partial<Record<RoomType, readonly string[]>> = { radioStudio: [
  */
 export function onLetteredPlan(state: GameState): GameState {
   // The test players' library and post room (0.18.0, for the records) are of a later time than the first plan.
+  // Nor had the old plan switch rooms (0.25.0, #631): a game from then keeps its direct lines through the grace.
   const s = structuredClone(withoutRecordRooms(state));
+  s.rooms = s.rooms.filter((r) => r.type !== 'switchRoom');
+  s.grace = { ...s.grace, switchBoards: Number.MAX_SAFE_INTEGER };
   const taken = new Map<RoomType, number>();
   const letters = new Map<string, string>();
   const plots = plotsOf(buildingOf(s));
