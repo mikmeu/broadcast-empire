@@ -72,6 +72,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     shows: [],
     rivals: [],
     offers: [],
+    commercialRequests: [],
     contracts: [],
     makegoods: [],
     showSales: [],

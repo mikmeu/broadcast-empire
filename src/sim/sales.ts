@@ -155,11 +155,12 @@ export function workOnRelations(draft: GameState, desked: Desks): void {
     const working = activeBrands(e, grade);
     if (working.length === 0) continue;
     const share = ((effectiveSkill(draft, e, desked) / 100) * workFactor(draft, e, desked)) / working.length;
-    for (const sponsor of working) addPoints(draft, sponsor, share);
+    for (const sponsor of working) addRelationPoints(draft, sponsor, share);
   }
 }
 
-function addPoints(draft: GameState, sponsor: string, share: number): void {
+/** Gives a sponsor's relationship points (a salesperson's work, or an engineer's commercial, 0.25.0, #584), with the level-ups they bring. */
+export function addRelationPoints(draft: GameState, sponsor: string, share: number): void {
   const relation = (draft.relations[sponsor] ??= { level: 1, points: 0 });
   if (relation.level >= RELATIONS.levels) return;
   relation.points += share;

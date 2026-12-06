@@ -1,6 +1,7 @@
 // The staff: hiring, training, meetings, desks, poaching and pay.
 
 import { HOST_CONTRACTS, LEGAL, LIFE, MORALE, POACH, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
+import { beginCommercial, commercialBlocker, freeEngineers } from '../commercials';
 import { coachBlocker, isUnsafe, startCoaching } from '../conduct';
 import { personName } from '../generate';
 import { assignFlex, flexBlocker, lifeRng, tempBlocker, tempPrice } from '../life';
@@ -98,6 +99,24 @@ export function setSalesJob(state: GameState, employeeId: Id, job: SalesJob): Ac
     employee.salesJob = job;
     if (job === 'brands') employee.brands ??= [];
     else delete employee.brands;
+  });
+}
+
+/** Lets an audio engineer take the commercials sponsors ask for by themselves, or not (0.25.0, #584). One already being made goes on. */
+export function setCommercials(state: GameState, engineerId: Id, on: boolean): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === engineerId);
+    if (!employee || employee.role !== 'engineer') return fail('Only an audio engineer makes commercials.');
+    employee.commercials = on;
+  });
+}
+
+/** Has the most skilled free audio engineer make the commercial a sponsor asked for (0.25.0, #584). */
+export function acceptCommercial(state: GameState, requestId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = commercialBlocker(draft, requestId);
+    if (blocked) return fail(blocked);
+    beginCommercial(draft, draft.commercialRequests.find((r) => r.id === requestId)!, freeEngineers(draft)[0]!);
   });
 }
 

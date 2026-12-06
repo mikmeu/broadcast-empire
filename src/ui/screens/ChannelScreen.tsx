@@ -21,6 +21,7 @@ import {
   setAdMinutes,
   setChannelManager,
   setChannelEngineer,
+  setCommercials,
   startJinglePack,
   takeOverLicense,
   takeOverRival,
@@ -31,6 +32,7 @@ import { channelOffAirReason, channelSpecialization, scheduledChannels } from '.
 import { employeesWithDesk } from '../../sim/office';
 import { promosPromotion } from '../../sim/marketing';
 import { jingleBlocker, jingleDays, jingleLift, jingleTask } from '../../sim/jingles';
+import { commercialTask } from '../../sim/commercials';
 import { formatDate } from '../../sim/calendar';
 import { dailyEpisodeCost, dailyRoyalties } from '../../sim/economy';
 import { suggestChannelName } from '../../sim/names';
@@ -173,6 +175,32 @@ function JinglePackField({ game, channel }: { game: GameState; channel: Channel 
         >
           Make a jingle pack
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** The commercials of the station's engineer (0.25.0, #584): the switch that has them take what sponsors ask for by themselves, and the one being made. */
+function CommercialsField({ game, channel }: { game: GameState; channel: Channel }) {
+  const run = useGameStore((s) => s.run);
+  const engineer = game.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer');
+  if (!engineer) return null;
+  const task = commercialTask(engineer);
+  const on = engineer.commercials === true;
+  return (
+    <div className="field">
+      <span className="field-label">Commercials for sponsors</span>
+      <div className="row wrap">
+        <button
+          aria-pressed={on}
+          title={`${on ? `${engineer.name} makes the commercials sponsors ask for by themselves. Click to stop` : `Click to have ${engineer.name} make the commercials sponsors ask for by themselves`}. You can accept one by hand in Sales either way.`}
+          onClick={() => run((s) => setCommercials(s, engineer.id, !on))}
+        >
+          {on ? 'On' : 'Off'}
+        </button>
+        <span className="small">
+          {task ? `Making one for ${task.sponsor}, ${task.daysLeft} working ${task.daysLeft === 1 ? 'day' : 'days'} left` : on ? 'Ready for the next request' : 'Not taking requests by themselves'}
+        </span>
       </div>
     </div>
   );
@@ -413,6 +441,7 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
         </div>
       )}
       {channel.medium === 'radio' && <JinglePackField game={game} channel={channel} />}
+      {channel.medium === 'radio' && <CommercialsField game={game} channel={channel} />}
       <AdDial game={game} channel={channel} />
       <dl className="facts">
         <dt>Specialization</dt>

@@ -65,6 +65,7 @@ import {
   setMonthlyChannelMeeting,
   setMonthlyMeeting,
   setChannelEngineer,
+  setCommercials,
   startJinglePack,
   startTvJingle,
   setSalesJob,
@@ -459,6 +460,7 @@ export const LEAVE_OUT = {
   brainstorms: { what: 'a consultant’s brainstorm when it is cheaper than the revamps', usedBy: GROWERS },
   jinglePacks: { what: 'a jingle pack for every radio station with an audio engineer, once a year', usedBy: GROWERS },
   tvJingles: { what: 'a jingle for the best produced TV show, once every three years', usedBy: ['tv', 'network', 'stream'] },
+  commercials: { what: 'the commercials switch on for every audio engineer, so they make what sponsors ask for', usedBy: GROWERS },
   flexWorkers: { what: 'flex workers in place of agency temps', usedBy: GROWERS },
   backupHosts: { what: 'back-up hosts for an ill host (a temp is hired at once instead)', usedBy: GROWERS },
   socialAccounts: { what: 'a social media account for every channel, with a marketer to run it', usedBy: GROWERS },
@@ -1582,6 +1584,12 @@ function makeJinglePacks(state: GameState): GameState {
   return state.channels.reduce((s, channel) => (jingleBlocker(s, channel.id) === null ? attempt(s, (x) => startJinglePack(x, channel.id)) : s), state);
 }
 
+/** The commercials switch on for each audio engineer (#584), on the 15th: sponsors ask, and the engineer makes the commercial by themselves. */
+function allowCommercials(state: GameState): GameState {
+  if (leftOut('commercials')) return state;
+  return state.employees.reduce((s, e) => (e.role === 'engineer' && !e.commercials ? attempt(s, (x) => setCommercials(x, e.id, true)) : s), state);
+}
+
 /**
  * A jingle for the best produced TV show (#583), on the 15th after the packs: one audio engineer whose station is not due a pack (or who has none) makes it
  * when the show may have one. It costs only the engineer's time.
@@ -1632,7 +1640,7 @@ function nameBackups(state: GameState): GameState {
 /** The staff moves of the growers (#457): poaching, flex workers and back-ups on the 1st of the month, brainstorms on the 15th. */
 function staffMoves(state: GameState): GameState {
   const day = toCalendarDate(state.day).dayOfMonth;
-  if (day === 15) return makeTvJingle(makeJinglePacks(holdBrainstorms(state)));
+  if (day === 15) return allowCommercials(makeTvJingle(makeJinglePacks(holdBrainstorms(state))));
   return day === 1 ? nameBackups(hireFlexWorkers(poachRivalHost(state))) : state;
 }
 

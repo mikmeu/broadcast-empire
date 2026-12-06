@@ -1126,6 +1126,18 @@ describe('saves from before pieces hung on walls (#623)', () => {
   });
 });
 
+// Version 128 (0.25.0, #584).
+describe('saves from before commercials for sponsors (#584)', () => {
+  it('load with no requests, and every engineer’s switch off', () => {
+    const s = structuredClone(sensibleBot(createInitialState(1))) as unknown as GameState;
+    delete (s as Partial<GameState>).commercialRequests;
+    const loaded = fromSaveFile({ version: 128, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.commercialRequests).toEqual([]);
+    for (const e of loaded.state.employees) expect(e.commercials ?? false).toBe(false);
+  });
+});
+
 // Version 127 (0.25.0, #582).
 describe('saves from before jingles for one show (#582)', () => {
   it('load with no jingles made for any show', () => {

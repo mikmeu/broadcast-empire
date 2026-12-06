@@ -192,7 +192,7 @@ export interface Candidate extends Person {
 }
 
 /** What an audio engineer can be set to (0.25.0, #580); more kinds come with the jingles and commercials. */
-export type EngineerTaskKind = 'promos' | 'jingles' | 'showJingles' | 'tvJingle';
+export type EngineerTaskKind = 'promos' | 'jingles' | 'showJingles' | 'tvJingle' | 'commercial';
 
 /** A task of an audio engineer for one of their station's jobs: it has `daysLeft` days to run from `startedOn`. */
 export interface EngineerTask {
@@ -200,8 +200,18 @@ export interface EngineerTask {
   channelId: Id;
   /** The show a `showJingles` or `tvJingle` task is for (0.25.0, #582, #583); for a `tvJingle` the channel is the TV channel it airs on. */
   showId?: Id;
+  /** The sponsor a `commercial` task is made for (0.25.0, #584). */
+  sponsor?: string;
   startedOn: number;
   daysLeft: number;
+}
+
+/** A sponsor that a salesperson on brands works on has asked for a commercial (0.25.0, #584; see COMMERCIALS): an engineer can take it until `expiresOn`. */
+export interface CommercialRequest {
+  id: Id;
+  sponsor: string;
+  askedOn: number;
+  expiresOn: number;
 }
 
 export interface Employee extends Person {
@@ -243,6 +253,8 @@ export interface Employee extends Person {
   brands?: string[];
   /** An audio engineer's task (0.25.0, #580); missing or null means promos and moods for their station. See sim/engineers.ts. */
   task?: EngineerTask | null;
+  /** An audio engineer takes the commercials sponsors ask for by themselves (0.25.0, #584). Missing counts as off; you can still accept one by hand. */
+  commercials?: boolean;
   /**
    * A host who is unsafe to work with (0.22.0, #259; see PSYCHOLOGY). `since` is the day it began; `coachedUntil` the day a
    * psychologist's coaching ends, or null; `reported` once the press has heard; `cleared` once coached (never again).
@@ -761,6 +773,8 @@ export interface Relation {
   level: number;
   /** Points towards the next level. */
   points: number;
+  /** The day an engineer last finished a commercial for this sponsor (0.25.0, #584); it doesn't ask again for COMMERCIALS.every days. Missing or null when never. */
+  commercialOn?: number | null;
 }
 
 /** A campaign you put together (0.24.0, #566): a medium, the regions, a team and a daily budget, for a number of weeks. */
@@ -1396,6 +1410,8 @@ export interface GameState {
   /** Rivals the company bought outright (0.23.0, #477): what was paid and the day. Old reports and licences can still name them. Missing: none. */
   boughtRivals?: { id: Id; name: string; on: number; price: number }[];
   offers: SponsorOffer[];
+  /** The commercials sponsors have asked for and nobody has taken yet (0.25.0, #584). */
+  commercialRequests: CommercialRequest[];
   contracts: SponsorContract[];
   /** Contracts that ended under their minimum, and what the player must settle or give (0.21.0, #361). */
   makegoods: Makegood[];
