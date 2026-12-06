@@ -31,7 +31,8 @@ import { titleSupply, TITLES_LOW_DAYS } from './insight';
 import { canSupply, CAN_LOW_DAYS } from './recording';
 import { canteenCoverage, guardCapacity, targets } from './upkeep';
 import { PLAYER, type GameState, type Role } from './state';
-import { ANTENNA_CABLE_PROBLEM, cablePlan, cablesToDraw, headquartersMissing, isDrawn, masterControlProblem, masterControlRoom, studioConnected } from './control';
+import { ANTENNA_CABLE_PROBLEM, SERVER_PROBLEM, cablePlan, cablesToDraw, headquartersMissing, isDrawn, licensedChannels, masterControlProblem, masterControlRoom, studioConnected } from './control';
+import { serversRequired, unservedPcs } from './servers';
 import { notWorking } from './teams';
 import { vanBlocker } from './newsVans';
 import { takesVotes, votingOpen } from './calls';
@@ -219,11 +220,13 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
     return earning(s) && s.channels.length === 1 && s.channels[0]!.medium === 'radio' && s.money >= price + TALK_START;
   },
   technician: (s) => count(s, 'technician') === 0 && s.rooms.some((r) => r.furniture.some((f) => wearsOut(f.type) && f.condition < 70)),
-  'master-control': (s) => !inTvChapter(s) && s.channels.some((c) => { const problem = masterControlProblem(s, c); return problem !== null && problem !== ANTENNA_CABLE_PROBLEM; }),
+  'master-control': (s) => !inTvChapter(s) && s.channels.some((c) => { const problem = masterControlProblem(s, c); return problem !== null && problem !== ANTENNA_CABLE_PROBLEM && problem !== SERVER_PROBLEM; }),
   // New equipment starts unconnected (0.24.0, #516): once a show has gone out, a cable left to draw is worth a word.
   'cable-loose': (s) => cablesToDraw(s) > 0 && s.shows.some((show) => (show.episodesAired ?? 0) > 0),
   // A mixer or radio studio that master control and every switch board are too far from (0.25.0, #631).
-  switchboard: (s) => cablePlan(s).far.length > 0,
+  switchboard: (s) => cablePlan(s).far.some((u) => !u.owner.startsWith('servers:')),
+  // A channel or a PC with no server, once the time to put one in is over (0.25.0, #634).
+  servers: (s) => serversRequired(s) && (licensedChannels(s).some((c) => masterControlProblem(s, c) === SERVER_PROBLEM) || unservedPcs(s).size > 0),
   maintenance: (s) => count(s, 'maintenance') === 0 && s.rooms.some((r) => r.issue),
   canteen: (s) => s.employees.length >= 10 && !s.rooms.some((r) => r.type === 'canteen') && s.money >= CUSHION * 2,
   cook: (s) => s.employees.length >= 15 && count(s, 'cook') === 0 && canteenCoverage(s) > 0 && s.money >= CUSHION * 2,

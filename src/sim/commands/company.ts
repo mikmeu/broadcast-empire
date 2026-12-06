@@ -6,7 +6,8 @@ import { cleanName } from '../newGame';
 import { decadeBlocker, decadeCost, researchBlocker, researchCost } from '../tech';
 import { isUnlocked, lockedReason } from '../unlocks';
 import { getTech, type TechId } from '../../config/tech';
-import { MAX_TODOS, TODO_LENGTH } from '../../config/balance';
+import { GRACE, MAX_TODOS, TODO_LENGTH } from '../../config/balance';
+import { serversWarning } from '../servers';
 import { MAIL_GROUPS, type MailGroup } from '../inbox';
 import { addMessage, type GameState } from '../state';
 import { type ActionResult, act, fail } from './core';
@@ -107,6 +108,12 @@ export function research(state: GameState, techId: TechId): ActionResult {
     draft.researchPoints -= researchCost(tech, toCalendarDate(draft.day).year);
     draft.techs.push(techId);
     addMessage(draft, 'good', `We have completed research on ${tech.name}. You have now unlocked ${tech.description.charAt(0).toLowerCase()}${tech.description.slice(1)}`, undefined, techId === 'socialMedia' ? 'marketing' : undefined, 'researcher', 'research');
+    // The PC era (0.25.0, #634): from now on every channel needs a server, and every 15 PCs share one.
+    if (techId === 'personalComputer') {
+      draft.grace ??= {};
+      draft.grace.servers = draft.day + GRACE.days;
+      addMessage(draft, 'warning', serversWarning(draft.grace.servers));
+    }
   });
 }
 

@@ -5,7 +5,8 @@ import { CLEANLINESS, FURNITURE_WORTH, GROUP_NAMES, MERCH_GROUPS, MERCH_KINDS } 
 import { groupHolds, groupOnShow, ordersBlocker, shelfPieces, storageNextToShop } from '../../../sim/merchandise';
 import { furnitureSpec, CONTROL_ROOM_KIT, REMOTE_DESKS, ROOM_TYPE_NAMES, inText, isStudioType, type FurnitureType, type RoomType } from '../../../config/office';
 import { NAME_LENGTH } from '../../../sim/newGame';
-import { BARE, COMFORT, CONTROL_ROOM, EVENT_NEEDS, WEATHER } from '../../../config/balance';
+import { BARE, COMFORT, CONTROL_ROOM, EVENT_NEEDS, SERVERS, WEATHER } from '../../../config/balance';
+import { fedRacks, pcList, rackList, serversRequired, unservedPcs } from '../../../sim/servers';
 import { reviewOf } from '../../../sim/eventReview';
 import { ReviewLine } from '../../EventNeeds';
 import { studioServed, weatherRate, weatherStudioOf } from '../../../sim/weather';
@@ -540,6 +541,17 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
       {room.type === 'switchRoom' && room.furniture.some(isBroken) && (() => {
         const off = game.rooms.filter((r) => studioOnBrokenBoard(game, r)).map((r) => roomName(game, r.roomId));
         return <p><Tag tone="danger">{off.length > 0 ? `Broken: ${either(off)} ${off.length === 1 ? 'is' : 'are'} off the air until a technician repairs it` : 'Broken: it carries nothing until a technician repairs it'}</Tag></p>;
+      })()}
+      {(room.type === 'office' || room.type === 'writersRoom') && serversRequired(game) && (() => {
+        const mine = pcList(game).filter((p) => p.room.roomId === roomId);
+        const bare = mine.filter((p) => unservedPcs(game).has(p.item.id)).length;
+        return bare > 0 ? <p><Tag tone="danger">{bare} of {mine.length} {mine.length === 1 ? 'PC has' : 'PCs have'} no server: they work like electric typewriters</Tag></p> : null;
+      })()}
+      {room.type === 'library' && room.furniture.some((f) => f.type === 'serverRack') && (() => {
+        const racks = rackList(game).filter((r) => r.room.roomId === roomId);
+        const fed = fedRacks(game).filter((r) => r.room.roomId === roomId).length;
+        const pcs = pcList(game).length;
+        return <p className="small">{racks.length} {racks.length === 1 ? 'server rack' : 'server racks'}, {fed} drawn to master control: each carries one channel and up to {SERVERS.pcsPerRack} PCs. {pcs - unservedPcs(game).size} of {pcs} PCs have a server.</p>;
       })()}
       {room.type === 'controlRoom' && (
         <div className="requirements">

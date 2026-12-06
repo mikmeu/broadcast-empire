@@ -1,6 +1,7 @@
 // Department managers, effective skill and staff experience.
 
-import { ADS, BRANDS, MANAGER, TALENT, TRAINING, WORKSHOP, XP } from '../config/balance';
+import { ADS, BRANDS, MANAGER, SERVERS, TALENT, TRAINING, WORKSHOP, XP } from '../config/balance';
+import { unservedPcs } from './servers';
 import { roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
 import { goingRate, salesJobFactor } from './grades';
@@ -38,7 +39,9 @@ export function managerOf(state: GameState, department: Department, desked: Desk
 export function effectiveSkill(state: GameState, employee: Employee, desked: Desks): number {
   const desk = desked.get(employee.id);
   if (desk === undefined) return skillAtWork(employee);
-  return managedSkill(state, employee, desked) * officeOutput(desk.tier) * decorLift(state, employee, desk.roomId);
+  // A PC with no server works like an electric typewriter (0.25.0, #634).
+  const tier = unservedPcs(state).has(desk.itemId) ? Math.min(desk.tier, SERVERS.unservedTier) : desk.tier;
+  return managedSkill(state, employee, desked) * officeOutput(tier) * decorLift(state, employee, desk.roomId);
 }
 
 /** What the decor of their office adds to someone's work: a production calendar for production, a sales chart for sales (0.16.0); the 'skill' boosts for their job (1 = nothing). */

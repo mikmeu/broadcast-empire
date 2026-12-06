@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { channelOffAirReason } from '../../sim/broadcast';
-import { cableChain, cableDebt, cables as cablesOf, studioConnected, studioOnBrokenBoard, wiredCameras } from '../../sim/control';
+import { cableChain, cableDebt, cables as cablesOf, licensedChannels, studioConnected, studioOnBrokenBoard, wiredCameras } from '../../sim/control';
 import { shownCameras } from '../../sim/upkeep';
+import { channelServers, pcList, unservedPcs } from '../../sim/servers';
 import { connectStudio, removeCable } from '../../sim/actions';
 import { floorsOf } from '../../config/office';
 import { buildingOf, controlRoomOf, inOrder, isTvStudio, roomName } from '../../sim/office';
@@ -16,7 +17,7 @@ import { floorLabel } from '../officeView';
 import { useGame, useGameStore } from '../store';
 import { useCableDraw } from '../useCableDraw';
 
-const KIND_NAME = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', seccam: 'Security camera', security: 'Camera monitors', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
+const KIND_NAME = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', seccam: 'Security camera', security: 'Camera monitors', server: 'Server', pc: 'PC', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
 
 /**
  * The cables, drawn by you (0.24.0, #516): a big drawing floor by floor, where you draw a line from each camera to its control room, from there to master control
@@ -30,7 +31,8 @@ export function CablesScreen() {
   const chain = cableChain(game, onAir);
   const debt = cableDebt(game);
   const toDraw = debt.count;
-  const groups = cableTabs(chain, debt.short, (id) => roomName(game, id));
+  const floors = floorsOf(buildingOf(game)).length;
+  const groups = cableTabs(chain, debt.short, (id) => (id.startsWith('servers:') ? floorLabel(Number(id.slice('servers:'.length)), floors, game.floorsUnlocked) : roomName(game, id)));
   const allTabs = groups.flatMap((g) => g.tabs);
   // The tab opens on the first one with a cable to draw, and stays where you put it while the window is open.
   const first = useRef<string | null>(null);
@@ -55,7 +57,7 @@ export function CablesScreen() {
   const connect = new Map<string, string>();
   if (isUnlocked(game, 'connectStudio')) {
     for (const owner of new Set(chain.links.filter((l) => l.due && l.owner).map((l) => l.owner!))) {
-      const anchor = chain.links.filter((l) => l.owner === owner).map((l) => chain.points.find((p) => p.id === l.from)).find((p) => p?.kind === 'video' || p?.kind === 'studio');
+      const anchor = chain.links.filter((l) => l.owner === owner).map((l) => chain.points.find((p) => p.id === l.from)).find((p) => p?.kind === 'video' || p?.kind === 'studio' || p?.kind === 'pc');
       if (anchor?.room) connect.set(anchor.room, owner);
     }
   }
@@ -71,6 +73,10 @@ export function CablesScreen() {
   const wired = wiredCameras(game);
   const hung = chain.points.filter((p) => p.kind === 'seccam').length;
   const shown = shownCameras(game);
+  const pcs = pcList(game).length;
+  const served = pcs - unservedPcs(game).size;
+  const channels = licensedChannels(game).length;
+  const fed = Math.min(channels, channelServers(game));
 
   return (
     <Panel title="Cables" help="headquarters">
@@ -126,6 +132,11 @@ export function CablesScreen() {
             {openGroup?.id === 'security' && (
               <li className={wired.length > 0 ? 'cable-idle' : 'cable-loose'}>
                 {wired.length} of {hung} {hung === 1 ? 'camera' : 'cameras'} wired to the security room · the monitors show {shown}
+              </li>
+            )}
+            {openGroup?.id === 'servers' && (
+              <li className={served === pcs && fed === channels ? 'cable-idle' : 'cable-loose'}>
+                {served} of {pcs} {pcs === 1 ? 'PC' : 'PCs'} on a server · {fed} of {channels} {channels === 1 ? 'channel has' : 'channels have'} one
               </li>
             )}
             {hasMcr && mcrRoom && (openGroup?.id === 'distribution' || openGroup === undefined) && (

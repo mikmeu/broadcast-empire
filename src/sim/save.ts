@@ -20,6 +20,7 @@ import { furnitureSpec, BUILDINGS, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, 
 import { buildingOf, employeesWithDesk, findFreeSpot, fitError, inGrace, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
 import { cablePlan, headquartersMissing, licensedChannels, masterControlRoom, wireAll } from './control';
 import { itemValue, ownedTier } from './tech';
+import { serversWarning } from './servers';
 import { BUILD_COST_PER_TILE, GRACE } from '../config/balance';
 import { TECHS, getTech, techFor, unlockingTech, type TechId } from '../config/tech';
 import { formatDate, toCalendarDate } from './calendar';
@@ -33,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 132;
+export const SAVE_VERSION = 133;
 
 export interface SaveFile {
   version: number;
@@ -1472,6 +1473,16 @@ const MIGRATIONS: Record<number, Migration> = {
     if (!inGrace(s, 'securityCameras') && (s.rooms ?? []).some((r) => (r.furniture ?? []).some((f) => f.type === 'securityDesk'))) {
       s.grace.securityCameras = s.day + GRACE.days;
       addMessage(s, 'warning', `A guard's cameras are wired to the security room now, and one wall of camera monitors shows four of them. Wire them in Cables and put up the walls before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
+    }
+    return s as unknown as Record<string, unknown>;
+  },
+  // Servers (0.25.0, #634): from the PC era every channel needs a server rack drawn to master control, and every 15 PCs share one. A game that has the research has no time yet to do it. Nothing about the shape of the save changes.
+  132: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    if (!inGrace(s, 'servers') && (s.techs ?? []).includes('personalComputer')) {
+      s.grace.servers = s.day + GRACE.days;
+      addMessage(s, 'warning', serversWarning(s.grace.servers));
     }
     return s as unknown as Record<string, unknown>;
   },

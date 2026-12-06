@@ -1,7 +1,7 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, TITLES_PER_SHELF, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
@@ -117,7 +117,8 @@ import { freeLicenses, licensePrice, playerLicenseMonthly, playerLicensePrice } 
 import { transmitterBlocker, transmitterGain, transmitterPrice } from './transmitters';
 import { channelRegionRevenue, keptRegions, takeoversForSale, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findFreeSpot, needsDesk, wearsOut } from './office';
-import { masterControlRoom, withEveryCable } from './control';
+import { licensedChannels, masterControlRoom, withEveryCable } from './control';
+import { pcList, rackList } from './servers';
 import { candidatePlans, proposeBeside, proposeRoom, roomError } from './rooms';
 import { lossChance, settlement, winChance } from './legal';
 import { isCoached, unsafeHost } from './conduct';
@@ -2290,11 +2291,21 @@ function runGiftShop(state: GameState): GameState {
   return s;
 }
 
+/**
+ * Servers (0.25.0, #634): once the company has Personal computer, every bot buys server racks in a library until it has one for each
+ * channel and one for every 15 PCs; a rack serves both at once, and the streaming service too. The cables to them are drawn by `played`.
+ */
+function keepServers(state: GameState): GameState {
+  if (!state.techs.includes('personalComputer')) return state;
+  const wanted = Math.max(licensedChannels(state).length, Math.ceil(pcList(state).length / SERVERS.pcsPerRack));
+  return rackList(state).length >= wanted ? state : addRacks(state, wanted);
+}
+
 /** What a bot hands back to the game: the state it played, without the id of what it built last, which is the bot's own business. */
 function played(state: GameState): GameState {
   // The test players draw every cable the building needs, as soon as there is one to draw (0.24.0, #516).
   // A studio out of reach of master control gets a switch room near it first (0.25.0, #631).
-  const wired = withEveryCable(withSwitchRooms(state));
+  const wired = withEveryCable(withSwitchRooms(keepServers(state)));
   if (!('lastId' in wired)) return wired;
   const { lastId: _, ...game } = wired as GameState & { lastId?: Id };
   return game;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sensibleBot } from '../sim/bots';
 import { cableChain, cableDebt, withEveryCable } from '../sim/control';
 import { createInitialState } from '../sim/newGame';
 import type { Furniture, GameState, RentedRoom } from '../sim/state';
@@ -104,6 +105,34 @@ describe('the tabs of the Cables window (#630)', () => {
       const tab = tabsOf(s).find((g) => g.id === 'security')!;
       expect(tab.count).toBe(1);
       expect(tabsOf(s).reduce((sum, g) => sum + g.count, 0)).toBe(cableDebt(s).count);
+    });
+  });
+
+  describe('servers (#634)', () => {
+    const office = () => ({ ...room('off', 'office', 0, 20, ['workstation', 'workstation']), furniture: [0, 1].map(() => ({ ...item('workstation'), tier: 3 })) });
+    const library = () => room('lib', 'library', 12, 20, ['serverRack']);
+    const withPc = (s: GameState): GameState => ({ ...s, techs: [...s.techs, 'personalComputer'] });
+
+    it('the PCs and racks are in a Servers tab for their floor, the feed to master control in MCR, and the counts add up', () => {
+      const s = withPc(game([mcr(), office(), library()]));
+      for (const wired of [s, withEveryCable(s)]) {
+        const groups = tabsOf(wired);
+        const servers = groups.find((g) => g.id === 'servers')!;
+        expect(servers.tabs.map((t) => t.id)).toEqual(['servers:1']);
+        expect(servers.tabs[0]!.links.every((l) => !l.to.startsWith('mcr:'))).toBe(true);
+        expect(groups.find((g) => g.id === 'mcr')!.tabs[0]!.links.some((l) => l.from.startsWith('server:'))).toBe(true);
+        expect(groups.reduce((sum, g) => sum + g.count, 0)).toBe(cableDebt(wired).count);
+      }
+      expect(tabsOf(withEveryCable(s)).reduce((sum, g) => sum + g.count, 0)).toBe(0);
+    });
+
+    it('a channel with no line from a rack to master control counts in the MCR tab, whichever rack', () => {
+      // The company of the test player has a channel on a license.
+      const s = withPc({ ...sensibleBot(createInitialState(1)), rooms: [mcr(), library(), { ...library(), roomId: 'lib2', name: 'lib2', x: 24 }] });
+      const debt = cableDebt(s);
+      expect(debt.short.get('mcr') ?? 0).toBeGreaterThan(0);
+      expect(tabsOf(s).find((g) => g.id === 'mcr')!.count).toBe(debt.short.get('mcr'));
+      expect(tabsOf(s).reduce((sum, g) => sum + g.count, 0)).toBe(debt.count);
     });
   });
 
