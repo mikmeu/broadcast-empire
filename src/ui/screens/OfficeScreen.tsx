@@ -288,10 +288,10 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
                 ? blocked
                 : takers.length > 0
                   ? mountOf(carried) === 'wall'
-                    ? `Point at a wall in ${either(takers.map((r) => r.name))} and click: it hangs on the wall nearest the pointer. Turn it to move it to the next wall of its tile.`
+                    ? 'Point at a wall and click: it hangs on the wall nearest the pointer. Turn it to move it to the next wall of its tile.'
                     : mountOf(carried) === 'ceiling'
-                      ? `Point at a free spot in ${either(takers.map((r) => r.name))} and click. It hangs from the ceiling, above whatever stands there.`
-                      : `Point at a free spot in ${either(takers.map((r) => r.name))} and click, or use the arrow keys and Enter. The shape shows how it will stand.`
+                      ? 'Point at a free spot and click. It hangs from the ceiling, above whatever stands there.'
+                      : 'Point at a free spot and click, or use the arrow keys and Enter. The shape shows how it will stand.'
                   : `No room on this floor takes it. It goes in a ${either(furnitureSpec(carried).rooms.map((t) => inText(ROOM_TYPE_NAMES[t])))}.`}
             </span>
           </span>
