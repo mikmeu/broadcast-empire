@@ -2148,6 +2148,19 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       { box: [0.03, 0.08, 0.03], tone: 'lamp', at: [1, 1.34, 0.085] },
     ],
   },
+  // A flat screen TV on the wall (#626): a thin black bezel, a dark screen with a faint picture of the
+  // channel, hung a little higher than the paintings. Back at z 0.07, nothing past z 0.12.
+  flatScreen: {
+    parts: [
+      { box: [0.92, 0.56, 0.03], tone: 'metalDark', at: [0.5, 1.0, 0.085] },
+      { box: [0.86, 0.5, 0.01], tone: 'fabricDark', at: [0.5, 1.0, 0.105] },
+      { box: [0.86, 0.5, 0.005], tone: 'glass', at: [0.5, 1.0, 0.1125] },
+      { box: [0.3, 0.2, 0.005], tone: 'accent', at: [0.4, 1.06, 0.1175] },
+      { box: [0.16, 0.2, 0.005], tone: 'onAir', at: [0.66, 1.06, 0.1175] },
+      { box: [0.6, 0.04, 0.005], tone: 'white', at: [0.5, 0.86, 0.1175] },
+      { box: [0.03, 0.03, 0.005], tone: 'plant', at: [0.9, 0.74, 0.1175] },
+    ],
+  },
   // After the designer's photo: a white pad on a white easel with the quarter's figures drawn on it as
   // a pie in red, blue, green and orange.
   salesChart: {

@@ -30,6 +30,7 @@ export type TechId =
   | 'internet'
   | 'digitalLibrary'
   | 'realityFormat'
+  | 'flatScreens'
   | 'hdBroadcasting'
   | 'socialMedia'
   | 'visualRadio'
@@ -126,6 +127,7 @@ export const TECHS: readonly Tech[] = [
   { id: 'realityFormat', name: 'Reality format', year: 2000, category: 'genres', cost: 1000, description: 'Unlocks reality TV shows.', effects: { unlocks: 'reality' } },
   { id: 'talentShowFormat', name: 'Talent shows', year: 2001, category: 'genres', cost: 1000, description: 'Unlocks talent shows: the jury table and the genre.', effects: { unlocks: 'talentShow' } },
   { id: 'digitalTerrestrial', name: 'Digital terrestrial', year: 2003, category: 'upgrades', cost: 2000, description: 'Transmitters tier 3.', effects: { transmitter: 3 } },
+  { id: 'flatScreens', name: 'Flat screens', year: 2004, category: 'upgrades', cost: 1500, description: 'A flat screen TV for the wall: more morale in offices, management offices, CEO’s offices and canteens.', effects: {} },
   { id: 'hdBroadcasting', name: 'HD broadcasting', year: 2005, category: 'upgrades', cost: 2000, description: 'TV studio equipment tier 3.', effects: { tier: { line: 'tv', tier: 3 } } },
   { id: 'socialMedia', name: 'Social media', year: 2008, category: 'jobs', cost: 2000, description: 'Marketing +30%; host fame grows twice as fast; your channels can open social media accounts, in Marketing.', effects: { marketing: 1.3, fameGrowth: 2 } },
   { id: 'visualRadio', name: 'Visual radio', year: 2010, category: 'upgrades', cost: 2000, description: 'Radio studio equipment tier 4: a studio that is filmed as well as heard.', effects: { tier: { line: 'radio', tier: 4 } } },
