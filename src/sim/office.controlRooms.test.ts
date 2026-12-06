@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WEAR } from '../config/balance';
 import { furnitureTypes, furnitureSpec, BUILDINGS, isStudioType, plotsOf, type FurnitureType, type RoomType } from '../config/office';
-import { DAY_BEATS, peopleAt, showsOnAir, slotAt, whereabouts } from '../office/layout';
+import { DAY_BEATS, peopleAt, showsInStudio, slotAt, whereabouts } from '../office/layout';
 import { buildRoom, placeFurniture, sellFurniture, setRoomType, type ActionResult } from './actions';
 import { addMissingEquipment, autoPlaceFurniture, rentRoom } from './fixtures';
 import { studioLevel } from './broadcast';
@@ -165,7 +165,7 @@ describe('control rooms (Phase 8b)', () => {
     for (let beat = 0; beat < DAY_BEATS; beat++) {
       const inControl = everyone(beat).filter((p) => p.roomId === control && p.status === 'onAir');
       // The shows going out from the studio next door, as far as they have production staff.
-      const live = showsOnAir(s, slotAt(beat)).filter((x) => x.studioId === studio && x.staffIds.length > 0);
+      const live = showsInStudio(s, slotAt(beat)).map((x) => x.show).filter((x) => x.studioId === studio && x.staffIds.length > 0);
       expect(inControl.length, `beat ${beat}`).toBe(live.length > 0 ? 1 : 0);
       for (const person of inControl) {
         seen++;

@@ -16,7 +16,8 @@ import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
 import { shiftOf as vanShiftOf, vanCovers, vanCrews } from '../sim/newsVans';
 import { buildingOf, employeesWithDesk, isBroken } from '../sim/office';
-import { DELIVERY, type OwnEventKind } from '../config/balance';
+import { DELIVERY, isRecorded, type OwnEventKind } from '../config/balance';
+import { shootsTomorrow } from '../sim/recording';
 import { notWorking } from '../sim/teams';
 import { shops } from '../sim/merchandise';
 import { carBays, parkedVans, vanBays } from './parking';
@@ -162,21 +163,29 @@ export function chance(id: Id, day: number, salt: number): number {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
 
-/** The shows that are on a schedule and have a studio: the ones that are really made today. */
+/**
+ * The slots a show is made in today (0.25.0, #591): the slots it airs in if it is live, the slots it shoots in if it is made in
+ * advance (the plan of tomorrow's shoots that the Staffing screen shows): the cast and the audience come for these, not for the airing.
+ */
+export function studioSlots(state: GameState, show: Show): number[] {
+  return isRecorded(show.genre) ? shootsTomorrow(state).get(show.id) ?? [] : slotsOf(state, show.id);
+}
+
+/** The shows that are made today: live ones on a schedule, and recorded ones that shoot (also those that air nowhere yet), all with a studio. */
 const made = (state: GameState): Show[] => {
   const scheduled = onAirIds(state);
-  return state.shows.filter((show) => show.studioId !== null && scheduled.has(show.id));
+  return state.shows.filter((show) => show.studioId !== null && (isRecorded(show.genre) ? studioSlots(state, show).length > 0 : scheduled.has(show.id)));
 };
 
-/** The hours a show is on the air today: one stretch for every slot it fills. */
-export function airtimes(state: GameState, show: Show): [from: number, to: number][] {
-  const slots = new Set(slotsOf(state, show.id));
+/** The hours a show is made today: one stretch for every slot it fills on the air, or shoots in if it is made in advance. */
+export function studioHours(state: GameState, show: Show): [from: number, to: number][] {
+  const slots = new Set(studioSlots(state, show));
   return [...slots].sort((a, b) => a - b).map((slot) => [SLOT_HOURS[SLOTS[slot]!][0], SLOT_HOURS[SLOTS[slot]!][1]]);
 }
 
 /** The first start and the last end of the shows someone presents or works on today, or null if they have none. */
 function span(state: GameState, mine: (show: Show) => boolean): [first: number, last: number] | null {
-  const times = made(state).filter(mine).flatMap((show) => airtimes(state, show));
+  const times = made(state).filter(mine).flatMap((show) => studioHours(state, show));
   return times.length === 0 ? null : [Math.min(...times.map((t) => t[0])), Math.max(...times.map((t) => t[1]))];
 }
 
@@ -361,7 +370,7 @@ export const contestantName = (showId: string, n: number): string => madeUpName(
 export function guestStays(state: GameState, studioId: string): { show: Show; from: number; to: number }[] {
   return made(state)
     .filter((show) => show.studioId === studioId)
-    .flatMap((show) => airtimes(state, show).map(([from, to]) => ({ show, from: from - DAY.guestBefore, to: to + DAY.guestAfter })));
+    .flatMap((show) => studioHours(state, show).map(([from, to]) => ({ show, from: from - DAY.guestBefore, to: to + DAY.guestAfter })));
 }
 
 /** The id of the guest of the talk show in a studio: the same in the office and in the street. */
@@ -393,7 +402,7 @@ export function tripsOf(state: GameState, day: number, audiences: { studioId: st
   for (const { studioId, seats } of audiences) {
     const first = counted.get(studioId) ?? 0;
     counted.set(studioId, first + seats);
-    const slots = made(state).filter((show) => show.studioId === studioId).flatMap((show) => airtimes(state, show).map((hours) => [show, ...hours] as const));
+    const slots = made(state).filter((show) => show.studioId === studioId).flatMap((show) => studioHours(state, show).map((hours) => [show, ...hours] as const));
     for (const [show, from, to] of slots) {
       for (let n = first; n < first + seats; n++) {
         const id = `audience-${studioId}-${from}-${n}`;

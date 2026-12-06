@@ -12,7 +12,7 @@ import { doorSpots, kindError, roomError } from '../../sim/rooms';
 import type { GameState } from '../../sim/state';
 import { purchaseTier } from '../../sim/tech';
 import { siteOfGame } from '../sites';
-import { peopleOnFloor, roomsOnFloor, showsOnAir, slotAt, spotsInUse } from '../layout';
+import { peopleOnFloor, roomsOnFloor, showsInStudio, slotAt, spotsInUse } from '../layout';
 import type { Foot } from '../aside';
 import { Character, lookKey } from './Character';
 import { FurnitureModel, PartMesh, Room } from './Room';
@@ -56,7 +56,7 @@ export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, select
   const inUse = useMemo(() => spotsInUse(game, floor, beat, people), [game, floor, beat, people]);
   /** Where everyone who is walking is right now, so that people coming the other way can step aside for each other. */
   const crowd = useRef(new Map<string, Foot>());
-  const live = useMemo(() => showsOnAir(game, slotAt(beat)), [game, beat]);
+  const live = useMemo(() => showsInStudio(game, slotAt(beat)), [game, beat]);
   // What is being placed is drawn as itself, in one see-through color: green where it fits, red where it doesn't.
   const ghostMaterials = useMemo(() => {
     const all = (source: THREE.MeshLambertMaterial) => {
@@ -111,7 +111,7 @@ export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, select
           faded={layout.id === drawing?.roomId}
           liftedId={lifted?.id}
           note={occupancy.get(layout.id)}
-          onAir={live.filter((show) => show.studioId === layout.id || borrowed.get(show.studioId!)?.roomId === layout.id || controls.get(show.studioId!)?.roomId === layout.id)}
+          onAir={live.filter(({ show }) => show.studioId === layout.id || borrowed.get(show.studioId!)?.roomId === layout.id || controls.get(show.studioId!)?.roomId === layout.id)}
           inUse={inUse}
           materials={materials}
           onSelect={() => onSelectRoom(layout.id)}

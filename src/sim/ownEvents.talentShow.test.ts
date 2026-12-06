@@ -5,7 +5,7 @@ import { GENRES, getGenre } from '../config/genres';
 import { FURNITURE, STUDIO_REQUIREMENTS } from '../config/office';
 import { getTech } from '../config/tech';
 import { TO_RECORD } from '../config/voiceOver';
-import { airtimes } from '../office/day';
+import { studioHours } from '../office/day';
 import { beatOfHour, peopleAt } from '../office/layout';
 import { buildRoom, createShow, type ActionResult, type ShowInput } from './actions';
 import { sensibleBot } from './bots';
@@ -190,7 +190,7 @@ describe('the talent show (#405)', () => {
     const made = ok(createShow(s, input));
     const show = made.shows.find((x) => x.id === made.lastId)!;
     made.channels[0]!.schedule[0] = show.id;
-    const hour = airtimes(made, show)[0]![0] + 0.5;
+    const hour = studioHours(made, show)[0]![0] + 0.5;
     const room = made.rooms.find((r) => r.roomId === hall)!;
     const people = peopleAt(made, beatOfHour(hour));
     const inHall = (id: string) => people.get(id)!;

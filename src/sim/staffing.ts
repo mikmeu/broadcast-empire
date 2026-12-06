@@ -12,8 +12,8 @@ import { isLicensed } from './content';
 import { fromChannel } from './inbox';
 import { airings, onAirIds } from './deals';
 import { presenterOf } from './backup';
-import { deskOf, deskRoomOf, employeesWithDesk, isTvStudio, type Desks } from './office';
-import { scriptsTomorrow, shootingPlan } from './recording';
+import { deskOf, deskRoomOf, isTvStudio, type Desks } from './office';
+import { shootsTomorrow } from './recording';
 import { addMessage, type Channel, type Employee, type GameState, type Id, type RentedRoom, type Role, type Show } from './state';
 import { awayWithoutTemp, isStriking, onStrike } from './teams';
 
@@ -157,10 +157,9 @@ export interface StudioDay {
  * Each studio's day, radio studios first, then television. A studio makes one show per slot (see `scheduleShow`). A live show is in
  * the slot it airs; a show made in advance in the slots it shoots tomorrow (0.25.0, #590): today's scripts and one more day of writing.
  */
-export function studioDays(state: GameState, desked: Desks = employeesWithDesk(state)): StudioDay[] {
+export function studioDays(state: GameState): StudioDay[] {
   const scheduled = onAirIds(state);
-  const recorded = state.shows.filter((s) => isRecorded(s.genre));
-  const plan = recorded.length > 0 ? shootingPlan(state, desked, new Map(recorded.map((s) => [s.id, scriptsTomorrow(state, s, desked)]))) : new Map<Id, number[]>();
+  const plan = shootsTomorrow(state);
   return state.rooms
     .filter((r) => r.type !== null && isStudioType(r.type))
     .map((room) => {
