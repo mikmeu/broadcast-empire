@@ -1002,3 +1002,17 @@ describe('saves from before the news about a can (#590)', () => {
     expect(mark(60).bufferNews).toBeUndefined();
   });
 });
+
+// Version 116 (0.25.0, #597).
+describe('saves from before the Marketing manager proposed campaigns (#597)', () => {
+  it('get an empty list of proposals and keep the switch', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.campaignProposals;
+    s.automation.campaigns = true;
+    const loaded = fromSaveFile({ version: 116, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.campaignProposals).toEqual([]);
+    expect(loaded.state.automation.campaigns).toBe(true);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});

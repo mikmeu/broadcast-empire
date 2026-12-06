@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 116;
+export const SAVE_VERSION = 117;
 
 export interface SaveFile {
   version: number;
@@ -1327,6 +1327,12 @@ const MIGRATIONS: Record<number, Migration> = {
       if (supply.episodes <= 0) show.bufferNews = 'dry';
       else if (supply.days <= CAN_LOW_DAYS) show.bufferNews = 'low';
     }
+    return s;
+  },
+  // The Marketing manager proposes campaigns, you accept (0.25.0, #597): the list of proposals starts empty; the switch keeps its setting and now means "propose".
+  116: (old) => {
+    const s = structuredClone(old) as any;
+    s.campaignProposals = [];
     return s;
   },
 };

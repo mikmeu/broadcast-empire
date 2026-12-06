@@ -737,6 +737,17 @@ export interface Campaign {
   result: number;
 }
 
+/** A campaign the Marketing manager proposes (0.25.0, #597): nothing starts or is spent until you accept. It does not reserve its team. */
+export interface CampaignProposal {
+  id: Id;
+  /** What `launchCampaign` is given when it is accepted. */
+  input: Pick<Campaign, 'name' | 'targetId' | 'medium' | 'regions' | 'team' | 'dailyBudget' | 'weeks'>;
+  proposedOn: number;
+  /** The proposal lapses on this day; a declined one holds its target back until then. */
+  expiresOn: number;
+  declined?: true;
+}
+
 /** What the company has done in all, for the milestones (0.24.0, #520): things the game forgets elsewhere (settled cases are removed, held events are kept for ten years). */
 export interface CompanyRecord {
   /** Units of merchandise sold, at the till and by post. */
@@ -1348,6 +1359,8 @@ export interface GameState {
   /** The sponsors the company has had a contract with, by name. */
   relations: Record<string, Relation>;
   campaigns: Campaign[];
+  /** What the Marketing manager proposes, and the player accepts or declines (0.25.0, #597). A declined one stays until `expiresOn`, so he does not propose it again at once. */
+  campaignProposals: CampaignProposal[];
   /** Promotion level per channel or show id, per region, per audience (0–MARKETING.maxPromotion). Kept per region since 0.24.0 (#566). */
   promotion: Record<Id, Partial<Record<RegionId, Partial<Record<AudienceId, number>>>>>;
   /** The campaigns that ended in the last two years (0.24.0, #566). */
