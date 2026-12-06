@@ -58,6 +58,30 @@ describe('the tabs of the Cables window (#630)', () => {
     expect(tab.points.some((p) => p.id === `camera:${camera}`)).toBe(true);
   });
 
+  describe('switch boards (#631)', () => {
+    const board = (): RentedRoom => ({ ...room('sw', 'switchRoom', 36, 0, ['switchBoard']), w: 1, h: 2 });
+    const radio = () => room('r', 'radioStudio', 40, 0, ['mixingDesk', 'onAirLight']);
+
+    it('the line of a studio to its board is in the tab of the studio, and the line of the board on is in MCR only', () => {
+      const s = game([radio(), mcr(), board()], { wires: [{ from: 'studio:r', to: 'board:sw' }] });
+      const groups = tabsOf(s);
+      expect(groups.map((g) => g.id)).toEqual(['studios', 'mcr', 'distribution']);
+      expect(groups[0]!.tabs.map((t) => [t.id, t.links.map((l) => `${l.from}>${l.to}`)])).toEqual([['r', ['studio:r>board:sw']]]);
+      expect(groups[1]!.tabs[0]!.links.map((l) => `${l.from}>${l.to}`)).toEqual(['board:sw>mcr:mcr']);
+      expect(groups[1]!.tabs[0]!.points.map((p) => p.kind).sort()).toEqual(['board', 'mcr']);
+      expect(groups[2]!.tabs[0]!.links.map((l) => `${l.from}>${l.to}`)).toEqual(['mcr:mcr>antenna']);
+      expect(groups.reduce((sum, g) => sum + g.count, 0)).toBe(cableDebt(s).count);
+    });
+
+    it('a studio with no board in reach counts the cable it is short of in its own tab', () => {
+      const s = game([radio(), mcr()]);
+      const groups = tabsOf(s);
+      expect(groups[0]!.tabs.map((t) => [t.id, t.count])).toEqual([['r', 1]]);
+      expect(groups.reduce((sum, g) => sum + g.count, 0)).toBe(cableDebt(s).count);
+      expect(cableDebt(s).count).toBe(2);
+    });
+  });
+
   it('before a master control room only the antenna shows', () => {
     expect(tabsOf(game([room('r', 'radioStudio', 0, 0, ['mixingDesk', 'onAirLight'])])).map((g) => g.id)).toEqual(['distribution']);
   });

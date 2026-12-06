@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { connectStudio, drawCable, releaseRoom, removeCable, sellFurniture, type ActionResult } from './actions';
-import { cableChain, cableCheck, cablesToDraw, cables, isDrawn, studioConnected, withEveryCable } from './control';
+import { cableChain, cableCheck, cableDebt, cablePlan, cablesToDraw, cables, isDrawn, pruneWires, studioConnected, withEveryCable } from './control';
 import { createInitialState } from './newGame';
 import type { Furniture, GameState, RentedRoom } from './state';
 import type { FurnitureType, RoomType } from '../config/office';
@@ -179,7 +179,7 @@ describe('cables you draw yourself (#516)', () => {
       return r.ok ? null : r.error;
     };
     expect(refused(cam!, 'mcr:mcr')).toBe('A camera goes to the video mixer of its control room.');
-    expect(refused('video:ctl', 'antenna')).toBe('A mixer goes to master control.');
+    expect(refused('video:ctl', 'antenna')).toBe('A mixer goes to master control, or to a switch board.');
     expect(refused('mcr:mcr', 'dish')).toBe('That is not there any more.');
     expect(refused('antenna', 'mcr:mcr')).toBeNull();
     expect(refused('camera:nothing', 'video:ctl')).toBe('That is not there any more.');
@@ -278,5 +278,135 @@ describe('ceiling microphones on the cables (#625)', () => {
     for (const f of wired.rooms[0]!.furniture.filter((x) => x.type === 'camera')) wired = ok(drawCable(wired, `camera:${f.id}`, 'video:ctl'));
     expect(studioConnected(wired, wired.rooms[0]!)).toBe(true);
     expect(studioConnected({ ...wired, day: 200 }, wired.rooms[0]!)).toBe(false);
+  });
+});
+
+describe('switch boards (#631)', () => {
+  // Master control at the west end; the studio's control room 40 tiles east, its mixers at x 41. A 1 × 2 switch room's middle is 0.5 across and 1 down.
+  const base = () => [room('tv', 'tvNewsStudio', 1, 43, 0, 5, 5, tvKit), room('ctl', 'controlRoom', 1, 40, 0, 3, 5, controlKit), room('mcr', 'masterControl', 1, 0, 0, 3, 5, mcrKit)];
+  const board = (id: string, x: number, floor = 1, y = 0) => room(id, 'switchRoom', floor, x, y, 1, 2, ['switchBoard']);
+  const cameras = (s: GameState) => s.rooms[0]!.furniture.filter((f) => f.type === 'camera').map((f) => `camera:${f.id}`);
+
+  it('a mixer within 15 tiles of a board may be wired to it, one at 16 may not', () => {
+    const at15 = game([...base(), board('sw', 26)]);
+    expect(cableCheck(at15, 'video:ctl', 'board:sw')).toEqual({ ok: true, from: 'video:ctl', to: 'board:sw' });
+    const at16 = game([...base(), board('sw', 25)]);
+    expect(cableCheck(at16, 'video:ctl', 'board:sw')).toEqual({ ok: false, error: 'Too far from this switch board: it reaches 15 tiles.' });
+  });
+
+  it('a board takes the cables of its own floor only', () => {
+    const s = game([...base(), board('sw', 41, 2)]);
+    expect(cableCheck(s, 'video:ctl', 'board:sw')).toEqual({ ok: false, error: 'A switch board only takes cables from its own floor.' });
+    // The board goes up to master control from any floor.
+    expect(cablePlan(game([...base(), board('sw', 41, 2)])).needs.map((n) => `${n.from}>${n.to}`)).toContain('board:sw>mcr:mcr');
+  });
+
+  it('a mixer in reach of master control goes straight there and needs no board', () => {
+    const near = [room('tv', 'tvNewsStudio', 1, 8, 5, 5, 5, tvKit), room('ctl', 'controlRoom', 1, 5, 5, 3, 5, controlKit), room('mcr', 'masterControl', 1, 0, 0, 3, 5, mcrKit), board('sw', 4, 1, 12)];
+    const s = game(near);
+    expect(cableCheck(s, 'video:ctl', 'mcr:mcr')).toMatchObject({ ok: true });
+    expect(cableCheck(s, 'video:ctl', 'board:sw')).toEqual({ ok: false, error: 'Master control is in reach of this mixer: it goes straight there.' });
+    expect(cablesToDraw(s)).toBe(5);
+  });
+
+  it('a mixer out of reach of master control is refused it, and told to use a board', () => {
+    const s = game(base());
+    expect(cableCheck(s, 'video:ctl', 'mcr:mcr')).toEqual({ ok: false, error: 'Master control is too far from this mixer: it reaches 15 tiles. Use a switch board.' });
+  });
+
+  it('with no board in reach each mixer counts one cable and its studio is short', () => {
+    const s = game(base());
+    const debt = cableDebt(s);
+    // Two cameras, the two mixers that have nowhere to go, and the antenna.
+    expect(debt.count).toBe(5);
+    expect(debt.short.get('tv')).toBe(4);
+    expect(cablePlan(s).far.map((f) => f.unit)).toEqual(['video:ctl', 'audio:ctl']);
+  });
+
+  it('a mixer with two boards in reach counts one cable, whichever it uses, and only the nearest is due', () => {
+    let s = game([...base(), board('far', 28), board('near', 36)]);
+    expect(cablePlan(s).needs.filter((n) => n.from === 'video:ctl').map((n) => n.to)).toEqual(['board:near', 'board:far']);
+    const before = cableDebt(s);
+    expect(before.due.has('video:ctl>board:near')).toBe(true);
+    expect(before.due.has('video:ctl>board:far')).toBe(false);
+    expect(before.count).toBe(5);
+    s = ok(drawCable(s, 'video:ctl', 'board:far'));
+    // The far board serves it now: the board's line on is due, the near line is not.
+    const after = cableDebt(s);
+    expect(after.due.has('video:ctl>board:near')).toBe(false);
+    expect(after.due.has('board:far>mcr:mcr')).toBe(true);
+    expect(after.count).toBe(5);
+  });
+
+  it('a studio is connected through a board whose line goes on to master control', () => {
+    let s = wiredAll(game([...base(), board('sw', 36)]));
+    expect(studioConnected(s, s.rooms[0]!)).toBe(true);
+    expect(isDrawn(s, 'video:ctl', 'board:sw')).toBe(true);
+    expect(isDrawn(s, 'video:ctl', 'mcr:mcr')).toBe(false);
+    expect(cablesToDraw(wiredAll(s))).toBe(0);
+    s = ok(removeCable(s, 'board:sw', 'mcr:mcr'));
+    expect(studioConnected(s, s.rooms[0]!)).toBe(false);
+    // The cable of the office runs to the board, and from the board to master control.
+    const wired = wiredAll(game([...base(), board('sw', 36)]));
+    expect(cables(wired, onAir).filter((c) => c.to !== 'antenna').map((c) => `${c.from}>${c.to}${c.toRoom ? `:${c.toRoom}` : ''}`)).toEqual(['ctl>board:sw', 'sw>mcr']);
+  });
+
+  it('draws the line of a board to master control once a mixer goes to it, and not before', () => {
+    let s = game([...base(), board('sw', 36)]);
+    expect(cableDebt(s).due.has('board:sw>mcr:mcr')).toBe(false);
+    s = ok(drawCable(s, 'video:ctl', 'board:sw'));
+    expect(cableDebt(s).due.has('board:sw>mcr:mcr')).toBe(true);
+  });
+
+  it('the button of one studio draws its board line and the line of the board on', () => {
+    const s = ok(connectStudio(game([...base(), board('far', 28), board('sw', 36)], { unlocked: ['connectStudio'] }), 'tv'));
+    // Two mixers to the nearest board, the two cameras, and the line of the board on to master control.
+    expect(s.wires).toHaveLength(5);
+    expect(isDrawn(s, 'video:ctl', 'board:sw')).toBe(true);
+    expect(isDrawn(s, 'video:ctl', 'board:far')).toBe(false);
+    expect(isDrawn(s, 'board:sw', 'mcr:mcr')).toBe(true);
+    expect(studioConnected(s, s.rooms[0]!)).toBe(true);
+  });
+
+  it('a board that is sold takes its lines with it', () => {
+    let s = wiredAll(game([...base(), board('sw', 36)]));
+    const piece = s.rooms.find((r) => r.roomId === 'sw')!.furniture[0]!;
+    s = ok(sellFurniture(s, 'sw', piece.id));
+    expect(s.wires.some((w) => w.from.startsWith('board:') || w.to.startsWith('board:'))).toBe(false);
+    expect(studioConnected(s, s.rooms[0]!)).toBe(false);
+  });
+
+  it('a radio studio out of reach goes to a board too, and the ones that borrow a mixer through it', () => {
+    const own = game([room('r', 'radioStudio', 1, 40, 0, 3, 3, ['mixingDesk', 'onAirLight']), room('mcr', 'masterControl', 1, 0, 0, 3, 5, mcrKit), board('sw', 36)]);
+    expect(cablePlan(own).needs.map((n) => `${n.from}>${n.to}`)).toContain('studio:r>board:sw');
+    expect(studioConnected(wiredAll(own), own.rooms[0]!)).toBe(true);
+    const lent = game([room('r', 'radioStudio', 1, 40, 0, 3, 3, ['onAirLight']), room('ctl', 'controlRoom', 1, 43, 0, 3, 3, ['audioMixer']), room('mcr', 'masterControl', 1, 0, 0, 3, 5, mcrKit), board('sw', 36)]);
+    const mixer = lent.rooms[1]!.furniture[0]!.id;
+    expect(cablePlan(lent).needs.map((n) => `${n.from}>${n.to}`)).toEqual(expect.arrayContaining([`studio:r>audio:${mixer}`, `audio:${mixer}>board:sw`]));
+    expect(studioConnected(wiredAll(lent), lent.rooms[0]!)).toBe(true);
+  });
+
+  it('a game from before keeps its direct lines while its grace lasts, and loses them after', () => {
+    const rooms = base();
+    let s = game(rooms, { grace: { switchBoards: 100 }, day: 10 });
+    expect(cablePlan(s).far).toEqual([]);
+    for (const [from, to] of [['video:ctl', 'mcr:mcr'], ['audio:ctl', 'mcr:mcr']] as const) s = ok(drawCable(s, from, to));
+    for (const camera of cameras(s)) s = ok(drawCable(s, camera, 'video:ctl'));
+    expect(studioConnected(s, s.rooms[0]!)).toBe(true);
+    expect(cableDebt(s).count).toBe(1);
+    // The grace is over: the direct lines no longer count, and the studio is short of a board.
+    const later = { ...s, day: 200 };
+    expect(studioConnected(later, later.rooms[0]!)).toBe(false);
+    expect(cableDebt(later).short.get('tv')).toBe(2);
+    pruneWires(later);
+    expect(isDrawn(later, 'video:ctl', 'mcr:mcr')).toBe(false);
+    expect(isDrawn(later, cameras(later)[0]!, 'video:ctl')).toBe(true);
+  });
+
+  it('while its grace lasts a game may wire a mixer to a board already, and the direct line stops being due', () => {
+    let s = game([...base(), board('sw', 36)], { grace: { switchBoards: 100 }, day: 10 });
+    expect(cableDebt(s).due.has('video:ctl>mcr:mcr')).toBe(true);
+    s = ok(drawCable(s, 'video:ctl', 'board:sw'));
+    expect(cableDebt(s).due.has('video:ctl>mcr:mcr')).toBe(false);
   });
 });

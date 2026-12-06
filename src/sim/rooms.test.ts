@@ -55,6 +55,22 @@ describe('drawing rooms (Phase 13d)', () => {
     expect(error(buildRoom({ ...before, money: 1_000 }, { ...plan(1, 2, 0, 7, 4), type: 'radioStudio' }))).toMatch(/Not enough money \(€1,400 needed\)/);
   });
 
+  it('lets a switch room be one tile by two, and every other kind still wants two by three (#631)', () => {
+    const s = fresh();
+    const small = plan(1, 11, 0, 1, 2);
+    expect(roomError(s, { ...small, type: 'switchRoom' })).toBeNull();
+    expect(roomError(s, { ...plan(1, 11, 0, 2, 1), type: 'switchRoom' })).toBeNull();
+    expect(roomError(s, { ...plan(1, 11, 0, 1, 1), type: 'switchRoom' })).toBe('A room is at least 1 by 2 tiles.');
+    expect(roomError(s, { ...small, type: 'office' })).toBe('A room is at least 2 by 3 tiles.');
+    expect(roomError(s, small)).toBe('A room is at least 2 by 3 tiles.');
+    // Built, it is a room of its kind; its board is the one thing it needs.
+    const built = build(s, small, 'switchRoom');
+    expect(built.rooms[0]).toMatchObject({ type: 'switchRoom', w: 1, h: 2, name: 'Switch room 1' });
+    expect(roomMin('switchRoom')).toEqual({ short: 1, long: 2 });
+    expect(roomMin('office')).toEqual({ short: ROOM_MIN_SHORT, long: ROOM_MIN_LONG });
+    expect(ok(autoPlaceFurniture(built, built.rooms[0]!.roomId, 'switchBoard')).rooms[0]!.furniture).toHaveLength(1);
+  });
+
   it('names a room after its kind, with the first number that is free', () => {
     let s = fresh();
     s = build(s, plan(1, 0, 0, 4, 5), 'office');
@@ -274,7 +290,7 @@ describe('drawing rooms (Phase 13d)', () => {
     for (const type of RENTABLE_ROOM_TYPES) {
       expect(Math.max(ROOM_SIZES[type].w, ROOM_SIZES[type].h)).toBeGreaterThanOrEqual(roomMin(type).long);
       expect(Math.min(ROOM_SIZES[type].w, ROOM_SIZES[type].h)).toBeGreaterThanOrEqual(roomMin(type).short);
-      expect(roomError(fresh(), proposeRoom(fresh(), 2, type)!)).toBeNull();
+      expect(roomError(fresh(), { ...proposeRoom(fresh(), 2, type)!, type })).toBeNull();
     }
     // Upstairs the first place is behind the stairs.
     expect(proposeRoom(s, 2, 'office')).toMatchObject({ floor: 2, x: -3, y: 0 });
