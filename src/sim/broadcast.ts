@@ -22,6 +22,7 @@ import {
   SHARE_EXPONENT,
   SPECIALIZATION,
   VOTES,
+  SPEAKERS,
   STUDIO_AUDIENCE,
   SPORTS_RIGHTS,
   WEAR,
@@ -386,7 +387,11 @@ export function rightsBonus(state: GameState, genre: Genre): number {
 export function studioAudience(state: GameState, show: Show): number {
   if (!STUDIO_AUDIENCE.genres.includes(show.genre) || !show.studioId) return 1;
   const room = findRoom(state, show.studioId);
-  const blocks = room?.furniture.filter((f) => f.type === 'audienceSeating').length ?? 0;
+  const seated = room?.furniture.filter((f) => f.type === 'audienceSeating').length ?? 0;
+  // A speaker covers two blocks (0.25.0, #625); a block without one is heard badly and counts for less.
+  const speakers = room?.furniture.filter((f) => f.type === 'speaker').length ?? 0;
+  const heard = Math.min(seated, speakers * SPEAKERS.blocksEach);
+  const blocks = heard + (seated - heard) * SPEAKERS.unheard;
   // The strongest audience boost (0.21.0) is one more block; the total stays within what seating gives.
   const extra = room ? roomBoostAmount(room, 'audience') : 0;
   return 1 + Math.min(STUDIO_AUDIENCE.maxBlocks * STUDIO_AUDIENCE.perBlock, STUDIO_AUDIENCE.perBlock * blocks + extra);

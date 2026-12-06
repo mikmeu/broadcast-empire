@@ -1,7 +1,7 @@
 // The office building, room types and furniture (prompt.md section 5.1).
 
 import type { Role } from '../sim/state';
-import { DECOR, ROYALTIES, type MerchGroup } from './balance';
+import { DECOR, ROYALTIES, SPEAKERS, type MerchGroup } from './balance';
 import type { TechId, TechLine } from './tech';
 import type { RegionId } from './world';
 import { MAPS } from './maps';
@@ -172,6 +172,9 @@ export type BuiltInFurniture =
   | 'talkTable'
   | 'camera'
   | 'studioLights'
+  | 'speaker'
+  | 'ceilingMic'
+  | 'ceilingSpot'
   | 'set'
   | 'newsDesk'
   | 'controlDesk'
@@ -354,7 +357,10 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   onAirLight: { name: 'On-air light', about: 'Lights up red while a show goes out, so nobody walks in.', cost: 500, w: 1, h: 1, rooms: ['radioStudio', 'radioTalkStudio'] },
   talkTable: { name: 'Talk table', about: 'A round table with a microphone for the presenter and one for a guest. A mixing desk of tier 2 or newer in the studio makes it unnecessary.', cost: 1_000, w: 2, h: 2, rooms: ['radioTalkStudio'] },
   camera: { name: 'TV camera', about: 'Films the show. Bigger studios need more of them.', line: 'tv', cost: 12_000, w: 1, h: 1, rooms: [...TV_STUDIOS, 'weatherStudio'] },
-  studioLights: { name: 'Studio lights', about: 'A spotlight on a stand. Without light the cameras see nothing.', cost: 4_000, w: 1, h: 1, rooms: [...TV_STUDIOS, 'weatherStudio'] },
+  studioLights: { name: 'Studio lights', about: 'A spotlight on a stand. Without light the cameras see nothing. From company level 8 a ceiling spotlight can do the same without taking any floor.', cost: 4_000, w: 1, h: 1, rooms: [...TV_STUDIOS, 'weatherStudio'] },
+  speaker: { name: 'Speaker', about: `A black speaker that hangs on the wall. One covers ${SPEAKERS.blocksEach} blocks of audience seating: a block without one is heard badly, and counts for half.`, note: `One for every ${SPEAKERS.blocksEach} blocks of seating`, cost: 1_500, w: 1, h: 1, mount: 'wall', rooms: STAGES, durable: true },
+  ceilingMic: { name: 'Ceiling microphone', about: 'A microphone on a cable, hung over the set. Every TV studio needs one (the bigger ones two), cabled to the audio mixer in its control room.', note: 'Cabled to the audio mixer', cost: 2_000, w: 1, h: 1, mount: 'ceiling', rooms: TV_STUDIOS },
+  ceilingSpot: { name: 'Ceiling spotlight', about: 'A spotlight on a pipe clamp under the ceiling. It counts as studio lights, and takes no floor.', note: 'Studio lights, from the ceiling', cost: 5_000, w: 1, h: 1, mount: 'ceiling', level: 8, rooms: [...TV_STUDIOS, 'weatherStudio'] },
   set: { name: 'Talk show set', about: 'A desk for the host and a sofa for the guests, in front of a city at dusk. Talk shows are made on it.', note: 'The set of a talk show studio', unlock: 'talkShowFormat', cost: 10_000, w: 3, h: 2, rooms: ['tvTalkStudio'] },
   newsDesk: { name: 'News desk', about: 'The desk the newsreaders sit behind.', cost: 6_000, w: 3, h: 2, rooms: ['tvNewsStudio'] },
   controlDesk: { name: 'Control desk', about: 'Where the director picks the camera that goes out. It stands in the control room beside a TV studio, with an audio mixer.', note: 'Vision mixer and monitors', line: 'tv', cost: 15_000, w: 2, h: 1, rooms: ['controlRoom'] },
@@ -460,13 +466,13 @@ export const STUDIO_REQUIREMENTS: Partial<Record<RoomType, Partial<Record<Furnit
   radioStudio: { mixingDesk: 1, onAirLight: 1 },
   radioTalkStudio: { mixingDesk: 1, talkTable: 1, onAirLight: 1 },
   // The control desk and the audio mixer of a TV studio stand in its control room next door (0.16.0): see `CONTROL_ROOM_KIT`.
-  tvTalkStudio: { camera: 2, studioLights: 2, set: 1, controlDesk: 1, audioMixer: 1 },
-  tvGameStudio: { camera: 2, studioLights: 2, gameShowSet: 1, controlDesk: 1, audioMixer: 1 },
-  tvSoapStudio: { camera: 3, studioLights: 3, soapSet: 1, controlDesk: 1, audioMixer: 1 },
-  tvNewsStudio: { camera: 2, studioLights: 2, newsDesk: 1, controlDesk: 1, audioMixer: 1 },
-  tvSitcomStudio: { camera: 3, studioLights: 3, sitcomSet: 1, controlDesk: 1, audioMixer: 1 },
-  tvKidsStudio: { camera: 2, studioLights: 2, kidsSet: 1, controlDesk: 1, audioMixer: 1 },
-  tvRealityStudio: { camera: 3, studioLights: 2, realitySet: 1, confessionBooth: 1, controlDesk: 1, audioMixer: 1 },
+  tvTalkStudio: { camera: 2, studioLights: 2, ceilingMic: 1, set: 1, controlDesk: 1, audioMixer: 1 },
+  tvGameStudio: { camera: 2, studioLights: 2, ceilingMic: 1, gameShowSet: 1, controlDesk: 1, audioMixer: 1 },
+  tvSoapStudio: { camera: 3, studioLights: 3, ceilingMic: 2, soapSet: 1, controlDesk: 1, audioMixer: 1 },
+  tvNewsStudio: { camera: 2, studioLights: 2, ceilingMic: 1, newsDesk: 1, controlDesk: 1, audioMixer: 1 },
+  tvSitcomStudio: { camera: 3, studioLights: 3, ceilingMic: 2, sitcomSet: 1, controlDesk: 1, audioMixer: 1 },
+  tvKidsStudio: { camera: 2, studioLights: 2, ceilingMic: 1, kidsSet: 1, controlDesk: 1, audioMixer: 1 },
+  tvRealityStudio: { camera: 3, studioLights: 2, ceilingMic: 2, realitySet: 1, confessionBooth: 1, controlDesk: 1, audioMixer: 1 },
   writersRoom: { storyBoard: 1, writingDesk: 1 },
   editingRoom: { editingDesk: 1 },
   dressingRoom: { makeupTable: 1, clothesRail: 1 },
@@ -480,7 +486,7 @@ export const STUDIO_REQUIREMENTS: Partial<Record<RoomType, Partial<Record<Furnit
   // A weather studio is no TV studio: it has no control room, and no show is made in it (0.22.0).
   weatherStudio: { greenScreen: 1, weatherDesk: 1, camera: 1, studioLights: 1 },
   // The event hall is a TV studio that no show is made in (0.22.0, #404): it has a control room, and events are held on its stage.
-  eventHall: { camera: 2, studioLights: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 },
+  eventHall: { camera: 2, studioLights: 2, ceilingMic: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 },
   masterControl: { mcrDesk: 1, monitorWall: 1 },
   managementOffice: { managerDesk: 1 },
   ceoOffice: { ceoDesk: 1 },
@@ -501,6 +507,9 @@ export const GUEST_DESK_TIER = 2;
  * replaced by an audio mixer, worked by a technician (0.19.0).
  */
 export const REMOTE_DESKS: Partial<Record<FurnitureType, FurnitureType>> = { mixingDesk: 'audioMixer' };
+
+/** A piece that counts as another in a studio's checklist (0.25.0, #625): a ceiling spotlight is studio lights that take no floor. */
+export const STANDS_IN_FOR: Partial<Record<FurnitureType, FurnitureType>> = { studioLights: 'ceilingSpot' };
 
 /**
  * What a TV studio has in a control room of its own next door, and never in the

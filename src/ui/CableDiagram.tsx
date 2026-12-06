@@ -5,7 +5,7 @@ import type { DiagramLayout, DiagramLine, DiagramPoint } from './cableLayout';
 
 const COLOUR = { live: 'var(--good)', cut: 'var(--negative)', idle: 'var(--text-muted)' } as const;
 
-/** The little picture of a point: a camera, a mixer with sliders, a mast, a dish. */
+/** The little picture of a point: a camera, a microphone, a mixer with sliders, a mast, a dish. */
 function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
   const line = { stroke: 'var(--text)', strokeWidth: 1.5, fill: 'none' };
   switch (kind) {
@@ -14,6 +14,14 @@ function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
         <g transform={`translate(${x} ${y})`} {...line}>
           <rect x={0} y={3} width={12} height={9} />
           <path d="M12 6 L17 3 L17 12 L12 9 Z" />
+        </g>
+      );
+    case 'mic':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <path d="M8.5 0 V4" />
+          <rect x={5} y={4} width={7} height={8} rx={3.5} />
+          <path d="M5 8 H12 M8.5 12 V15" />
         </g>
       );
     case 'video':

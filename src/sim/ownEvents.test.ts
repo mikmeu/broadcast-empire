@@ -260,7 +260,7 @@ function withTechnician(s: GameState): GameState {
 describe('venues and the event hall (#404)', () => {
   it('the event hall is a TV studio that no show is made in, with a stage, audience seating and a control room', () => {
     expect(ROOM_TYPE_NAMES.eventHall).toBe('Event hall');
-    expect(STUDIO_REQUIREMENTS.eventHall).toEqual({ camera: 2, studioLights: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 });
+    expect(STUDIO_REQUIREMENTS.eventHall).toEqual({ camera: 2, studioLights: 2, ceilingMic: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 });
     expect(isStudioType('eventHall') && isTvStudio('eventHall')).toBe(true);
     expect(furnitureSpec('stage').rooms).toEqual(['eventHall']);
     expect(furnitureSpec('audienceSeating').rooms).toContain('eventHall');
@@ -644,8 +644,8 @@ describe('events by kind of channel (#536)', () => {
 });
 
 describe('the review of an event in your own hall (#538)', () => {
-  /** A medium hall (30 seats: it needs 2 bars, 1 food stall and 3 toilets) on a TV station with a technician and no toilets of its own, stocked as asked. */
-  function medium(stock: { bars?: number; stalls?: number; toilets?: number } = {}) {
+  /** A medium hall (30 seats: it needs 2 bars, 1 food stall, 3 toilets and 2 speakers) on a TV station with a technician and no toilets of its own, stocked as asked. */
+  function medium(stock: { bars?: number; stalls?: number; toilets?: number; speakers?: number } = {}) {
     const base = withHall(withTechnician(tvStation()), 1);
     const stocked = stockHall({ ...base.s, rooms: base.s.rooms.filter((r) => r.type !== 'toilets') }, base.hall, stock);
     const channel = stocked.channels[0]!;
@@ -678,7 +678,7 @@ describe('the review of an event in your own hall (#538)', () => {
   });
 
   it('with everything in the hall gives all of the rewards, a good review and a success', () => {
-    const { s, hall, host, regions } = medium({ bars: 2, stalls: 1, toilets: 3 });
+    const { s, hall, host, regions } = medium({ bars: 2, stalls: 1, toilets: 3, speakers: 2 });
     const held = advance(gala(s, hall, host.id), 14);
     expect(held.ownEvents[0]!.review!.score).toBe(1);
     expect(held.prestige).toBe(OWN_EVENTS.gala.prestigePerRegion * regions);
@@ -693,7 +693,7 @@ describe('the review of an event in your own hall (#538)', () => {
     const { s, hall, host, regions } = medium({ bars: 2, stalls: 1 });
     const held = advance(gala(s, hall, host.id), 14);
     const review = held.ownEvents[0]!.review!;
-    expect(review.score).toBeCloseTo(2 / 3);
+    expect(review.score).toBeCloseTo(1 / 2);
     const full = OWN_EVENTS.gala.prestigePerRegion * regions;
     expect(held.prestige).toBeGreaterThan(Math.round(full * EVENT_NEEDS.floor));
     expect(held.prestige).toBeLessThan(full);
@@ -726,7 +726,7 @@ describe('the review of an event in your own hall (#538)', () => {
   it('the hall’s checklist is unchanged: a hall with no bar, stall or toilets still holds events, and a shortage never calls one off', () => {
     const { s, hall, host } = medium();
     expect(hallBlocker(s, eventHalls(s)[0]!)).toBeNull();
-    expect(STUDIO_REQUIREMENTS.eventHall).toEqual({ camera: 2, studioLights: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 });
+    expect(STUDIO_REQUIREMENTS.eventHall).toEqual({ camera: 2, studioLights: 2, ceilingMic: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 });
     expect(ownEventBlocker(s, s.channels[0]!, 'gala', hall, host.id, firstEventDay(s))).toBeNull();
     const held = advance(gala(s, hall, host.id), 14);
     expect(held.ownEvents[0]!.status).toBe('held');
@@ -737,7 +737,7 @@ describe('the review of an event in your own hall (#538)', () => {
     const warned = advance(gala(s, hall, host.id, s.day + 14), 7);
     const mails = warned.messages.filter((m) => /“Test Gala” is a week away/.test(m.text));
     expect(mails).toHaveLength(1);
-    expect(mails[0]!.text).toMatch(/is short of 2 more bars, 1 more food stall, 3 more toilets on its floor for its audience/);
+    expect(mails[0]!.text).toMatch(/is short of 2 more bars, 1 more food stall, 3 more toilets on its floor, 2 more speakers for its audience/);
     expect(mails[0]!.text).toMatch(/still goes ahead/);
     expect(warned.ownEvents[0]!.status).toBe('planned');
 
@@ -747,7 +747,7 @@ describe('the review of an event in your own hall (#538)', () => {
     planned.employees = planned.employees.filter((e) => e.id !== host.id);
     expect(advance(planned, 7).messages.filter((m) => /“Test Gala” is a week away/.test(m.text)).length).toBeGreaterThanOrEqual(1);
 
-    const full = medium({ bars: 2, stalls: 1, toilets: 3 });
+    const full = medium({ bars: 2, stalls: 1, toilets: 3, speakers: 2 });
     const fine = advance(gala(full.s, full.hall, full.host.id, full.s.day + 14), 7);
     expect(fine.messages.some((m) => /“Test Gala” is a week away/.test(m.text))).toBe(false);
   });
@@ -755,7 +755,7 @@ describe('the review of an event in your own hall (#538)', () => {
   it('reads the hall on the day itself: bars added after planning count', () => {
     const { s, hall, host } = medium();
     const planned = gala(s, hall, host.id);
-    const stocked = stockHall(planned, hall, { bars: 2, stalls: 1, toilets: 3 });
+    const stocked = stockHall(planned, hall, { bars: 2, stalls: 1, toilets: 3, speakers: 2 });
     expect(advance(stocked, 14).ownEvents[0]!.review!.score).toBe(1);
   });
 });

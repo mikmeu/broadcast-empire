@@ -236,3 +236,47 @@ describe('cables you draw yourself (#516)', () => {
     });
   });
 });
+
+describe('ceiling microphones on the cables (#625)', () => {
+  const kit: FurnitureType[] = [...tvKit, 'ceilingMic'];
+  const tv = () => [room('tv', 'tvNewsStudio', 1, 0, 0, 5, 5, kit), room('ctl', 'controlRoom', 1, 5, 0, 3, 5, controlKit), room('mcr', 'masterControl', 1, 8, 0, 3, 5, mcrKit)];
+  const micOf = (s: GameState) => `mic:${s.rooms[0]!.furniture.find((f) => f.type === 'ceilingMic')!.id}`;
+
+  it('a microphone has a line to the audio mixer of its control room, and counts among the cables to draw', () => {
+    const s = game(tv());
+    const mic = micOf(s);
+    expect(cableChain(s, onAir).links.map((l) => `${l.from}>${l.to}`)).toContain(`${mic}>audio:ctl`);
+    expect(cableChain(s, onAir).points.find((p) => p.id === mic)).toMatchObject({ kind: 'mic', room: 'tv' });
+    // Two mixers, two cameras, a microphone and the antenna.
+    expect(cablesToDraw(s)).toBe(6);
+    expect(cablesToDraw(wiredAll(s))).toBe(0);
+  });
+
+  it('a studio is not connected until its microphone is', () => {
+    let s = game(tv());
+    const mic = micOf(s);
+    const cameras = s.rooms[0]!.furniture.filter((f) => f.type === 'camera').map((f) => `camera:${f.id}`);
+    for (const [from, to] of [['video:ctl', 'mcr:mcr'], ['audio:ctl', 'mcr:mcr'], [cameras[0]!, 'video:ctl'], [cameras[1]!, 'video:ctl']] as const) s = ok(drawCable(s, from, to));
+    expect(studioConnected(s, s.rooms[0]!)).toBe(false);
+    s = ok(drawCable(s, 'audio:ctl', mic));
+    expect(isDrawn(s, mic, 'audio:ctl')).toBe(true);
+    expect(studioConnected(s, s.rooms[0]!)).toBe(true);
+  });
+
+  it('refuses a microphone drawn to the wrong end, with a reason', () => {
+    const s = game(tv());
+    expect(cableCheck(s, micOf(s), 'mcr:mcr')).toEqual({ ok: false, error: 'A microphone goes to the audio mixer of its control room.' });
+    expect(cableCheck(s, micOf(s), 'video:ctl')).toMatchObject({ ok: false });
+    expect(cableCheck(s, 'audio:ctl', micOf(s))).toMatchObject({ ok: true, from: micOf(s), to: 'audio:ctl' });
+  });
+
+  it('a microphone stops nothing while a game from before is given time for it', () => {
+    const s = game(tv(), { grace: { ceilingMics: 100 }, day: 10 });
+    expect(cablesToDraw(s)).toBe(5);
+    let wired = s;
+    for (const [from, to] of [['video:ctl', 'mcr:mcr'], ['audio:ctl', 'mcr:mcr']] as const) wired = ok(drawCable(wired, from, to));
+    for (const f of wired.rooms[0]!.furniture.filter((x) => x.type === 'camera')) wired = ok(drawCable(wired, `camera:${f.id}`, 'video:ctl'));
+    expect(studioConnected(wired, wired.rooms[0]!)).toBe(true);
+    expect(studioConnected({ ...wired, day: 200 }, wired.rooms[0]!)).toBe(false);
+  });
+});

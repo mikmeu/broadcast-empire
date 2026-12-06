@@ -1135,6 +1135,55 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       },
     ],
   },
+  // A wall speaker (#625), hung like the calendar: back at z 0.07, nothing past z 0.14. A black cabinet
+  // with a grille, a big woofer cone, a small tweeter and a bar on top that holds it to the wall.
+  speaker: {
+    parts: [
+      { box: [0.3, 0.04, 0.03], tone: 'metalMid', at: [0.5, 1.52, 0.085] },
+      { box: [0.56, 0.84, 0.06], tone: 'fabricDark', at: [0.5, 0.68, 0.1] },
+      { box: [0.5, 0.78, 0.01], tone: 'metalDark', at: [0.5, 0.71, 0.13] },
+      { cylinder: [0.19, 0.008], tone: 'metalMid', tilt: 90, at: [0.5, 0.94, 0.136] },
+      { cylinder: [0.12, 0.008], tone: 'fabricDark', tilt: 90, at: [0.5, 0.94, 0.138] },
+      { cylinder: [0.04, 0.008], tone: 'metalMid', tilt: 90, at: [0.5, 0.94, 0.14] },
+      { cylinder: [0.07, 0.008], tone: 'metalMid', tilt: 90, at: [0.5, 1.32, 0.136] },
+      { cylinder: [0.035, 0.008], tone: 'fabricDark', tilt: 90, at: [0.5, 1.32, 0.138] },
+    ],
+  },
+  // A ceiling microphone (#625), model y 0 is 0.5 under the ceiling: a plate, a thin cable and a grey
+  // microphone with a black foam windshield hanging at its end.
+  ceilingMic: {
+    parts: [
+      { box: [0.16, 0.02, 0.16], tone: 'metalMid', at: [0.5, 0.48, 0.5] },
+      { cylinder: [0.02, 0.03], tone: 'metalDark', at: [0.5, 0.45, 0.5] },
+      { cylinder: [0.006, 0.2], tone: 'fabricDark', at: [0.5, 0.26, 0.5] },
+      { cylinder: [0.025, 0.1], tone: 'metalMid', at: [0.5, 0.17, 0.5] },
+      { cylinder: [0.055, 0.15], tone: 'fabricDark', at: [0.5, 0.02, 0.5] },
+    ],
+  },
+  // A ceiling spotlight (#625) on a pipe clamp, the lamp of studioLights hung upside down from a short
+  // pipe: model y 0 is 0.5 under the ceiling.
+  ceilingSpot: {
+    parts: [
+      { box: [0.16, 0.02, 0.16], tone: 'metalMid', at: [0.5, 0.48, 0.5] },
+      { cylinder: [0.025, 0.14], tone: 'metalDark', at: [0.5, 0.34, 0.5] },
+      { box: [0.1, 0.05, 0.08], tone: 'metalMid', at: [0.5, 0.3, 0.5] },
+      { box: [0.4, 0.03, 0.05], tone: 'fabricDark', at: [0.5, 0.28, 0.5] },
+      { box: [0.03, 0.2, 0.05], tone: 'fabricDark', at: [0.31, 0.1, 0.5] },
+      { box: [0.03, 0.2, 0.05], tone: 'fabricDark', at: [0.69, 0.1, 0.5] },
+      {
+        at: [0.5, 0.2, 0.5],
+        tilt: 35,
+        parts: [
+          { cylinder: [0.15, 0.26], tone: 'fabric', tilt: 90, at: [0, -0.13, -0.02] },
+          { cylinder: [0.13, 0.03], tone: 'lamp', tilt: 90, at: [0, -0.015, 0.12] },
+          { box: [0.025, 0.28, 0.18], tone: 'metalDark', turn: 0.3, at: [-0.18, -0.14, 0.2] },
+          { box: [0.025, 0.28, 0.18], tone: 'metalDark', turn: -0.3, at: [0.18, -0.14, 0.2] },
+          { box: [0.3, 0.025, 0.16], tone: 'metalDark', tilt: -25, at: [0, 0.15, 0.2] },
+          { box: [0.3, 0.025, 0.16], tone: 'metalDark', tilt: 25, at: [0, -0.18, 0.2] },
+        ],
+      },
+    ],
+  },
   // After the designer's photo of a talk show: a low stage with a glowing edge, a brick wall
   // with an arched window on the city at dusk, curtains, the show's sign, the host's desk, and a
   // blue sofa and armchair for the guests on a grey rug.

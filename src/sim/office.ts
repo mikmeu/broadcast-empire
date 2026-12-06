@@ -1,5 +1,5 @@
 import { RENT_PER_TILE } from '../config/balance';
-import { furnitureSpec, mountOf, WALL_EDGES, BUILDINGS, mapBuilding,CONTROL_ROOM_KIT, ROOM_TYPE_NAMES, inText, inRoom, partsOf, tileCount, DOOR_WIDTH, GUEST_DESK_TIER, ONE_DESK_ROOMS, RECEPTION, REMOTE_DESKS, coreOf, receptionOf, STUDIO_REQUIREMENTS, isStudioType, type Building, type FurnitureType, type Rect, type RoomLayout, type RoomShape, type RoomType } from '../config/office';
+import { furnitureSpec, mountOf, WALL_EDGES, BUILDINGS, mapBuilding,CONTROL_ROOM_KIT, ROOM_TYPE_NAMES, inText, inRoom, partsOf, tileCount, DOOR_WIDTH, GUEST_DESK_TIER, ONE_DESK_ROOMS, RECEPTION, REMOTE_DESKS, STANDS_IN_FOR, coreOf, receptionOf, STUDIO_REQUIREMENTS, isStudioType, type Building, type FurnitureType, type Rect, type RoomLayout, type RoomShape, type RoomType } from '../config/office';
 import { costFactor, regionCostFactor } from './difficulty';
 import type { Employee, Furniture, GameState, GraceRule, Id, RentedRoom, Role } from './state';
 import { notWorking } from './teams';
@@ -371,7 +371,7 @@ export function requirements(room: RentedRoom): [FurnitureType, number][] {
 }
 
 /** How many pieces of a kit count towards a line of the checklist: a lent audio mixer counts as the studio's mixing desk. */
-export const countOf = (kit: readonly Furniture[], type: FurnitureType) => kit.filter((f) => f.type === type || f.type === REMOTE_DESKS[type]).length;
+export const countOf = (kit: readonly Furniture[], type: FurnitureType) => kit.filter((f) => f.type === type || f.type === REMOTE_DESKS[type] || f.type === STANDS_IN_FOR[type]).length;
 
 function lacking(room: RentedRoom, kit: readonly Furniture[]): [FurnitureType, number][] {
   return requirements(room)
@@ -392,7 +392,8 @@ export function missingFurniture(state: GameState, room: RentedRoom): [Furniture
 export function isStudioReady(state: GameState, room: RentedRoom): boolean {
   if (room.type === null || STUDIO_REQUIREMENTS[room.type] === undefined) return false;
   const missing = missingFurniture(state, room);
-  return missing.length === 0 || (isTvStudio(room.type) && inGrace(state, 'controlRooms') && missing.every(([type]) => CONTROL_ROOM_KIT.includes(type)));
+  const waits = (type: FurnitureType) => (inGrace(state, 'controlRooms') && CONTROL_ROOM_KIT.includes(type)) || (inGrace(state, 'ceilingMics') && type === 'ceilingMic');
+  return missing.length === 0 || (isTvStudio(room.type) && missing.every(([type]) => waits(type)));
 }
 
 /** The same from the room's own furniture alone: for rooms that never use a control room. */

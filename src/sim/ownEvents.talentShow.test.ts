@@ -144,7 +144,10 @@ describe('the talent show (#405)', () => {
       expect(hostSkill({ ...base, specialties: ['gameShow'] }, 'talentShow')).toBe(hostSkill({ ...base, specialties: ['talentShow'] }, 'talentShow'));
       expect(hostSkill({ ...base, specialties: ['gameShow'] }, 'talentShow')).toBeGreaterThan(hostSkill({ ...base, specialties: ['rock'] }, 'talentShow'));
       expect(hostSkill({ ...base, specialties: ['gameShow'] }, 'tvNews')).toBeLessThan(hostSkill({ ...base, specialties: ['gameShow'] }, 'talentShow'));
-      const { s } = hallWithHosts();
+      const { s: bare, hall } = hallWithHosts();
+      // A speaker covers both blocks (#625); without one they count for half.
+      expect(studioAudience(bare, talent(bare))).toBeCloseTo(1 + STUDIO_AUDIENCE.perBlock);
+      const s = ok(autoPlaceFurniture(bare, hall, 'speaker'));
       expect(studioAudience(s, talent(s))).toBeCloseTo(1 + 2 * STUDIO_AUDIENCE.perBlock);
     });
   });
