@@ -622,6 +622,9 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
     if (desks <= guards() && findFreeSpot(s, security, 'securityDesk')) s = must(autoPlaceFurniture(s, security.roomId, 'securityDesk'));
     s = hireBest(s, 'guard', 1);
   }
+  // A wall of camera monitors for each guard (0.25.0, #633): it shows four cameras. When the walls are full, the guard has to do with fewer.
+  const monitors = () => room('securityRoom')?.furniture.filter((f) => f.type === 'securityMonitors').length ?? 0;
+  while (security && monitors() < guards() && findFreeSpot(s, room('securityRoom')!, 'securityMonitors')) s = must(autoPlaceFurniture(s, security.roomId, 'securityMonitors'));
   // Cameras (0.25.0, #627): a guard watches SECURITY.camerasEach of them, hung in the security room, or when its walls are full in the studios of the famous hosts.
   const cameraCount = () => s.rooms.reduce((n, r) => n + r.furniture.filter((f) => f.type === 'securityCamera' || f.type === 'domeCamera').length, 0);
   const camerasWanted = Math.min(guards() * SECURITY.camerasEach, famous);

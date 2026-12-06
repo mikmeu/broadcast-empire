@@ -6,13 +6,14 @@ import { TO_RECORD } from '../config/voiceOver';
 import { buildRoom, hire, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { generateCandidates } from './generate';
-import { addMissingEquipment, autoPlaceFurniture, withTechs } from './fixtures';
+import { withEveryCable } from './control';
+import { addMissingEquipment, autoPlaceFurniture, withSwitchRooms, withTechs } from './fixtures';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import { Rng } from './rng';
 import { proposeRoom } from './rooms';
 import { advance } from './tick';
-import { camerasCover, guardCapacity, guardedHosts, moraleTarget, runFans, targets } from './upkeep';
+import { camerasCover, guardCapacity, guardedHosts, moraleTarget, runFans, shownCameras, targets } from './upkeep';
 import type { Employee, GameState } from './state';
 import { unlockAll } from './unlocks';
 
@@ -38,13 +39,17 @@ function withHosts(fames: number[]): GameState {
   return s;
 }
 
-/** A security room with its desk, `cameras` of them on its walls (#627), and one guard hired at it. */
-function withGuard(state: GameState, skill = 50, cameras = SECURITY.camerasEach): GameState {
+/** The company with every camera wired to the security room (#633), through a switch room where one is out of reach. */
+const wired = (s: GameState): GameState => withEveryCable(withSwitchRooms(s));
+
+/** A security room with its desk, `cameras` of them on its walls (#627) wired to it, `walls` of camera monitors (#633), and one guard hired at it. */
+function withGuard(state: GameState, skill = 50, cameras = SECURITY.camerasEach, walls = 1, wire = true): GameState {
   const floor = Array.from({ length: state.floorsUnlocked }, (_, i) => i + 1).find((f) => proposeRoom(state, f, 'securityRoom'))!;
   const built = ok(buildRoom(state, { ...proposeRoom(state, floor, 'securityRoom')!, type: 'securityRoom' }));
   let equipped = ok(addMissingEquipment(built, built.lastId!));
+  for (let i = 0; i < walls; i++) equipped = ok(autoPlaceFurniture(equipped, built.lastId!, 'securityMonitors'));
   for (let i = 0; i < cameras; i++) equipped = ok(autoPlaceFurniture(equipped, built.lastId!, 'securityCamera'));
-  const s = structuredClone(equipped);
+  const s = structuredClone(wire ? wired(equipped) : equipped);
   s.candidates.push({ id: 'guard-1', name: 'Test guard', role: 'guard', skill, salary: 500, specialties: [], fame: 0, department: null, foundFor: null });
   return ok(hire(s, 'guard-1'));
 }
@@ -155,7 +160,7 @@ describe('security cameras: four per guard (#627)', () => {
   const hangIn = (s: GameState, type: 'securityCamera' | 'domeCamera', n: number, roomType: string = 'securityRoom'): GameState => {
     let r = s;
     for (let i = 0; i < n; i++) r = ok(autoPlaceFurniture(r, r.rooms.find((x) => x.type === roomType)!.roomId, type));
-    return r;
+    return wired(r);
   };
 
   it('has a guard with no camera guard nobody', () => {
@@ -178,7 +183,7 @@ describe('security cameras: four per guard (#627)', () => {
   it('counts a camera in any room', () => {
     const s = withGuard(withHosts(fames), 50, 0);
     const office = s.rooms.find((r) => r.type === 'office')!;
-    const hung = ok(autoPlaceFurniture(s, office.roomId, 'securityCamera'));
+    const hung = wired(ok(autoPlaceFurniture(s, office.roomId, 'securityCamera')));
     expect(hostsGuarded(hung)).toBe(1);
   });
 
@@ -206,5 +211,60 @@ describe('security cameras: four per guard (#627)', () => {
     const draft = structuredClone(s);
     for (let seed = 0; seed < 3_000 && !draft.messages.some((m) => /No camera was on/.test(m.text)); seed++) runFans(draft, new Rng(seed), employeesWithDesk(draft));
     expect(draft.messages.some((m) => /No camera was on Host 0: a guard watches up to 4/.test(m.text))).toBe(true);
+  });
+});
+
+describe('wired cameras and walls of monitors (#633)', () => {
+  const fames = [90, 80, 70, 60, 55, 52];
+  const desked = (s: GameState) => employeesWithDesk(s);
+  const hostsGuarded = (s: GameState) => guardedHosts(s, desked(s)).size;
+  const fanMessage = (s: GameState, pattern: RegExp) => {
+    const draft = structuredClone(s);
+    for (let seed = 0; seed < 3_000 && !draft.messages.some((m) => pattern.test(m.text)); seed++) runFans(draft, new Rng(seed), desked(draft));
+    return draft.messages.some((m) => pattern.test(m.text));
+  };
+
+  it('counts a camera only when it is wired to the security room', () => {
+    const s = withGuard(withHosts(fames), 50, 4, 1, false);
+    expect(hostsGuarded(s)).toBe(0);
+    expect(hostsGuarded(wired(s))).toBe(SECURITY.hostsEach);
+  });
+
+  it('shows four cameras on a wall of monitors, and none without one', () => {
+    const none = withGuard(withHosts(fames), 50, 4, 0);
+    expect(shownCameras(none)).toBe(0);
+    expect(hostsGuarded(none)).toBe(0);
+    const one = withGuard(withHosts(fames), 50, 4, 1);
+    expect(shownCameras(one)).toBe(SECURITY.camerasPerWall);
+    expect(camerasCover(one, desked(one))).toBe(SECURITY.camerasPerWall);
+  });
+
+  it('counts the walls in every security room, and a second wall lets a second guard watch', () => {
+    const s = withGuard(withHosts(fames), 50, 4, 2);
+    expect(shownCameras(s)).toBe(2 * SECURITY.camerasPerWall);
+    // One guard still watches four.
+    expect(camerasCover(s, desked(s))).toBe(SECURITY.camerasEach);
+  });
+
+  it('says to wire the cameras when they are hung and not wired', () => {
+    const s = withGuard(withHosts([90]), 50, 2, 1, false);
+    expect(fanMessage(s, /No camera was on Host 0: wire the cameras to the security room in Cables/)).toBe(true);
+  });
+
+  it('says what a wall shows when the cameras are wired and the monitors are too few', () => {
+    const s = withGuard(withHosts([90]), 50, 2, 0);
+    expect(fanMessage(s, /No camera was on Host 0: a wall of monitors shows 4/)).toBe(true);
+  });
+
+  it('needs no wiring while the grace runs', () => {
+    const s = withGuard(withHosts(fames), 50, 0, 0, false);
+    s.grace = { securityCameras: s.day + 10 };
+    expect(hostsGuarded(s)).toBe(SECURITY.hostsEach);
+  });
+
+  it('has a piece for the camera monitors in the security room only, on the wall', () => {
+    expect(FURNITURE.securityMonitors.rooms).toEqual(['securityRoom']);
+    expect(FURNITURE.securityMonitors.mount).toBe('wall');
+    expect(FURNITURE.securityMonitors.w).toBe(2);
   });
 });

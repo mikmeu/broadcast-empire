@@ -9,6 +9,21 @@ const COLOUR = { live: 'var(--good)', cut: 'var(--negative)', idle: 'var(--text-
 function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
   const line = { stroke: 'var(--text)', strokeWidth: 1.5, fill: 'none' };
   switch (kind) {
+    case 'security':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <rect x={0} y={1} width={17} height={13} />
+          <path d="M8.5 1 V14 M0 7.5 H17" />
+          <path d="M3 4 H5.5 M11 4 H13.5 M3 11 H5.5 M11 11 H13.5" strokeWidth={2} />
+        </g>
+      );
+    case 'seccam':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <path d="M1 2 H5 M3 2 V5" />
+          <path d="M3 5 L14 3 L16 9 L5 11 Z" />
+        </g>
+      );
     case 'camera':
       return (
         <g transform={`translate(${x} ${y})`} {...line}>

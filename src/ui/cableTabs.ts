@@ -11,13 +11,16 @@ export interface CableTab {
 
 /** A group of tabs: Studios (one tab per studio), MCR and Distribution. */
 export interface CableTabGroup {
-  id: 'studios' | 'mcr' | 'distribution';
+  id: 'studios' | 'mcr' | 'security' | 'distribution';
   label: string;
   count: number;
   tabs: CableTab[];
 }
 
 const toMcr = (l: ChainLink) => l.to.startsWith('mcr:');
+/** The lines of the security cameras (0.25.0, #633): a camera to the security room or a board, and a board to the security room. */
+const SECURITY = 'security';
+const isSecurity = (l: ChainLink) => l.owner === SECURITY;
 /** A camera or microphone line: its debt is counted from what the studio is short of, not line by line. */
 const isSource = (l: ChainLink) => l.from.startsWith('camera:') || l.from.startsWith('mic:');
 
@@ -35,15 +38,17 @@ function tabOf(id: string, label: string, links: ChainLink[], points: ChainPoint
 export function cableTabs(chain: { points: ChainPoint[]; links: ChainLink[] }, short: ReadonlyMap<string, number>, nameOf: (roomId: string) => string): CableTabGroup[] {
   const { points, links } = chain;
   // A studio out of reach of master control and of every switch board has no line to show, only the cable it is short of.
-  const owners = [...new Set([...links.filter((l) => l.owner && !toMcr(l)).map((l) => l.owner!), ...[...short].filter(([, n]) => n > 0).map(([owner]) => owner)])];
+  const owners = [...new Set([...links.filter((l) => l.owner && !toMcr(l) && !isSecurity(l)).map((l) => l.owner!), ...[...short].filter(([owner, n]) => n > 0 && owner !== SECURITY).map(([owner]) => owner)])];
   const studios = owners.map((owner) => tabOf(owner, nameOf(owner), links.filter((l) => l.owner === owner && !toMcr(l)), points, short.get(owner) ?? 0));
   const mcr = tabOf('mcr', 'MCR', links.filter(toMcr), points);
+  const security = tabOf(SECURITY, 'Security', links.filter(isSecurity), points, short.get(SECURITY) ?? 0);
   const distribution = tabOf('distribution', 'Distribution', links.filter((l) => l.owner === null && !toMcr(l)), points);
   // The antenna is there before any master control room; it shows alone.
   distribution.points = points.filter((p) => p.kind === 'antenna' || p.kind === 'dish' || distribution.links.some((l) => l.from === p.id || l.to === p.id));
   const groups: CableTabGroup[] = [];
   if (studios.length > 0) groups.push({ id: 'studios', label: 'Studios', count: studios.reduce((n, t) => n + t.count, 0), tabs: studios });
   if (mcr.links.length > 0) groups.push({ id: 'mcr', label: 'MCR', count: mcr.count, tabs: [mcr] });
+  if (security.links.length > 0 || security.count > 0) groups.push({ id: 'security', label: 'Security', count: security.count, tabs: [security] });
   if (distribution.points.length > 0) groups.push({ id: 'distribution', label: 'Distribution', count: distribution.count, tabs: [distribution] });
   return groups;
 }

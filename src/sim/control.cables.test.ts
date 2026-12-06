@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { connectStudio, drawCable, releaseRoom, removeCable, sellFurniture, type ActionResult } from './actions';
-import { cableChain, cableCheck, cableDebt, cablePlan, cablesToDraw, cables, isDrawn, pruneWires, studioConnected, studioOnBrokenBoard, withEveryCable } from './control';
+import { cableChain, cableCheck, cableDebt, cablePlan, cablesToDraw, cables, isDrawn, pruneWires, studioConnected, studioOnBrokenBoard, wiredCameras, withEveryCable } from './control';
 import { createInitialState } from './newGame';
 import type { Furniture, GameState, RentedRoom } from './state';
 import type { FurnitureType, RoomType } from '../config/office';
@@ -455,5 +455,115 @@ describe('a switch board that breaks down (#632)', () => {
     const s = game([...base(), board('sw', 36)]);
     breakBoard(s, 'sw');
     expect(studioOnBrokenBoard(s, s.rooms[0]!)).toBe(false);
+  });
+});
+
+describe('security cameras on the cables (#633)', () => {
+  // The security room at the west end holds its desk and a wall of monitors; its middle is at (1.5, 2.5).
+  const security = () => room('sec', 'securityRoom', 1, 0, 0, 3, 5, ['securityDesk', 'securityMonitors']);
+  const hall = (id: string, x: number, floor = 1) => room(id, 'office', floor, x, 0, 3, 3, ['securityCamera']);
+  const board = (id: string, x: number, floor = 1) => room(id, 'switchRoom', floor, x, 0, 1, 2, ['switchBoard']);
+  const cam = (s: GameState, roomId: string) => `seccam:${s.rooms.find((r) => r.roomId === roomId)!.furniture[0]!.id}`;
+  const wiredIn = (s: GameState) => wiredCameras(s).length;
+
+  it('a camera within 15 tiles of the monitors goes straight to the security room', () => {
+    const s = game([security(), hall('near', 10)]);
+    expect(cableCheck(s, cam(s, 'near'), 'security:sec')).toEqual({ ok: true, from: cam(s, 'near'), to: 'security:sec' });
+    expect(wiredIn(s)).toBe(0);
+    expect(wiredIn(wiredAll(s))).toBe(1);
+  });
+
+  it('a camera out of reach goes through a board, and the board goes on to the security room', () => {
+    const s = game([security(), hall('far', 30), board('sw', 22)]);
+    expect(cableCheck(s, cam(s, 'far'), 'security:sec')).toEqual({ ok: false, error: 'Too far from the security room: it reaches 15 tiles. Use a switch board.' });
+    expect(cableCheck(s, cam(s, 'far'), 'board:sw')).toEqual({ ok: true, from: cam(s, 'far'), to: 'board:sw' });
+    expect(cableCheck(s, 'board:sw', 'security:sec')).toEqual({ ok: true, from: 'board:sw', to: 'security:sec' });
+    // The camera alone is not enough: the board needs its line to the security room.
+    const half = structuredClone(s);
+    half.wires = [{ from: cam(s, 'far'), to: 'board:sw' }];
+    expect(wiredIn(half)).toBe(0);
+    expect(wiredIn(wiredAll(s))).toBe(1);
+  });
+
+  it('a camera that has a board and the room in reach refuses the board', () => {
+    const s = game([security(), hall('near', 10), board('sw', 8)]);
+    expect(cableCheck(s, cam(s, 'near'), 'board:sw')).toEqual({ ok: false, error: 'The security room is in reach of this camera: it goes straight there.' });
+  });
+
+  it('a broken board blinds the cameras behind it, and the lines stay', () => {
+    const s = wiredAll(game([security(), hall('far', 30), board('sw', 22)]));
+    expect(wiredIn(s)).toBe(1);
+    const wires = s.wires!.length;
+    s.rooms.find((r) => r.roomId === 'sw')!.furniture[0]!.condition = 0;
+    pruneWires(s);
+    expect(wiredIn(s)).toBe(0);
+    expect(s.wires!.length).toBe(wires);
+  });
+
+  it('a camera on another floor, or too far from every board, is far and counts one cable', () => {
+    const upstairs = game([security(), hall('up', 5, 2)]);
+    expect(cablePlan(upstairs).far).toEqual([{ unit: cam(upstairs, 'up'), owner: 'security' }]);
+    expect(cableDebt(upstairs).count).toBe(1);
+    expect(cableDebt(upstairs).short.get('security')).toBe(1);
+    expect(cableCheck(upstairs, cam(upstairs, 'up'), 'security:sec')).toMatchObject({ ok: false });
+    expect(cableDebt(wiredAll(upstairs)).count).toBe(1);
+  });
+
+  it('an unwired camera counts one cable and its line is due, and none once it is wired', () => {
+    const s = game([security(), hall('near', 10)]);
+    const debt = cableDebt(s);
+    expect(debt.count).toBe(1);
+    expect(debt.due.has(`${cam(s, 'near')}>security:sec`)).toBe(true);
+    expect(cableDebt(wiredAll(s)).count).toBe(0);
+  });
+
+  it('a camera through a board is one cable until it is drawn to a board, then the board line to the security room is due', () => {
+    const s = game([security(), hall('far', 30), board('sw', 22)]);
+    expect(cableDebt(s).count).toBe(1);
+    const half = structuredClone(s);
+    half.wires = [{ from: cam(s, 'far'), to: 'board:sw' }];
+    expect(cableDebt(half).count).toBe(1);
+    expect(cableDebt(half).due.has('board:sw>security:sec')).toBe(true);
+    expect(cableDebt(wiredAll(s)).count).toBe(0);
+  });
+
+  it('waits while the cameras are in grace', () => {
+    const s = game([security(), hall('near', 10), hall('up', 5, 2)], { grace: { securityCameras: 50 }, day: 1 });
+    expect(cableDebt(s).count).toBe(0);
+    expect(cableDebt({ ...s, day: 60 }).count).toBe(2);
+  });
+
+  it('has no point for a camera while there is no security room', () => {
+    const s = game([hall('near', 10)]);
+    expect(cablePlan(s).points.some((p) => p.kind === 'seccam')).toBe(false);
+    expect(cableDebt(s).count).toBe(0);
+  });
+
+  it('the point of the monitors is missing while the room has none', () => {
+    const s = game([room('sec', 'securityRoom', 1, 0, 0, 3, 5, ['securityDesk']), hall('near', 10)]);
+    expect(cablePlan(s).points.find((p) => p.id === 'security:sec')!.missing).toBe(true);
+    expect(cablePlan(game([security(), hall('near', 10)])).points.find((p) => p.id === 'security:sec')!.missing).toBe(false);
+  });
+
+  it('gives the reasons a camera or a board can not go somewhere', () => {
+    const s = game([security(), hall('near', 10), board('sw', 8), room('ctl', 'controlRoom', 1, 20, 0, 3, 5, controlKit)]);
+    expect(cableCheck(s, cam(s, 'near'), 'antenna')).toEqual({ ok: false, error: 'A security camera goes to the security room, or to a switch board.' });
+    expect(cableCheck(s, 'board:sw', 'antenna')).toEqual({ ok: false, error: 'A switch board takes one line on to master control, and one to the security room.' });
+  });
+
+  it('shows the wired cameras as cables in the office', () => {
+    const s = wiredAll(game([security(), hall('far', 30), board('sw', 22)]));
+    const lines = cables(s, onAir).filter((c) => c.to === 'security');
+    expect(lines).toEqual([
+      { from: 'far', to: 'security', toRoom: 'sw', status: 'idle' },
+      { from: 'sw', to: 'security', toRoom: 'sec', status: 'idle' },
+    ]);
+  });
+
+  it('keeps the lines to cameras that are still there when one is sold, and takes away the rest', () => {
+    const s = wiredAll(game([security(), hall('near', 10)]));
+    s.rooms.find((r) => r.roomId === 'near')!.furniture = [];
+    pruneWires(s);
+    expect(s.wires).toEqual([]);
   });
 });

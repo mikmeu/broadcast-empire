@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { channelOffAirReason } from '../../sim/broadcast';
-import { cableChain, cableDebt, cables as cablesOf, studioConnected, studioOnBrokenBoard } from '../../sim/control';
+import { cableChain, cableDebt, cables as cablesOf, studioConnected, studioOnBrokenBoard, wiredCameras } from '../../sim/control';
+import { shownCameras } from '../../sim/upkeep';
 import { connectStudio, removeCable } from '../../sim/actions';
 import { floorsOf } from '../../config/office';
 import { buildingOf, controlRoomOf, inOrder, isTvStudio, roomName } from '../../sim/office';
@@ -15,7 +16,7 @@ import { floorLabel } from '../officeView';
 import { useGame, useGameStore } from '../store';
 import { useCableDraw } from '../useCableDraw';
 
-const KIND_NAME = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
+const KIND_NAME = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', seccam: 'Security camera', security: 'Camera monitors', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
 
 /**
  * The cables, drawn by you (0.24.0, #516): a big drawing floor by floor, where you draw a line from each camera to its control room, from there to master control
@@ -67,6 +68,9 @@ export function CablesScreen() {
   const roof = list.filter((c) => c.to === 'antenna' || c.to === 'dish');
   const antenna = roof.find((c) => c.to === 'antenna');
   const mcrRoom = chain.points.find((p) => p.kind === 'mcr')?.room;
+  const wired = wiredCameras(game);
+  const hung = chain.points.filter((p) => p.kind === 'seccam').length;
+  const shown = shownCameras(game);
 
   return (
     <Panel title="Cables" help="headquarters">
@@ -119,6 +123,11 @@ export function CablesScreen() {
                 </li>
               );
             })}
+            {openGroup?.id === 'security' && (
+              <li className={wired.length > 0 ? 'cable-idle' : 'cable-loose'}>
+                {wired.length} of {hung} {hung === 1 ? 'camera' : 'cameras'} wired to the security room · the monitors show {shown}
+              </li>
+            )}
             {hasMcr && mcrRoom && (openGroup?.id === 'distribution' || openGroup === undefined) && (
               <li className={antenna ? `cable-${antenna.status}` : 'cable-loose'}>
                 {roomName(game, mcrRoom)} → {end.antenna} · {antenna ? state[antenna.status] : 'not connected'}

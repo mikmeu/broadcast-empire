@@ -16,7 +16,7 @@ import { Rng } from './rng';
 import { ownsTech } from './tech';
 import { addMessage, type Employee, type Furniture, type GameState, type Id, type RentedRoom, type Role } from './state';
 import { meetingFactor, meetingLift, notWorking } from './teams';
-import { crewPosts, crewing } from './control';
+import { crewPosts, crewing, wiredCameras } from './control';
 
 // --- Factors in the quality and output formulas ---
 
@@ -114,16 +114,29 @@ export function guardCapacity(state: GameState, desked: Desks): number {
  */
 export function camerasCover(state: GameState, desked: Desks): number {
   if (inGrace(state, 'securityCameras')) return Infinity;
-  const watched = Math.floor(state.employees.filter((e) => e.role === 'guard' && desked.has(e.id)).reduce((sum, e) => sum + SECURITY.camerasEach * helperRate(state, e, desked), 0));
-  const pieces = state.rooms.flatMap((r) => r.furniture);
+  const guarded = Math.floor(state.employees.filter((e) => e.role === 'guard' && desked.has(e.id)).reduce((sum, e) => sum + SECURITY.camerasEach * helperRate(state, e, desked), 0));
+  const watched = Math.min(guarded, shownCameras(state));
+  const pieces = wiredCameras(state);
   const domes = Math.min(watched, pieces.filter((f) => f.type === 'domeCamera').length);
   const walls = Math.min(watched - domes, pieces.filter((f) => f.type === 'securityCamera').length);
   return domes * SECURITY.domeHosts + walls;
 }
 
+/** How many cameras the walls of monitors show (0.25.0, #633): `camerasPerWall` for each, in every security room. */
+export const shownCameras = (state: GameState): number => state.rooms.filter((r) => r.type === 'securityRoom').reduce((n, r) => n + r.furniture.filter((f) => f.type === 'securityMonitors').length, 0) * SECURITY.camerasPerWall;
+
 /** The hosts a guard looks after: as many targets as the guards and their cameras cover, the most famous first. */
 export function guardedHosts(state: GameState, desked: Desks): Set<Id> {
   return new Set(targets(state).slice(0, Math.min(guardCapacity(state, desked), camerasCover(state, desked))).map((e) => e.id));
+}
+
+/** What stops the cameras from covering a host, in a few words (#633): cameras hung but not wired, a wall of monitors too few, or the guards' four each. */
+function cameraAdvice(state: GameState): string {
+  const hung = state.rooms.flatMap((r) => r.furniture).filter((f) => f.type === 'securityCamera' || f.type === 'domeCamera').length;
+  const wired = wiredCameras(state).length;
+  if (hung > wired) return 'wire the cameras to the security room in Cables.';
+  if (wired > shownCameras(state)) return `a wall of monitors shows ${SECURITY.camerasPerWall}.`;
+  return `a guard watches up to ${SECURITY.camerasEach}.`;
 }
 
 /** Mixed into the state of the game's chance to start the stream of the fans who get in. */
@@ -144,7 +157,7 @@ export function runFans(draft: GameState, main: Rng, desked: Desks): void {
   for (const host of exposed) {
     if (side.next() >= SECURITY.incidentChance) continue;
     host.morale = Math.max(0, host.morale - SECURITY.incidentMorale);
-    const why = uncovered ? `No camera was on ${host.name}: a guard watches up to ${SECURITY.camerasEach}.` : 'A guard at a security desk would have kept the fans out.';
+    const why = uncovered ? `No camera was on ${host.name}: ${cameraAdvice(draft)}` : 'A guard at a security desk would have kept the fans out.';
     addMessage(draft, 'warning', `A fan got into the studio and cornered ${host.name}. ${host.name} is shaken. ${why}`, undefined, 'staff');
   }
 }
