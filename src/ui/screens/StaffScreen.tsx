@@ -1063,8 +1063,14 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
       );
     case 'engineer': {
       const station = game.channels.find((c) => c.engineerId === employee.id);
-      if (!station) return <Tag tone="warning">No station</Tag>;
       const desked = employeesWithDesk(game);
+      // On no station but making a jingle for a TV show (0.25.0, #583): at work, not idle.
+      if (!station && employee.task?.kind === 'tvJingle') {
+        const jingleShow = game.shows.find((x) => x.id === employee.task!.showId);
+        const left = employee.task.daysLeft;
+        return <Tag>{TASK_NAMES.tvJingle}{jingleShow ? ` for “${jingleShow.name}”` : ''} · {left} {left === 1 ? 'day' : 'days'} left</Tag>;
+      }
+      if (!station) return <Tag tone="warning">No station</Tag>;
       if (!desked.has(employee.id)) return null;
       const shows = [...engineeredShows(game, desked).values()].filter((x) => x.engineerId === employee.id).length;
       // Promos and moods unless a task says otherwise; the later tasks name themselves with their days left (0.25.0, #580).

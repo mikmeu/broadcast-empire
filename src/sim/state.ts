@@ -192,13 +192,13 @@ export interface Candidate extends Person {
 }
 
 /** What an audio engineer can be set to (0.25.0, #580); more kinds come with the jingles and commercials. */
-export type EngineerTaskKind = 'promos' | 'jingles' | 'showJingles';
+export type EngineerTaskKind = 'promos' | 'jingles' | 'showJingles' | 'tvJingle';
 
 /** A task of an audio engineer for one of their station's jobs: it has `daysLeft` days to run from `startedOn`. */
 export interface EngineerTask {
   kind: EngineerTaskKind;
   channelId: Id;
-  /** The show a `showJingles` task is for (0.25.0, #582). */
+  /** The show a `showJingles` or `tvJingle` task is for (0.25.0, #582, #583); for a `tvJingle` the channel is the TV channel it airs on. */
   showId?: Id;
   startedOn: number;
   daysLeft: number;

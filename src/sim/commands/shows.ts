@@ -9,6 +9,7 @@ import { toCalendarDate } from '../calendar';
 import { isLicensed } from '../content';
 import { formatDate } from '../calendar';
 import { airings, letRefusal, saleOf, saleRefusal } from '../deals';
+import { beginTvJingle, tvJingleBlocker } from '../jingles';
 import { settleLawsuit, sueRival as sueRivalCase } from '../legal';
 import { freshWork } from '../boredom';
 import { brainstormBlocker, holdBrainstorm } from '../morale';
@@ -257,6 +258,15 @@ export function deleteShow(state: GameState, showId: Id): ActionResult {
     for (const channel of draft.channels) {
       channel.schedule = channel.schedule.map((id) => (id === showId ? null : id));
     }
+  });
+}
+
+/** An audio engineer starts a jingle for a TV show (0.25.0, #583): ten days or so of work, no money; see sim/jingles.ts. */
+export function startTvJingle(state: GameState, showId: Id, engineerId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = tvJingleBlocker(draft, showId, engineerId);
+    if (blocked) return fail(blocked);
+    beginTvJingle(draft, showId, engineerId);
   });
 }
 

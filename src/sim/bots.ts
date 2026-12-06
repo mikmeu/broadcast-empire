@@ -66,6 +66,7 @@ import {
   setMonthlyMeeting,
   setChannelEngineer,
   startJinglePack,
+  startTvJingle,
   setSalesJob,
   startCampaign,
   openSocialAccount,
@@ -77,7 +78,7 @@ import {
 } from './actions';
 import { contractsToRenew, showsLeft } from './hostContracts';
 import { roomAdvice } from './roomAdvice';
-import { bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior } from './broadcast';
+import { bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior, showQuality } from './broadcast';
 import { isLicensed } from './content';
 import { takesVotes, votesWanted, votingOpen } from './calls';
 import { buyOut, letStudio, sellShow } from './commands/deals';
@@ -101,7 +102,7 @@ import { airingsByGenre, hasPostRoom, hasRecords, hasServerRack, libraryCapacity
 import { isFirstOfMonth, toCalendarDate } from './calendar';
 import { sameSlot, standInFor } from './backup';
 import { freeFlexWorkers } from './life';
-import { jingleBlocker } from './jingles';
+import { jingleBlocker, tvJingleBlocker } from './jingles';
 import { brainstormBlocker, brainstormCost, brainstormShows } from './morale';
 import { poachCooldown, poachTargets } from './poaching';
 import { dividendReserve, loanPayment, maxLoan } from './economy';
@@ -457,6 +458,7 @@ export const LEAVE_OUT = {
   poaching: { what: 'signing a rival’s host for the weakest show of that genre', usedBy: GROWERS },
   brainstorms: { what: 'a consultant’s brainstorm when it is cheaper than the revamps', usedBy: GROWERS },
   jinglePacks: { what: 'a jingle pack for every radio station with an audio engineer, once a year', usedBy: GROWERS },
+  tvJingles: { what: 'a jingle for the best produced TV show, once every three years', usedBy: ['tv', 'network', 'stream'] },
   flexWorkers: { what: 'flex workers in place of agency temps', usedBy: GROWERS },
   backupHosts: { what: 'back-up hosts for an ill host (a temp is hired at once instead)', usedBy: GROWERS },
   socialAccounts: { what: 'a social media account for every channel, with a marketer to run it', usedBy: GROWERS },
@@ -1581,6 +1583,25 @@ function makeJinglePacks(state: GameState): GameState {
 }
 
 /**
+ * A jingle for the best produced TV show (#583), on the 15th after the packs: one audio engineer whose station is not due a pack (or who has none) makes it
+ * when the show may have one. It costs only the engineer's time.
+ */
+function makeTvJingle(state: GameState): GameState {
+  if (leftOut('tvJingles') || toCalendarDate(state.day).dayOfMonth !== 15) return state;
+  const show = state.shows
+    .filter((x) => getGenre(x.genre).medium === 'tv' && !isLicensed(x.genre) && onSchedule(state, x.id))
+    .sort((a, b) => showQuality(state, b).quality - showQuality(state, a).quality)
+    .find((x) => state.employees.some((e) => e.role === 'engineer' && tvJingleBlocker(state, x.id, e.id) === null));
+  if (!show) return state;
+  const engineer = state.employees.find((e) => {
+    if (e.role !== 'engineer' || tvJingleBlocker(state, show.id, e.id) !== null) return false;
+    const station = state.channels.find((c) => c.engineerId === e.id);
+    return !station || jingleBlocker(state, station.id) !== null;
+  });
+  return engineer ? attempt(state, (x) => startTvJingle(x, show.id, engineer.id)) : state;
+}
+
+/**
  * Flex workers in place of agency temps (#457): one is hired when someone other than a host is away with an agency temp, none is free, there
  * are fewer than one for every 30 staff other than hosts and 150k is in hand. A free one goes, with severance, when there are more than that.
  */
@@ -1611,7 +1632,7 @@ function nameBackups(state: GameState): GameState {
 /** The staff moves of the growers (#457): poaching, flex workers and back-ups on the 1st of the month, brainstorms on the 15th. */
 function staffMoves(state: GameState): GameState {
   const day = toCalendarDate(state.day).dayOfMonth;
-  if (day === 15) return makeJinglePacks(holdBrainstorms(state));
+  if (day === 15) return makeTvJingle(makeJinglePacks(holdBrainstorms(state)));
   return day === 1 ? nameBackups(hireFlexWorkers(poachRivalHost(state))) : state;
 }
 

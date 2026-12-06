@@ -2,10 +2,11 @@
 // skill, and only the days they sit at their audio desk count. Done, every programme of the station airs fresher for a while (`jingleLift`, used by
 // playerChannel in broadcast.ts), fading to nothing. The next pack can be made a year after the last was finished. It costs no money.
 
-import { JINGLES, SHOW_JINGLES } from '../config/balance';
+import { JINGLES, SHOW_JINGLES, TV_JINGLES } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { channelSpecialization } from './broadcast';
 import { formatDate } from './calendar';
+import { saleOf } from './deals';
 import { employeesWithDesk } from './office';
 import { TASK_NAMES, taskDays } from './engineers';
 import type { Channel, Employee, GameState, Id, Show } from './state';
@@ -22,7 +23,8 @@ export function jingleLift(state: GameState, channel: Channel): number {
 
 /** How much fresher a show airs today from its own jingles (0.25.0, #582): bigger on a station that specialises in music, fading in a straight line to nothing. */
 export function showJingleLift(state: GameState, show: Show, channel: Channel): number {
-  if (show.jingleOn == null) return 0;
+  // A TV show's jingle has its own lift (`tvJingleLift`, #583).
+  if (show.jingleOn == null || channel.medium !== 'radio') return 0;
   const age = state.day - show.jingleOn;
   if (age < 0 || age >= SHOW_JINGLES.fade) return 0;
   const size = channelSpecialization(state, channel) === 'Music' ? SHOW_JINGLES.musicLift : SHOW_JINGLES.lift;
@@ -54,6 +56,44 @@ export function beginShowJingles(draft: GameState, showId: Id, channelId: Id): v
   const channel = draft.channels.find((c) => c.id === channelId)!;
   const engineer = engineerOf(draft, channel)!;
   engineer.task = { kind: 'showJingles', channelId, showId, startedOn: draft.day, daysLeft: taskDays('showJingles', engineer.skill) };
+}
+
+/** The days a jingle for a TV show takes an engineer of a skill (0.25.0, #583). */
+export const tvJingleDays = (skill: number): number => taskDays('tvJingle', skill);
+
+/** The TV channel of yours a show is on the schedule of, if any. */
+export const tvChannelOf = (state: GameState, showId: Id): Channel | undefined => state.channels.find((c) => c.medium === 'tv' && c.schedule.includes(showId));
+
+/** How much fresher a TV show airs today from its jingle (0.25.0, #583): fading in a straight line to nothing over three years. */
+export function tvJingleLift(state: GameState, show: Show): number {
+  if (show.jingleOn == null || getGenre(show.genre).medium !== 'tv') return 0;
+  const age = state.day - show.jingleOn;
+  return age < 0 || age >= TV_JINGLES.fade ? 0 : TV_JINGLES.lift * (1 - age / TV_JINGLES.fade);
+}
+
+/** Why an engineer can't make a jingle for a TV show now, or null when they can. */
+export function tvJingleBlocker(state: GameState, showId: Id, engineerId: Id): string | null {
+  const show = state.shows.find((s) => s.id === showId);
+  if (!show) return 'That show doesn’t exist.';
+  const genre = getGenre(show.genre);
+  if (genre.medium !== 'tv') return 'Only a TV show has a TV jingle.';
+  if (genre.kind === 'licensed') return 'A title from the library comes with its own jingle.';
+  if (!tvChannelOf(state, showId)) return `“${show.name}” is not on a TV channel of yours.`;
+  if (saleOf(state, showId)) return `“${show.name}” is sold to a rival.`;
+  if (show.jingleOn != null && state.day - show.jingleOn < TV_JINGLES.every) {
+    return `A jingle was made for it ${formatDate(show.jingleOn)}: a new one can be made from ${formatDate(show.jingleOn + TV_JINGLES.every)}.`;
+  }
+  const engineer = state.employees.find((e) => e.id === engineerId && e.role === 'engineer');
+  if (!engineer) return 'That audio engineer doesn’t exist.';
+  if (engineer.task && engineer.task.kind !== 'promos') return `${engineer.name} is busy with a ${TASK_NAMES[engineer.task.kind].toLowerCase()}.`;
+  if (!employeesWithDesk(state).has(engineer.id)) return `${engineer.name} has no audio desk to work at.`;
+  return null;
+}
+
+/** The engineer starts a jingle for a TV show. Call on a draft that `tvJingleBlocker` allows. */
+export function beginTvJingle(draft: GameState, showId: Id, engineerId: Id): void {
+  const engineer = draft.employees.find((e) => e.id === engineerId)!;
+  engineer.task = { kind: 'tvJingle', channelId: tvChannelOf(draft, showId)!.id, showId, startedOn: draft.day, daysLeft: tvJingleDays(engineer.skill) };
 }
 
 /** The engineer's jingle pack, if they are making one. */

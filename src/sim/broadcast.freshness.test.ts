@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FRESHNESS_DECAY, FRESHNESS_MIN, JINGLES, SHOW_JINGLES } from '../config/balance';
+import { FRESHNESS_DECAY, FRESHNESS_MIN, JINGLES, SHOW_JINGLES, TV_JINGLES } from '../config/balance';
 import { slotFactors } from './broadcast';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
@@ -72,5 +72,19 @@ describe('freshness (Phase 12d)', () => {
     expect(aired()).toBeCloseTo(plain + gain + JINGLES.lift, 6);
     show.freshness = 0.99;
     expect(aired()).toBe(1);
+  });
+
+  it('does not give a radio show the lift of a TV jingle on top of its own (#583)', () => {
+    const s = station();
+    const channel = s.channels[0]!;
+    const slot = channel.schedule.findIndex((id) => id !== null);
+    const show = s.shows.find((x) => x.id === channel.schedule[slot])!;
+    show.freshness = 0.6;
+    const aired = () => slotFactors(s, channel.id)[slot]!.freshness;
+    const plain = aired();
+    show.jingleOn = s.day;
+    // Only the radio lift, never that of three years (a TV show's lift is for TV: see jingles.test.ts).
+    expect(aired() - plain).toBeLessThanOrEqual(SHOW_JINGLES.musicLift + 1e-9);
+    expect(aired() - plain).toBeLessThan(SHOW_JINGLES.musicLift + TV_JINGLES.lift);
   });
 });

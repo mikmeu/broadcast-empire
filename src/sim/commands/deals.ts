@@ -28,6 +28,8 @@ export function sellShow(state: GameState, showId: Id, channelId: Id): ActionRes
     if (slot === null) return fail(`${channel.name} has no slot left to give.`);
     const id = newId(draft, 'ss');
     draft.showSales.push({ id, showId, rivalId: rival.id, channelId, slot, startDay: draft.day, endDay: draft.day + dealDays(SHOW_SALES.months), earned: 0 });
+    // An engineer making a jingle for it stops (0.25.0, #583).
+    for (const e of draft.employees) if (e.task?.showId === showId) e.task = null;
     // The host and the studio have to be free in that slot on your own channels.
     const conflict = slotConflict(draft, show);
     if (conflict) return fail(conflict);

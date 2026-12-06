@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ENGINEER_TASKS, JINGLES, SHOW_JINGLES } from '../config/balance';
+import { ENGINEER_TASKS, JINGLES, SHOW_JINGLES, TV_JINGLES } from '../config/balance';
 import { getGenre } from '../config/genres';
-import { closeChannel, deleteShow, setChannelEngineer, startJinglePack, startShowJingles } from './actions';
+import { closeChannel, deleteShow, setChannelEngineer, startJinglePack, startShowJingles, startTvJingle } from './actions';
 import { runEngineers, taskDays } from './engineers';
-import { beginJinglePack, beginShowJingles, jingleBlocker, jingleDays, jingleLift, showJingleBlocker, showJingleLift } from './jingles';
+import { beginJinglePack, beginShowJingles, beginTvJingle, jingleBlocker, jingleDays, jingleLift, showJingleBlocker, showJingleLift, tvJingleBlocker, tvJingleDays, tvJingleLift } from './jingles';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
 import { advance } from './tick';
@@ -183,5 +183,110 @@ describe('jingles for one show (#582)', () => {
     engineer.task = { kind: 'showJingles', channelId: channel.id, showId: 'missing', startedOn: s.day, daysLeft: 1 };
     expect(() => run(s, seated, 1)).not.toThrow();
     expect(engineer.task).toBeNull();
+  });
+});
+
+/** The station set up above, plus a TV channel with a produced TV show on its first slot. The engineer leaves the radio station when `free` is set. */
+function withTvShow(skill = 100, free = false) {
+  const made = setup(skill);
+  const tv = { ...structuredClone(made.channel), id: 'tv-1', name: 'TV One', medium: 'tv', engineerId: null } as GameState['channels'][number];
+  const show = { ...made.s.shows[0]!, id: 'show-tv', name: 'TV show', genre: 'sitcom', jingleOn: null, freshness: 0.5 } as Show;
+  tv.schedule = tv.schedule.map((_, i) => (i === 0 ? show.id : null));
+  made.s.channels.push(tv);
+  made.s.shows.push(show);
+  if (free) made.channel.engineerId = null;
+  return { ...made, tv, show };
+}
+
+describe('a jingle for a TV show (#583)', () => {
+  it('takes ten days at skill 50, five at 100, twenty at 25 or less', () => {
+    expect(taskDays('tvJingle', 50)).toBe(10);
+    expect(taskDays('tvJingle', 100)).toBe(5);
+    expect(taskDays('tvJingle', 0)).toBe(20);
+    expect(tvJingleDays(50)).toBeGreaterThan(jingleDays(50));
+  });
+
+  it('is started by an engineer for a produced show on a TV channel, and not twice', () => {
+    const { s, engineer, tv, show } = withTvShow(100, true);
+    // The test engineer is in no room of the game's own map, so the desk is what stops them here.
+    expect(tvJingleBlocker(s, show.id, engineer.id)).toContain('audio desk');
+    expect(tvJingleBlocker(s, 'nope', engineer.id)).toContain('doesn’t exist');
+    expect(tvJingleBlocker(s, show.id, 'nobody')).toContain('engineer');
+    beginTvJingle(s, show.id, engineer.id);
+    expect(engineer.task).toMatchObject({ kind: 'tvJingle', showId: show.id, channelId: tv.id, daysLeft: 5 });
+    expect(tvJingleBlocker(s, show.id, engineer.id)).toContain('busy');
+  });
+
+  it('is refused for a radio show, a show off the schedule, a show sold to a rival, and a new jingle too soon', () => {
+    const { s, engineer, tv, show } = withTvShow(100, true);
+    show.genre = 'morningShow';
+    expect(tvJingleBlocker(s, show.id, engineer.id)).toContain('TV show');
+    show.genre = 'sitcom';
+    tv.schedule[0] = null;
+    expect(tvJingleBlocker(s, show.id, engineer.id)).toContain('not on a TV channel');
+    tv.schedule[0] = show.id;
+    s.showSales.push({ id: 'ss-1', showId: show.id, rivalId: 'r', channelId: 'c', slot: 0, startDay: s.day, endDay: s.day + 100, earned: 0 });
+    expect(tvJingleBlocker(s, show.id, engineer.id)).toContain('sold');
+    s.showSales = [];
+    show.jingleOn = s.day;
+    s.day += TV_JINGLES.every - 1;
+    expect(tvJingleBlocker(s, show.id, engineer.id)).toContain('can be made from');
+    s.day += 1;
+    expect(tvJingleBlocker(s, show.id, engineer.id)).not.toContain('can be made from');
+    expect(startTvJingle(s, 'nope', engineer.id).ok).toBe(false);
+  });
+
+  it('gives a lift that fades in a straight line over three years, and none on a radio show', () => {
+    const { s, show } = withTvShow();
+    expect(tvJingleLift(s, show)).toBe(0);
+    show.jingleOn = s.day;
+    expect(tvJingleLift(s, show)).toBeCloseTo(TV_JINGLES.lift, 6);
+    s.day += TV_JINGLES.fade / 2;
+    expect(tvJingleLift(s, show)).toBeCloseTo(TV_JINGLES.lift / 2, 6);
+    s.day += TV_JINGLES.fade / 2;
+    expect(tvJingleLift(s, show)).toBe(0);
+    show.genre = 'morningShow';
+    show.jingleOn = s.day;
+    expect(tvJingleLift(s, show)).toBe(0);
+    // And the radio lift never counts on a TV channel.
+    show.genre = 'sitcom';
+    expect(showJingleLift(s, show, s.channels.find((c) => c.medium === 'tv')!)).toBe(0);
+  });
+
+  it('counts only days at a desk, and an engineer on no station finishes it', () => {
+    const { s, engineer, tv, show, seated, unseated } = withTvShow(100, true);
+    engineer.task = { kind: 'tvJingle', channelId: tv.id, showId: show.id, startedOn: s.day, daysLeft: 3 };
+    run(s, unseated, 5);
+    expect(engineer.task!.daysLeft).toBe(3);
+    const day = s.day;
+    run(s, seated, 2);
+    expect(engineer.task!.daysLeft).toBe(1);
+    run(s, seated, 1);
+    expect(engineer.task).toBeNull();
+    expect(show.jingleOn).toBe(day + 2);
+    expect(s.messages.some((m) => /jingle for/.test(JSON.stringify(m)))).toBe(true);
+  });
+
+  it('counts once a day for an engineer on a station too, and pauses the station’s promos', () => {
+    const { s, engineer, channel, tv, show, seated } = withTvShow(100);
+    engineer.task = { kind: 'tvJingle', channelId: tv.id, showId: show.id, startedOn: s.day, daysLeft: 4 };
+    channel.promos = 0.5;
+    run(s, seated, 1);
+    expect(engineer.task!.daysLeft).toBe(3);
+    expect(channel.promos).toBe(0.5);
+    run(s, seated, 3);
+    expect(engineer.task).toBeNull();
+    expect(show.jingleOn).not.toBeNull();
+  });
+
+  it('is lost when the show is cancelled or the TV channel closes', () => {
+    const { s, engineer, tv, show } = withTvShow(100, true);
+    engineer.task = { kind: 'tvJingle', channelId: tv.id, showId: show.id, startedOn: s.day, daysLeft: 3 };
+    const gone = deleteShow(s, show.id);
+    expect(gone.ok).toBe(true);
+    if (gone.ok) expect(gone.state.employees.find((e) => e.id === engineer.id)!.task).toBeNull();
+    const closed = closeChannel(s, tv.id);
+    expect(closed.ok).toBe(true);
+    if (closed.ok) expect(closed.state.employees.find((e) => e.id === engineer.id)!.task).toBeNull();
   });
 });

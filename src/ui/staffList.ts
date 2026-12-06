@@ -66,7 +66,8 @@ export function needsAttention(game: GameState, employee: Employee): boolean {
   if (employee.quitting) return true;
   if (needsDesk(employee.role) && !employeesWithDesk(game).has(employee.id)) return true;
   if (employee.role === 'channelManager') return !game.channels.some((c) => c.managerId === employee.id);
-  if (employee.role === 'engineer') return !game.channels.some((c) => c.engineerId === employee.id);
+  // (One making a jingle for a TV show is at work, station or not, 0.25.0, #583.)
+  if (employee.role === 'engineer') return !game.channels.some((c) => c.engineerId === employee.id) && employee.task?.kind !== 'tvJingle';
   if (employee.role === 'host')
     return (
       isUnsafe(employee) ||
