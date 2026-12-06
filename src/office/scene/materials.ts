@@ -64,6 +64,7 @@ const SURFACE_TOKENS = {
   securityRoom: '--fp-control',
   controlRoom: '--fp-control',
   masterControl: '--fp-control',
+  switchRoom: '--fp-control',
   library: '--fp-library',
   giftShop: '--fp-canteen',
   storageRoom: '--fp-library',

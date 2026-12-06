@@ -494,6 +494,14 @@ export const HINTS: readonly Line[] = [
     say: 'Something is not plugged in. Look at Cables: whatever has no line is talking to itself.',
   },
   {
+    id: 'switchboard',
+    wiki: 'headquarters',
+    speaker: 'penny',
+    when: 'The first time a mixer or radio studio is out of reach of master control and of every switch board (0.25.0, #631).',
+    title: 'Too far from a switch board',
+    say: 'That studio is too far from any switch board. Fifteen tiles, same floor: beyond that the signal arrives as a rumour. Build a switch room nearer.',
+  },
+  {
     id: 'audiences',
     wiki: 'market-leader',
     speaker: 'penny',

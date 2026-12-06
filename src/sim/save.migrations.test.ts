@@ -1227,3 +1227,36 @@ describe('saves from before security cameras (#627)', () => {
     expect(loaded.state.messages.filter((m) => /A guard needs cameras/.test(m.text))).toHaveLength(0);
   });
 });
+
+// Version 130 (0.25.0, #631).
+describe('saves from before switch boards (#631)', () => {
+  const piece = (id: string, type: FurnitureType) => ({ id, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+  const rooms = (studioX: number) => [
+    { roomId: 'r', name: 'R', type: 'radioStudio' as const, floor: 1, x: studioX, y: 0, w: 3, h: 3, door: { x: studioX, z: 0 }, furniture: [piece('d', 'mixingDesk'), piece('l', 'onAirLight')], cleanliness: 100, issue: null },
+    { roomId: 'm', name: 'M', type: 'masterControl' as const, floor: 1, x: 0, y: 0, w: 3, h: 5, door: { x: 0, z: 0 }, furniture: [piece('k', 'mcrDesk'), piece('w', 'monitorWall')], cleanliness: 100, issue: null },
+  ];
+  const old = (studioX: number) => {
+    const s = structuredClone(createInitialState(1)) as unknown as GameState;
+    s.rooms = rooms(studioX);
+    s.wires = [{ from: 'studio:r', to: 'mcr:m' }, { from: 'mcr:m', to: 'antenna' }];
+    return s;
+  };
+
+  it('give a game with a studio out of reach of master control the usual time to build a board, and one warning, with its direct line kept', () => {
+    const loaded = fromSaveFile({ version: 130, savedAt: 1, state: structuredClone(old(40)) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.switchBoards).toBe(loaded.state.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /switch board/.test(m.text))).toHaveLength(1);
+    expect(loaded.state.wires).toContainEqual({ from: 'studio:r', to: 'mcr:m' });
+    expect(cablesToDraw(loaded.state)).toBe(0);
+    // After the grace the direct line stops counting.
+    expect(cablesToDraw({ ...loaded.state, day: loaded.state.day + GRACE.days + 1 })).toBe(1);
+  });
+
+  it('say nothing to a game whose studios are all within reach', () => {
+    const loaded = fromSaveFile({ version: 130, savedAt: 1, state: structuredClone(old(6)) as never });
+    expect(loaded.state.grace.switchBoards).toBeUndefined();
+    expect(loaded.state.messages.filter((m) => /switch board/.test(m.text))).toHaveLength(0);
+    expect(cablesToDraw(loaded.state)).toBe(0);
+  });
+});

@@ -112,6 +112,7 @@ export const PLACE_SOUND: Record<BuiltInFurniture, SoundId> = {
   callDesk: 'woodMedium',
   trainerDesk: 'woodMedium',
   securityDesk: 'metalMedium',
+  switchBoard: 'metalMedium',
   greenScreen: 'metalLight',
   weatherDesk: 'metalMedium',
   stage: 'woodHeavy',

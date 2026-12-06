@@ -1,4 +1,4 @@
-import { RENT_PER_TILE } from '../config/balance';
+import { RENT_PER_TILE, SWITCH_BOARD } from '../config/balance';
 import { furnitureSpec, mountOf, WALL_EDGES, BUILDINGS, mapBuilding,CONTROL_ROOM_KIT, ROOM_TYPE_NAMES, inText, inRoom, partsOf, tileCount, DOOR_WIDTH, GUEST_DESK_TIER, ONE_DESK_ROOMS, RECEPTION, REMOTE_DESKS, STANDS_IN_FOR, coreOf, receptionOf, STUDIO_REQUIREMENTS, isStudioType, type Building, type FurnitureType, type Rect, type RoomLayout, type RoomShape, type RoomType } from '../config/office';
 import { costFactor, regionCostFactor } from './difficulty';
 import type { Employee, Furniture, GameState, GraceRule, Id, RentedRoom, Role } from './state';
@@ -310,6 +310,33 @@ export function borrowedDesks(state: GameState): Map<string, BorrowedDesk> {
   }
   return served;
 }
+
+/** The switch rooms that have their switch board, in the order of the building (0.25.0, #631). */
+export const switchBoards = (state: GameState): RentedRoom[] => inOrder(state.rooms).filter((r) => r.type === 'switchRoom' && isFurnished(r));
+
+/** The middle of a piece on the floor, in tiles. */
+const centreOf = (room: RentedRoom, piece: Furniture | null | undefined) => {
+  if (!piece) return { x: room.x + room.w / 2, y: room.y + room.h / 2 };
+  const size = footprint(piece.type, piece.turn);
+  return { x: room.x + piece.x + size.w / 2, y: room.y + piece.y + size.h / 2 };
+};
+
+/**
+ * The distance in tiles between a piece (the middle of its room if the unit is not there) and a room that takes cables,
+ * master control or a switch board: the Manhattan distance of their middles, or null if they are not on one floor (0.25.0, #631).
+ */
+export function cableDistance(room: RentedRoom, piece: Furniture | null | undefined, hub: RentedRoom): number | null {
+  if (room.floor !== hub.floor) return null;
+  const a = centreOf(room, piece);
+  const b = centreOf(hub, null);
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+/** Whether a piece of a room is within `reach` tiles of a hub on its own floor (0.25.0, #631). */
+export const inReach = (room: RentedRoom, piece: Furniture | null | undefined, hub: RentedRoom, reach = SWITCH_BOARD.reach): boolean => {
+  const distance = cableDistance(room, piece, hub);
+  return distance !== null && distance <= reach;
+};
 
 /** Whether a rule of 0.16.0 or later still waits in a game from before it (see `GameState.grace`). */
 export const inGrace = (state: Pick<GameState, 'grace' | 'day'>, rule: GraceRule) => (state.grace?.[rule] ?? -1) > state.day;

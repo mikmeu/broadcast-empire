@@ -15,7 +15,7 @@ import { floorLabel } from '../officeView';
 import { useGame, useGameStore } from '../store';
 import { useCableDraw } from '../useCableDraw';
 
-const KIND_NAME = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
+const KIND_NAME = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
 
 /**
  * The cables, drawn by you (0.24.0, #516): a big drawing floor by floor, where you draw a line from each camera to its control room, from there to master control
@@ -64,7 +64,7 @@ export function CablesScreen() {
   // Every studio of the building, and what it is connected to.
   const studios = inOrder(game.rooms).filter((r) => (isTvStudio(r.type) && controlRoomOf(game, r.roomId)) || r.type === 'radioStudio' || r.type === 'radioTalkStudio');
   const hasMcr = chain.points.some((p) => p.kind === 'mcr');
-  const roof = list.filter((c) => c.to !== 'mcr');
+  const roof = list.filter((c) => c.to === 'antenna' || c.to === 'dish');
   const antenna = roof.find((c) => c.to === 'antenna');
   const mcrRoom = chain.points.find((p) => p.kind === 'mcr')?.room;
 
@@ -111,11 +111,11 @@ export function CablesScreen() {
           <ul className="small">
             {studios.filter((room) => openGroup?.id === 'mcr' || openGroup?.id === undefined || open?.id === room.roomId).map((room) => {
               const from = isTvStudio(room.type) ? controlRoomOf(game, room.roomId)!.roomId : room.roomId;
-              const cable = list.find((c) => c.from === from && c.to === 'mcr');
+              const cable = list.find((c) => c.from === from && (c.to === 'mcr' || c.to === 'board'));
               const connected = studioConnected(game, room) && hasMcr;
               return (
                 <li key={room.roomId} className={connected && cable ? `cable-${cable.status}` : 'cable-loose'}>
-                  {roomName(game, room.roomId)} → master control · {connected && cable ? state[cable.status] : hasMcr ? 'not connected' : 'no master control room yet'}
+                  {roomName(game, room.roomId)} → {cable?.to === 'board' ? `${roomName(game, cable.toRoom!)} → ` : ''}master control · {connected && cable ? state[cable.status] : hasMcr ? 'not connected' : 'no master control room yet'}
                 </li>
               );
             })}

@@ -155,6 +155,25 @@ describe('Penny points out the cables (0.17.0, #46)', () => {
   });
 });
 
+describe('Penny says a studio is too far from a switch board (0.25.0, #631)', () => {
+  const piece = (id: string, type: FurnitureType) => ({ id, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+  const rooms = () => [
+    { roomId: 'r', name: 'R', type: 'radioStudio' as const, floor: 1, x: 40, y: 0, w: 3, h: 3, door: { x: 40, z: 0 }, furniture: [piece('d', 'mixingDesk'), piece('l', 'onAirLight')], cleanliness: 100, issue: null },
+    { roomId: 'm', name: 'M', type: 'masterControl' as const, floor: 1, x: 0, y: 0, w: 3, h: 5, door: { x: 0, z: 0 }, furniture: [piece('k', 'mcrDesk'), piece('w', 'monitorWall')], cleanliness: 100, issue: null },
+  ];
+
+  it('is due while a mixer or radio studio has no board and no master control in reach, and waits for a recording', () => {
+    const s = { ...createInitialState(1), rooms: rooms() };
+    expect(DUE.switchboard!(s)).toBe(true);
+    // Master control within reach, or a board within reach, or the grace of an older game, and it is quiet.
+    expect(DUE.switchboard!({ ...s, rooms: [{ ...rooms()[0]!, x: 6 }, rooms()[1]!] })).toBe(false);
+    expect(DUE.switchboard!({ ...s, rooms: [...rooms(), { roomId: 'sw', name: 'S', type: 'switchRoom' as const, floor: 1, x: 36, y: 0, w: 1, h: 2, door: { x: 36, z: 0 }, furniture: [piece('b', 'switchBoard')], cleanliness: 100, issue: null }] })).toBe(false);
+    expect(DUE.switchboard!({ ...s, grace: { switchBoards: s.day + 10 } })).toBe(false);
+    expect(HINTS.find((line) => line.id === 'switchboard')!.say).toMatch(/too far from any switch board/);
+    expect(TO_RECORD.switchboard).toBe('new');
+  });
+});
+
 describe('Penny says a rival has noticed you (0.23.0, #410)', () => {
   it('is due once a rival watches you, and waits for a recording', () => {
     const s = createInitialState(1);

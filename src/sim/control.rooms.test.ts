@@ -165,7 +165,8 @@ describe('version 0.16.0', () => {
     s = secondChannel(s);
     const mcr = masterControlRoom(s)!.roomId;
     const wired = cables(s, onAir(s));
-    expect(wired.filter((c) => c.to === 'mcr').map((c) => c.from)).toEqual(studios);
+    // A studio out of master control's reach runs to a switch board instead, and the board to master control (#631).
+    expect(wired.filter((c) => (c.to === 'mcr' || c.to === 'board') && studios.includes(c.from)).map((c) => c.from)).toEqual(studios);
     expect(wired.filter((c) => c.from === mcr).map((c) => c.to)).toEqual(['antenna']);
     // The studio of a show on the air is live; the dish comes with the satellite uplink.
     const live = s.shows.find((x) => s.channels[0]!.schedule.includes(x.id) && x.studioId)!.studioId!;

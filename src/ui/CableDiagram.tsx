@@ -34,6 +34,14 @@ function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
           <path d="M2.5 6 H5.5 M7 9 H10 M11.5 5 H14.5" strokeWidth={2.5} />
         </g>
       );
+    case 'board':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <rect x={1} y={1} width={15} height={13} />
+          <path d="M1 5 H16 M1 9 H16" />
+          <path d="M4 3 H5 M7 3 H8 M4 7 H5 M7 7 H8 M4 11 H5 M7 11 H8 M11 3 H13 M11 7 H13 M11 11 H13" strokeWidth={2} />
+        </g>
+      );
     case 'studio':
       return (
         <g transform={`translate(${x} ${y})`} {...line}>

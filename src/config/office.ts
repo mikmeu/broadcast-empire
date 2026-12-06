@@ -33,6 +33,7 @@ export type RoomType =
   | 'securityRoom'
   | 'controlRoom'
   | 'masterControl'
+  | 'switchRoom'
   | 'library'
   | 'canteen'
   | 'toilets'
@@ -67,6 +68,7 @@ export const ROOM_TYPE_NAMES: Record<RoomType, string> = {
   securityRoom: 'Security room',
   controlRoom: 'Control room',
   masterControl: 'Master control room',
+  switchRoom: 'Switch room',
   library: 'Library',
   canteen: 'Canteen',
   toilets: 'Toilets',
@@ -114,6 +116,7 @@ export const ROOM_GROUP: Record<RoomType, RoomGroup> = {
   securityRoom: 'morale',
   controlRoom: 'production',
   masterControl: 'production',
+  switchRoom: 'production',
   library: 'production',
   canteen: 'morale',
   toilets: 'morale',
@@ -153,6 +156,7 @@ export const ROOM_TYPE_NOTES: Record<RoomType, string> = {
   workshop: 'Where your staff go on a course in the house, taught by a talent manager at a trainer’s desk. It costs less than a course outside, and as many go at once as there are training seats. The talent manager runs the talent programme as well.',
   controlRoom: 'A room beside a studio. Every TV studio needs one of its own, with a control desk and an audio mixer, where a technician runs the show. A radio studio can have an audio mixer here instead of a mixing desk inside, and works a little better for it.',
   masterControl: 'Where all your channels go out from, at a wall of monitors, on their way to the antenna and the dish. Nothing goes on the air without one, and a technician works it.',
+  switchRoom: 'A small room with a switch board, where the cables of the mixers and radio studios on its floor meet. Master control takes the cables of everything within 15 tiles on its own floor; beyond that, or on another floor, a mixer or radio studio is wired to a switch board within 15 tiles, and one line runs from the board to master control.',
   library: 'Keeps the films, series and other titles you have bought, and plays them out.',
   canteen: 'Lunch and coffee for the staff, which lifts morale. With a stove and a cook there are hot meals as well, and morale goes up further.',
   toilets: 'Toilets and sinks. People on the same floor go here instead of down the stairs, and are a little happier for it.',
@@ -222,6 +226,7 @@ export type BuiltInFurniture =
   | 'audioMixer'
   | 'mcrDesk'
   | 'monitorWall'
+  | 'switchBoard'
   | 'recordingBooth'
   | 'recordShelves'
   | 'flipChart'
@@ -258,7 +263,7 @@ export type FurnitureType = BuiltInFurniture | `mod:${string}`;
 const TV_STUDIOS: readonly RoomType[] = ['tvTalkStudio', 'tvGameStudio', 'tvSoapStudio', 'tvNewsStudio', 'tvSitcomStudio', 'tvKidsStudio', 'tvRealityStudio', 'eventHall'];
 /** The studios a show is staged in, where an audience can come and watch. */
 const STAGES: readonly RoomType[] = ['tvTalkStudio', 'tvGameStudio', 'tvSoapStudio', 'tvSitcomStudio', 'tvKidsStudio', 'eventHall'];
-const EVERY_ROOM: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'radioStudio', 'radioTalkStudio', ...TV_STUDIOS, 'writersRoom', 'editingRoom', 'dressingRoom', 'audioRoom', 'musicSchedulingOffice', 'meetingRoom', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'weatherStudio', 'controlRoom', 'masterControl', 'library', 'canteen', 'toilets', 'giftShop', 'storageRoom', 'reception'];
+const EVERY_ROOM: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'radioStudio', 'radioTalkStudio', ...TV_STUDIOS, 'writersRoom', 'editingRoom', 'dressingRoom', 'audioRoom', 'musicSchedulingOffice', 'meetingRoom', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'weatherStudio', 'controlRoom', 'masterControl', 'switchRoom', 'library', 'canteen', 'toilets', 'giftShop', 'storageRoom', 'reception'];
 /** The rooms people sit and work in at a desk, where the pieces for an office stand (0.16.0). */
 const DESK_ROOMS: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'writersRoom', 'editingRoom', 'audioRoom', 'musicSchedulingOffice', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'masterControl'];
 
@@ -410,6 +415,7 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   receptionDesk: { name: 'Reception desk', about: 'Where visitors report. The reception needs one, and nothing goes on the air without it.', cost: 2_500, w: 3, h: 1, rooms: ['reception'], durable: true },
   audioMixer: { name: 'Audio mixer', about: 'A wide console of lit buttons and faders, for the sound of a TV show: the microphones on the set, the music and the applause. It stands in the control room beside a TV studio, with the control desk, and a technician works it. A control room beside a radio studio holds one too, in place of the studio’s mixing desk.', note: 'Microphones, music and applause', line: 'tv', cost: 9_000, w: 2, h: 1, rooms: ['controlRoom'] },
   mcrDesk: { name: 'Master control desk', about: 'A long desk of buttons, faders and monitors, where a technician sees every channel out to the antenna and the dish. From the second version it has keyboards and flat screens. A master control room needs one.', note: 'Every channel goes out from here', versions: ['personalComputer'], cost: 5_000, w: 3, h: 2, rooms: ['masterControl'] },
+  switchBoard: { name: 'Switch board', about: 'A tall rack of patch panels and blinking ports, with cables looped down its front. The mixers and radio studios within 15 tiles on the same floor are wired to it, and one line runs on to master control.', note: 'Gathers the cables of a floor', cost: 4_000, w: 1, h: 1, rooms: ['switchRoom'], durable: true },
   monitorWall: { name: 'Wall of monitors', about: 'Monitors from floor to ceiling, one for every channel on the air and for the rivals. A master control room needs one.', cost: 3_000, w: 3, h: 1, rooms: ['masterControl'] },
   recordingBooth: { name: 'Recording booth', about: 'A small padded booth with a window, a microphone and headphones. With one beside their desk, the audio engineer records jingles too, and the shows they look after are 5% better.', note: 'Jingles', cost: 4_000, w: 2, h: 2, rooms: ['audioRoom'], durable: true, boosts: [{ kind: 'recorded', amount: DECOR.recordingBooth }] },
   recordShelves: { name: 'Record shelves', about: 'A low cabinet with rows of LPs on it and a record player on top. With the records at hand, the Top 40, rock and classical shows made in the studio are 5% better. One set counts.', note: 'Records to choose from', cost: 2_500, w: 2, h: 1, rooms: ['radioStudio'], durable: true, boosts: [{ kind: 'genreQuality', genres: ROYALTIES.genres, amount: DECOR.recordShelves }] },
@@ -494,6 +500,7 @@ export const STUDIO_REQUIREMENTS: Partial<Record<RoomType, Partial<Record<Furnit
   // The event hall is a TV studio that no show is made in (0.22.0, #404): it has a control room, and events are held on its stage.
   eventHall: { camera: 2, studioLights: 2, ceilingMic: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 },
   masterControl: { mcrDesk: 1, monitorWall: 1 },
+  switchRoom: { switchBoard: 1 },
   managementOffice: { managerDesk: 1 },
   ceoOffice: { ceoDesk: 1 },
   library: { shelving: 1 },
@@ -1185,6 +1192,12 @@ export const RENTABLE_ROOM_TYPES: readonly RoomType[] = (Object.keys(ROOM_TYPE_N
 export const ROOM_MIN_SHORT = 2;
 export const ROOM_MIN_LONG = 3;
 
+/** A kind of room that may be smaller than that: a switch room is a closet of one tile by two (0.25.0, #631). */
+export const ROOM_MIN: Partial<Record<RoomType, { short: number; long: number }>> = { switchRoom: { short: 1, long: 2 } };
+
+/** The smallest a room of this kind may be: `short` tiles on its short side and `long` on its long side. */
+export const roomMin = (type: RoomType | null | undefined): { short: number; long: number } => (type && ROOM_MIN[type]) || { short: ROOM_MIN_SHORT, long: ROOM_MIN_LONG };
+
 /** Two rooms need this many tiles of wall in common to be joined. */
 export const JOIN_MIN_WALL = 3;
 
@@ -1240,6 +1253,7 @@ export const ROOM_SIZES: Record<RoomType, { w: number; h: number }> = {
   securityRoom: { w: 3, h: 5 },
   controlRoom: { w: 3, h: 5 },
   masterControl: { w: 3, h: 5 },
+  switchRoom: { w: 1, h: 2 },
   library: { w: 4, h: 5 },
   canteen: { w: 6, h: 5 },
   toilets: { w: 3, h: 5 },

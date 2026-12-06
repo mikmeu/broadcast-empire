@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILD_COST_PER_TILE, RENT_PER_TILE } from '../config/balance';
-import { BUILDINGS, CORE, FLOOR, RENTABLE_ROOM_TYPES, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_SIZES, ROOM_TYPE_NAMES, WEST, buildable, getPlot, plotsOf, type RoomType } from '../config/office';
+import { BUILDINGS, CORE, FLOOR, RENTABLE_ROOM_TYPES, ROOM_MIN_LONG, ROOM_MIN_SHORT, roomMin, ROOM_SIZES, ROOM_TYPE_NAMES, WEST, buildable, getPlot, plotsOf, type RoomType } from '../config/office';
 import { SERVICE } from '../office/layout';
 import { floorGrid, walkPath, wallsOn } from '../office/routes';
 import { buildRoom, placeFurniture, releaseRoom, reshapeRoom, setRoomType, type ActionResult } from './actions';
@@ -53,6 +53,22 @@ describe('drawing rooms (Phase 13d)', () => {
     expect(floorPlan(s).map((r) => r.name)).toEqual(['Radio studio 1', 'Reception']);
     // Not without the money.
     expect(error(buildRoom({ ...before, money: 1_000 }, { ...plan(1, 2, 0, 7, 4), type: 'radioStudio' }))).toMatch(/Not enough money \(€1,400 needed\)/);
+  });
+
+  it('lets a switch room be one tile by two, and every other kind still wants two by three (#631)', () => {
+    const s = fresh();
+    const small = plan(1, 11, 0, 1, 2);
+    expect(roomError(s, { ...small, type: 'switchRoom' })).toBeNull();
+    expect(roomError(s, { ...plan(1, 11, 0, 2, 1), type: 'switchRoom' })).toBeNull();
+    expect(roomError(s, { ...plan(1, 11, 0, 1, 1), type: 'switchRoom' })).toBe('A room is at least 1 by 2 tiles.');
+    expect(roomError(s, { ...small, type: 'office' })).toBe('A room is at least 2 by 3 tiles.');
+    expect(roomError(s, small)).toBe('A room is at least 2 by 3 tiles.');
+    // Built, it is a room of its kind; its board is the one thing it needs.
+    const built = build(s, small, 'switchRoom');
+    expect(built.rooms[0]).toMatchObject({ type: 'switchRoom', w: 1, h: 2, name: 'Switch room 1' });
+    expect(roomMin('switchRoom')).toEqual({ short: 1, long: 2 });
+    expect(roomMin('office')).toEqual({ short: ROOM_MIN_SHORT, long: ROOM_MIN_LONG });
+    expect(ok(autoPlaceFurniture(built, built.rooms[0]!.roomId, 'switchBoard')).rooms[0]!.furniture).toHaveLength(1);
   });
 
   it('names a room after its kind, with the first number that is free', () => {
@@ -272,8 +288,9 @@ describe('drawing rooms (Phase 13d)', () => {
     expect(proposeRoom(s, 1, 'managementOffice')).toMatchObject({ x: 4, y: 0 });
     // Every kind has a usual size that can be built, and a proposal on an empty floor.
     for (const type of RENTABLE_ROOM_TYPES) {
-      expect(ROOM_SIZES[type].w).toBeGreaterThanOrEqual(ROOM_MIN_LONG);
-      expect(roomError(fresh(), proposeRoom(fresh(), 2, type)!)).toBeNull();
+      expect(Math.max(ROOM_SIZES[type].w, ROOM_SIZES[type].h)).toBeGreaterThanOrEqual(roomMin(type).long);
+      expect(Math.min(ROOM_SIZES[type].w, ROOM_SIZES[type].h)).toBeGreaterThanOrEqual(roomMin(type).short);
+      expect(roomError(fresh(), { ...proposeRoom(fresh(), 2, type)!, type })).toBeNull();
     }
     // Upstairs the first place is behind the stairs.
     expect(proposeRoom(s, 2, 'office')).toMatchObject({ floor: 2, x: -3, y: 0 });

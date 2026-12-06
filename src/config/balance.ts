@@ -1291,6 +1291,12 @@ export const COOKS = { mealsEach: 30, morale: 8 };
 export const POST = { staffEach: 40, morale: 4, fameGrowth: 1.5 };
 
 /**
+ * Switch boards (0.25.0, #631). Master control, or a switch board, takes the lines of the mixers and radio studios within
+ * `reach` tiles of it (Manhattan distance, centre to centre) on its own floor. A board goes to master control from any floor.
+ */
+export const SWITCH_BOARD = { reach: 15 };
+
+/**
  * Fans (0.18.0). A host of fame `minFame` or more is a target. A guard at a
  * security desk looks after `hostsEach` targets (× SUPPORT), the most famous
  * first. A target nobody looks after has `penalty` less morale to aim for, and

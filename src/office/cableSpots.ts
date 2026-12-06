@@ -14,7 +14,7 @@ export interface CableSpot {
 }
 
 /** The piece each kind of point stands for. */
-const PIECE: Partial<Record<ChainKind, FurnitureType>> = { video: 'controlDesk', audio: 'audioMixer', studio: 'mixingDesk', mcr: 'mcrDesk' };
+const PIECE: Partial<Record<ChainKind, FurnitureType>> = { video: 'controlDesk', audio: 'audioMixer', studio: 'mixingDesk', board: 'switchBoard', mcr: 'mcrDesk' };
 
 /**
  * Where a point of `cablePlan` is: the camera, the microphone, the control desk, the audio mixer (of a control room, or the one a radio studio

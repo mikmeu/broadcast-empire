@@ -29,15 +29,16 @@ function tabOf(id: string, label: string, links: ChainLink[], points: ChainPoint
 
 /**
  * Sorts the lines of the cable drawing into tabs: the lines of a studio that do not end at master control go to its own
- * tab, every line into master control to MCR, and master control to the antenna and the dish to Distribution. Empty tabs
+ * tab (so does the line of a mixer to a switch board, #631), every line into master control to MCR (a switch board's too), and master control to the antenna and the dish to Distribution. Empty tabs
  * are left out. The counts add up to `cableDebt().count`. `short` is what `cableDebt` says each studio is short of.
  */
 export function cableTabs(chain: { points: ChainPoint[]; links: ChainLink[] }, short: ReadonlyMap<string, number>, nameOf: (roomId: string) => string): CableTabGroup[] {
   const { points, links } = chain;
-  const owners = [...new Set(links.filter((l) => l.owner && !toMcr(l)).map((l) => l.owner!))];
+  // A studio out of reach of master control and of every switch board has no line to show, only the cable it is short of.
+  const owners = [...new Set([...links.filter((l) => l.owner && !toMcr(l)).map((l) => l.owner!), ...[...short].filter(([, n]) => n > 0).map(([owner]) => owner)])];
   const studios = owners.map((owner) => tabOf(owner, nameOf(owner), links.filter((l) => l.owner === owner && !toMcr(l)), points, short.get(owner) ?? 0));
   const mcr = tabOf('mcr', 'MCR', links.filter(toMcr), points);
-  const distribution = tabOf('distribution', 'Distribution', links.filter((l) => l.owner === null), points);
+  const distribution = tabOf('distribution', 'Distribution', links.filter((l) => l.owner === null && !toMcr(l)), points);
   // The antenna is there before any master control room; it shows alone.
   distribution.points = points.filter((p) => p.kind === 'antenna' || p.kind === 'dish' || distribution.links.some((l) => l.from === p.id || l.to === p.id));
   const groups: CableTabGroup[] = [];
