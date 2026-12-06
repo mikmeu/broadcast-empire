@@ -263,8 +263,10 @@ function toWire(state: GameState, room: RentedRoom, type: 'camera' | 'ceilingMic
  * that is. A camera counts only while its studio has fewer cameras wired than it needs; the weather studio's camera and
  * the dish never count.
  */
-export function cableDebt(state: GameState, needs: readonly CableNeed[] = cablePlan(state).needs): { due: Set<string>; count: number } {
+export function cableDebt(state: GameState, needs: readonly CableNeed[] = cablePlan(state).needs): { due: Set<string>; count: number; short: Map<string, number> } {
   const due = new Set<string>();
+  /** The cameras and microphones still to wire, by studio (0.25.0, #630: the tabs of the Cables window count them). */
+  const short = new Map<string, number>();
   let count = 0;
   const wired = new Map<string, number>();
   const wiredMics = new Map<string, number>();
@@ -282,13 +284,14 @@ export function cableDebt(state: GameState, needs: readonly CableNeed[] = cableP
   for (const room of state.rooms) {
     if (!isTvStudio(room.type)) continue;
     for (const [kind, type, drawnCount] of [['camera', 'camera', wired], ['mic', 'ceilingMic', wiredMics]] as const) {
-      const short = toWire(state, room, type) - (drawnCount.get(room.roomId) ?? 0);
-      if (short <= 0) continue;
-      count += short;
+      const missing = toWire(state, room, type) - (drawnCount.get(room.roomId) ?? 0);
+      if (missing <= 0) continue;
+      count += missing;
+      short.set(room.roomId, (short.get(room.roomId) ?? 0) + missing);
       for (const need of needs) if (need.kind === kind && need.owner === room.roomId && !isDrawn(state, need.from, need.to)) due.add(`${need.from}>${need.to}`);
     }
   }
-  return { due, count };
+  return { due, count, short };
 }
 
 /** How many cables the player still has to draw. */

@@ -2314,6 +2314,19 @@ li.done .check {
   margin-left: 12px;
 }
 
+/* The Cables window (0.25.0, #630): on a small screen the studio tabs stay on one line and scroll sideways. */
+@media (max-width: 600px) {
+  .cable-tabs .grouped-kinds {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .cable-tabs .grouped-kinds button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
 /* The three tabs of the Staff window (0.18.0, #113): the main tabs of the window. */
 .top-tabs {
   border-bottom: 2px solid var(--border);

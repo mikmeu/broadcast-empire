@@ -1,0 +1,48 @@
+import type { ChainLink, ChainPoint } from '../sim/control';
+
+/** One tab of the Cables window (0.25.0, #630): the points and lines drawn in it, and how many cables are left to draw there. */
+export interface CableTab {
+  id: string;
+  label: string;
+  count: number;
+  points: ChainPoint[];
+  links: ChainLink[];
+}
+
+/** A group of tabs: Studios (one tab per studio), MCR and Distribution. */
+export interface CableTabGroup {
+  id: 'studios' | 'mcr' | 'distribution';
+  label: string;
+  count: number;
+  tabs: CableTab[];
+}
+
+const toMcr = (l: ChainLink) => l.to.startsWith('mcr:');
+/** A camera or microphone line: its debt is counted from what the studio is short of, not line by line. */
+const isSource = (l: ChainLink) => l.from.startsWith('camera:') || l.from.startsWith('mic:');
+
+function tabOf(id: string, label: string, links: ChainLink[], points: ChainPoint[], short = 0): CableTab {
+  const ids = new Set(links.flatMap((l) => [l.from, l.to]));
+  const count = links.filter((l) => l.due && !isSource(l)).length + short;
+  return { id, label, count, points: points.filter((p) => ids.has(p.id)), links };
+}
+
+/**
+ * Sorts the lines of the cable drawing into tabs: the lines of a studio that do not end at master control go to its own
+ * tab, every line into master control to MCR, and master control to the antenna and the dish to Distribution. Empty tabs
+ * are left out. The counts add up to `cableDebt().count`. `short` is what `cableDebt` says each studio is short of.
+ */
+export function cableTabs(chain: { points: ChainPoint[]; links: ChainLink[] }, short: ReadonlyMap<string, number>, nameOf: (roomId: string) => string): CableTabGroup[] {
+  const { points, links } = chain;
+  const owners = [...new Set(links.filter((l) => l.owner && !toMcr(l)).map((l) => l.owner!))];
+  const studios = owners.map((owner) => tabOf(owner, nameOf(owner), links.filter((l) => l.owner === owner && !toMcr(l)), points, short.get(owner) ?? 0));
+  const mcr = tabOf('mcr', 'MCR', links.filter(toMcr), points);
+  const distribution = tabOf('distribution', 'Distribution', links.filter((l) => l.owner === null), points);
+  // The antenna is there before any master control room; it shows alone.
+  distribution.points = points.filter((p) => p.kind === 'antenna' || p.kind === 'dish' || distribution.links.some((l) => l.from === p.id || l.to === p.id));
+  const groups: CableTabGroup[] = [];
+  if (studios.length > 0) groups.push({ id: 'studios', label: 'Studios', count: studios.reduce((n, t) => n + t.count, 0), tabs: studios });
+  if (mcr.links.length > 0) groups.push({ id: 'mcr', label: 'MCR', count: mcr.count, tabs: [mcr] });
+  if (distribution.points.length > 0) groups.push({ id: 'distribution', label: 'Distribution', count: distribution.count, tabs: [distribution] });
+  return groups;
+}
