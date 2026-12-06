@@ -5,7 +5,9 @@ import { CHARACTERS, characterFor } from './assets';
 import { toCalendarDate, toDay, daysInMonth } from '../sim/calendar';
 import { DAY, studioHours, busWalkFor, eventSeat, eventServer, receptionistName, tripsOf } from './day';
 import { DAY_BEATS, audienceBlocks, serviceOf, beatOfHour, hourOfBeat, peopleAt, showsInStudio, slotAt, whereabouts } from './layout';
-import { buildRoom, setRoomType, type ActionResult } from '../sim/actions';
+import { BRAINSTORM } from '../config/balance';
+import { buildRoom, callBrainstorm, setRoomType, type ActionResult } from '../sim/actions';
+import { channelMembers } from '../sim/teams';
 import { eventHosts } from '../sim/ownEvents';
 import { proposeRoom } from '../sim/rooms';
 import { unlockAll } from '../sim/unlocks';
@@ -495,5 +497,55 @@ describe('bars, food stalls and queues in the event hall (#538)', () => {
     expect(new Set(trips.map((t) => t.name))).toEqual(names);
     // None the day before the month of the event.
     expect(tripsOf({ ...s, day: s.day - 1 }, 0, audienceBlocks(s)).some((t) => t.id.startsWith(`server-${hall}-`))).toBe(false);
+  });
+});
+
+describe('a brainstorm in the meeting room (#601)', () => {
+  /** The station with a meeting room and a brainstorm that is on today for its first channel. */
+  function brainstorming() {
+    let s = unlockAll(station());
+    s = { ...s, floorsUnlocked: 2 };
+    const floor = [1, 2].find((f) => proposeRoom(s, f, 'meetingRoom'))!;
+    s = ok(buildRoom(s, { ...proposeRoom(s, floor, 'meetingRoom')!, type: 'meetingRoom' }));
+    const meeting = s.rooms.find((r) => r.type === 'meetingRoom')!;
+    s = place(s, meeting.roomId, 'meetingTable', 'meetingTable');
+    const channel = s.channels[0]!;
+    for (const id of channel.schedule) {
+      const show = s.shows.find((x) => x.id === id);
+      if (show) show.freshness = 0.5;
+    }
+    s = ok(callBrainstorm(s, channel.id));
+    return { s, channel, meeting: s.rooms.find((r) => r.roomId === meeting.roomId)! };
+  }
+  const at = (hour: number) => beatOfHour(hour);
+
+  it('has the consultant at the table and the crew in the room in the session, and nobody outside it', () => {
+    const { s, channel, meeting } = brainstorming();
+    expect(channelMembers(s, channel.id).length).toBeGreaterThan(0);
+    const during = peopleAt(s, at(11));
+    const consultant = [...during.values()].find((p) => p.id === `visitor-consultant-${channel.id}`)!;
+    expect(consultant).toMatchObject({ role: 'visitor', roomId: meeting.roomId, status: 'visiting' });
+    expect(whereabouts(s, consultant)).toMatch(/consultant of a brainstorm for /);
+    const crew = [...during.values()].filter((p) => p.status === 'meeting');
+    expect(crew.length).toBeGreaterThan(0);
+    for (const p of crew) {
+      expect(p.roomId).toBe(meeting.roomId);
+      expect(whereabouts(s, p)).toMatch(/^In a brainstorm for .*, in /);
+      expect(p.x !== consultant.x || p.z !== consultant.z).toBe(true);
+    }
+    // Nobody is seen in the room before or after the session, nor the day after the brainstorm.
+    const seen = (state: GameState, hour: number) => [...peopleAt(state, at(hour)).values()].some((p) => p.status === 'meeting' || p.id.startsWith('visitor-consultant-'));
+    expect(seen(s, 9)).toBe(false);
+    expect(seen(s, 15)).toBe(false);
+    expect(seen({ ...s, day: s.brainstorms[channel.id]!.until + 1 }, 11)).toBe(false);
+  });
+
+  it('brings the consultant by taxi and takes them home by taxi', () => {
+    const { s, channel } = brainstorming();
+    const trips = tripsOf(s, s.day).filter((t) => t.id === `visitor-consultant-${channel.id}`);
+    expect(trips.map((t) => [t.way, t.travel])).toEqual([['in', 'taxi'], ['out', 'taxi']]);
+    expect(trips[0]!.at).toBeLessThan(BRAINSTORM.from);
+    expect(trips[1]!.at).toBeGreaterThan(BRAINSTORM.to);
+    expect(tripsOf({ ...s, day: s.brainstorms[channel.id]!.until + 1 }, s.day + 9).some((t) => t.id.startsWith('visitor-consultant-'))).toBe(false);
   });
 });

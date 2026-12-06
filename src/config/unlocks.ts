@@ -34,7 +34,7 @@ export const UNLOCKS: Record<Feature, Unlock> = {
   content: { level: 4, milestone: 'tvLicense', name: 'The content market', opens: 'bought titles for television', window: 'broadcast:content' },
   events: { level: 5, name: 'Events of your own', plural: true, opens: 'planning concerts, galas and other events, and the prestige they earn', window: 'events' },
   sportsRights: { level: 5, name: 'Sports rights', plural: true, opens: 'bidding for sports rights and the rights to big events', window: 'broadcast:content' },
-  brainstorms: { level: 6, name: 'Brainstorms', plural: true, opens: 'a consultant-led brainstorm that makes every show of a channel fresh at once', window: 'broadcast:channels' },
+  brainstorms: { level: 6, name: 'Brainstorms', plural: true, opens: 'a consultant-led brainstorm, once a month, that makes every show of a channel fresh', window: 'broadcast:channels' },
   merchandise: { level: 9, name: 'Merchandise', opens: 'a gift shop, with stock of your own shows', window: 'sales' },
   weather: { level: 9, name: 'The weather studio', opens: 'a green screen studio and a meteorologist, who make the news next door draw more', window: 'staff' },
   helicopter: { level: 10, name: 'The traffic helicopter', opens: 'a traffic helicopter that flies over the town at rush hour', window: 'garage' },

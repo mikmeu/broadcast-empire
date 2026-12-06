@@ -644,6 +644,15 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       ...[[0.85, 0.75], [2.15, 1.25], [1.15, 1.25]].map(([x, z]): Part => ({ box: [0.22, 0.01, 0.3], tone: 'white', at: [x!, 0.76, z!] })),
       ...[[1.3, 0.85], [1.75, 1.15]].map(([x, z]): Part => ({ cylinder: [0.035, 0.1], tone: 'glass', at: [x!, 0.76, z!] })),
     ],
+    // The eight chairs (0.25.0, #601): those of a brainstorm sit here, the consultant on the first.
+    spots: [
+      ...[0.85, 1.5, 2.15].flatMap((x): Spot[] => [
+        { at: [x, 0.3], turn: 0, activity: 'sit', up: 0.1 },
+        { at: [x, 1.7], turn: 2, activity: 'sit', up: 0.1 },
+      ]),
+      { at: [0.18, 1], turn: 1, activity: 'sit', up: 0.1 },
+      { at: [2.82, 1], turn: 3, activity: 'sit', up: 0.1 },
+    ],
   },
   // A table with a wall of pigeonholes at the back, letters in most of them, a pile on the table and a
   // grey mail bag on the floor. The clerk stands in front, sorting.

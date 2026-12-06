@@ -16,7 +16,8 @@ import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
 import { shiftOf as vanShiftOf, vanCovers, vanCrews } from '../sim/newsVans';
 import { buildingOf, employeesWithDesk, isBroken } from '../sim/office';
-import { DELIVERY, isRecorded, type OwnEventKind } from '../config/balance';
+import { brainstormRoom } from '../sim/morale';
+import { BRAINSTORM, DELIVERY, isRecorded, type OwnEventKind } from '../config/balance';
 import { shootsTomorrow } from '../sim/recording';
 import { notWorking } from '../sim/teams';
 import { shops } from '../sim/merchandise';
@@ -376,6 +377,19 @@ export function guestStays(state: GameState, studioId: string): { show: Show; fr
 /** The id of the guest of the talk show in a studio: the same in the office and in the street. */
 export const guestId = (studioId: string) => `visitor-guest-${studioId}`;
 
+/** The id of the consultant of a channel's brainstorm (0.25.0, #601): the same in the office and in the street. */
+export const consultantId = (channelId: string) => `visitor-consultant-${channelId}`;
+
+/** The name of the consultant of a channel's brainstorm: made up, and the same for that channel and brainstorm. */
+export const consultantName = (channelId: string, from: number): string => madeUpName(`${channelId}:consultant:${from}`);
+
+/** The channels whose brainstorm sits in a meeting room today, with the hours of the session: the consultant is there from a little before it until a little after. */
+export function consultantStays(state: GameState): { channelId: Id; name: string; from: number; to: number }[] {
+  return state.channels
+    .filter((c) => brainstormRoom(state, c.id))
+    .map((c) => ({ channelId: c.id, name: consultantName(c.id, state.brainstorms[c.id]!.from), from: BRAINSTORM.from - DAY.guestBefore, to: BRAINSTORM.to + DAY.guestAfter }));
+}
+
 /**
  * Everyone's journeys of a day: staff coming in and going home, the audiences
  * of the shows, and the guests of the talk shows, who come and go by taxi.
@@ -441,6 +455,12 @@ export function tripsOf(state: GameState, day: number, audiences: { studioId: st
       if (from > OFFICE_DAY.from + 0.5) trips.push({ key: `${day}:${id}:${from}:in`, id, name, way: 'in', travel: 'taxi', at: from });
       if (to + DAY.wayOut < OFFICE_DAY.to) trips.push({ key: `${day}:${id}:${from}:out`, id, name, way: 'out', travel: 'taxi', at: to + DAY.wayOut });
     }
+  }
+  // The consultant of a brainstorm comes by taxi and goes home by taxi, like the guest of a talk show (#601).
+  for (const { channelId, name, from, to } of consultantStays(state)) {
+    const id = consultantId(channelId);
+    trips.push({ key: `${day}:${id}:in`, id, name, way: 'in', travel: 'taxi', at: from });
+    if (to + DAY.wayOut < OFFICE_DAY.to) trips.push({ key: `${day}:${id}:out`, id, name, way: 'out', travel: 'taxi', at: to + DAY.wayOut });
   }
   return trips.sort((a, b) => a.at - b.at);
 }

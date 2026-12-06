@@ -5,7 +5,7 @@
 // broadcast.ts import this file), and they are called only inside functions.
 
 import { MEETINGS } from '../config/balance';
-import { employeesWithDesk } from './office';
+import { employeesWithDesk, isFurnished } from './office';
 import type { Department, Employee, GameState, Id, Meeting, Role, TeamId } from './state';
 
 export interface Team {
@@ -134,9 +134,19 @@ export const departmentMembers = (state: GameState, team: TeamId): Employee[] =>
 
 // --- Meetings ---
 
+/** Whether a channel's brainstorm (0.25.0, #601) is on its days today, whether or not there is a room for it. */
+export const brainstormRuns = (state: Pick<GameState, 'brainstorms' | 'day'>, channelId: Id): boolean => {
+  const b = state.brainstorms[channelId];
+  return !!b && !b.done && state.day >= b.from && state.day <= b.until;
+};
+
+/** Whether a channel's brainstorm sits in a meeting room today: one of its days, and a meeting room to sit in (a day without one is skipped). */
+export const brainstormOn = (state: GameState, channelId: Id): boolean =>
+  brainstormRuns(state, channelId) && state.rooms.some((r) => r.type === 'meetingRoom' && isFurnished(r));
+
 /** Whether any channel's production team sits in a meeting today. */
 const channelMeetingToday = (state: GameState) =>
-  Object.values(state.channelMeetings).some((m) => m?.on === state.day) || Object.values(state.brainstorms).some((day) => day === state.day);
+  Object.values(state.channelMeetings).some((m) => m?.on === state.day) || Object.keys(state.brainstorms).some((id) => brainstormOn(state, id));
 
 /** The meeting someone sits in: their channel's, or their team's. */
 function meetingOf(state: GameState, employee: Pick<Employee, 'id' | 'role'>, team: TeamId): Meeting | undefined {
@@ -151,9 +161,9 @@ export function inMeeting(state: GameState, employee: Pick<Employee, 'id' | 'rol
   // Most days nobody meets: then there is no need to ask who meets with whom.
   if (state.meetings[team]?.on !== state.day && !(team === 'production' && channelMeetingToday(state))) return false;
   if (meetingOf(state, employee, team)?.on === state.day) return true;
-  // A brainstorm (0.21.0, #252) keeps a channel's production team from its work for half a day too.
+  // A brainstorm (0.21.0, #252) keeps a channel's production team from its work for half a day too, on each of its days (0.25.0).
   const channel = team === 'production' ? crewOf(state, employee) : null;
-  return channel !== null && state.brainstorms[channel] === state.day;
+  return channel !== null && brainstormOn(state, channel);
 }
 
 /** What someone gets done today against a normal day: less on the day of their meeting. */

@@ -1,17 +1,18 @@
 // Where everyone is in the 3D office. Pure: it only reads the game state and
 // the asset registry, so the view just draws what this returns.
 
-import { EVENT_NEEDS, MERCH, isRecorded } from '../config/balance';
+import { BRAINSTORM, EVENT_NEEDS, MERCH, isRecorded } from '../config/balance';
 import { onTill } from '../sim/staff';
 import { furnitureSpec, AUDIENCE_PER_SEATING, BUILDINGS, CORE, FLOOR, RECEPTION, ROOM_TYPE_NAMES, coreFrame, coreOf, inText, largestPart, partsOf, serviceRoomsOf, type Building, type FurnitureType, type RoomLayout, type RoomShape } from '../config/office';
 import { OFFICE_DAY, SLOTS, SLOT_HOURS } from '../config/world';
-import { CEO_ID, CEO_SHIFT, DAY, studioHours, studioSlots, atWork, audienceName, busWalkFor, castName, ceoOf, chance, contestantName, doorTime, eventAudience, eventPhase, eventPlays, eventSeat, eventServer, SERVED, serverName, guestId, guestName, guestStays, mealPlan, receptionistName, shiftOf, travelFor, travelOf, type Meal, type Shift, type Travel } from './day';
+import { CEO_ID, CEO_SHIFT, DAY, studioHours, studioSlots, atWork, audienceName, busWalkFor, castName, ceoOf, chance, contestantName, doorTime, eventAudience, eventPhase, eventPlays, eventSeat, eventServer, SERVED, serverName, consultantId, consultantStays, guestId, guestName, guestStays, mealPlan, receptionistName, shiftOf, travelFor, travelOf, type Meal, type Shift, type Travel } from './day';
 import { formatDate, formatHour, hourAt, monthNumber } from '../sim/calendar';
 import { SUPPORT_ROLES, buildingOf, doorways, tvControlRooms, borrowedDesks, deskOf, deskRoomOf, employeesWithDesk, findRoom, floorPlan, footprint, inOrder, isBroken, isFurnished, isManager, needsDesk, roomName, type BorrowedDesk } from '../sim/office';
 import { presenterOf } from '../sim/backup';
 import { onJury } from '../sim/broadcast';
 import { eventAt } from '../sim/ownEvents';
-import { isAway, notWorking, onStrike, teamOf } from '../sim/teams';
+import { brainstormRoom } from '../sim/morale';
+import { crewOf, isAway, notWorking, onStrike, teamOf } from '../sim/teams';
 import type { Employee, Furniture, GameState, Id, RentedRoom, Role, Show } from '../sim/state';
 import { furnitureAsset, hasUsedBy, partsForTier, type Activity, type Part, type Spot } from './assets';
 import { getGenre, hasHost } from '../config/genres';
@@ -19,7 +20,7 @@ import { getGenre, hasHost } from '../config/genres';
 export { CEO_ID, castName } from './day';
 
 /** What someone is doing where they are; see `whereabouts`. */
-export type Status = 'post' | 'onAir' | 'offAir' | 'lunch' | 'away' | 'waiting' | 'visiting' | 'leaving' | 'passing';
+export type Status = 'post' | 'onAir' | 'offAir' | 'lunch' | 'away' | 'waiting' | 'visiting' | 'leaving' | 'passing' | 'meeting';
 
 /** Someone on a floor: where they are (in floor tiles), which way they face and what they are doing. */
 export interface Person {
@@ -38,7 +39,7 @@ export interface Person {
   /** The room they are in, or null in the corridor. */
   roomId: string | null;
   status: Status;
-  /** The show they are presenting right now, or working the controls for, if it is on the air; or the event, if `event` is set. */
+  /** The show they are presenting right now, or working the controls for, if it is on the air; or the event, if `event` is set; or the channel whose brainstorm they sit in, with the status `meeting`. */
   show?: string;
   /** `show` is an event of your own hall (0.24.0, #537): the host on its stage, the technician at its desk, a visitor in its audience. */
   event?: boolean;
@@ -247,6 +248,17 @@ const shoot = (show: Show): { shooting?: true } => (isRecorded(show.genre) ? { s
 
 type Place = Pick<Person, 'x' | 'z' | 'y' | 'turn' | 'activity' | 'roomId' | 'status' | 'floor' | 'show' | 'event' | 'shooting' | 'stand'>;
 
+/** The chairs at the meeting tables of the room a channel's brainstorm sits in today (#601), in the order of the tables; none if it is not on. */
+function brainstormChairsOf(state: GameState, channelId: Id): Place[] {
+  const room = brainstormRoom(state, channelId);
+  const name = state.channels.find((c) => c.id === channelId)?.name;
+  if (!room) return [];
+  return room.furniture
+    .filter((f) => f.type === 'meetingTable')
+    .flatMap((item) => spotsOn(room, item))
+    .map((spot): Place => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'meeting', show: name }));
+}
+
 /** How long someone who leaves a floor is still seen on their way to the lift or the door, in beats. */
 const LEAVING_BEATS = 4;
 /** How long someone who works on a higher floor is seen crossing the ground floor on their way in or out, in beats. */
@@ -452,6 +464,24 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
     return restFor(room.floor) ?? wait(room.floor, 'offAir');
   };
 
+  /** The chairs of the meeting room a channel's brainstorm sits in during its session, the first the consultant's (#601); empty outside the session and on a day it is not on. */
+  const brainstormChairs = new Map<Id, Place[]>();
+  const brainstormSeated = new Map<Id, number>();
+  const chairsOfBrainstorm = (channelId: Id): Place[] => {
+    if (!routine || hour < BRAINSTORM.from || hour >= BRAINSTORM.to) return [];
+    if (!brainstormChairs.has(channelId)) brainstormChairs.set(channelId, brainstormChairsOf(state, channelId));
+    return brainstormChairs.get(channelId)!;
+  };
+  /** A chair in the brainstorm of the channel someone crews for, if one is on now and has a chair free. */
+  const toBrainstorm = (e: Employee): Place | null => {
+    const channelId = crewOf(state, e);
+    if (!channelId) return null;
+    const chair = chairsOfBrainstorm(channelId)[1 + (brainstormSeated.get(channelId) ?? 0)];
+    if (!chair) return null;
+    brainstormSeated.set(channelId, (brainstormSeated.get(channelId) ?? 0) + 1);
+    return chair;
+  };
+
   /** Where an employee is, before anyone leaves for a moment. */
   const placeOf =(e: Employee): Place => {
     if (needsDesk(e.role)) {
@@ -459,6 +489,8 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
       const controlRoom = controls && rooms.get(controls.desk.roomId);
       const atDesk = controls && controlRoom && spotOn(controlRoom, controls.desk.item, 0);
       if (controls && atDesk) return { ...atDesk, roomId: controlRoom.roomId, floor: controlRoom.floor, status: 'onAir', show: controls.show.name, ...shoot(controls.show) };
+      const brainstorming = toBrainstorm(e);
+      if (brainstorming) return brainstorming;
       const meal = eating.get(e.id);
       if (meal) return meal;
       const seat = seats.get(e.id);
@@ -522,7 +554,7 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
     const base = { id: e.id, name: e.away?.temp ? e.away.temp.name : e.name, role: e.role };
     // Once a day, at a moment of their own, everyone who is not on the air or at the table is gone for a moment.
     const start = shift ? breakOf(e.id, shift, day) : Infinity;
-    const gone = place.status !== 'onAir' && place.status !== 'lunch' && hour >= start && hour < start + ROUTINE.awayBeats / ROUTINE.beatsPerHour;
+    const gone = place.status !== 'onAir' && place.status !== 'lunch' && place.status !== 'meeting' && hour >= start && hour < start + ROUTINE.awayBeats / ROUTINE.beatsPerHour;
     people.set(e.id, gone ? { ...base, ...away(place.floor) } : { ...base, ...place });
   }
   if (!routine || atWork(CEO_SHIFT, travelOf(ceoOf(state), day), hour, busWalk)) people.set(CEO_ID, ceo(state));
@@ -714,6 +746,13 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
     if (free) guests.push(visitor(guestId(studioId), guestName(stay.show.id), { ...free, roomId: studioId, floor: room.floor, status: 'visiting', show: stay.show.name }));
   }
 
+  // The consultant of a brainstorm takes the first chair at the meeting table, from before the session until after it (#601).
+  for (const { channelId, name, from, to } of consultantStays(state)) {
+    if (hour < from || hour >= to) continue;
+    const chair = brainstormChairsOf(state, channelId)[0];
+    if (chair) guests.push(visitor(consultantId(channelId), name, { ...chair, status: 'visiting' }));
+  }
+
   // The cast of a show that has no host, on its set while it is on, and one of them in the confession booth (0.14.0).
   for (const show of live.filter((s) => !hasHost(getGenre(s.genre)))) {
     const room = findRoom(state, show.studioId!);
@@ -891,6 +930,8 @@ export function whereabouts(state: GameState, person: Person): string {
   if (person.role === 'visitor' && person.id.startsWith('visitor-audience-') && person.stand) return `Queuing at the ${person.stand === 'bar' ? 'bar' : 'food stall'} in ${room}, in a break from “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-audience-')) return person.status === 'away' ? `Taking a break from “${person.show}”.` : person.shooting ? `In the audience of a recording of “${person.show}”.` : `In the audience of “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-shopper-')) return `Looking at the shelves in ${room}.`;
+  if (person.role === 'visitor' && person.id.startsWith('visitor-consultant-')) return `The consultant of a brainstorm for ${person.show}, in ${room}.`;
+  if (person.status === 'meeting') return `In a brainstorm for ${person.show}, in ${room}.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-guest-')) return `A guest on “${person.show}”, in ${room}.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-contestant-')) return `A contestant on “${person.show}”, in ${room}.`;
   if (person.role === 'visitor') return person.show ? `Here for “${person.show}”.` : 'The receptionist, at the reception desk.';

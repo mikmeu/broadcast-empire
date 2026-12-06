@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 123;
+export const SAVE_VERSION = 124;
 
 export interface SaveFile {
   version: number;
@@ -1385,6 +1385,14 @@ const MIGRATIONS: Record<number, Migration> = {
     if (levelOf(s.xp ?? 0) >= UNLOCKS.facilityManager.level && !s.unlocked.includes('facilityManager')) s.unlocked.push('facilityManager');
     if (s.unlocked.includes('facilityManager') && (s.employees ?? []).length >= BARE.from) {
       addMessage(s, 'info', 'The Office window’s desks, upkeep and recommendations now come from a head of Facilities. Hire one from the Staff window, and give them a desk in a management office, and they are back. They also write to you on the 1st of each month about what the office needs.', undefined, undefined, 'penny');
+    }
+    return s;
+  },
+  // Brainstorms take days (0.25.0, #601): the day of a channel's last brainstorm becomes a finished one that ran on that day alone, so the month still counts from it.
+  123: (old) => {
+    const s = structuredClone(old) as any;
+    for (const [id, day] of Object.entries(s.brainstorms ?? {})) {
+      if (typeof day === 'number') s.brainstorms[id] = { from: day, until: day, shows: [], done: true };
     }
     return s;
   },
