@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 126;
+export const SAVE_VERSION = 127;
 
 export interface SaveFile {
   version: number;
@@ -1416,9 +1416,11 @@ const MIGRATIONS: Record<number, Migration> = {
     }
     return s as unknown as Record<string, unknown>;
   },
+  // Meetings are seen in the meeting room (0.25.0, #638): a meeting remembers the room it sat in. One held before has none, and the office puts it in the next free room.
+  125: (old) => structuredClone(old) as Record<string, unknown>,
   // Ceiling microphones and speakers (0.25.0, #625): every TV studio needs ceiling microphones, cabled to the audio mixer of its control room, and a game that has
   // a studio gets the usual time to fit them. A review of an event that was held has no speakers to count: its score stays as it was.
-  125: (old) => {
+  126: (old) => {
     const s = structuredClone(old) as unknown as GameState;
     s.grace ??= {};
     const studios = (s.rooms ?? []).filter((r) => isTvStudio(r.type));

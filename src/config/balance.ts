@@ -1290,9 +1290,10 @@ export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance:
  * `morale` for `lasts` days, in part when the room has fewer seats than the
  * team has people (see SEATS_PER_MEETING_TABLE); while it sits, the team gets
  * `workOnTheDay` of its work done that day. A team meets once every `every`
- * days at most, and a meeting room holds one meeting a day.
+ * days at most, and a meeting room holds one meeting a day. In the office the
+ * team is seen at the table from `from` to `to` o'clock (#638).
  */
-export const MEETINGS = { morale: 8, lasts: 30, every: 30, workOnTheDay: 0.5 };
+export const MEETINGS = { morale: 8, lasts: 30, every: 30, workOnTheDay: 0.5, from: 14, to: 16 };
 
 /**
  * Strikes (0.15.0). A team whose average morale stays under `below` for

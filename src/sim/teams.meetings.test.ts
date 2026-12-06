@@ -174,7 +174,7 @@ describe('version 0.17.0', () => {
       const lift = channelMeetingLiftToday(s, channel);
       expect(lift).toBeGreaterThan(0);
       const met = ok(callChannelMeeting(s, channel));
-      expect(met.channelMeetings[channel]).toEqual({ on: s.day, lift, monthly: false, minutes: true });
+      expect(met.channelMeetings[channel]).toEqual({ on: s.day, lift, monthly: false, minutes: true, room: expect.any(String) });
       expect(met.meetings.production).toBeUndefined();
       expect(crew).toBe(channelMembers(met, channel).length);
       const producer = channelMembers(met, channel).find((e) => e.role === 'production')!;
@@ -309,7 +309,7 @@ describe('version 0.15.0', () => {
       const met = ok(callMeeting(s, 'production'));
       const people = teamMembers(met, 'production').length;
       const lift = Math.round(MEETINGS.morale * Math.min(1, SEATS_PER_MEETING_TABLE / people) * 10) / 10;
-      expect(met.meetings.production).toEqual({ on: s.day, lift, monthly: false, minutes: true });
+      expect(met.meetings.production).toEqual({ on: s.day, lift, monthly: false, minutes: true, room: expect.any(String) });
       const producer = met.employees.find((e) => e.role === 'production')!;
       const salesperson = met.employees.find((e) => e.role === 'sales');
       const desked = employeesWithDesk(met);

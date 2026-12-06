@@ -124,6 +124,8 @@ export interface Meeting {
   monthly: boolean;
   /** Its leader sends you the minutes after each meeting (0.20.0, #151). */
   minutes: boolean;
+  /** The meeting room the last meeting sat in (0.25.0, #638): the office shows the team there on the day. Missing in a meeting held before. */
+  room?: Id;
 }
 
 /** A team whose morale is too low (0.15.0; see STRIKES in balance.ts). */

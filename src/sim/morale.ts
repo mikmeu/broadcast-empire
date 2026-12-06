@@ -85,7 +85,7 @@ export function holdMeeting(draft: GameState, team: TeamId): void {
   const lift = meetingLiftToday(draft, team);
   const previous = draft.meetings[team];
   const facts = minutesFacts(draft, { team }, TEAMS[team].inText, meetingLeader(draft, team), departmentMembers(draft, team), previous?.monthly ?? false);
-  draft.meetings[team] = { on: draft.day, lift, monthly: previous?.monthly ?? false, minutes: previous?.minutes ?? true };
+  draft.meetings[team] = { on: draft.day, lift, monthly: previous?.monthly ?? false, minutes: previous?.minutes ?? true, room: meetingRooms(draft)[heldToday(draft)]?.roomId };
   if (facts && draft.meetings[team]!.minutes) sendMinutes(draft, facts, TEAMS[team].ledBy!);
 }
 
@@ -138,7 +138,7 @@ export function holdChannelMeeting(draft: GameState, channelId: Id): void {
   const previous = draft.channelMeetings[channelId];
   const channel = draft.channels.find((c) => c.id === channelId);
   const facts = channel && minutesFacts(draft, { channelId }, channelTeamText(channel), channelMeetingLeader(draft, channelId), channelMembers(draft, channelId), previous?.monthly ?? false);
-  draft.channelMeetings[channelId] = { on: draft.day, lift, monthly: previous?.monthly ?? false, minutes: previous?.minutes ?? true };
+  draft.channelMeetings[channelId] = { on: draft.day, lift, monthly: previous?.monthly ?? false, minutes: previous?.minutes ?? true, room: meetingRooms(draft)[heldToday(draft)]?.roomId };
   if (facts && draft.channelMeetings[channelId]!.minutes) sendMinutes(draft, facts, fromChannel(channelId));
 }
 
@@ -201,16 +201,41 @@ export function holdBrainstorm(draft: GameState, channelId: Id): void {
   addMessage(draft, 'info', `A consultant starts a brainstorm for ${channel.name}: ${days === 1 ? 'one day' : `${days} days`} in a meeting room, until ${formatDate(draft.day + days - 1)}.`);
 }
 
-/**
- * The meeting room a channel's brainstorm sits in today: the next one `heldToday` hands out, so after the meetings of the day, and in the order of the channels.
- * Undefined when the brainstorm is not on, or when every room is taken (it skips the day).
- */
-export function brainstormRoom(state: GameState, channelId: Id): RentedRoom | undefined {
-  if (!brainstormOn(state, channelId)) return undefined;
-  const meetings = TEAM_IDS.filter((id) => state.meetings[id]?.on === state.day).length + Object.values(state.channelMeetings).filter((m) => m?.on === state.day).length;
-  const before = state.channels.filter((c) => brainstormRuns(state, c.id)).findIndex((c) => c.id === channelId);
-  return meetingRooms(state)[meetings + before];
+/** A meeting or brainstorm held today, and the meeting room it sits in (undefined when every room is taken: a brainstorm skips the day). */
+export interface MeetingToday {
+  kind: 'team' | 'channel' | 'brainstorm';
+  /** The team, or the channel. */
+  id: Id;
+  room: RentedRoom | undefined;
 }
+
+/**
+ * Every meeting and brainstorm of today with its room (#638): the teams first, then the channels, then the brainstorms. A meeting sits in the room it was held in;
+ * one held before rooms were remembered, and every brainstorm, takes the next room no other has today.
+ */
+export function meetingRoomsToday(state: GameState): MeetingToday[] {
+  const rooms = meetingRooms(state);
+  const held: Omit<MeetingToday, 'room'>[] = [
+    ...TEAM_IDS.filter((id) => state.meetings[id]?.on === state.day).map((id) => ({ kind: 'team' as const, id })),
+    ...state.channels.filter((c) => state.channelMeetings[c.id]?.on === state.day).map((c) => ({ kind: 'channel' as const, id: c.id })),
+  ];
+  const remembered = (m: Omit<MeetingToday, 'room'>) => (m.kind === 'team' ? state.meetings[m.id as TeamId] : state.channelMeetings[m.id])?.room;
+  const taken = new Set(held.map(remembered).filter((id): id is Id => rooms.some((r) => r.roomId === id)));
+  const free = () => rooms.find((r) => !taken.has(r.roomId));
+  const placed = (m: Omit<MeetingToday, 'room'>): MeetingToday => {
+    const room = rooms.find((r) => r.roomId === remembered(m)) ?? free();
+    if (room) taken.add(room.roomId);
+    return { ...m, room };
+  };
+  const brainstorms = state.channels.filter((c) => brainstormOn(state, c.id)).map((c) => ({ kind: 'brainstorm' as const, id: c.id }));
+  return [...held, ...brainstorms].map(placed);
+}
+
+/** The meeting room a team's meeting, a channel's meeting or a channel's brainstorm sits in today, or undefined when it is not held or has no room. */
+export const meetingRoomOf = (state: GameState, kind: MeetingToday['kind'], id: Id): RentedRoom | undefined => meetingRoomsToday(state).find((m) => m.kind === kind && m.id === id)?.room;
+
+/** The meeting room a channel's brainstorm sits in today. Undefined when the brainstorm is not on, or when every room is taken (it skips the day). */
+export const brainstormRoom = (state: GameState, channelId: Id): RentedRoom | undefined => meetingRoomOf(state, 'brainstorm', channelId);
 
 /** The day after a brainstorm's last: the shows it covers that are still on the channel are fresh again. */
 export function endBrainstorms(draft: GameState): void {

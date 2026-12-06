@@ -1126,7 +1126,7 @@ describe('saves from before pieces hung on walls (#623)', () => {
   });
 });
 
-// Version 125 (0.25.0, #625).
+// Version 126 (0.25.0, #625).
 describe('saves from before ceiling microphones and speakers (#625)', () => {
   const base = () => {
     const s = structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
@@ -1142,7 +1142,7 @@ describe('saves from before ceiling microphones and speakers (#625)', () => {
   it('give a game with a TV studio the usual time to fit microphones, and one warning', () => {
     const s = base();
     studio(s, 'tvNewsStudio');
-    const loaded = fromSaveFile({ version: 125, savedAt: 1, state: structuredClone(s) as never });
+    const loaded = fromSaveFile({ version: 126, savedAt: 1, state: structuredClone(s) as never });
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.grace.ceilingMics).toBe(s.day + GRACE.days);
     expect(loaded.state.messages.filter((m) => /ceiling microphone/.test(m.text))).toHaveLength(1);
@@ -1151,11 +1151,11 @@ describe('saves from before ceiling microphones and speakers (#625)', () => {
   it('give the event hall the same time', () => {
     const s = base();
     studio(s, 'eventHall');
-    expect(fromSaveFile({ version: 125, savedAt: 1, state: structuredClone(s) as never }).state.grace.ceilingMics).toBe(s.day + GRACE.days);
+    expect(fromSaveFile({ version: 126, savedAt: 1, state: structuredClone(s) as never }).state.grace.ceilingMics).toBe(s.day + GRACE.days);
   });
 
   it('say nothing to a game without a TV studio', () => {
-    const loaded = fromSaveFile({ version: 125, savedAt: 1, state: structuredClone(base()) as never });
+    const loaded = fromSaveFile({ version: 126, savedAt: 1, state: structuredClone(base()) as never });
     expect(loaded.state.grace.ceilingMics).toBeUndefined();
     expect(loaded.state.messages.filter((m) => /ceiling microphone/.test(m.text))).toHaveLength(0);
   });
@@ -1163,8 +1163,19 @@ describe('saves from before ceiling microphones and speakers (#625)', () => {
   it('give the reviews of events already held no speakers to count, and keep their score', () => {
     const s = base() as unknown as Record<string, any>;
     s.ownEvents = [{ id: 'e1', review: { score: 0.6, needs: { bars: { have: 1, need: 2 }, stalls: { have: 1, need: 1 }, toilets: { have: 2, need: 2 } } } }, { id: 'e2', review: null }];
-    const loaded = fromSaveFile({ version: 125, savedAt: 1, state: s as never });
+    const loaded = fromSaveFile({ version: 126, savedAt: 1, state: s as never });
     expect(loaded.state.ownEvents[0]!.review).toMatchObject({ score: 0.6, needs: { speakers: { have: 0, need: 0 } } });
     expect(loaded.state.ownEvents[1]!.review).toBeNull();
+  });
+});
+
+// Version 125 (0.25.0, #638).
+describe('saves from before meetings were seen in the meeting room (#638)', () => {
+  it('load with a meeting that has no room yet', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    s.meetings = { sales: { on: 2, lift: 8, monthly: false, minutes: true } };
+    const loaded = fromSaveFile({ version: 125, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.meetings.sales).toEqual({ on: 2, lift: 8, monthly: false, minutes: true });
   });
 });
