@@ -548,7 +548,7 @@ describe('security cameras on the cables (#633)', () => {
   it('gives the reasons a camera or a board can not go somewhere', () => {
     const s = game([security(), hall('near', 10), board('sw', 8), room('ctl', 'controlRoom', 1, 20, 0, 3, 5, controlKit)]);
     expect(cableCheck(s, cam(s, 'near'), 'antenna')).toEqual({ ok: false, error: 'A security camera goes to the security room, or to a switch board.' });
-    expect(cableCheck(s, 'board:sw', 'antenna')).toEqual({ ok: false, error: 'A switch board takes one line on to master control, and one to the security room.' });
+    expect(cableCheck(s, 'board:sw', 'antenna')).toEqual({ ok: false, error: 'A switch board takes one line on to master control, one to the security room and one to a server.' });
   });
 
   it('shows the wired cameras as cables in the office', () => {

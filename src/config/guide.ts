@@ -502,6 +502,14 @@ export const HINTS: readonly Line[] = [
     say: 'That studio is too far from any switch board. Fifteen tiles, same floor: beyond that the signal arrives as a rumour. Build a switch room nearer.',
   },
   {
+    id: 'servers',
+    wiki: 'headquarters',
+    speaker: 'penny',
+    when: 'The first time a channel or a PC is without a server, once the time to put servers in is over (0.25.0, #634).',
+    title: 'No server',
+    say: 'A channel needs a server now, and fifteen PCs can share one. A rack in the library, a cable to master control. Computers: they never just work.',
+  },
+  {
     id: 'audiences',
     wiki: 'market-leader',
     speaker: 'penny',

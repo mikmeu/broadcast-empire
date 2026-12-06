@@ -17,6 +17,21 @@ function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
           <path d="M3 4 H5.5 M11 4 H13.5 M3 11 H5.5 M11 11 H13.5" strokeWidth={2} />
         </g>
       );
+    case 'server':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <rect x={2} y={0} width={13} height={14} />
+          <path d="M2 4.5 H15 M2 9 H15" />
+          <path d="M4.5 2.3 H7 M4.5 6.8 H7 M4.5 11.3 H7" strokeWidth={2} />
+        </g>
+      );
+    case 'pc':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <rect x={1} y={1} width={15} height={10} />
+          <path d="M8.5 11 V14 M4.5 14 H12.5" />
+        </g>
+      );
     case 'seccam':
       return (
         <g transform={`translate(${x} ${y})`} {...line}>

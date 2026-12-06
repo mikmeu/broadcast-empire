@@ -10,7 +10,7 @@ import { DAYS_PER_YEAR, START_YEAR, STREAMING } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { toCalendarDate } from './calendar';
 import { titleQuality } from './content';
-import { isBroken } from './office';
+import { streamingRacks } from './servers';
 import { addHeadline, addMessage, type GameState, type Id, type Title } from './state';
 import { countryPopulation } from './world';
 
@@ -59,9 +59,8 @@ export const serverRacks = (state: GameState) => state.rooms.filter((r) => r.typ
 
 /** How many subscribers the racks can serve. */
 export const streamingCapacity = (state: GameState) =>
-  serverRacks(state)
-    .filter((f) => !isBroken(f))
-    .reduce((sum, f) => sum + (STREAMING.subscribersPerRack[Math.min(f.tier, STREAMING.subscribersPerRack.length) - 1] ?? 0), 0);
+  // From the PC era a rack serves subscribers only when it is wired to master control (0.25.0, #634).
+  streamingRacks(state).reduce((sum, f) => sum + (STREAMING.subscribersPerRack[Math.min(f.tier, STREAMING.subscribersPerRack.length) - 1] ?? 0), 0);
 
 // --- What it is worth ---
 

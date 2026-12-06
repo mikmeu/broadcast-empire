@@ -299,3 +299,24 @@ describe('switch boards wear (#632)', () => {
     expect(next.messages.some((m) => m.text.includes('The switch board in Switch room has broken down') && m.text.includes('off the air'))).toBe(true);
   });
 });
+
+describe('server racks wear (#634)', () => {
+  const withRack = (condition: number): GameState => {
+    const s = station();
+    s.rooms.push({ roomId: 'LIB', name: 'Library', type: 'library', floor: 1, x: 90, y: 90, w: 4, h: 5, door: { x: 90, z: 90 }, furniture: [{ id: 'rack-1', type: 'serverRack', x: 0, y: 0, turn: 0, tier: 1, condition, boughtOn: 0 }], cleanliness: 100, issue: null });
+    return s;
+  };
+  const rack = (s: GameState) => room(s, 'LIB').furniture[0]!;
+
+  it('a rack at 30 or less is repaired before a more worn piece', () => {
+    const s = withRack(WEAR.boardFirstBelow);
+    room(s, OFFICE).furniture.filter((f) => f.type === 'workstation').forEach((f) => { f.condition = 5; });
+    add(s, 'technician', 0);
+    expect(rack(tick(s)).condition).toBeGreaterThan(WEAR.boardFirstBelow);
+  });
+
+  it('the breakdown message of a rack says the channel is off the air', () => {
+    const next = tick(withRack(0.1));
+    expect(next.messages.some((m) => m.text.includes('The server rack in Library has broken down') && m.text.includes('off the air'))).toBe(true);
+  });
+});

@@ -458,7 +458,8 @@ function clean(draft: GameState): void {
   });
 }
 
-const isUrgentBoard = (item: Furniture) => item.type === 'switchBoard' && item.condition <= WEAR.boardFirstBelow;
+/** A switch board or a server rack that is nearly gone (0.25.0, #632, #634): a board takes a floor off the air, a rack a channel. */
+const isUrgentBoard = (item: Furniture) => (item.type === 'switchBoard' || item.type === 'serverRack') && item.condition <= WEAR.boardFirstBelow;
 
 function repair(draft: GameState): void {
   const worn = wearingItems(draft)
@@ -530,6 +531,10 @@ export function runUpkeep(draft: GameState, rng: Rng, desked: Desks): void {
     if (broken.length === 0) continue;
     if (room.type === 'switchRoom') {
       addMessage(draft, 'danger', `The switch board in ${room.name} has broken down. The studios wired to it are off the air until ${aTechnician(draft)} repairs it.`, undefined, undefined, 'technician');
+      continue;
+    }
+    if (room.type === 'library' && broken.some((w) => w.item.type === 'serverRack')) {
+      addMessage(draft, 'danger', `The server rack in ${room.name} has broken down. The channel it carried is off the air, and the PCs on it work like typewriters, until ${aTechnician(draft)} repairs it.`, undefined, undefined, 'technician');
       continue;
     }
     const what = broken.length === 1 ? 'An item has' : `${broken.length} items have`;

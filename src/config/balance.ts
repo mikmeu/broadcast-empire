@@ -1299,6 +1299,14 @@ export const POST = { staffEach: 40, morale: 4, fameGrowth: 1.5 };
 export const SWITCH_BOARD = { reach: 15 };
 
 /**
+ * Servers (0.25.0, #634). From the PC era (the research Personal computer, plus the usual grace) every licensed channel
+ * needs a server rack in a library with a line to master control, one channel to each. A rack also serves up to
+ * `pcsPerRack` PCs (workstations and writer's places of tier 3 or more), wired to it within `SWITCH_BOARD.reach` or through
+ * a switch board. A PC with no server works like one of tier `unservedTier`.
+ */
+export const SERVERS = { pcsPerRack: 15, channelsPerRack: 1, unservedTier: 2 };
+
+/**
  * Fans (0.18.0). A host of fame `minFame` or more is a target. A guard at a
  * security desk looks after `hostsEach` targets (× SUPPORT), the most famous
  * first. A target nobody looks after has `penalty` less morale to aim for, and

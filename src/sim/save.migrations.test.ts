@@ -1228,6 +1228,34 @@ describe('saves from before security cameras (#627)', () => {
   });
 });
 
+// Version 132 (0.25.0, #634).
+describe('saves from before servers (#634)', () => {
+  const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+
+  it('give a game that has Personal computer the usual time to put in servers, and one warning', () => {
+    const s = base();
+    s.techs.push('personalComputer');
+    const loaded = fromSaveFile({ version: 132, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.servers).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /needs a server/.test(m.text))).toHaveLength(1);
+  });
+
+  it('leave a game whose server time is already running as it was', () => {
+    const s = base();
+    s.techs.push('personalComputer');
+    s.grace = { servers: s.day + 20 };
+    const loaded = fromSaveFile({ version: 132, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.state.grace.servers).toBe(s.day + 20);
+    expect(loaded.state.messages.filter((m) => /needs a server/.test(m.text))).toHaveLength(0);
+  });
+
+  it('say nothing to a game without Personal computer', () => {
+    const loaded = fromSaveFile({ version: 132, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.servers).toBeUndefined();
+  });
+});
+
 // Version 131 (0.25.0, #633).
 describe('saves from before wired cameras and walls of monitors (#633)', () => {
   const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
