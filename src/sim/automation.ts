@@ -1,6 +1,6 @@
 // What the managers do by themselves (0.24.0, #511). A Sales, Marketing or HR manager who is hired, has a desk and is good enough
-// takes work off your hands: the Sales manager buys merchandise again and signs sponsors, the Marketing manager starts campaigns
-// again (see runCampaigns in marketing.ts), the HR manager takes on temps. The levels that open them are in config/unlocks.ts.
+// takes work off your hands: the Sales manager buys merchandise again and signs sponsors, the Marketing manager proposes campaigns
+// for you to accept (#597; see runCampaigns in marketing.ts), the HR manager takes on temps. The levels that open them are in config/unlocks.ts.
 // Nothing here draws a random number.
 
 import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, DAYS_PER_YEAR, MARKETING, type CampaignMedium } from '../config/balance';
@@ -8,7 +8,7 @@ import { AUDIENCES, type RegionId } from '../config/world';
 import type { Feature } from '../config/unlocks';
 import { toCalendarDate } from './calendar';
 import { buyBlocker, orderBoxes } from './commands/merch';
-import { launchCampaign, targetRegions, type CampaignInput } from './commands/marketing';
+import { campaignBlocker, targetRegions, type CampaignInput } from './commands/marketing';
 import { campaignForecast, campaignTargetName, freeMarketers, mediumBlocker, promotionFor, targetListeners } from './marketing';
 import { signOffer } from './commands/content';
 import { engageTemp, raiseGrade } from './commands/staff';
@@ -23,7 +23,7 @@ import { showListeners, showsForOffer } from './sales';
 import { managerOf, skillAtWork } from './staff';
 import { isAway, notWorking } from './teams';
 import { isUnlocked, lockedReason } from './unlocks';
-import { addMessage, type Department, type Employee, type GameState, type Id, type MerchItem, type SponsorOffer } from './state';
+import { addMessage, newId, type Department, type Employee, type GameState, type Id, type MerchItem, type SponsorOffer } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -166,8 +166,8 @@ function fullBudget(medium: CampaignMedium, regions: number, dial: number): numb
 }
 
 /** The best way to promote a target now: the medium with the most forecast listeners per euro, its team and budget, the budget lowered a step at a time until the whole run leaves the reserve. */
-function bestCampaign(state: GameState, targetId: Id, regions: readonly RegionId[], desked: Desks): CampaignInput | null {
-  const free = freeMarketers(state, desked);
+function bestCampaign(state: GameState, targetId: Id, regions: readonly RegionId[], desked: Desks, taken: ReadonlySet<Id>): CampaignInput | null {
+  const free = freeMarketers(state, desked).filter((e) => !taken.has(e.id));
   const weeks = AUTOMATION.campaignWeeks;
   const targetName = campaignTargetName(state, targetId);
   const year = toCalendarDate(state.day).year;
@@ -188,24 +188,36 @@ function bestCampaign(state: GameState, targetId: Id, regions: readonly RegionId
   return best?.input ?? null;
 }
 
-/** The Marketing manager starts campaigns for the targets that need them most, while free marketers and money last. Returns what he started, for the day's mail. */
-function startCampaigns(draft: GameState): string[] {
+/** Takes off the list the proposals that have lapsed, whose target is gone or already has a campaign, or that can no longer be accepted (a declined one only waits out its days). */
+function dropProposals(draft: GameState): void {
+  const targets = new Set([...draft.channels.map((c) => c.id), ...draft.shows.map((s) => s.id)]);
+  const running = new Set(draft.campaigns.map((c) => c.targetId));
+  draft.campaignProposals = draft.campaignProposals.filter((p) => draft.day < p.expiresOn && targets.has(p.input.targetId) && !running.has(p.input.targetId) && (p.declined || campaignBlocker(draft, p.input) === null));
+}
+
+/** The Marketing manager proposes campaigns for the targets that need them most, while free marketers last; you accept or decline them (0.25.0, #597). Returns what he proposed, for the day's mail. */
+function proposeCampaigns(draft: GameState): string[] {
   if (!isUnlocked(draft, 'marketing')) return [];
+  dropProposals(draft);
   const desked = employeesWithDesk(draft);
   const running = new Set(draft.campaigns.map((c) => c.targetId));
+  // A target with a proposal open, or declined lately, waits; a marketer is in one open proposal at most.
+  const proposed = new Set(draft.campaignProposals.map((p) => p.input.targetId));
+  const taken = new Set(draft.campaignProposals.filter((p) => !p.declined).flatMap((p) => p.input.team));
   const targets = [...draft.channels.map((c) => c.id), ...draft.shows.map((s) => s.id)]
-    .filter((id) => !running.has(id))
+    .filter((id) => !running.has(id) && !proposed.has(id))
     .map((id) => ({ id, regions: targetRegions(draft, id) }))
     .map((t) => ({ ...t, need: campaignNeed(draft, t.id, t.regions) }))
     .filter((t) => t.need > 0)
     .sort((a, b) => b.need - a.need || a.id.localeCompare(b.id));
   const done: string[] = [];
   for (const target of targets) {
-    if (freeMarketers(draft, desked).length === 0) break;
-    const input = bestCampaign(draft, target.id, target.regions, desked);
+    if (freeMarketers(draft, desked).every((e) => taken.has(e.id))) break;
+    const input = bestCampaign(draft, target.id, target.regions, desked, taken);
     if (!input) continue;
     const forecast = campaignForecast(draft, input, desked);
-    if (launchCampaign(draft, input).refused) continue;
+    draft.campaignProposals.push({ id: newId(draft, 'cp'), input, proposedOn: draft.day, expiresOn: draft.day + AUTOMATION.proposalDays });
+    for (const id of input.team) taken.add(id);
     done.push(`“${input.name}” for ${campaignTargetName(draft, target.id)}: ${CAMPAIGN_MEDIA[input.medium].name}, ${input.weeks} weeks, ${formatEuro(input.dailyBudget)} a day, +${forecast.low.toLocaleString('en-GB')} to +${forecast.high.toLocaleString('en-GB')} listeners a slot`);
   }
   return done;
@@ -224,8 +236,8 @@ export function runAutomation(draft: GameState): void {
   }
   const marketing = draft.automation.campaigns ? automatingManager(draft, 'marketing', desked) : undefined;
   if (marketing) {
-    const started = startCampaigns(draft);
-    if (started.length > 0) addMessage(draft, 'info', `${marketing.name}, head of Marketing, started ${started.join('; ')}.`, 'routine', 'marketing');
+    const proposed = proposeCampaigns(draft);
+    if (proposed.length > 0) addMessage(draft, 'info', `${marketing.name}, head of Marketing, proposes ${proposed.join('; ')}. Accept or decline them in the Marketing window.`, 'routine', 'marketing');
   }
   const hr = draft.automation.temps || draft.automation.contracts || draft.automation.promotions ? automatingManager(draft, 'hr', desked) : undefined;
   if (hr && draft.automation.temps) {

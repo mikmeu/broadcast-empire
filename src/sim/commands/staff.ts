@@ -144,6 +144,7 @@ export function engageTemp(draft: GameState, employee: Employee): string | null 
 export function setAutomation(state: GameState, which: Exclude<keyof Automation, 'campaignBudget'>, on: boolean): ActionResult {
   return act(state, (draft) => {
     draft.automation[which] = on;
+    if (which === 'campaigns' && !on) draft.campaignProposals = [];
   });
 }
 

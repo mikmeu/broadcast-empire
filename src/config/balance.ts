@@ -1752,6 +1752,10 @@ export const AUTOMATION = {
   promotedBelow: 0.1,
   /** The most he spends a day on one campaign until the player says otherwise (the dial on the Marketing screen). */
   campaignBudget: 1_000,
+  /** A campaign he proposes lapses after this many days (0.25.0, #597)… */
+  proposalDays: 7,
+  /** …and a target whose proposal you declined gets no new one for this many days. */
+  declineDays: 28,
 };
 
 // --- Host contracts (0.24.0, #517 part 1, #550) ---

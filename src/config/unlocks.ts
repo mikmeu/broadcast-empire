@@ -46,7 +46,7 @@ export const UNLOCKS: Record<Feature, Unlock> = {
   thirdTvChannel: { level: 12, name: 'A third TV channel', opens: 'a third TV channel, for the TV licenses the authority issues late', window: 'licenses' },
   themeWeeks: { level: 8, name: 'Theme weeks', plural: true, opens: 'booking a theme week on a radio channel', window: 'marketing' },
   // The managers who take work off your hands (0.24.0, #511): see sim/automation.ts.
-  marketingManager: { level: 4, name: 'Marketing managers', plural: true, opens: 'a head of Marketing, who starts campaigns by themselves', window: 'marketing' },
+  marketingManager: { level: 4, name: 'Marketing managers', plural: true, opens: 'a head of Marketing, who proposes campaigns', window: 'marketing' },
   salesManager: { level: 6, name: 'Sales managers', plural: true, opens: 'a head of Sales, who signs sponsors and buys merchandise again by themselves', window: 'sales' },
   hrManager: { level: 9, name: 'HR managers', plural: true, opens: 'a head of HR, who takes on temps by themselves', window: 'staff' },
   // The button in the Cables window that draws the cables of one studio (0.24.0, #516).
