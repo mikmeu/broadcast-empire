@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { channelOffAirReason } from '../../sim/broadcast';
-import { cableChain, cableDebt, cables as cablesOf, studioConnected } from '../../sim/control';
+import { cableChain, cableDebt, cables as cablesOf, studioConnected, studioOnBrokenBoard } from '../../sim/control';
 import { connectStudio, removeCable } from '../../sim/actions';
 import { floorsOf } from '../../config/office';
 import { buildingOf, controlRoomOf, inOrder, isTvStudio, roomName } from '../../sim/office';
@@ -115,7 +115,7 @@ export function CablesScreen() {
               const connected = studioConnected(game, room) && hasMcr;
               return (
                 <li key={room.roomId} className={connected && cable ? `cable-${cable.status}` : 'cable-loose'}>
-                  {roomName(game, room.roomId)} → {cable?.to === 'board' ? `${roomName(game, cable.toRoom!)} → ` : ''}master control · {connected && cable ? state[cable.status] : hasMcr ? 'not connected' : 'no master control room yet'}
+                  {roomName(game, room.roomId)} → {cable?.to === 'board' ? `${roomName(game, cable.toRoom!)} → ` : ''}master control · {connected && cable ? state[cable.status] : hasMcr && studioOnBrokenBoard(game, room) ? 'Switch board broken: a technician will repair it.' : hasMcr ? 'not connected' : 'no master control room yet'}
                 </li>
               );
             })}

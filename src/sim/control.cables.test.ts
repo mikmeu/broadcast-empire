@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { connectStudio, drawCable, releaseRoom, removeCable, sellFurniture, type ActionResult } from './actions';
-import { cableChain, cableCheck, cableDebt, cablePlan, cablesToDraw, cables, isDrawn, pruneWires, studioConnected, withEveryCable } from './control';
+import { cableChain, cableCheck, cableDebt, cablePlan, cablesToDraw, cables, isDrawn, pruneWires, studioConnected, studioOnBrokenBoard, withEveryCable } from './control';
 import { createInitialState } from './newGame';
 import type { Furniture, GameState, RentedRoom } from './state';
 import type { FurnitureType, RoomType } from '../config/office';
@@ -408,5 +408,52 @@ describe('switch boards (#631)', () => {
     expect(cableDebt(s).due.has('video:ctl>mcr:mcr')).toBe(true);
     s = ok(drawCable(s, 'video:ctl', 'board:sw'));
     expect(cableDebt(s).due.has('video:ctl>mcr:mcr')).toBe(false);
+  });
+});
+
+describe('a switch board that breaks down (#632)', () => {
+  const base = () => [room('tv', 'tvNewsStudio', 1, 43, 0, 5, 5, tvKit), room('ctl', 'controlRoom', 1, 40, 0, 3, 5, controlKit), room('mcr', 'masterControl', 1, 0, 0, 3, 5, mcrKit)];
+  const board = (id: string, x: number) => room(id, 'switchRoom', 1, x, 0, 1, 2, ['switchBoard']);
+  const breakBoard = (s: GameState, id: string) => {
+    s.rooms.find((r) => r.roomId === id)!.furniture[0]!.condition = 0;
+  };
+
+  it('a broken board takes its studios off the air, and the board repaired brings them back', () => {
+    const s = wiredAll(game([...base(), board('sw', 36)]));
+    expect(studioConnected(s, s.rooms[0]!)).toBe(true);
+    breakBoard(s, 'sw');
+    expect(studioConnected(s, s.rooms[0]!)).toBe(false);
+    expect(studioOnBrokenBoard(s, s.rooms[0]!)).toBe(true);
+    expect(cables(s, onAir).filter((c) => c.to !== 'antenna')).toEqual([]);
+    s.rooms.find((r) => r.roomId === 'sw')!.furniture[0]!.condition = 100;
+    expect(studioConnected(s, s.rooms[0]!)).toBe(true);
+    expect(studioOnBrokenBoard(s, s.rooms[0]!)).toBe(false);
+  });
+
+  it('a mixer drawn to a second board in reach keeps the studio on', () => {
+    const s = wiredAll(game([...base(), board('far', 28), board('near', 36)]));
+    s.wires!.push({ from: 'video:ctl', to: 'board:far' }, { from: 'audio:ctl', to: 'board:far' }, { from: 'board:far', to: 'mcr:mcr' });
+    breakBoard(s, 'near');
+    expect(studioConnected(s, s.rooms[0]!)).toBe(true);
+    expect(studioOnBrokenBoard(s, s.rooms[0]!)).toBe(false);
+    expect(cables(s, onAir).some((c) => c.toRoom === 'far')).toBe(true);
+  });
+
+  it('keeps the lines drawn to a broken board, and the count of cables to draw', () => {
+    const s = wiredAll(game([...base(), board('sw', 36)]));
+    const before = cableDebt(s).count;
+    const wires = s.wires!.length;
+    breakBoard(s, 'sw');
+    pruneWires(s);
+    expect(s.wires!.length).toBe(wires);
+    expect(cableDebt(s).count).toBe(before);
+    expect(cablePlan(s).far).toEqual([]);
+    expect(cablePlan(s).points.find((p) => p.id === 'board:sw')!.broken).toBe(true);
+  });
+
+  it('is not on a broken board when the studio is simply not wired', () => {
+    const s = game([...base(), board('sw', 36)]);
+    breakBoard(s, 'sw');
+    expect(studioOnBrokenBoard(s, s.rooms[0]!)).toBe(false);
   });
 });

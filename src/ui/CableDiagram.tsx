@@ -69,18 +69,18 @@ function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
 type Role = 'origin' | 'ok' | 'dim' | 'rest';
 
 function PointBox({ p, role, picked }: { p: DiagramPoint; role: Role; picked: boolean }) {
-  const note = p.missing ? 'missing' : p.loose ? 'to draw' : '';
+  const note = p.missing ? 'missing' : p.broken ? 'broken' : p.loose ? 'to draw' : '';
   return (
     <g
       className={`cable-point ${role}${p.loose ? ' loose' : ''}`}
       data-point={p.id}
       role="button"
       tabIndex={0}
-      aria-label={`${p.label}${p.missing ? ', missing' : ''}${p.loose ? ', needs a cable' : ''}`}
+      aria-label={`${p.label}${p.missing ? ', missing' : ''}${p.broken ? ', broken' : ''}${p.loose ? ', needs a cable' : ''}`}
       aria-pressed={picked}
       style={{ touchAction: 'none' }}
     >
-      <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={5} fill="var(--surface)" stroke={role === 'ok' ? 'var(--good)' : 'var(--border)'} strokeWidth={role === 'ok' || role === 'origin' ? 3 : 1.5} strokeDasharray={p.missing ? '4 3' : undefined} />
+      <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={5} fill="var(--surface)" stroke={p.broken ? 'var(--red-deep)' : role === 'ok' ? 'var(--good)' : 'var(--border)'} strokeWidth={p.broken || role === 'ok' || role === 'origin' ? 3 : 1.5} strokeDasharray={p.missing ? '4 3' : undefined} />
       <Symbol kind={p.kind} x={p.x + p.w / 2 - 8.5} y={p.y + 5} />
       <text x={p.x + p.w / 2} y={p.y + 38} textAnchor="middle" fontSize={13} fill={p.missing ? 'var(--text-muted)' : 'var(--text)'}>
         {p.label}

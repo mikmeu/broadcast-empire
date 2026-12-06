@@ -445,10 +445,13 @@ function clean(draft: GameState): void {
   });
 }
 
+const isUrgentBoard = (item: Furniture) => item.type === 'switchBoard' && item.condition <= WEAR.boardFirstBelow;
+
 function repair(draft: GameState): void {
   const worn = wearingItems(draft)
     .filter(({ item }) => item.condition < 100)
-    .sort((a, b) => a.item.condition - b.item.condition);
+    // A switch board that is nearly gone goes first (0.25.0, #632): one board can take a floor off the air.
+    .sort((a, b) => Number(isUrgentBoard(b.item)) - Number(isUrgentBoard(a.item)) || a.item.condition - b.item.condition);
   const crew = crewing(draft);
   // A technician who works a desk is in its room (0.16.0), placed first and counted there (#513).
   const posts = new Map(crewPosts(draft).map((post) => [post.key, post.roomId]));
@@ -512,6 +515,10 @@ export function runUpkeep(draft: GameState, rng: Rng, desked: Desks): void {
     }
     const broken = worked.filter((w) => w.room === room && isBroken(w.item));
     if (broken.length === 0) continue;
+    if (room.type === 'switchRoom') {
+      addMessage(draft, 'danger', `The switch board in ${room.name} has broken down. The studios wired to it are off the air until ${aTechnician(draft)} repairs it.`, undefined, undefined, 'technician');
+      continue;
+    }
     const what = broken.length === 1 ? 'An item has' : `${broken.length} items have`;
     const effect = room.type === 'office' ? 'Nobody can work at a broken workstation' : 'Shows made here lose quality';
     addMessage(draft, 'danger', `${what} broken down in ${room.name}. ${effect} until ${aTechnician(draft)} repairs it.`, undefined, undefined, 'technician');

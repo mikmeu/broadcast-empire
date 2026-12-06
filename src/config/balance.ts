@@ -786,6 +786,8 @@ export const WEAR = {
   perDay: 0.2,
   /** Points one technician repairs per day. */
   technicianPerDay: 10,
+  /** A switch board at this condition or less is repaired before anything else (0.25.0, #632): one board can take a floor off the air. */
+  boardFirstBelow: 30,
   /** A studio with a broken item works at this share of its level. */
   brokenStudioLevel: 0.5,
 };

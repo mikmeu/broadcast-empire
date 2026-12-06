@@ -314,6 +314,9 @@ export function borrowedDesks(state: GameState): Map<string, BorrowedDesk> {
 /** The switch rooms that have their switch board, in the order of the building (0.25.0, #631). */
 export const switchBoards = (state: GameState): RentedRoom[] => inOrder(state.rooms).filter((r) => r.type === 'switchRoom' && isFurnished(r));
 
+/** Whether a switch room's board works: it has one and it is not broken (0.25.0, #632). A broken board stays in the plan, so the lines drawn to it are kept. */
+export const boardWorks = (room: RentedRoom): boolean => room.furniture.some((f) => f.type === 'switchBoard' && !isBroken(f));
+
 /** The middle of a piece on the floor, in tiles. */
 const centreOf = (room: RentedRoom, piece: Furniture | null | undefined) => {
   if (!piece) return { x: room.x + room.w / 2, y: room.y + room.h / 2 };

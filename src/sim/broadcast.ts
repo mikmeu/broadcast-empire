@@ -61,7 +61,7 @@ import { callCapacity, callInAppeal, callInShare, dayCalls, letterRoom, requestA
 import { rivalStrength } from './generate';
 import { equipmentLevel, techMultiplier } from './tech';
 import { borrowedDesks, controlRoomOf, employeesWithDesk, findRoom, isBroken, isFurnished, isStudioReady, isTvStudio, studioKit, type Desks } from './office';
-import { crewing, headquartersProblem, masterControlProblem, studioConnected } from './control';
+import { crewing, headquartersProblem, masterControlProblem, studioConnected, studioOnBrokenBoard } from './control';
 import { airtimeChannels, effectiveSkill, skillAtWork } from './staff';
 import { soldIn } from './deals';
 import { presenterOf } from './backup';
@@ -432,7 +432,7 @@ export function showQuality(state: GameState, show: Show, desked = employeesWith
   else if (breakdown.production === 0) problems.push('Production staff have no workstation');
   if (!show.studioId) problems.push('No studio');
   else if (missingSet(state, show)) problems.push(`Its studio has no ${furnitureSpec(missingSet(state, show)!).name.toLowerCase()}`);
-  else if (breakdown.studio === 0) problems.push(studioUnplugged(state, show) ? 'Its studio is not connected to master control: draw the cables in Cables' : 'Studio is missing equipment');
+  else if (breakdown.studio === 0) problems.push(studioUnplugged(state, show) ? (studioOnBrokenBoard(state, state.rooms.find((r) => r.roomId === show.studioId)!) ? 'Its switch board is broken: a technician will repair it' : 'Its studio is not connected to master control: draw the cables in Cables') : 'Studio is missing equipment');
   // A music show plays records: without that genre's collection in the library it has nothing to play (0.18.0).
   const records = recordsOf(show.genre);
   if (records && !hasRecords(state, records)) problems.push(`No ${getGenre(records).name} records in the library`);

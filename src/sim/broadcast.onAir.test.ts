@@ -5,7 +5,7 @@ import { RECEPTION } from '../config/office';
 import { setChannelManager, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { channelOffAirReason, showQuality, studioLevel } from './broadcast';
-import { headquartersMissing } from './control';
+import { headquartersMissing, withEveryCable } from './control';
 import { createInitialState } from './newGame';
 import type { GameState } from './state';
 import { advance, tick } from './tick';
@@ -104,5 +104,21 @@ describe('cables you draw yourself (#516)', () => {
     const cut = { ...s, wires: s.wires.filter((w) => !w.from.startsWith('studio:') && !w.to.startsWith('studio:') && !w.from.startsWith('video:') && !w.from.startsWith('audio:')) };
     expect(studioLevel(cut, show)).toBe(0);
     expect(showQuality(cut, show).problems).toContain('Its studio is not connected to master control: draw the cables in Cables');
+  });
+
+  it('a studio carried by a broken switch board says so (#632)', () => {
+    const s = station();
+    const show = s.shows.find((x) => x.studioId && s.channels[0]!.schedule.includes(x.id))!;
+    const studio = s.rooms.find((r) => r.roomId === show.studioId)!;
+    // Move the studio out of master control's reach and give it a board of its own.
+    const mcr = s.rooms.find((r) => r.type === 'masterControl')!;
+    studio.x = mcr.x + 40;
+    studio.floor = mcr.floor;
+    s.rooms.push({ roomId: 'SW', name: 'Switch room', type: 'switchRoom', floor: studio.floor, x: studio.x - 2, y: studio.y, w: 1, h: 2, door: { x: studio.x - 2, z: studio.y }, furniture: [{ id: 'sw-board', type: 'switchBoard', x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 }], cleanliness: 100, issue: null });
+    const wired = withEveryCable(s);
+    expect(studioLevel(wired, show)).toBeGreaterThan(0);
+    wired.rooms.find((r) => r.roomId === 'SW')!.furniture[0]!.condition = 0;
+    expect(studioLevel(wired, show)).toBe(0);
+    expect(showQuality(wired, show).problems).toContain('Its switch board is broken: a technician will repair it');
   });
 });
