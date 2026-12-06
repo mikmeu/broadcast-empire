@@ -82,7 +82,8 @@ describe('a first licence at home outside Coaxia (#428, #429, #487)', () => {
     // and in the north, where it was at -€1,600 at day 731 before, it now runs out of cash at day 730. Held to the end of 1971 instead.
     // Work by grade (#559) takes 1% of the quality of its best slot, as its producers are juniors: in the north it runs out of cash at day 577. Held to 550.
     expect(playAt(home, 42, growthBot, home === 'north' ? 550 : THREE_YEARS).bankrupt).toBe(false);
-  });
+    // A whole three-year game, as the test below: on a busy CI worker it ran past the 15 seconds allowed (#586; this issue changes no game code).
+  }, 40_000);
 
   // Its second station wanted a licence at home, found none free, and the action failed (the audit's stop).
   it.each(['heartland', 'highlands'] as const)('the growth bot reaches the end of 1972 in %s on easy, without a failed action', (home) => {
