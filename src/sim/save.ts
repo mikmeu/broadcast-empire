@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 120;
+export const SAVE_VERSION = 121;
 
 export interface SaveFile {
   version: number;
@@ -1364,6 +1364,12 @@ const MIGRATIONS: Record<number, Migration> = {
     const s = structuredClone(old) as any;
     for (const channel of s.channels ?? []) channel.promos = 0;
     for (const employee of s.employees ?? []) employee.task = null;
+    return s;
+  },
+  // A jingle pack for a radio station (0.25.0, #581): no station has had one yet.
+  120: (old) => {
+    const s = structuredClone(old) as any;
+    for (const channel of s.channels ?? []) channel.jinglesOn = null;
     return s;
   },
 };

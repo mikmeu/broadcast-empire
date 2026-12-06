@@ -285,7 +285,7 @@ export const ADS = {
 export const ENGINEERS = { slower: 0.5 };
 /** What an audio engineer's tasks take (0.25.0, #580): `days` at skill 50 for each kind; the days halve at skill 100 and double at skill 25 or less, never under one. */
 export const ENGINEER_TASKS = {
-  days: { promos: 1 },
+  days: { promos: 1, jingles: 8 },
   /** Skill under which a task takes the longest, and the skill the base days are for. */
   slowestSkill: 25,
   baseSkill: 50,
@@ -295,6 +295,12 @@ export const ENGINEER_TASKS = {
  * the same units as MARKETING.maxPromotion; the value moves towards the engineer's skill at `buildRate` a day, and fades at `fadeRate` without one.
  */
 export const PROMOS = { maxPromotion: 0.08, buildRate: 0.05, fadeRate: 0.02 };
+/**
+ * A jingle pack for a radio station (0.25.0, #581): the engineer's task (`ENGINEER_TASKS.days.jingles`). When it is done every programme of the
+ * station airs `lift` fresher (points of freshness, at most 1 in all), fading in a straight line to nothing over `fade` days. A new pack can be
+ * made `every` days after the last was finished.
+ */
+export const JINGLES = { lift: 0.1, fade: 180, every: 365 };
 /** Music schedulers in the hiring pool each month (0.18.0), drawn after the recruiters. */
 export const SCHEDULER_CANDIDATES = 2;
 /** Guards in the hiring pool each month (0.18.0), drawn after the music schedulers. */

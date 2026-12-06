@@ -6,6 +6,7 @@ import { SLOTS, getRegion, type Medium, type RegionId } from '../../config/world
 import { barPlayer } from '../auctions';
 import { freshWork } from '../boredom';
 import { formatDate } from '../calendar';
+import { beginJinglePack, jingleBlocker } from '../jingles';
 import { barredUntil, freeLicenses, licensePrice, licenseTermDays, MEDIUM_NAMES, playerLicensePrice, startReputation } from '../licenses';
 import { clearItemsOf } from '../merchClear';
 import { checkMilestones } from '../milestones';
@@ -324,6 +325,15 @@ export function setChannelManager(state: GameState, channelId: Id, employeeId: I
       }
     }
     channel.managerId = employeeId;
+  });
+}
+
+/** The station's audio engineer starts a jingle pack (0.25.0, #581): days of work, no money; see sim/jingles.ts. */
+export function startJinglePack(state: GameState, channelId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = jingleBlocker(draft, channelId);
+    if (blocked) return fail(blocked);
+    beginJinglePack(draft, channelId);
   });
 }
 

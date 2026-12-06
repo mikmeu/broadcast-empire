@@ -5,7 +5,7 @@
 import { ENGINEER_TASKS, PROMOS } from '../config/balance';
 import type { Desks } from './office';
 import { effectiveSkill } from './staff';
-import type { Channel, Employee, EngineerTask, EngineerTaskKind, GameState, Id } from './state';
+import { addMessage, type Channel, type Employee, type EngineerTask, type EngineerTaskKind, type GameState, type Id } from './state';
 import { workFactor } from './upkeep';
 
 /** How many days a task of a kind takes at a skill: the base days at skill 50, half of them at 100, twice at 25 or less; never under one. */
@@ -13,6 +13,9 @@ export function taskDays(kind: EngineerTaskKind, skill: number): number {
   const { days, baseSkill, slowestSkill } = ENGINEER_TASKS;
   return Math.max(1, Math.round((days[kind] * baseSkill) / Math.max(slowestSkill, skill)));
 }
+
+/** What a task is called in the interface. */
+export const TASK_NAMES: Record<EngineerTaskKind, string> = { promos: 'Promos and moods', jingles: 'Jingle pack' };
 
 /** The task an engineer is on: the one stored, or promos and moods for their station (one day, always) when they have none. Undefined for someone on no station. */
 export function engineerTask(state: GameState, engineer: Employee): EngineerTask | undefined {
@@ -36,7 +39,14 @@ export function runEngineers(draft: GameState, desked: Desks): void {
     const task = engineer.task;
     if (task) {
       task.daysLeft -= 1;
-      if (task.daysLeft <= 0) engineer.task = null;
+      if (task.daysLeft <= 0) {
+        engineer.task = null;
+        // A finished jingle pack (0.25.0, #581): the station's shows sound fresher from today.
+        if (task.kind === 'jingles') {
+          channel.jinglesOn = draft.day;
+          addMessage(draft, 'good', `${engineer.name} finished a jingle pack for ${channel.name}: its shows sound fresh for six months.`);
+        }
+      }
     }
     // A task of another kind has the engineer's days; promos and moods are the work of one without.
     if (task && task.kind !== 'promos') continue;

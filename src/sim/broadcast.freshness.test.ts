@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FRESHNESS_DECAY, FRESHNESS_MIN } from '../config/balance';
+import { FRESHNESS_DECAY, FRESHNESS_MIN, JINGLES } from '../config/balance';
+import { slotFactors } from './broadcast';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
 import type { GameState } from './state';
@@ -37,5 +38,20 @@ describe('freshness (Phase 12d)', () => {
     s = { ...s, shows: s.shows.map((show) => ({ ...show, freshness: FRESHNESS_MIN + FRESHNESS_DECAY / 2 })) };
     s = tick(tick(s));
     for (const show of s.shows.filter((x) => x.hostId !== null)) expect(show.freshness).toBe(FRESHNESS_MIN);
+  });
+
+  it('airs fresher on a station with a jingle pack, and the show itself is not touched (#581)', () => {
+    const s = station();
+    const channel = s.channels[0]!;
+    for (const show of s.shows) show.freshness = 0.6;
+    const aired = () => slotFactors(s, channel.id).filter((f) => f !== null).map((f) => f!.freshness);
+    expect(aired().length).toBeGreaterThan(0);
+    for (const freshness of aired()) expect(freshness).toBeCloseTo(0.6, 6);
+    channel.jinglesOn = s.day;
+    for (const freshness of aired()) expect(freshness).toBeCloseTo(0.6 + JINGLES.lift, 6);
+    // It never goes over 1.
+    for (const show of s.shows) show.freshness = 0.98;
+    for (const freshness of aired()) expect(freshness).toBe(1);
+    expect(s.shows[0]!.freshness).toBe(0.98);
   });
 });

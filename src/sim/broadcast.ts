@@ -45,6 +45,7 @@ import { furnitureSpec, type FurnitureType } from '../config/office';
 import { roomBoostAmount } from './boosts';
 import { AUDIENCES, SLOTS, type AudienceId, type Medium, type RegionId } from '../config/world';
 import { activeRights, hasRecords, isLicensed, libraryCapacity, pickTitles, recordsOf, titleQuality } from './content';
+import { jingleLift } from './jingles';
 import { promotionFor } from './marketing';
 import { adAppeal, adDemand, adIncome, adSold, averageReputation } from './adMinutes';
 import { toCalendarDate } from './calendar';
@@ -703,7 +704,8 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         fit: genre.fit,
         // A temp at the microphone brings no fame (0.20.0).
         fame: showFame(state, show),
-        freshness: title ? title.freshness : show.freshness,
+        // The station's jingle pack makes everything on it sound fresher, bought titles too (0.25.0, #581).
+        freshness: Math.min(1, (title ? title.freshness : show.freshness) + jingleLift(state, channel)),
         bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * (show.genre === 'hitList' ? requests : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
         promotedIds: [channel.id, show.id],
         cpmMultiplier: contract?.cpmMultiplier ?? 1,
