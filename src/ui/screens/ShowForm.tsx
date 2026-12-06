@@ -1,16 +1,18 @@
 import { useState, type ReactNode } from 'react';
-import { DECOR, DRESSING, EDITORS, EPISODE_COST, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
+import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
 import { CAN_LOW_DAYS, canSupply, type CanSupply } from '../../sim/recording';
 import { ACTS, FORMATS, GENRES, defaultFormat, getGenre, hasFormat, hasHost, lawsuitSource, type Format, type Genre } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText, type RoomType } from '../../config/office';
 import { AUDIENCES, SLOT_NAMES, SLOTS, type Medium } from '../../config/world';
-import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, updateShow, type ShowInput } from '../../sim/actions';
+import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, startShowJingles, updateShow, type ShowInput } from '../../sim/actions';
+import { taskDays } from '../../sim/engineers';
+import { showJingleBlocker, showJingleLift } from '../../sim/jingles';
 import { formatDate } from '../../sim/calendar';
 import { showsLeft } from '../../sim/hostContracts';
 import { buyersFor, channelName, estimateSale, fightsYou, saleBlocker, saleOf } from '../../sim/deals';
 import { isUnlocked } from '../../sim/unlocks';
 import { standInFor } from '../../sim/backup';
-import { bestFreeHost, fitsGenre, hostSkill, hostTaken, isEdited, onJury, showLoad, showQuality, talksOnly } from '../../sim/broadcast';
+import { bestFreeHost, channelSpecialization, fitsGenre, hostSkill, hostTaken, isEdited, onJury, showLoad, showQuality, talksOnly } from '../../sim/broadcast';
 import { airingsByGenre, hasRecords, isLicensed, libraryCapacity, recordsOf } from '../../sim/content';
 import { royaltyShare } from '../../sim/economy';
 import { isStudioReady, roomName } from '../../sim/office';
@@ -137,6 +139,34 @@ function CanLine({ supply }: { supply: CanSupply }) {
 }
 
 /** A show in full: what it is made of, how good it is, and the buttons to change, revamp or cancel it. */
+/** Jingles for one radio show (0.25.0, #582): the engineer of its station makes them in a day or so; the show airs fresher for a couple of weeks. */
+function ShowJingles({ game, show }: { game: GameState; show: Show }) {
+  const run = useGameStore((s) => s.run);
+  const channel = game.channels.find((c) => c.medium === 'radio' && c.schedule.includes(show.id));
+  if (!channel || !channel.engineerId || getGenre(show.genre).medium !== 'radio' || isLicensed(show.genre)) return null;
+  const engineer = game.employees.find((e) => e.id === channel.engineerId);
+  const blocker = showJingleBlocker(game, show.id, channel.id);
+  const lift = showJingleLift(game, show, channel);
+  const days = engineer ? taskDays('showJingles', engineer.skill) : ENGINEER_TASKS.days.showJingles;
+  const size = channelSpecialization(game, channel) === 'Music' ? SHOW_JINGLES.musicLift : SHOW_JINGLES.lift;
+  const working = engineer?.task?.kind === 'showJingles' && engineer.task.showId === show.id ? engineer.task.daysLeft : null;
+  const left = show.jingleOn != null ? SHOW_JINGLES.fade - (game.day - show.jingleOn) : 0;
+  const status =
+    working !== null
+      ? `Being made, ${working} working ${working === 1 ? 'day' : 'days'} left`
+      : lift > 0
+        ? `+${Math.round(lift * 100)}% fresh for ${left} more ${left === 1 ? 'day' : 'days'}`
+        : 'No jingles on air';
+  return (
+    <div className="row show-jingles">
+      <span className="muted">{status}</span>
+      <button onClick={() => run((s) => startShowJingles(s, channel.id, show.id))} disabled={blocker !== null} title={blocker ?? `${days} working ${days === 1 ? 'day' : 'days'}, free: up to +${Math.round(size * 100)}% fresh, fading over ${SHOW_JINGLES.fade} days`}>
+        Show jingles
+      </button>
+    </div>
+  );
+}
+
 export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; onEdit: () => void }) {
   const run = useGameStore((s) => s.run);
   const q = showQuality(game, show);
@@ -268,6 +298,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
       <ShowAppeal game={game} show={show} />
       <ShowAudience game={game} show={show} />
       <SellShow game={game} show={show} />
+      <ShowJingles game={game} show={show} />
       <footer className="row">
         <button onClick={onEdit}><Icon name="edit" size={13} /> Edit</button>
         {!licensed && !hasFormat(show.genre) && (

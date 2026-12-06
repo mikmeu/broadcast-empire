@@ -52,6 +52,7 @@ import {
   PROMOS,
   JINGLES,
   ENGINEER_TASKS,
+  SHOW_JINGLES,
   MAX_PLAYER_CHANNELS,
   MAX_SHOWS_PER_HOST,
   MAX_SHOWS_PER_PERSON,
@@ -184,6 +185,7 @@ import { formatHour, formatHours, toCalendarDate, toDay } from '../sim/calendar'
 import { DAY } from '../office/day';
 import { licenseMonthly, licensePrice, LIST_PRICES } from '../sim/licenses';
 import { jingleDays } from '../sim/jingles';
+import { taskDays } from '../sim/engineers';
 import { regularElection, snapElection } from '../sim/politics';
 import type { GameState } from '../sim/state';
 import { cents, count, euro, list, percent, type ArticleId, type ArticleText, type Block } from './types';
@@ -1919,6 +1921,7 @@ export const GAME_ARTICLES = {
           `A **revamp** makes a show fully fresh again for ${euro(REVAMP_COST)}: press the show on its channel’s schedule. Changing a show’s genre does the same. A sitcom, a soap opera and reality TV, which their writers make, cannot be revamped: they are **rewritten** instead, by changing the acts of their format ([[writers]]), which brings back ${percent(FORMAT.perAct)} for each act changed at most, once every ${FORMAT.cooldownDays} days, and costs nothing.`,
           `From level ${UNLOCKS.brainstorms.level}, a **brainstorm** makes every show of yours on a channel fresh at once: a consultant leads it in a meeting room, for ${euro(BRAINSTORM.consultant)} and ${euro(BRAINSTORM.perShow)} for each show that has lost some freshness. From three stale shows up that costs less than separate revamps. Press “Brainstorm” on the channel’s schedule and pay at once. It runs a day for each show it covers, up to ${BRAINSTORM.maxDays} days: from ${BRAINSTORM.from}:00 to ${BRAINSTORM.to}:00 the channel’s production team meets the consultant at the table of a meeting room, and you can watch them go in and out. Each day it takes a meeting room, like a meeting ([[morale]]), so monthly meetings may find every room taken, and the team gets ${percent(MEETINGS.workOnTheDay)} of its work done. The shows are fresh when it is over, not before, and a show that has left the channel by then is not. A channel can have one every ${BRAINSTORM.every} days. Bought titles are left out.`,
           `A radio show an **audio engineer** looks after wears more slowly: up to ${percent(ENGINEERS.slower)} less a day, by how good the engineer is ([[writers]]). Once a year the engineer can make a **jingle pack** for their station: for ${JINGLES.fade} days every programme on it airs up to ${percent(JINGLES.lift)} fresher, whatever its own freshness, and the lift fades day by day. A show you sold to a rival does not get it.`,
+          `The engineer can also make **show jingles** for one radio show on their station, in ${taskDays('showJingles', 50) === 1 ? 'a day' : `${taskDays('showJingles', 50)} days`} of work and for nothing: for ${SHOW_JINGLES.fade} days that show airs up to ${percent(SHOW_JINGLES.lift)} fresher, or ${percent(SHOW_JINGLES.musicLift)} on a station that specialises in music, fading day by day. It stacks with the jingle pack, never above full freshness. A show can have new jingles every ${SHOW_JINGLES.every} days. Bought titles are left out.`,
         ],
       },
       {
