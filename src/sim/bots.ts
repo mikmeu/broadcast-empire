@@ -65,6 +65,7 @@ import {
   setMonthlyChannelMeeting,
   setMonthlyMeeting,
   setChannelEngineer,
+  startJinglePack,
   setSalesJob,
   startCampaign,
   openSocialAccount,
@@ -100,6 +101,7 @@ import { airingsByGenre, hasPostRoom, hasRecords, hasServerRack, libraryCapacity
 import { isFirstOfMonth, toCalendarDate } from './calendar';
 import { sameSlot, standInFor } from './backup';
 import { freeFlexWorkers } from './life';
+import { jingleBlocker } from './jingles';
 import { brainstormBlocker, brainstormCost, brainstormShows } from './morale';
 import { poachCooldown, poachTargets } from './poaching';
 import { dividendReserve, loanPayment, maxLoan } from './economy';
@@ -454,6 +456,7 @@ export const LEAVE_OUT = {
   formats: { what: 'documentaries, teleshopping, a game show and reality TV on the TV channel (the plain schedule stays)', usedBy: ['tv', 'stream'] },
   poaching: { what: 'signing a rival’s host for the weakest show of that genre', usedBy: GROWERS },
   brainstorms: { what: 'a consultant’s brainstorm when it is cheaper than the revamps', usedBy: GROWERS },
+  jinglePacks: { what: 'a jingle pack for every radio station with an audio engineer, once a year', usedBy: GROWERS },
   flexWorkers: { what: 'flex workers in place of agency temps', usedBy: GROWERS },
   backupHosts: { what: 'back-up hosts for an ill host (a temp is hired at once instead)', usedBy: GROWERS },
   socialAccounts: { what: 'a social media account for every channel, with a marketer to run it', usedBy: GROWERS },
@@ -1571,6 +1574,12 @@ function holdBrainstorms(state: GameState): GameState {
   }, state);
 }
 
+/** A jingle pack for each radio station whose engineer can make one (#581), on the 15th: it costs only the engineer's time. */
+function makeJinglePacks(state: GameState): GameState {
+  if (leftOut('jinglePacks') || toCalendarDate(state.day).dayOfMonth !== 15) return state;
+  return state.channels.reduce((s, channel) => (jingleBlocker(s, channel.id) === null ? attempt(s, (x) => startJinglePack(x, channel.id)) : s), state);
+}
+
 /**
  * Flex workers in place of agency temps (#457): one is hired when someone other than a host is away with an agency temp, none is free, there
  * are fewer than one for every 30 staff other than hosts and 150k is in hand. A free one goes, with severance, when there are more than that.
@@ -1602,7 +1611,7 @@ function nameBackups(state: GameState): GameState {
 /** The staff moves of the growers (#457): poaching, flex workers and back-ups on the 1st of the month, brainstorms on the 15th. */
 function staffMoves(state: GameState): GameState {
   const day = toCalendarDate(state.day).dayOfMonth;
-  if (day === 15) return holdBrainstorms(state);
+  if (day === 15) return makeJinglePacks(holdBrainstorms(state));
   return day === 1 ? nameBackups(hireFlexWorkers(poachRivalHost(state))) : state;
 }
 

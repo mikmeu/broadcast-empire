@@ -1,6 +1,6 @@
 import { lockedReason, regionOpen, tvLicenseBlocker } from '../../sim/unlocks';
 import { useState } from 'react';
-import { ADS, MAX_PLAYER_CHANNELS, RENEWAL, SPECIALIZATION, TAKEOVER, THEME_WEEKS, WHOLE_TAKEOVER } from '../../config/balance';
+import { ADS, JINGLES, MAX_PLAYER_CHANNELS, RENEWAL, SPECIALIZATION, TAKEOVER, THEME_WEEKS, WHOLE_TAKEOVER } from '../../config/balance';
 import { findRivalChannel, isPublic, takeoverBlocker, takeoverChannels, takeoverPremium, takeoverPrice, takeoverTerms, wholeTakeoverBlocker, wholeTakeoverPrice, wholeTakeoverTerms } from '../../sim/takeovers';
 import { isUnlocked } from '../../sim/unlocks';
 import { AD_LAW_DAY, adAppeal, adIncome, adLimit, adsIn } from '../../sim/adMinutes';
@@ -21,6 +21,7 @@ import {
   setAdMinutes,
   setChannelManager,
   setChannelEngineer,
+  startJinglePack,
   takeOverLicense,
   takeOverRival,
   updateChannel,
@@ -29,6 +30,7 @@ import {
 import { channelOffAirReason, channelSpecialization, scheduledChannels } from '../../sim/broadcast';
 import { employeesWithDesk } from '../../sim/office';
 import { promosPromotion } from '../../sim/marketing';
+import { jingleBlocker, jingleDays, jingleLift, jingleTask } from '../../sim/jingles';
 import { formatDate } from '../../sim/calendar';
 import { dailyEpisodeCost, dailyRoyalties } from '../../sim/economy';
 import { suggestChannelName } from '../../sim/names';
@@ -141,6 +143,37 @@ function BreakInRow({ game, channel }: { game: GameState; channel: Channel }) {
           {blocker && <span className="muted small">{blocker}</span>}
         </>
       )}
+    </div>
+  );
+}
+
+/** A radio station's jingle pack (0.25.0, #581): none yet, being made, or when it was made and how fresh it keeps the shows, with the button to make one. */
+function JinglePackField({ game, channel }: { game: GameState; channel: Channel }) {
+  const run = useGameStore((s) => s.run);
+  const engineer = game.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer');
+  if (!engineer) return null;
+  const task = jingleTask(engineer);
+  const lift = jingleLift(game, channel);
+  const blocker = jingleBlocker(game, channel.id);
+  let status = 'None yet';
+  if (task) status = `Being made, ${task.daysLeft} working ${task.daysLeft === 1 ? 'day' : 'days'} left`;
+  else if (channel.jinglesOn != null) {
+    const left = JINGLES.fade - (game.day - channel.jinglesOn);
+    status = `Made ${formatDate(channel.jinglesOn)}${lift > 0 ? ` · +${Math.round(lift * 100)}% fresh for ${left} more ${left === 1 ? 'day' : 'days'}` : ''} · next from ${formatDate(channel.jinglesOn + JINGLES.every)}`;
+  }
+  return (
+    <div className="field">
+      <span className="field-label">Jingle pack</span>
+      <div className="row wrap">
+        <span className="small">{status}</span>
+        <button
+          disabled={blocker !== null}
+          title={blocker ?? `${engineer.name} makes it in ${jingleDays(engineer.skill)} working days: every show on ${channel.name} sounds fresher for a while`}
+          onClick={() => run((s) => startJinglePack(s, channel.id))}
+        >
+          Make a jingle pack
+        </button>
+      </div>
     </div>
   );
 }
@@ -379,6 +412,7 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
           )}
         </div>
       )}
+      {channel.medium === 'radio' && <JinglePackField game={game} channel={channel} />}
       <AdDial game={game} channel={channel} />
       <dl className="facts">
         <dt>Specialization</dt>

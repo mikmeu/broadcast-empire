@@ -9,6 +9,7 @@ import { isPoachableManager, poachCooldown, poachTargets } from '../../sim/poach
 import { automationWaiting } from '../../sim/automation';
 import { boredom } from '../../sim/boredom';
 import { SENIORITY_NAMES, goingRate, nextSeniority, seniorityBlocker } from '../../sim/grades';
+import { TASK_NAMES } from '../../sim/engineers';
 import { engineeredShows, hostSkill, scheduledChannels, showLoad } from '../../sim/broadcast';
 import { sameSlot, standInFor } from '../../sim/backup';
 import { SHIFT_NAMES, vanCrews } from '../../sim/newsVans';
@@ -1066,7 +1067,7 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
       if (!desked.has(employee.id)) return null;
       const shows = [...engineeredShows(game, desked).values()].filter((x) => x.engineerId === employee.id).length;
       // Promos and moods unless a task says otherwise; the later tasks name themselves with their days left (0.25.0, #580).
-      const task = employee.task && employee.task.kind !== 'promos' ? `${employee.task.kind} · ${employee.task.daysLeft} ${employee.task.daysLeft === 1 ? 'day' : 'days'} left` : 'Promos and moods';
+      const task = employee.task && employee.task.kind !== 'promos' ? `${TASK_NAMES[employee.task.kind]} · ${employee.task.daysLeft} ${employee.task.daysLeft === 1 ? 'day' : 'days'} left` : TASK_NAMES.promos;
       return <Tag tone={shows === 0 ? 'warning' : undefined}>Looks after {station.name} · {shows} {shows === 1 ? 'show' : 'shows'} · {task}</Tag>;
     }
     case 'scheduler': {

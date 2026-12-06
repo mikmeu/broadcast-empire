@@ -1058,3 +1058,13 @@ describe('saves from before the audio engineer had tasks (#580)', () => {
     expect(loaded.state.employees.every((e) => e.task === null)).toBe(true);
   });
 });
+
+// Version 120 (0.25.0, #581).
+describe('saves from before the jingle packs (#581)', () => {
+  it('give every station no jingle pack yet', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const loaded = fromSaveFile({ version: 120, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.channels.every((c) => c.jinglesOn === null)).toBe(true);
+  });
+});
