@@ -252,6 +252,7 @@ describe('items per kind of show (0.24.0, #521)', () => {
     expect(kinds('top40')).toEqual(['mixtape']);
     expect(kinds('rock')).toEqual(['mixtape']);
     expect(kinds('classical')).toEqual(['mixtape']);
+    expect(kinds('hitList')).toEqual(['mixtape']); // #586
     expect(kinds('radioDrama')).toEqual(['seasonTape', 'boxSet']);
     for (const genre of ['soap', 'sitcom', 'reality', 'talentShow'] as const) expect(kinds(genre)).toEqual(['seasonTape', 'boxSet', 'clothing', 'poster']);
     expect(kinds('kids')).toEqual(['seasonTape', 'boxSet', 'toy']);
@@ -279,6 +280,23 @@ describe('items per kind of show (0.24.0, #521)', () => {
     stocked.employees = stocked.employees.filter((e) => e.id !== 'eng');
     expect(buyBoxes(stocked, item.id, 1).ok).toBe(false);
     const result = dayOf(stocked, 'hits');
+    sellMerchandise(stocked, result, employeesWithDesk(stocked));
+    expect(result.merchandise ?? 0).toBeGreaterThan(0);
+  });
+
+  it('a hit list sells mixtapes on the same rules as top 40 (#586)', () => {
+    const s = shopGame();
+    s.shows.push(show('chart', 'hitList'));
+    expect(kindBlocker(s, 'mixtape', 'chart', 1)).toMatch(/audio engineer/);
+    expect(createItem(s, 'chart', 'mixtape', 1, 'Chart Hits').ok).toBe(false);
+    s.rooms.push(room('audio', 'audioRoom', 12, 4, [['adesk', 'audioDesk']]));
+    s.employees.push({ ...structuredClone(s.employees[0]!), id: 'eng', role: 'engineer', salesJob: undefined });
+    expect(kindBlocker(s, 'mixtape', 'chart', 1)).toBeNull();
+    const made = createItem(s, 'chart', 'mixtape', 1, 'Chart Hits');
+    if (!made.ok) throw new Error(made.error);
+    const item = made.state.merch.items[made.state.merch.items.length - 1]!;
+    const stocked = buy(ok(placeItem(made.state, item.id, 'tapes')), item.id, 1);
+    const result = dayOf(stocked, 'chart');
     sellMerchandise(stocked, result, employeesWithDesk(stocked));
     expect(result.merchandise ?? 0).toBeGreaterThan(0);
   });
