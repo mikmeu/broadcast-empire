@@ -50,6 +50,7 @@ import {
   MARKETING,
   SOCIAL,
   PROMOS,
+  JINGLES,
   ENGINEER_TASKS,
   MAX_PLAYER_CHANNELS,
   MAX_SHOWS_PER_HOST,
@@ -181,6 +182,7 @@ import { AUDIENCES, OFFICE_DAY, REGIONS, SLOTS, SLOT_HOURS, SLOT_NAMES, TUNED_IN
 import { formatHour, formatHours, toCalendarDate, toDay } from '../sim/calendar';
 import { DAY } from '../office/day';
 import { licenseMonthly, licensePrice, LIST_PRICES } from '../sim/licenses';
+import { jingleDays } from '../sim/jingles';
 import { regularElection, snapElection } from '../sim/politics';
 import type { GameState } from '../sim/state';
 import { cents, count, euro, list, percent, type ArticleId, type ArticleText, type Block } from './types';
@@ -1181,6 +1183,7 @@ export const GAME_ARTICLES = {
           `You can hire audio engineers, and build an audio room, once you have researched **${getTech('multitrack').name}** (${getTech('multitrack').year}).`,
           `You put an engineer on a radio station, in its channel screen, as you do a channel manager (since 0.24.0). Every produced show on that station gets the engineer’s work. One engineer works for one station, and a station has one engineer; an engineer on no station does nothing. A show on two stations gets the better of the two engineers. Moving an engineer costs nothing and counts at once. Closing a station frees its engineer. The audio room’s panel says how many of your radio stations have a working engineer.`,
           `An engineer has **tasks** (since 0.25.0). A task takes ${ENGINEER_TASKS.days.promos} day at skill ${ENGINEER_TASKS.baseSkill}, half as long at skill 100 and twice as long at skill ${ENGINEER_TASKS.slowestSkill} or less, never under one day. With no task an engineer makes **promos and moods** for their station, a day’s work that builds up a value for the station, towards the engineer’s skill, over a few weeks. The value makes the station more appealing, up to ${percent(PROMOS.maxPromotion)}, for every audience alike ([[marketing]]). It fades, ${percent(PROMOS.fadeRate)} a day, when the station has no engineer at work, because they are away, on strike, without a desk or on another station. The engineer’s bump to freshness goes on during a task.`,
+          `A **jingle pack** is a task for a whole station (since 0.25.0): press “Make a jingle pack” under the audio engineer in the channel screen. It takes ${jingleDays(100)} working days at skill 100 and ${jingleDays(ENGINEER_TASKS.baseSkill)} at skill ${ENGINEER_TASKS.baseSkill}, up to ${jingleDays(ENGINEER_TASKS.slowestSkill)} at skill ${ENGINEER_TASKS.slowestSkill} or less, and costs no money. Only days the engineer sits at their audio desk count. If they are taken off the station, leave or the station closes, the work is lost. A finished pack makes every programme on the station, bought titles too, ${percent(JINGLES.lift)} fresher, fading in a straight line to nothing over ${JINGLES.fade} days ([[freshness]]). A new pack can be made ${JINGLES.every} days after the last one was finished.`,
         ],
       },
       {
@@ -1898,7 +1901,7 @@ export const GAME_ARTICLES = {
           `A new show is 100% fresh. Every day it airs it loses ${(FRESHNESS_DECAY * 100).toFixed(2)}%: after two months it is at ${percent(1 - 60 * FRESHNESS_DECAY)}, and after a year just under half. The lowest is ${percent(FRESHNESS_MIN)}, which it reaches in ${Math.round((1 - FRESHNESS_MIN) / FRESHNESS_DECAY)} days. Freshness multiplies a show’s appeal ([[ratings]]), so an old show draws up to ${percent(1 - FRESHNESS_MIN)} less than it did.`,
           `A **revamp** makes a show fully fresh again for ${euro(REVAMP_COST)}: press the show on its channel’s schedule. Changing a show’s genre does the same. A sitcom, a soap opera and reality TV, which their writers make, cannot be revamped: they are **rewritten** instead, by changing the acts of their format ([[writers]]), which brings back ${percent(FORMAT.perAct)} for each act changed at most, once every ${FORMAT.cooldownDays} days, and costs nothing.`,
           `From level ${UNLOCKS.brainstorms.level}, a **brainstorm** makes every show of yours on a channel fresh at once: a consultant leads it in a meeting room, for ${euro(BRAINSTORM.consultant)} and ${euro(BRAINSTORM.perShow)} for each show that has lost some freshness. From three stale shows up that costs less than separate revamps. Press “Brainstorm” on the channel’s schedule. It takes a meeting room for the day, like a meeting ([[morale]]), the channel’s production team gets ${percent(MEETINGS.workOnTheDay)} of its work done that day, and a channel can have one a day. Bought titles are left out.`,
-          `A radio show an **audio engineer** looks after wears more slowly: up to ${percent(ENGINEERS.slower)} less a day, by how good the engineer is ([[writers]]).`,
+          `A radio show an **audio engineer** looks after wears more slowly: up to ${percent(ENGINEERS.slower)} less a day, by how good the engineer is ([[writers]]). Once a year the engineer can make a **jingle pack** for their station: for ${JINGLES.fade} days every programme on it airs up to ${percent(JINGLES.lift)} fresher, whatever its own freshness, and the lift fades day by day. A show you sold to a rival does not get it.`,
         ],
       },
       {
