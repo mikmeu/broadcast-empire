@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 125;
+export const SAVE_VERSION = 126;
 
 export interface SaveFile {
   version: number;
@@ -1416,6 +1416,8 @@ const MIGRATIONS: Record<number, Migration> = {
     }
     return s as unknown as Record<string, unknown>;
   },
+  // Meetings are seen in the meeting room (0.25.0, #638): a meeting remembers the room it sat in. One held before has none, and the office puts it in the next free room.
+  125: (old) => structuredClone(old) as Record<string, unknown>,
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */

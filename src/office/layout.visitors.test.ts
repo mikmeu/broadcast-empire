@@ -6,8 +6,10 @@ import { toCalendarDate, toDay, daysInMonth } from '../sim/calendar';
 import { DAY, studioHours, busWalkFor, eventSeat, eventServer, receptionistName, tripsOf } from './day';
 import { DAY_BEATS, audienceBlocks, serviceOf, beatOfHour, hourOfBeat, peopleAt, showsInStudio, slotAt, whereabouts } from './layout';
 import { BRAINSTORM } from '../config/balance';
-import { buildRoom, callBrainstorm, setRoomType, type ActionResult } from '../sim/actions';
-import { channelMembers } from '../sim/teams';
+import { buildRoom, callBrainstorm, callChannelMeeting, callMeeting, hire, setRoomType, type ActionResult } from '../sim/actions';
+import { TEAMS, channelMembers, departmentMembers } from '../sim/teams';
+import { channelMeetingBlocker, channelMeetingLeader, meetingLeader, meetingRoomsToday } from '../sim/morale';
+import { SEATS_PER_MEETING_TABLE } from '../config/office';
 import { eventHosts } from '../sim/ownEvents';
 import { proposeRoom } from '../sim/rooms';
 import { unlockAll } from '../sim/unlocks';
@@ -547,5 +549,110 @@ describe('a brainstorm in the meeting room (#601)', () => {
     expect(trips[0]!.at).toBeLessThan(BRAINSTORM.from);
     expect(trips[1]!.at).toBeGreaterThan(BRAINSTORM.to);
     expect(tripsOf({ ...s, day: s.brainstorms[channel.id]!.until + 1 }, s.day + 9).some((t) => t.id.startsWith('visitor-consultant-'))).toBe(false);
+  });
+});
+
+describe('meetings in the meeting room (#638)', () => {
+  /** The station with `rooms` meeting rooms of `tables` tables each. */
+  function withRooms(rooms: number, tables = 2) {
+    let s = unlockAll(station());
+    s = { ...s, floorsUnlocked: 2 };
+    for (let i = 0; i < rooms; i++) {
+      const floor = [1, 2].find((f) => proposeRoom(s, f, 'meetingRoom'))!;
+      s = ok(buildRoom(s, { ...proposeRoom(s, floor, 'meetingRoom')!, type: 'meetingRoom' }));
+      const room = s.rooms.filter((r) => r.type === 'meetingRoom')[i]!;
+      for (let t = 0; t < tables; t++) s = place(s, room.roomId, 'meetingTable');
+    }
+    return s;
+  }
+  /** The station with a sales manager at a desk and two salespeople: the sales team can meet. */
+  function withSales(state: GameState): GameState {
+    let s = state;
+    for (const person of [{ role: 'manager', department: 'sales' }, { role: 'sales' }, { role: 'sales' }] as const) {
+      s = structuredClone(s);
+      const id = `p-${s.nextId++}`;
+      s.candidates.push({ id, name: `Test ${person.role} ${id}`, skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, ...person });
+      s = ok(hire(s, id));
+    }
+    return ok(autoPlaceFurniture(s, s.rooms.find((r) => r.type === 'managementOffice')!.roomId, 'managerDesk'));
+  }
+  const meetingOf = (s: GameState, hour: number) => [...peopleAt(s, beatOfHour(hour)).values()].filter((p) => p.status === 'meeting');
+  const channelOf = (s: GameState) => s.channels.find((c) => channelMeetingBlocker(s, c.id) === null)!;
+
+  it('seats a channel’s crew and its manager at the table from 14:00 to 16:00, the manager in the first chair', () => {
+    const s0 = withRooms(1);
+    const channel = channelOf(s0);
+    const s = ok(callChannelMeeting(s0, channel.id));
+    const room = s.rooms.find((r) => r.type === 'meetingRoom')!;
+    const crew = new Set(channelMembers(s, channel.id).map((e) => e.id));
+    const leader = channelMeetingLeader(s, channel.id)!;
+    const seated = meetingOf(s, 15);
+    expect(seated.length).toBeGreaterThan(0);
+    for (const p of seated) {
+      expect(p.roomId).toBe(room.roomId);
+      expect(crew.has(p.id) || p.id === leader.id).toBe(true);
+      expect(whereabouts(s, p)).toMatch(p.id === leader.id ? /^Leading a meeting of the production team of .*, in / : /^In a meeting of the production team of .*, in /);
+    }
+    // The manager has the first chair, and nobody shares a chair.
+    const chairs = seated.map((p) => `${p.x},${p.z}`);
+    expect(new Set(chairs).size).toBe(chairs.length);
+    const first = seated.find((p) => p.id === leader.id);
+    if (first) expect(chairs.indexOf(`${first.x},${first.z}`)).toBe(seated.indexOf(first));
+    // Nobody is there before or after the session, nor on another day.
+    expect(meetingOf(s, 12)).toHaveLength(0);
+    expect(meetingOf(s, 16.5)).toHaveLength(0);
+    expect(meetingOf({ ...s, day: s.day + 1 }, 15)).toHaveLength(0);
+  });
+
+  it('seats a team and its manager in the room that holds its meeting', () => {
+    const s0 = withSales(withRooms(1));
+    const team = 'sales';
+    const s = ok(callMeeting(s0, team));
+    const members = new Set(departmentMembers(s, team).map((e) => e.id));
+    const seated = meetingOf(s, 15);
+    expect(seated.length).toBeGreaterThan(0);
+    for (const p of seated) expect(members.has(p.id) || p.id === meetingLeader(s, team)!.id).toBe(true);
+    expect(seated.some((p) => whereabouts(s, p).includes(`a meeting of ${TEAMS[team].inText}`))).toBe(true);
+  });
+
+  it('puts a team meeting and a brainstorm in the rooms the sim gives them, with no chair twice', () => {
+    const s0 = withSales(withRooms(2));
+    const team = 'sales';
+    const channel = s0.channels[0]!;
+    for (const id of channel.schedule) {
+      const show = s0.shows.find((x) => x.id === id);
+      if (show) show.freshness = 0.5;
+    }
+    const s = ok(callBrainstorm(ok(callMeeting(s0, team)), channel.id));
+    const [held, brainstorm] = meetingRoomsToday(s);
+    expect(held!.room!.roomId).not.toBe(brainstorm!.room!.roomId);
+    expect(held!.room!.roomId).toBe(s.meetings[team]!.room);
+    for (const hour of [11, 15]) {
+      const seen = [...peopleAt(s, beatOfHour(hour)).values()].filter((p) => p.status === 'meeting' || p.id.startsWith('visitor-consultant-'));
+      const spots = seen.map((p) => `${p.roomId}:${p.x},${p.z}`);
+      expect(new Set(spots).size).toBe(spots.length);
+    }
+    expect(meetingOf(s, 15).every((p) => p.roomId === held!.room!.roomId)).toBe(true);
+  });
+
+  it('keeps the room the meeting was held in, even when meetings are called out of the usual order', () => {
+    const s0 = withSales(withRooms(2, 1));
+    const channel = channelOf(s0);
+    const team = 'sales';
+    const s = ok(callMeeting(ok(callChannelMeeting(s0, channel.id)), team));
+    const rooms = meetingRoomsToday(s);
+    expect(rooms.find((m) => m.kind === 'channel')!.room!.roomId).toBe(s.channelMeetings[channel.id]!.room);
+    expect(rooms.find((m) => m.kind === 'team')!.room!.roomId).toBe(s.meetings[team]!.room);
+    expect(rooms[0]!.room!.roomId).not.toBe(rooms[1]!.room!.roomId);
+  });
+
+  it('leaves those without a chair at their desks', () => {
+    const s0 = withRooms(1, 1);
+    const channel = channelOf(s0);
+    const s = ok(callChannelMeeting(s0, channel.id));
+    const chairs = [...peopleAt(s, beatOfHour(15)).values()].filter((p) => p.status === 'meeting').length;
+    expect(chairs).toBeLessThanOrEqual(SEATS_PER_MEETING_TABLE);
+    const staying = channelMembers(s, channel.id).length + 1 - chairs;
+    if (staying > 0) expect([...peopleAt(s, beatOfHour(15)).values()].filter((p) => p.status === 'post').length).toBeGreaterThan(0);
   });
 });

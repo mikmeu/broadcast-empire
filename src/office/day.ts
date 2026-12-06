@@ -16,17 +16,17 @@ import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
 import { shiftOf as vanShiftOf, vanCovers, vanCrews } from '../sim/newsVans';
 import { buildingOf, employeesWithDesk, isBroken } from '../sim/office';
-import { brainstormRoom } from '../sim/morale';
-import { BRAINSTORM, DELIVERY, isRecorded, type OwnEventKind } from '../config/balance';
+import { brainstormRoom, channelMeetingLeader, channelTeamText, meetingLeader, meetingRoomsToday } from '../sim/morale';
+import { BRAINSTORM, DELIVERY, MEETINGS, isRecorded, type OwnEventKind } from '../config/balance';
 import { shootsTomorrow } from '../sim/recording';
-import { notWorking } from '../sim/teams';
+import { TEAMS, channelMembers, departmentMembers, notWorking } from '../sim/teams';
 import { shops } from '../sim/merchandise';
 import { carBays, parkedVans, vanBays } from './parking';
 import { siteOfGame } from './sites';
 import { layoutOf } from './townLayout';
 import { roadsOf } from './traffic';
 import { BUS_WALK, busWalkOf } from './walks';
-import type { Employee, GameState, Id, Show } from '../sim/state';
+import type { Employee, GameState, Id, RentedRoom, Show, TeamId } from '../sim/state';
 
 /** How someone comes to work and goes home. */
 export type Travel = 'walk' | 'bus' | 'taxi' | 'car';
@@ -388,6 +388,37 @@ export function consultantStays(state: GameState): { channelId: Id; name: string
   return state.channels
     .filter((c) => brainstormRoom(state, c.id))
     .map((c) => ({ channelId: c.id, name: consultantName(c.id, state.brainstorms[c.id]!.from), from: BRAINSTORM.from - DAY.guestBefore, to: BRAINSTORM.to + DAY.guestAfter }));
+}
+
+/** A team's or a channel's production team's meeting that sits in a meeting room today (#638): who sits in it, the leader first, and what it is called. */
+export interface MeetingSession {
+  /** In the middle of a sentence: “a meeting of the sales team”. */
+  text: string;
+  room: RentedRoom;
+  leaderId: Id | null;
+  memberIds: Id[];
+  from: number;
+  to: number;
+}
+
+/** The team and channel meetings held today that have a room, in the order the rooms were handed out. */
+export function meetingSessions(state: GameState): MeetingSession[] {
+  const sessions: MeetingSession[] = [];
+  for (const { kind, id, room } of meetingRoomsToday(state)) {
+    if (!room || kind === 'brainstorm') continue;
+    const channel = kind === 'channel' ? state.channels.find((c) => c.id === id) : undefined;
+    if (kind === 'channel' && !channel) continue;
+    const team = id as TeamId;
+    sessions.push({
+      text: `a meeting of ${channel ? channelTeamText(channel) : TEAMS[team].inText}`,
+      room,
+      leaderId: (channel ? channelMeetingLeader(state, id) : meetingLeader(state, team))?.id ?? null,
+      memberIds: (channel ? channelMembers(state, id) : departmentMembers(state, team)).map((e) => e.id),
+      from: MEETINGS.from,
+      to: MEETINGS.to,
+    });
+  }
+  return sessions;
 }
 
 /**
