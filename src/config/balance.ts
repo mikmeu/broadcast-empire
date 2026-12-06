@@ -829,7 +829,7 @@ export const OFF_AIR_WARNING = { days: 7 };
  * music shows made there `recordShelves` better (0.18.0). The paintings (#624) are morale
  * points for the people who work in the room: `printSmall`, `oilPainting` and `oldMaster`; they add up.
  */
-export const DECOR = { calendar: 0.05, salesChart: 0.05, campaignBoard: 0.05, researchBoard: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05, printSmall: 1, oilPainting: 2, oldMaster: 3 };
+export const DECOR = { calendar: 0.05, salesChart: 0.05, campaignBoard: 0.05, researchBoard: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05, printSmall: 1, oilPainting: 2, oldMaster: 3, flatScreen: 2 };
 
 /**
  * Mods (0.21.0): what a furniture file made by a player may hold (src/mods/furnitureFile.ts). `fileBytes` and

@@ -229,6 +229,7 @@ export type BuiltInFurniture =
   | 'printSmall'
   | 'oilPainting'
   | 'oldMaster'
+  | 'flatScreen'
   | 'salesChart'
   | 'campaignBoard'
   | 'researchBoard'
@@ -415,6 +416,7 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   printSmall: { name: 'Framed print', about: 'A small print in a plain black frame, hung on the wall. It makes the room a little nicer for the people who work there. Paintings in a room add up.', note: 'Morale +1', cost: 500, w: 1, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception'], durable: true, boosts: [{ kind: 'morale', amount: DECOR.printSmall, reach: 'room' }] },
   oilPainting: { name: 'Oil painting', about: 'A sea under a red evening sky, in a wooden frame. It hangs on the wall and cheers up everyone who works in the room. Paintings in a room add up.', note: 'Morale +2', cost: 3_000, w: 1, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception'], durable: true, level: 9, boosts: [{ kind: 'morale', amount: DECOR.oilPainting, reach: 'room' }] },
   oldMaster: { name: 'Old master', about: 'A dark canvas with a figure in the light, in a gilt frame two tiles wide, with a brass lamp over it. People who work beside it walk a little taller. Paintings in a room add up.', note: 'Morale +3', cost: 15_000, w: 2, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception'], durable: true, level: 15, boosts: [{ kind: 'morale', amount: DECOR.oldMaster, reach: 'room' }] },
+  flatScreen: { name: 'Flat screen TV', about: 'A thin screen hung on the wall, showing your own channel. The people who work in the room, or eat in the canteen, are a little happier for it. One screen counts in a room.', note: 'Morale +2', cost: 4_000, w: 1, h: 1, mount: 'wall', rooms: ['office', 'managementOffice', 'ceoOffice', 'canteen'], durable: true, unlock: 'flatScreens', boosts: [{ kind: 'morale', amount: DECOR.flatScreen, reach: 'room' }] },
   salesChart: { name: 'Sales chart', about: 'A flip chart on an easel with the sales figures drawn on it, after the designer’s photo. The sales staff in an office with one work 5% better.', note: 'Sales +5%', cost: 200, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'sales', amount: DECOR.salesChart }] },
   campaignBoard: { name: 'Campaign board', about: 'A cork board on the wall with the posters, the slogans and the dates of the campaigns pinned to it. The marketing staff in an office with one work 5% better.', note: 'Marketing +5%', cost: 200, w: 1, h: 1, mount: 'wall', rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'marketing', amount: DECOR.campaignBoard }] },
   researchBoard: { name: 'Research whiteboard', about: 'A whiteboard on the wall, full of sums, arrows and drawings of new equipment. The researchers in an office with one get 5% more done.', note: 'Research +5%', cost: 250, w: 1, h: 1, mount: 'wall', rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'researcher', amount: DECOR.researchBoard }] },

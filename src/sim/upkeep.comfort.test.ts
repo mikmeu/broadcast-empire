@@ -3,7 +3,7 @@ import { xpForLevel } from '../config/levels';
 import { BARE, COMFORT, DECOR, MORALE } from '../config/balance';
 import type { FurnitureType, RoomType } from '../config/office';
 import { setRoomType, type ActionResult } from './actions';
-import { addMissingEquipment, autoPlaceFurniture, rentRoom, withStaff } from './fixtures';
+import { addMissingEquipment, autoPlaceFurniture, rentRoom, withStaff, withTechs } from './fixtures';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
@@ -117,6 +117,43 @@ describe('paintings on the wall (#624)', () => {
     const host = s.employees.find((e) => e.role === 'host')!;
     const hung = place(s, office, 'oldMaster');
     expect(comfort(hung, host, employeesWithDesk(hung))).toBe(comfort(s, host, employeesWithDesk(s)));
+  });
+});
+
+describe('the flat screen on the wall (#626)', () => {
+  const setup = () => {
+    const s = withTechs(station(), 'flatScreens');
+    const worker = s.employees.find((e) => e.role === 'production')!;
+    const office = employeesWithDesk(s).get(worker.id)!.roomId;
+    const room = s.rooms.find((r) => r.roomId === office)!;
+    room.furniture = room.furniture.filter((f) => f.type === 'workstation');
+    const comfortOf = (state: GameState) => comfort(state, worker, employeesWithDesk(state));
+    return { s, office, comfortOf };
+  };
+
+  it('lifts the comfort of an office by its DECOR amount, on top of a painting', () => {
+    const { s, office, comfortOf } = setup();
+    expect(comfortOf(place(s, office, 'flatScreen'))).toBe(DECOR.flatScreen);
+    expect(comfortOf(place(s, office, 'printSmall', 'flatScreen'))).toBe(DECOR.printSmall + DECOR.flatScreen);
+  });
+
+  it('counts once in a room', () => {
+    const { s, office, comfortOf } = setup();
+    expect(comfortOf(place(s, office, 'flatScreen', 'flatScreen'))).toBe(DECOR.flatScreen);
+  });
+
+  it('lifts canteen comfort by its amount times the share the canteens serve', () => {
+    const s = ok(addMissingEquipment(rent(withTechs(station(), 'flatScreens'), 'G', 'canteen'), 'G'));
+    const share = canteenCoverage(s);
+    expect(share).toBeGreaterThan(0);
+    const before = canteenComfort(s);
+    expect(canteenComfort(place(s, 'G', 'flatScreen'))).toBeCloseTo(before + DECOR.flatScreen * share);
+    expect(canteenComfort(place(s, 'G', 'flatScreen', 'flatScreen'))).toBeCloseTo(before + DECOR.flatScreen * share);
+  });
+
+  it('does nothing in a canteen with no seats', () => {
+    const s = place(rent(withTechs(station(), 'flatScreens'), 'G', 'canteen'), 'G', 'flatScreen');
+    expect(canteenComfort(s)).toBe(0);
   });
 });
 

@@ -73,6 +73,12 @@ describe('formats wait for their research', () => {
       expect(saleBlocker(withTechs(createInitialState(1), tech), desk)).toBeNull();
     }
   });
+
+  it('the flat screen TV waits for Flat screens (#626)', () => {
+    expect(furnitureSpec('flatScreen').unlock).toBe('flatScreens');
+    expect(saleBlocker(createInitialState(1), 'flatScreen')).toBe('Research Flat screens first.');
+    expect(saleBlocker(withTechs(createInitialState(1), 'flatScreens'), 'flatScreen')).toBeNull();
+  });
 });
 
 describe('the news van', () => {
