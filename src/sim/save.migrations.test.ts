@@ -1125,3 +1125,14 @@ describe('saves from before pieces hung on walls (#623)', () => {
     if (hung) expect(placementError(loaded.state, { ...now, furniture: now.furniture.filter((f) => f.id !== hung.id) }, 'calendar', hung.x, hung.y, hung.turn)).toBeNull();
   });
 });
+
+// Version 125 (0.25.0, #638).
+describe('saves from before meetings were seen in the meeting room (#638)', () => {
+  it('load with a meeting that has no room yet', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    s.meetings = { sales: { on: 2, lift: 8, monthly: false, minutes: true } };
+    const loaded = fromSaveFile({ version: 125, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.meetings.sales).toEqual({ on: 2, lift: 8, monthly: false, minutes: true });
+  });
+});
