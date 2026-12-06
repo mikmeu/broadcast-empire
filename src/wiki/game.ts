@@ -1667,7 +1667,7 @@ export const GAME_ARTICLES = {
         heading: 'Radio',
         body: [
           { table: { head: genreHead, rows: genreRows('radio') } },
-          `${getGenre('hitList').name} plays the charts, so it needs the Top 40 records, and a channel can air only one. Listeners send in ${REQUESTS.perShow} requests a day, by phone to the call centre or by letter to the post room: the more are answered, the more appealing the show is, up to ${percent(REQUESTS.bonus - 1)}, and the faster its fans grow ([[call-centre]]). With no call agent and no clerk at their desks it can’t be made, and a rerun airs.`,
+          `${getGenre('hitList').name} plays the charts, so it needs the Top 40 records, and a channel can air only one. Listeners send in ${REQUESTS.perShow} requests a day, by phone to the call centre or by letter to the post room: the more are answered, the more appealing the show is, up to ${percent(REQUESTS.bonus - 1)}, and the faster its fans grow ([[call-centre]]). With no call agent and no clerk at their desks it can’t be made, and a rerun airs. Its show sells mixtapes in the gift shop ([[furniture]]).`,
         ],
       },
       {
@@ -2368,7 +2368,7 @@ export const GAME_ARTICLES = {
           `From level ${UNLOCKS.merchandise.level} your own shows sell goods, and you need a **gift shop** to sell them ([[furniture]]): a room on the ground floor with a till and shopping baskets, and a piece for each kind of goods. What a show sells depends on its genre. You make an **item**, give it a name, and buy it in **boxes** of ${MERCH.box} units, as many boxes at a time as you like, up front, on the Merchandise tab in Sales. A title you bought sells nothing, because the rights are not yours, and news sells nothing of its own.`,
           {
             list: [
-              '**Top 40, rock and classical:** mixtapes, and CDs from 1988. They open once an audio engineer works at an audio desk; if the engineer leaves you cannot buy more, and what you have still sells.',
+              '**Top 40, hit list, rock and classical:** mixtapes, and CDs from 1988. They open once an audio engineer works at an audio desk; if the engineer leaves you cannot buy more, and what you have still sells.',
               `**Soap operas, sitcoms, reality and talent shows:** season tapes, box sets, clothing (${euro(MERCH_KINDS.clothing.pay)}, sells for ${euro(MERCH_KINDS.clothing.price)}) and posters (${euro(MERCH_KINDS.poster.pay)}, sells for ${euro(MERCH_KINDS.poster.price)}).`,
               `**Kids’ shows:** season tapes, box sets and toys (${euro(MERCH_KINDS.toy.pay)}, sells for ${euro(MERCH_KINDS.toy.price)}). **Radio drama:** season tapes and box sets, on cassette.`,
               `**Game shows:** a board game (${euro(MERCH_KINDS.boardGame.pay)}, sells for ${euro(MERCH_KINDS.boardGame.price)}).`,
