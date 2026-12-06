@@ -4,7 +4,7 @@
 // follows a show's devoted fans and its hype, not just its listeners. The numbers are in MERCH, MERCH_KINDS, MERCH_ERAS,
 // MIXTAPE_ERAS and ORDERS in config/balance.ts.
 
-import { MERCH, MERCH_BY_GENRE, MERCH_ERAS, MERCH_KINDS, MIXTAPE_ERAS, ORDERS, SEASON, SHIRT_FAME, TAPE_PAY, type MerchGroup, type MerchKind } from '../config/balance';
+import { MERCH, isRecorded, MERCH_BY_GENRE, MERCH_ERAS, MERCH_KINDS, MIXTAPE_ERAS, ORDERS, SEASON, SHIRT_FAME, TAPE_PAY, type MerchGroup, type MerchKind } from '../config/balance';
 import { furnitureSpec } from '../config/office';
 import { getGenre } from '../config/genres';
 import { orderFactor, walkInFactor, weekChristmasFactor } from './busySpells';
@@ -57,7 +57,7 @@ export function kindTerms(kind: MerchKind, year: number, show?: Pick<Show, 'genr
 export const showHype = (show: Pick<Show, 'hype'>) => show.hype ?? MERCH.hype.start;
 
 /** Whole seasons a show has been on the air. */
-export const seasonsAired = (show: Pick<Show, 'daysAired'>) => Math.floor((show.daysAired ?? 0) / SEASON.days);
+export const seasonsAired = (show: Pick<Show, 'episodesAired'>) => Math.floor((show.episodesAired ?? 0) / SEASON.episodes);
 
 /** The name of a kind for the player, in a year: "CD" once the mixtapes are CDs, "Season tape (VHS tapes)". */
 export function kindLabel(kind: MerchKind, year: number, show?: Pick<Show, 'genre'>): string {
@@ -116,9 +116,9 @@ export function kindBlocker(state: GameState, kind: MerchKind, subjectId: Id, se
   if (kind === 'mixtape' && !hasAudioEngineer(state)) return 'Mixtapes open when an audio engineer works at an audio desk.';
   if (kind === 'seasonTape' || kind === 'boxSet') {
     if (!kindTerms(kind, year, show)) return 'There are no tapes of TV shows yet: the first come in 1978.';
-    const needed = (kind === 'boxSet' ? season + SEASON.boxSet - 1 : season) * SEASON.days;
-    const left = needed - (show.daysAired ?? 0);
-    if (left > 0) return kind === 'boxSet' ? `A box set needs four finished seasons: ${left} days to go.` : `Opens after ${season === 1 ? '3 months' : `${season} seasons`} on the air: ${left} days to go.`;
+    const needed = (kind === 'boxSet' ? season + SEASON.boxSet - 1 : season) * SEASON.episodes;
+    const left = needed - (show.episodesAired ?? 0);
+    if (left > 0) return kind === 'boxSet' ? `A box set needs four finished seasons: ${left} new episodes to go.` : `Opens after ${season === 1 ? `${SEASON.episodes} new episodes` : `${season} seasons`}: ${left} new episodes to go.`;
   }
   return null;
 }
@@ -397,7 +397,8 @@ export function growFans(draft: GameState, result: DayResult): void {
       // A hit list whose requests are answered wins its fans faster (0.25.0, #585).
       const lift = show.genre === 'hitList' ? requestFanLift(result.calls) : 1;
       show.fans = fans + (quality - fans) * Math.min(1, MERCH.grow * lift);
-      show.daysAired = (show.daysAired ?? 0) + 1;
+      // A live show counts each day on the air; a recorded show counts its new episodes as they leave the can (takeEpisodes, #592).
+      if (!isRecorded(show.genre)) show.episodesAired = (show.episodesAired ?? 0) + 1;
     }
   }
 }

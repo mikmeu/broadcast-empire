@@ -554,10 +554,10 @@ describe('saves from before merchandise items (#521)', () => {
     const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never }).state;
     expect(loaded.merch.items.some((i) => i.kind === 'mug')).toBe(false);
     expect(loaded.money).toBe(s.money + 150 + 300 + 200 + 150);
-    const days = (id: string) => loaded.shows.find((show) => show.id === id)!.daysAired;
-    expect(days('soap')).toBe(90);
-    expect(days('hits')).toBe(90);
-    expect(days('news')).toBe(90);
+    const days = (id: string) => loaded.shows.find((show) => show.id === id)!.episodesAired;
+    expect(days('soap')).toBe(65);
+    expect(days('hits')).toBe(65);
+    expect(days('news')).toBe(65);
     expect(days('quiet')).toBe(0);
   });
 
@@ -1014,5 +1014,20 @@ describe('saves from before the Marketing manager proposed campaigns (#597)', ()
     expect(loaded.state.campaignProposals).toEqual([]);
     expect(loaded.state.automation.campaigns).toBe(true);
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 117 (0.25.0, #592).
+describe('saves from before a season was counted in new episodes (#592)', () => {
+  it('turn the days on the air into episodes, keeping each show’s finished seasons', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const days = [0, 89, 90, 179, 180, 400];
+    s.shows = days.map((daysAired, i) => ({ ...s.shows[0], id: `old${i}`, daysAired, episodesAired: undefined }));
+    const loaded = fromSaveFile({ version: 117, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const shows = loaded.state.shows as unknown as Record<string, any>[];
+    expect(shows.map((show) => show.daysAired)).toEqual(days.map(() => undefined));
+    expect(shows.map((show) => show.episodesAired)).toEqual([0, 64, 65, 129, 130, 289]);
+    expect(shows.map((show) => Math.floor(show.episodesAired / 65))).toEqual(days.map((d) => Math.floor(d / 90)));
   });
 });

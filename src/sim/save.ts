@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 117;
+export const SAVE_VERSION = 118;
 
 export interface SaveFile {
   version: number;
@@ -1333,6 +1333,16 @@ const MIGRATIONS: Record<number, Migration> = {
   116: (old) => {
     const s = structuredClone(old) as any;
     s.campaignProposals = [];
+    return s;
+  },
+  // A season counted in new episodes (0.25.0, #592): `daysAired` becomes `episodesAired`, scaled from 90 days a season to 65 episodes, so each show keeps
+  // the seasons it had finished and no tape that was open closes again. The old season length is frozen here.
+  117: (old) => {
+    const s = structuredClone(old) as any;
+    for (const show of s.shows ?? []) {
+      if (show.daysAired !== undefined) show.episodesAired = Math.round((show.daysAired * 65) / 90);
+      delete show.daysAired;
+    }
     return s;
   },
 };

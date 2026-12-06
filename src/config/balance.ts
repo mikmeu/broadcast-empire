@@ -977,8 +977,8 @@ export const MERCH_BY_GENRE: Readonly<Partial<Record<GenreId, readonly MerchKind
   gameShow: ['boardGame'],
 };
 
-/** Days on the air that make a season (about 3 months), and the seasons in a box set. */
-export const SEASON = { days: 90, boxSet: 4 };
+/** New episodes aired that make a season (#592): a recorded show counts the new episodes that leave the can, not its reruns; a live show counts each day on the air. And the seasons in a box set. */
+export const SEASON = { episodes: 65, boxSet: 4 };
 
 /** A host's T-shirt sells once their fame reaches this (about 167,000 listeners). */
 export const SHIRT_FAME = 40;
