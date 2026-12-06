@@ -1228,6 +1228,46 @@ describe('saves from before security cameras (#627)', () => {
   });
 });
 
+// Version 131 (0.25.0, #633).
+describe('saves from before wired cameras and walls of monitors (#633)', () => {
+  const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+  const withDesk = (s: GameState) => {
+    const room = structuredClone(s.rooms.find((r) => r.type === 'office')!);
+    s.rooms.push({ ...room, roomId: 'old-security', name: 'Old security', type: 'securityRoom', furniture: [{ ...room.furniture[0]!, id: 'old-desk', type: 'securityDesk' }] });
+  };
+
+  it('give a game with a security desk and no time running the usual time to wire its cameras, and one warning', () => {
+    const s = base();
+    withDesk(s);
+    const loaded = fromSaveFile({ version: 131, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.securityCameras).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /wall of camera monitors/.test(m.text))).toHaveLength(1);
+  });
+
+  it('leave a game whose camera time is already running as it was', () => {
+    const s = base();
+    withDesk(s);
+    s.grace = { securityCameras: s.day + 20 };
+    const loaded = fromSaveFile({ version: 131, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.state.grace.securityCameras).toBe(s.day + 20);
+    expect(loaded.state.messages.filter((m) => /wall of camera monitors/.test(m.text))).toHaveLength(0);
+  });
+
+  it('say nothing to a game without a security desk', () => {
+    const loaded = fromSaveFile({ version: 131, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.securityCameras).toBeUndefined();
+  });
+
+  it('a game from before cameras gets one grace and the wiring in its message', () => {
+    const s = base();
+    withDesk(s);
+    const loaded = fromSaveFile({ version: 129, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.state.grace.securityCameras).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /wire them to the security room/.test(m.text))).toHaveLength(1);
+  });
+});
+
 // Version 130 (0.25.0, #631).
 describe('saves from before switch boards (#631)', () => {
   const piece = (id: string, type: FurnitureType) => ({ id, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });

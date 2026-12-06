@@ -1305,9 +1305,10 @@ export const SWITCH_BOARD = { reach: 15 };
  * each day a fan gets in with chance `incidentChance`, which costs the host
  * `incidentMorale` morale at once. A guard also needs cameras (0.25.0): they watch
  * `camerasEach` cameras, the dome cameras first. A wall camera keeps one target
- * safe, a dome camera (after research) `domeHosts`.
+ * safe, a dome camera (after research) `domeHosts`. A camera counts only when it is
+ * wired to the security room (#633), and one wall of monitors shows `camerasPerWall`.
  */
-export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15, camerasEach: 4, domeHosts: 2 };
+export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15, camerasEach: 4, domeHosts: 2, camerasPerWall: 4 };
 
 /**
  * Team meetings in a meeting room (0.15.0). A manager calls one for their

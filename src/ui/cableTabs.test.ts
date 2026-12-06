@@ -82,6 +82,31 @@ describe('the tabs of the Cables window (#630)', () => {
     });
   });
 
+  describe('security cameras (#633)', () => {
+    const security = () => room('sec', 'securityRoom', 0, 12, ['securityDesk', 'securityMonitors']);
+    const hall = (x: number) => room('hall', 'office', x, 20, ['securityCamera']);
+    const board = (x: number): RentedRoom => ({ ...room('sw', 'switchRoom', x, 12, ['switchBoard']), w: 1, h: 2 });
+
+    it('the lines of the cameras and the boards to the security room are in a Security tab, and the counts add up', () => {
+      const s = game([mcr(), security(), hall(40), board(36)]);
+      for (const wired of [s, withEveryCable(s)]) {
+        const groups = tabsOf(wired);
+        const tab = groups.find((g) => g.id === 'security')!.tabs[0]!;
+        expect(tab.links.map((l) => l.to).sort()).toEqual(['board:sw', 'security:sec']);
+        expect(groups.some((g) => g.id === 'studios')).toBe(false);
+        expect(groups.reduce((sum, g) => sum + g.count, 0)).toBe(cableDebt(wired).count);
+      }
+      expect(tabsOf(s).find((g) => g.id === 'security')!.count).toBe(1);
+    });
+
+    it('a camera with no board in reach counts the cable it is short of in the Security tab', () => {
+      const s = game([mcr(), security(), hall(40)]);
+      const tab = tabsOf(s).find((g) => g.id === 'security')!;
+      expect(tab.count).toBe(1);
+      expect(tabsOf(s).reduce((sum, g) => sum + g.count, 0)).toBe(cableDebt(s).count);
+    });
+  });
+
   it('before a master control room only the antenna shows', () => {
     expect(tabsOf(game([room('r', 'radioStudio', 0, 0, ['mixingDesk', 'onAirLight'])])).map((g) => g.id)).toEqual(['distribution']);
   });

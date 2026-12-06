@@ -8,7 +8,7 @@ Everything Uncle Tabby and Penny Cash say in the tutorial, in the order a player
 - **The text on screen is the text below, word for word.** If you change a word while recording, tell me and I change the line to match.
 - **Only the quoted text is spoken.** The numbered how-to list a step shows under it is read, not heard.
 - **Nothing names the player or the company**, and no line has a figure that could change with the game’s balance, so a recording stays right.
-- **117 lines in all**: 4 for Uncle Tabby (127 words, about 1 min), 103 for Penny Cash (3969 words, about 28 min) and 10 for the awards night (109 words, about 1 min).
+- **117 lines in all**: 4 for Uncle Tabby (127 words, about 1 min), 103 for Penny Cash (3976 words, about 28 min) and 10 for the awards night (109 words, about 1 min).
 
 ## To record
 
@@ -269,7 +269,7 @@ File: `finish.mp3`
 
 ## Penny Cash: hints
 
-Each is said once, the first time it matters. A game does not have to reach all of them. 60 lines, 2421 words, about 17 min.
+Each is said once, the first time it matters. A game does not have to reach all of them. 60 lines, 2428 words, about 17 min.
 
 ### 1. In the red
 
@@ -568,7 +568,7 @@ File: `security.mp3`
 Said: The first time a host is famous enough for fans to come after them, while no guard works at a security desk.  
 **To record again: the words have changed.**
 
-> One of your hosts is famous now, and fame brings fans to the door. Not all of them are friendly. Build a security room, put a desk in it, hire a guard and hang cameras.
+> One of your hosts is famous now, and fame brings fans to the door. Not all of them are friendly. Build a security room, put a desk in it, hire a guard, hang cameras and wire them to a wall of monitors.
 
 ### 43. Pay to vote
 

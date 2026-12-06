@@ -14,7 +14,7 @@ export interface CableSpot {
 }
 
 /** The piece each kind of point stands for. */
-const PIECE: Partial<Record<ChainKind, FurnitureType>> = { video: 'controlDesk', audio: 'audioMixer', studio: 'mixingDesk', board: 'switchBoard', mcr: 'mcrDesk' };
+const PIECE: Partial<Record<ChainKind, FurnitureType>> = { video: 'controlDesk', audio: 'audioMixer', studio: 'mixingDesk', board: 'switchBoard', security: 'securityMonitors', mcr: 'mcrDesk' };
 
 /**
  * Where a point of `cablePlan` is: the camera, the microphone, the control desk, the audio mixer (of a control room, or the one a radio studio
@@ -32,7 +32,7 @@ export function cableSpot(state: GameState, pointId: string): CableSpot | null {
   const itemId = pointId.slice(pointId.indexOf(':') + 1);
   const type = PIECE[point.kind];
   // A control room's unit is named by the room, a borrowed mixer by its item, a camera or a microphone by itself.
-  const piece = point.kind === 'camera' || point.kind === 'mic' ? room.furniture.find((f) => f.id === itemId) : type ? room.furniture.find((f) => f.type === type && (itemId === room.roomId || f.id === itemId)) : undefined;
+  const piece = point.kind === 'camera' || point.kind === 'mic' || point.kind === 'seccam' ? room.furniture.find((f) => f.id === itemId) : type ? room.furniture.find((f) => f.type === type && (itemId === room.roomId || f.id === itemId)) : undefined;
   if (!piece || point.missing) return { floor: room.floor, x: room.x + room.w / 2, z: room.y + room.h / 2 };
   const size = footprint(piece.type, piece.turn);
   return { floor: room.floor, x: room.x + piece.x + size.w / 2, z: room.y + piece.y + size.h / 2 };

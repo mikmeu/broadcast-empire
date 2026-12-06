@@ -17,7 +17,7 @@ import { PERSONALITIES, type Personality } from '../config/rivals';
 import { DEFAULT_SETUP, createInitialState } from './newGame';
 import { defaultLook, isLook } from '../config/looks';
 import { furnitureSpec, BUILDINGS, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, ROOM_TYPE_NAMES, inText, plotsOf, receptionOf, type FurnitureType, type RoomType } from '../config/office';
-import { buildingOf, employeesWithDesk, findFreeSpot, fitError, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
+import { buildingOf, employeesWithDesk, findFreeSpot, fitError, inGrace, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
 import { cablePlan, headquartersMissing, licensedChannels, masterControlRoom, wireAll } from './control';
 import { itemValue, ownedTier } from './tech';
 import { BUILD_COST_PER_TILE, GRACE } from '../config/balance';
@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 131;
+export const SAVE_VERSION = 132;
 
 export interface SaveFile {
   version: number;
@@ -1449,7 +1449,7 @@ const MIGRATIONS: Record<number, Migration> = {
     s.grace ??= {};
     if ((s.rooms ?? []).some((r) => (r.furniture ?? []).some((f) => f.type === 'securityDesk'))) {
       s.grace.securityCameras = s.day + GRACE.days;
-      addMessage(s, 'warning', `A guard needs cameras now: each keeps one famous host safe, and a guard watches up to four. Hang them on a wall in any room before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
+      addMessage(s, 'warning', `A guard needs cameras now: each keeps one famous host safe, and a guard watches up to four. Hang them in any room, wire them to the security room in Cables (through a switch board if it is more than 15 tiles away), and put up a wall of camera monitors there: one shows four. Do it before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
     }
     return s as unknown as Record<string, unknown>;
   },
@@ -1462,6 +1462,16 @@ const MIGRATIONS: Record<number, Migration> = {
     if (far.length > 0) {
       s.grace.switchBoards = s.day + GRACE.days;
       addMessage(s, 'warning', `A mixer or radio studio that is more than 15 tiles from master control, or on another floor, goes to a switch board now: a small room within 15 tiles on its own floor, with one cable on to master control. Build one and draw the cables before ${formatDate(s.grace.switchBoards)}, or ${far.length === 1 ? 'that studio goes' : 'those studios go'} quiet.`);
+    }
+    return s as unknown as Record<string, unknown>;
+  },
+  // Wired cameras and walls of monitors (0.25.0, #633): a camera counts only when it is wired to the security room, which shows four to a wall. A game from the build before has no time yet to do it, if it has a security desk. Nothing about the shape of the save changes.
+  131: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    if (!inGrace(s, 'securityCameras') && (s.rooms ?? []).some((r) => (r.furniture ?? []).some((f) => f.type === 'securityDesk'))) {
+      s.grace.securityCameras = s.day + GRACE.days;
+      addMessage(s, 'warning', `A guard's cameras are wired to the security room now, and one wall of camera monitors shows four of them. Wire them in Cables and put up the walls before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
     }
     return s as unknown as Record<string, unknown>;
   },
