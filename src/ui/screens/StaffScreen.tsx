@@ -613,6 +613,7 @@ function HrSwitch({ game }: { game: GameState }) {
           </span>
         </span>
       </label>
+      <p className="muted small">Your head of HR sums up illness, leave and stand-ins in one report on the 1st. You still hear at once when nobody covers a host, producer or channel manager.</p>
     </>
   );
 }

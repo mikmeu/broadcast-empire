@@ -33,7 +33,7 @@ import { fileLawsuits, hearLawsuits } from './legal';
 import { adReputation, unsoldShare } from './adMinutes';
 import { checkRules, checkVotes, decideComplaints } from './regulator';
 import { generateCandidates } from './generate';
-import { runAutomation } from './automation';
+import { automatingManager, runAutomation } from './automation';
 import { runEngineers } from './engineers';
 import { runCampaigns } from './marketing';
 import { checkMilestones, hasMilestone } from './milestones';
@@ -41,7 +41,7 @@ import { buildingOf, employeesWithDesk, type Desks } from './office';
 import { runMeetings, runUnrest } from './morale';
 import { conductEvents } from './conduct';
 import { runBoreOut } from './boredom';
-import { lifeEvents } from './life';
+import { lifeEvents, sendStaffReport, warnUncovered } from './life';
 import { runHostContracts } from './hostContracts';
 import { resolvePoachOffers, resolvePoolOffers, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import { findReplacements, recruitedCandidates } from './recruiting';
@@ -136,7 +136,9 @@ export function tick(state: GameState): GameState {
   resolvePoachOffers(draft);
   runAgreedHosts(draft);
   runHostContracts(draft);
-  lifeEvents(draft);
+  // With a head of HR at work, the day's staff news goes into their report on the 1st (0.25.0, #599). Decided once, before the day's illnesses.
+  const digest = automatingManager(draft, 'hr', employeesWithDesk(draft)) !== undefined;
+  lifeEvents(draft, digest);
   runBoreOut(draft);
   conductEvents(draft);
   resolveRaises(draft);
@@ -152,8 +154,11 @@ export function tick(state: GameState): GameState {
   }
   // The managers who automate work after the day has turned and the Monday offers are in (0.24.0, #511).
   runAutomation(draft);
+  // After the HR temps: someone they covered is not warned of (#599).
+  if (digest) warnUncovered(draft);
   if (isFirstOfMonth(draft.day)) {
     settleMonth(draft, dueBeforeBills);
+    sendStaffReport(draft);
     const { year, month } = toCalendarDate(draft.day);
     // Whoever a recruiter found in the place of a leaving host stays in the pool (0.17.0).
     const found = draft.candidates.filter((c) => c.foundFor);

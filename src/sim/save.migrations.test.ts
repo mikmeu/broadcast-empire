@@ -1068,3 +1068,14 @@ describe('saves from before the jingle packs (#581)', () => {
     expect(loaded.state.channels.every((c) => c.jinglesOn === null)).toBe(true);
   });
 });
+
+// Version 121 (0.25.0, #599).
+describe('saves from before the HR report (#599)', () => {
+  it('start with an empty staff log', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.staffLog;
+    const loaded = fromSaveFile({ version: 121, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.staffLog).toEqual([]);
+  });
+});

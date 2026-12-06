@@ -14,6 +14,7 @@ import { signOffer } from './commands/content';
 import { engageTemp, raiseGrade } from './commands/staff';
 import { goingRate, mayLead, nextSeniority, seniorityBlocker } from './grades';
 import { standInFor } from './backup';
+import { logStaff } from './life';
 import { contractsToRenew, renewBlocker, renewHost } from './hostContracts';
 import { monthlyCosts, weeklyCost } from './economy';
 import { onTheWay } from './deliveries';
@@ -104,14 +105,13 @@ function signOffers(draft: GameState): string[] {
 }
 
 /** The HR manager takes on an agency temp for everyone who is away with nobody in their place: not for one whose temp you sent away, nor a host whose back-up stands in. */
-function hireTemps(draft: GameState): string[] {
-  const done: string[] = [];
+function hireTemps(draft: GameState): void {
   for (const e of draft.employees) {
     if (!isAway(draft, e) || e.away!.temp || e.away!.noFlex) continue;
     if (e.role === 'host' && standInFor(draft, e)) continue;
-    if (engageTemp(draft, e) === null) done.push(`${e.away!.temp!.name} for ${e.name}`);
+    // The head of HR works today: the temp goes in the monthly HR report, not in a mail of its own (0.25.0, #599).
+    if (engageTemp(draft, e) === null) logStaff(draft, { kind: 'temp', name: e.name, role: e.role, by: e.away!.temp!.name });
   }
-  return done;
 }
 
 /** The HR manager renews the contracts of the hosts who present a show, at the pay asked and the length they had (0.24.0, #550). Idle hosts are left for you to decide. */
@@ -241,8 +241,7 @@ export function runAutomation(draft: GameState): void {
   }
   const hr = draft.automation.temps || draft.automation.contracts || draft.automation.promotions ? automatingManager(draft, 'hr', desked) : undefined;
   if (hr && draft.automation.temps) {
-    const taken = hireTemps(draft);
-    if (taken.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, took on ${taken.join('; ')} from the agency.`, 'routine', 'staff', undefined, 'staffNews');
+    hireTemps(draft);
   }
   if (hr && draft.automation.contracts) {
     const renewed = renewContracts(draft);

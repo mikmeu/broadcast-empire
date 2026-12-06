@@ -279,6 +279,18 @@ export interface Away {
   noFlex?: true;
 }
 
+/** One piece of staff news kept for the HR report (0.25.0, #599). `by` is who stands in; `until` and `long` are for an illness or leave; `cause` is why someone fell ill. */
+export interface StaffLogEntry {
+  day: number;
+  kind: 'ill' | 'leave' | 'back' | 'standIn' | 'temp' | 'backupOver';
+  name: string;
+  role: Role;
+  until?: number;
+  long?: boolean;
+  cause?: 'morale' | 'bored' | 'age';
+  by?: string;
+}
+
 /** A person on the payroll who stands in for whoever is away (0.20.2, #265; see LIFE.flex). Not an employee: no desk, no morale, never ill. */
 export interface FlexWorker {
   id: Id;
@@ -1487,6 +1499,8 @@ export interface GameState {
   complaints: Complaint[];
   /** The flex workers on the payroll (0.20.2, #265). See sim/life.ts. */
   flexWorkers: FlexWorker[];
+  /** This month's staff news, kept for the head of HR's report on the 1st (0.25.0, #599): written only while a head of HR works for you. See sim/life.ts. */
+  staffLog: StaffLogEntry[];
   /**
    * The numbers and parts of every mod piece the game uses (0.21.0, #275), by the piece's id without `mod:`: bought pieces
    * keep working, and can be sold, when the mod is gone. A piece with a model of its own is a box without it (the model is not kept).
