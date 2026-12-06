@@ -140,7 +140,9 @@ describe('the furniture file', () => {
     const boosted = (cost: number, boosts: unknown[]) => checkEdited((f) => { f.spec.cost = cost; f.spec.boosts = boosts; });
 
     it('accepts each kind at its most, at its lowest price', () => {
-      expect(reason(boosted(600, [{ kind: 'morale', amount: BOOSTS.moraleRoom.max, reach: 'room' }]))).toBe('accepted');
+      expect(reason(boosted(900, [{ kind: 'morale', amount: BOOSTS.moraleRoom.max, reach: 'room' }]))).toBe('accepted');
+      // 2 points still cost €600 (#624).
+      expect(reason(boosted(600, [{ kind: 'morale', amount: 2, reach: 'room' }]))).toBe('accepted');
       expect(reason(boosted(2_000, [{ kind: 'morale', amount: BOOSTS.moraleFloor.max, reach: 'floor' }]))).toBe('accepted');
       expect(reason(boosted(2_000, [{ kind: 'wear', amount: BOOSTS.wear.max }]))).toBe('accepted');
       expect(reason(boosted(3_000, [{ kind: 'audience', amount: BOOSTS.audience.max }]))).toBe('accepted');
@@ -149,7 +151,7 @@ describe('the furniture file', () => {
 
     it('refuses more than the most, and a morale boost that reaches nowhere', () => {
       expect(reason(boosted(9_000, [{ kind: 'morale', amount: 1.5, reach: 'floor' }]))).toMatch(/gives 1.5; at most 1 is allowed/);
-      expect(reason(boosted(9_000, [{ kind: 'morale', amount: 3, reach: 'room' }]))).toMatch(/at most 2/);
+      expect(reason(boosted(9_000, [{ kind: 'morale', amount: 4, reach: 'room' }]))).toMatch(/at most 3/);
       expect(reason(boosted(9_000, [{ kind: 'wear', amount: 0.6 }]))).toMatch(/at most 0.25/);
       expect(reason(boosted(9_000, [{ kind: 'audience', amount: 0.1 }]))).toMatch(/at most 0.05/);
       expect(reason(boosted(9_000, [{ kind: 'morale', amount: 1 }]))).toMatch(/room or the floor/);

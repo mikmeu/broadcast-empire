@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOOSTS } from '../config/balance';
+import { xpForLevel } from '../config/levels';
 import { registerFurniture, type FurnitureBoost, type FurnitureSpec, type FurnitureType, type RoomType } from '../config/office';
 import { registerFurnitureAsset, type FurnitureAsset } from '../office/assets';
 import { minimumPrice } from '../mods/furnitureFile';
@@ -24,7 +25,7 @@ function piece(id: string, rooms: RoomType[], boosts: FurnitureBoost[], cost = m
 }
 
 describe('the strongest pieces a mod may make (0.21.0)', () => {
-  type Where = 'office' | 'studio' | 'canteen';
+  type Where = 'office' | 'studio' | 'canteen' | 'reception';
   const wanted = (where: Where) => (r: RentedRoom) => (where === 'studio' ? r.type === 'radioStudio' || r.type === 'radioTalkStudio' : r.type === where);
   const STUDIOS: RoomType[] = ['radioStudio', 'radioTalkStudio'];
   const at = (where: Where, boosts: FurnitureBoost[], id: string) => [where, piece(id, where === 'studio' ? STUDIOS : [where], boosts)] as const;
@@ -78,6 +79,18 @@ describe('the strongest pieces a mod may make (0.21.0)', () => {
     expect(most.bankrupt).toBe(false);
     expect(gap(most, base)).toBeLessThanOrEqual(0.15);
     expect(most.black).toBeGreaterThanOrEqual(base.black! - 1);
+  }, 600_000);
+
+  it('an old master in every office and the reception (#624) leaves a bot within 15% of its money after three years', () => {
+    const kit = [at('office', [{ kind: 'recorded', amount: BOOSTS.recorded.max }], 'control-paintings')];
+    // The old master opens at level 15: both bots start from it, so the paintings are the only difference.
+    const leveled = (bot: Bot): Bot => (state) => bot({ ...state, xp: Math.max(state.xp, xpForLevel(15)) });
+    const base = play(leveled(stocked(kit)));
+    const hung = play(leveled(stocked([...kit, ['office', 'oldMaster'], ['reception', 'oldMaster']])));
+    console.log(`control €${Math.round(base.money)}, an old master in every office €${Math.round(hung.money)}, gap ${(gap(hung, base) * 100).toFixed(1)}%; in the black in month ${base.black} and ${hung.black}`);
+    expect(base.bankrupt).toBe(false);
+    expect(hung.bankrupt).toBe(false);
+    expect(gap(hung, base)).toBeLessThanOrEqual(0.15);
   }, 600_000);
 
   it('a mod piece for three genres lifts a bot by at most 15% over the record shelves of the game', () => {

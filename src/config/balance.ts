@@ -821,9 +821,10 @@ export const OFF_AIR_WARNING = { days: 7 };
  * `dishwasher`; a flip chart in a meeting room makes its meetings lift morale
  * `flipChart` more; a recording booth makes the shows of its room's audio
  * engineer `recordingBooth` better; record shelves in a radio studio make the
- * music shows made there `recordShelves` better (0.18.0).
+ * music shows made there `recordShelves` better (0.18.0). The paintings (#624) are morale
+ * points for the people who work in the room: `printSmall`, `oilPainting` and `oldMaster`; they add up.
  */
-export const DECOR = { calendar: 0.05, salesChart: 0.05, campaignBoard: 0.05, researchBoard: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05 };
+export const DECOR = { calendar: 0.05, salesChart: 0.05, campaignBoard: 0.05, researchBoard: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05, printSmall: 1, oilPainting: 2, oldMaster: 3 };
 
 /**
  * Mods (0.21.0): what a furniture file made by a player may hold (src/mods/furnitureFile.ts). `fileBytes` and
@@ -863,7 +864,8 @@ export const BOOSTS = {
   meetingMorale: { max: DECOR.flipChart, minCost: 150 },
   recorded: { max: DECOR.recordingBooth, minCost: 4_000 },
   genreQuality: { max: DECOR.recordShelves, minCost: 2_500, genres: 3 },
-  moraleRoom: { max: 2, minCost: 600 },
+  // 3 points since the old master (#624): 900 keeps the price of 2 points at 600, so no mod file that loads today is turned away.
+  moraleRoom: { max: 3, minCost: 900 },
   moraleFloor: { max: 1, minCost: 2_000 },
   wear: { max: 0.25, minCost: 2_000 },
   audience: { max: 0.05, minCost: 3_000 },

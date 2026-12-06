@@ -188,6 +188,25 @@ export function canteenComfort(state: GameState): number {
 export const hasToilets = (state: GameState, floor: number) => state.rooms.some((r) => r.type === 'toilets' && isFurnished(r) && r.floor === floor);
 
 /**
+ * The morale boosts of a room's own pieces (#624): the strongest floor piece counts, and every piece on the wall
+ * adds its points, so paintings stack.
+ */
+function roomMoraleBoost(room: RentedRoom): number {
+  const isRoom = (b: { reach: string }) => b.reach === 'room';
+  let wall = 0;
+  let floor = 0;
+  for (const item of room.furniture) {
+    const spec = furnitureSpec(item.type);
+    for (const b of spec.boosts ?? []) {
+      if (b.kind !== 'morale' || !isRoom(b)) continue;
+      if (spec.mount === 'wall') wall += b.amount;
+      else floor = Math.max(floor, b.amount);
+    }
+  }
+  return floor + wall;
+}
+
+/**
  * Morale points for what makes someone's own rooms nicer: comfort pieces there, and toilets on the same floor.
  * The morale boosts of mod pieces (0.21.0) come on top: the strongest one for a room, and the strongest for a floor.
  */
@@ -195,7 +214,7 @@ export function comfort(state: GameState, employee: Employee, desked: Desks): nu
   const rooms = workplaces(state, employee, desked);
   const pieces = Math.max(0, ...rooms.map(roomComfort));
   const toilets = rooms.some((r) => hasToilets(state, r.floor)) ? COMFORT.toilets : 0;
-  const inRoom = Math.max(0, ...rooms.map((r) => roomBoostAmount(r, 'morale', (b) => b.reach === 'room')));
+  const inRoom = Math.max(0, ...rooms.map(roomMoraleBoost));
   const onFloor = Math.max(0, ...rooms.map((r) => floorBoostAmount(state, r.floor, 'morale', (b) => b.reach === 'floor')));
   return pieces + toilets + inRoom + onFloor;
 }
