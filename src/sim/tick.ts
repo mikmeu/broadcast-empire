@@ -34,6 +34,7 @@ import { adReputation, unsoldShare } from './adMinutes';
 import { checkRules, checkVotes, decideComplaints } from './regulator';
 import { generateCandidates } from './generate';
 import { automatingManager, runAutomation } from './automation';
+import { askForCommercials, takeCommercials } from './commercials';
 import { runEngineers } from './engineers';
 import { runCampaigns } from './marketing';
 import { checkMilestones, hasMilestone } from './milestones';
@@ -108,6 +109,7 @@ export function tick(state: GameState): GameState {
   // An event in its last weeks gets its team and stand-ins before a social media account takes a free marketer (#568); `draft.day + 1` is the day that begins.
   staffEvents(draft, desked, draft.day + 1);
   runEngineers(draft, desked);
+  takeCommercials(draft, desked);
   runCampaigns(draft, desked);
   draft.researchPoints += departmentPower(draft, 'researcher', desked);
   runUpkeep(draft, rng, desked);
@@ -152,6 +154,7 @@ export function tick(state: GameState): GameState {
     draft.weekAgo = snapshotSlots(draft);
     if (draft.streaming) draft.streaming.weekAgo = draft.streaming.subscribers;
     refreshOffers(draft, rng, desked);
+    askForCommercials(draft, rng, desked);
   }
   // The managers who automate work after the day has turned and the Monday offers are in (0.24.0, #511).
   runAutomation(draft);

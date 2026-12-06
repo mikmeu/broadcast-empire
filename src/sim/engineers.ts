@@ -2,8 +2,9 @@
 // depends on their skill. With no task they make promos and moods for their station, a day of work that builds up what the station is worth in
 // appeal (see promosPromotion in marketing.ts). The standing freshness bump of #512 stays during any task (see engineerRota in broadcast.ts).
 
-import { ENGINEER_TASKS, PROMOS } from '../config/balance';
+import { COMMERCIALS, ENGINEER_TASKS, PROMOS } from '../config/balance';
 import type { Desks } from './office';
+import { addRelationPoints } from './sales';
 import { effectiveSkill } from './staff';
 import { addMessage, type Channel, type Employee, type EngineerTask, type EngineerTaskKind, type GameState, type Id } from './state';
 import { workFactor } from './upkeep';
@@ -15,7 +16,7 @@ export function taskDays(kind: EngineerTaskKind, skill: number): number {
 }
 
 /** What a task is called in the interface. */
-export const TASK_NAMES: Record<EngineerTaskKind, string> = { promos: 'Promos and moods', jingles: 'Jingle pack', showJingles: 'Show jingles', tvJingle: 'TV jingle' };
+export const TASK_NAMES: Record<EngineerTaskKind, string> = { promos: 'Promos and moods', jingles: 'Jingle pack', showJingles: 'Show jingles', tvJingle: 'TV jingle', commercial: 'Commercial' };
 
 /** The task an engineer is on: the one stored, or promos and moods for their station (one day, always) when they have none. Undefined for someone on no station. */
 export function engineerTask(state: GameState, engineer: Employee): EngineerTask | undefined {
@@ -71,6 +72,12 @@ function workOnTask(draft: GameState, engineer: Employee, task: EngineerTask): v
       show.jingleOn = draft.day;
       addMessage(draft, 'good', `${engineer.name} made jingles for “${show.name}”: it sounds fresher for a couple of weeks.`);
     }
+  }
+  // A commercial for a sponsor (0.25.0, #584): its relationship gains the points a salesperson would earn, and it won't ask again for a while.
+  if (task.kind === 'commercial' && task.sponsor) {
+    addRelationPoints(draft, task.sponsor, COMMERCIALS.points);
+    (draft.relations[task.sponsor] ??= { level: 1, points: 0 }).commercialOn = draft.day;
+    addMessage(draft, 'good', `${engineer.name} finished a commercial for ${task.sponsor}: it thinks better of you.`);
   }
   // A jingle for a TV show (0.25.0, #583).
   if (task.kind === 'tvJingle') {

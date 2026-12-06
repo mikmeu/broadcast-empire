@@ -290,7 +290,7 @@ export const ADS = {
 export const ENGINEERS = { slower: 0.5 };
 /** What an audio engineer's tasks take (0.25.0, #580): `days` at skill 50 for each kind; the days halve at skill 100 and double at skill 25 or less, never under one. */
 export const ENGINEER_TASKS = {
-  days: { promos: 1, jingles: 8, showJingles: 1, tvJingle: 10 },
+  days: { promos: 1, jingles: 8, showJingles: 1, tvJingle: 10, commercial: 7 },
   /** Skill under which a task takes the longest, and the skill the base days are for. */
   slowestSkill: 25,
   baseSkill: 50,
@@ -316,6 +316,12 @@ export const SHOW_JINGLES = { lift: 0.08, musicLift: 0.16, fade: 14, every: 30 }
  * show airs `lift` fresher, fading in a straight line to nothing over `fade` days; a new one can be made `every` days after the last.
  */
 export const TV_JINGLES = { lift: 0.1, fade: 1095, every: 1095 };
+/**
+ * Commercials for sponsors (0.25.0, #584): each Monday a sponsor that a salesperson on brands works on asks for one with chance `askChance`, not
+ * more often than every `every` days. It waits `waitDays` for an engineer (one with the switch on takes it by itself; or you accept it). The
+ * engineer's task (`ENGINEER_TASKS.days.commercial`, a week at skill 50) gives the sponsor's relationship `points`.
+ */
+export const COMMERCIALS = { askChance: 0.15, every: 120, waitDays: 14, points: 15 };
 /** Music schedulers in the hiring pool each month (0.18.0), drawn after the recruiters. */
 export const SCHEDULER_CANDIDATES = 2;
 /** Guards in the hiring pool each month (0.18.0), drawn after the music schedulers. */
