@@ -2049,18 +2049,17 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       { box: [0.16, 0.12, 0.01], tone: 'lamp', tilt: -8, at: [0.62, 1.05, 0.66] },
     ],
   },
-  // A year planner on a stand: a white board with the months down the side and every show and its
-  // deadlines in colored strips across it.
+  // A year planner hung on the wall: a white board in a frame, with the months along the top and every
+  // show and its deadlines in colored strips across it. Back at z 0.07, nothing past z 0.12.
   calendar: {
     parts: [
-      ...[0.1, 0.9].map((x): Part => ({ cylinder: [0.025, 1.75], tone: 'metalDark', at: [x, 0, 0.4] })),
-      { box: [0.84, 0.66, 0.04], tone: 'metalMid', at: [0.5, 0.95, 0.4] },
-      { box: [0.78, 0.6, 0.02], tone: 'white', at: [0.5, 0.98, 0.43] },
-      { box: [0.78, 0.07, 0.01], tone: 'onAir', at: [0.5, 1.5, 0.44] },
+      { box: [0.84, 0.66, 0.03], tone: 'metalMid', at: [0.5, 0.78, 0.085] },
+      { box: [0.78, 0.6, 0.01], tone: 'white', at: [0.5, 0.81, 0.105] },
+      { box: [0.78, 0.07, 0.005], tone: 'onAir', at: [0.5, 1.33, 0.1125] },
       ...[0, 1, 2, 3, 4, 5].flatMap((row) => [0, 1, 2].filter((i) => (i + row) % 4 !== 3).map((i): Part => ({
-        box: [0.12 + ((row + i) % 3) * 0.05, 0.05, 0.01],
+        box: [0.12 + ((row + i) % 3) * 0.05, 0.05, 0.005],
         tone: (['lamp', 'plant', 'accent', 'fabric'] as const)[(row + i) % 4]!,
-        at: [0.25 + i * 0.24, 1.02 + row * 0.08, 0.445],
+        at: [0.25 + i * 0.24, 0.85 + row * 0.08, 0.1125],
       }))),
     ],
   },
@@ -2081,49 +2080,42 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       { box: [0.3, 0.025, 0.01], tone: 'metalDark', tilt: -6, at: [0.5, 1, 0.63] },
     ],
   },
-  // The marketing team's campaign board: a cork board in a wooden frame on two wooden legs, with
+  // The marketing team's campaign board, hung on the wall: a cork board in a wooden frame, with
   // posters and cards pinned on it in the poster colors, each with a pin.
   campaignBoard: {
     parts: [
-      ...[0.14, 0.86].map((x): Part => ({ cylinder: [0.03, 1.1], tone: 'woodDark', at: [x, 0, 0.4] })),
-      ...[0.14, 0.86].map((x): Part => ({ box: [0.1, 0.04, 0.4], tone: 'woodDark', at: [x, 0, 0.4] })),
-      { box: [0.92, 0.8, 0.05], tone: 'wood', at: [0.5, 0.85, 0.4] },
-      { box: [0.82, 0.7, 0.02], tone: 'sand', at: [0.5, 0.9, 0.43] },
+      { box: [0.9, 0.7, 0.03], tone: 'wood', at: [0.5, 0.75, 0.085] },
+      { box: [0.8, 0.6, 0.01], tone: 'sand', at: [0.5, 0.8, 0.105] },
       // Posters and cards.
-      { box: [0.26, 0.34, 0.01], tone: 'onAir', at: [0.33, 1.2, 0.445] },
-      { box: [0.18, 0.04, 0.01], tone: 'white', at: [0.33, 1.4, 0.455] },
-      { box: [0.24, 0.3, 0.01], tone: 'glass', at: [0.66, 1.16, 0.445] },
-      { box: [0.14, 0.14, 0.01], tone: 'lamp', at: [0.66, 1.22, 0.455] },
-      { box: [0.22, 0.18, 0.01], tone: 'white', at: [0.3, 0.97, 0.445] },
-      { box: [0.16, 0.02, 0.01], tone: 'accent', at: [0.3, 1.07, 0.455] },
-      { box: [0.2, 0.16, 0.01], tone: 'plant', at: [0.62, 0.94, 0.445] },
-      { box: [0.14, 0.12, 0.01], tone: 'accent', at: [0.8, 1.38, 0.445] },
-      ...([[0.33, 1.52, 'metalDark'], [0.66, 1.46, 'metalDark'], [0.3, 1.14, 'onAir'], [0.62, 1.09, 'lamp']] as const).map(([x, y, tone]): Part => ({
-        cylinder: [0.015, 0.012], tone, tilt: 90, at: [x, y, 0.46],
+      { box: [0.26, 0.29, 0.005], tone: 'onAir', at: [0.33, 1.06, 0.1125] },
+      { box: [0.18, 0.035, 0.005], tone: 'white', at: [0.33, 1.23, 0.1175] },
+      { box: [0.24, 0.26, 0.005], tone: 'glass', at: [0.66, 1.02, 0.1125] },
+      { box: [0.14, 0.12, 0.005], tone: 'lamp', at: [0.66, 1.07, 0.1175] },
+      { box: [0.22, 0.155, 0.005], tone: 'white', at: [0.3, 0.86, 0.1125] },
+      { box: [0.16, 0.02, 0.005], tone: 'accent', at: [0.3, 0.95, 0.1175] },
+      { box: [0.2, 0.14, 0.005], tone: 'plant', at: [0.62, 0.83, 0.1125] },
+      { box: [0.14, 0.1, 0.005], tone: 'accent', at: [0.8, 1.21, 0.1125] },
+      ...([[0.33, 1.33, 'metalDark'], [0.66, 1.28, 'metalDark'], [0.3, 1.01, 'onAir'], [0.62, 0.96, 'lamp']] as const).map(([x, y, tone]): Part => ({
+        cylinder: [0.015, 0.012], tone, tilt: 90, at: [x, y, 0.113],
       })),
     ],
   },
-  // The R&D team's research board: wide and low, a white board on two short legs with a tray of
-  // markers along its foot, leaning back a little. Dark marker lines of a diagram, a red circle and
-  // two magnets on it.
+  // The R&D team's research board, hung on the wall: wide and low, a white board in a frame with a
+  // tray of markers along its foot. Dark marker lines of a diagram, a red circle and two magnets on it.
   researchBoard: {
     parts: [
-      ...[0.1, 0.9].flatMap((x): Part[] => [
-        { cylinder: [0.025, 0.6], tone: 'metalDark', roll: 8 * (x < 0.5 ? 1 : -1), at: [x, 0, 0.3] },
-        { box: [0.06, 0.04, 0.5], tone: 'metalDark', at: [x, 0, 0.4] },
-      ]),
-      { box: [0.98, 0.56, 0.04], tone: 'metalMid', tilt: -6, at: [0.5, 0.5, 0.4] },
-      { box: [0.92, 0.5, 0.02], tone: 'white', tilt: -6, at: [0.5, 0.53, 0.43] },
+      { box: [0.98, 0.56, 0.03], tone: 'metalMid', at: [0.5, 0.82, 0.085] },
+      { box: [0.92, 0.5, 0.01], tone: 'white', at: [0.5, 0.85, 0.105] },
       // The tray and the markers in it.
-      { box: [0.7, 0.03, 0.07], tone: 'metalMid', at: [0.5, 0.49, 0.47] },
-      ...([[0.3, 'onAir'], [0.4, 'metalDark'], [0.5, 'glass']] as const).map(([x, tone]): Part => ({ cylinder: [0.012, 0.1], tone, roll: 90, at: [x, 0.515, 0.47] })),
+      { box: [0.7, 0.03, 0.05], tone: 'metalMid', at: [0.5, 0.79, 0.095] },
+      ...([[0.3, 'onAir'], [0.4, 'metalDark'], [0.5, 'glass']] as const).map(([x, tone]): Part => ({ cylinder: [0.012, 0.1], tone, roll: 90, at: [x, 0.832, 0.104] })),
       // The diagram: a line of workings, a curve's two arms and a circled result.
-      ...[0.9, 0.82, 0.74].map((y, i): Part => ({ box: [0.4 - i * 0.08, 0.015, 0.005], tone: 'metalDark', tilt: -6, at: [0.32 - i * 0.04, y, 0.45] })),
-      { box: [0.3, 0.015, 0.005], tone: 'metalDark', tilt: -6, roll: 25, at: [0.7, 0.72, 0.45] },
-      { box: [0.3, 0.015, 0.005], tone: 'metalDark', tilt: -6, roll: -25, at: [0.7, 0.72, 0.45] },
-      { cylinder: [0.09, 0.005], tone: 'onAir', tilt: 84, at: [0.74, 0.88, 0.45] },
-      { cylinder: [0.065, 0.006], tone: 'white', tilt: 84, at: [0.74, 0.88, 0.452] },
-      ...([[0.18, 0.62, 'accent'], [0.86, 0.64, 'plant']] as const).map(([x, y, tone]): Part => ({ cylinder: [0.025, 0.02], tone, tilt: 84, at: [x, y, 0.452] })),
+      ...[1.22, 1.14, 1.06].map((y, i): Part => ({ box: [0.4 - i * 0.08, 0.015, 0.005], tone: 'metalDark', at: [0.32 - i * 0.04, y, 0.1125] })),
+      { box: [0.3, 0.015, 0.005], tone: 'metalDark', roll: 25, at: [0.7, 1.04, 0.1125] },
+      { box: [0.3, 0.015, 0.005], tone: 'metalDark', roll: -25, at: [0.7, 1.04, 0.1125] },
+      { cylinder: [0.09, 0.005], tone: 'onAir', tilt: 90, at: [0.74, 1.2, 0.112] },
+      { cylinder: [0.065, 0.006], tone: 'white', tilt: 90, at: [0.74, 1.2, 0.1145] },
+      ...([[0.18, 0.94, 'accent'], [0.86, 0.96, 'plant']] as const).map(([x, y, tone]): Part => ({ cylinder: [0.025, 0.02], tone, tilt: 90, at: [x, y, 0.11] })),
     ],
   },
   // After the designer's photo of a big copier of the 1970s: a long cream machine with paper trays and

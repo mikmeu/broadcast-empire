@@ -313,11 +313,34 @@ export interface FurnitureSpec {
   /** What it is for, in a sentence: shown in the furniture catalog. */
   about: string;
   cost: number;
+  /**
+   * Where it goes (0.25.0, #623): on the floor (the default), against an inside edge of a wall, or on a grid of its own
+   * under the ceiling. A wall piece's `w` is its width along the wall and its `h` is 1; the edge it hangs on is its `turn`.
+   * Wall and ceiling pieces take no floor and block no door.
+   */
+  mount?: Mount;
   /** Footprint in tiles. */
   w: number;
   h: number;
   rooms: readonly RoomType[];
 }
+
+/** Where a piece of furniture is put: see `FurnitureSpec.mount`. */
+export type Mount = 'floor' | 'wall' | 'ceiling';
+
+/** Where a piece of furniture is put: on the floor unless its spec says otherwise. */
+export const mountOf = (type: FurnitureType): Mount => furnitureSpec(type).mount ?? 'floor';
+
+/**
+ * The inside edges of a tile a wall piece hangs on, by `turn`, counted like the turns of floor pieces (counter-clockwise
+ * seen from above, north at the top): the tile that lies beyond the edge is `dx, dy` away.
+ */
+export const WALL_EDGES: readonly { name: string; dx: number; dy: number }[] = [
+  { name: 'north', dx: 0, dy: -1 },
+  { name: 'west', dx: -1, dy: 0 },
+  { name: 'south', dx: 0, dy: 1 },
+  { name: 'east', dx: 1, dy: 0 },
+];
 
 export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   workstation: { name: 'Workstation', about: 'One member of the office staff works here. Newer tiers get more work done.', note: 'A desk and a chair for one', line: 'office', cost: 1_500, w: 2, h: 2, rooms: ['office'] },
@@ -379,10 +402,10 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   recordingBooth: { name: 'Recording booth', about: 'A small padded booth with a window, a microphone and headphones. With one beside their desk, the audio engineer records jingles too, and the shows they look after are 5% better.', note: 'Jingles', cost: 4_000, w: 2, h: 2, rooms: ['audioRoom'], durable: true, boosts: [{ kind: 'recorded', amount: DECOR.recordingBooth }] },
   recordShelves: { name: 'Record shelves', about: 'A low cabinet with rows of LPs on it and a record player on top. With the records at hand, the Top 40, rock and classical shows made in the studio are 5% better. One set counts.', note: 'Records to choose from', cost: 2_500, w: 2, h: 1, rooms: ['radioStudio'], durable: true, boosts: [{ kind: 'genreQuality', genres: ROYALTIES.genres, amount: DECOR.recordShelves }] },
   flipChart: { name: 'Flip chart', about: 'A pad of paper on an easel, for drawing plans on. In a meeting room it makes every meeting held there lift morale a quarter more.', note: 'Better meetings', cost: 150, w: 1, h: 1, rooms: ['meetingRoom', 'office', 'managementOffice', 'writersRoom'], durable: true, boosts: [{ kind: 'meetingMorale', amount: DECOR.flipChart }] },
-  calendar: { name: 'Production calendar', about: 'A year planner on the wall with every show and its deadlines. Production staff who work in an office with one get 5% more done.', note: 'Production +5%', cost: 100, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'production', amount: DECOR.calendar }] },
+  calendar: { name: 'Production calendar', about: 'A year planner that hangs on the wall with every show and its deadlines. Production staff who work in an office with one get 5% more done.', note: 'Production +5%', cost: 100, w: 1, h: 1, mount: 'wall', rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'production', amount: DECOR.calendar }] },
   salesChart: { name: 'Sales chart', about: 'A flip chart on an easel with the sales figures drawn on it, after the designer’s photo. The sales staff in an office with one work 5% better.', note: 'Sales +5%', cost: 200, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'sales', amount: DECOR.salesChart }] },
-  campaignBoard: { name: 'Campaign board', about: 'A cork board with the posters, the slogans and the dates of the campaigns pinned to it. The marketing staff in an office with one work 5% better.', note: 'Marketing +5%', cost: 200, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'marketing', amount: DECOR.campaignBoard }] },
-  researchBoard: { name: 'Research whiteboard', about: 'A whiteboard on the wall, full of sums, arrows and drawings of new equipment. The researchers in an office with one get 5% more done.', note: 'Research +5%', cost: 250, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'researcher', amount: DECOR.researchBoard }] },
+  campaignBoard: { name: 'Campaign board', about: 'A cork board on the wall with the posters, the slogans and the dates of the campaigns pinned to it. The marketing staff in an office with one work 5% better.', note: 'Marketing +5%', cost: 200, w: 1, h: 1, mount: 'wall', rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'marketing', amount: DECOR.campaignBoard }] },
+  researchBoard: { name: 'Research whiteboard', about: 'A whiteboard on the wall, full of sums, arrows and drawings of new equipment. The researchers in an office with one get 5% more done.', note: 'Research +5%', cost: 250, w: 1, h: 1, mount: 'wall', rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'researcher', amount: DECOR.researchBoard }] },
   printer: { name: 'Printer', about: 'A big copier and printer, after the designer’s photo, for the posters and leaflets of your campaigns. With one in an office, every marketing campaign costs 10% less.', note: 'Campaigns −10%', cost: 3_500, w: 3, h: 1, rooms: ['office'], boosts: [{ kind: 'campaignCost', amount: DECOR.printer }] },
   filingCabinet: { name: 'Filing cabinet', about: 'A grey steel cabinet of three drawers with hanging files, after the designer’s photo. It keeps the paperwork out of sight and makes the room a little nicer.', cost: 250, w: 1, h: 1, rooms: DESK_ROOMS, durable: true, comfort: true },
   bin: { name: 'Bin', about: 'A waste paper bin. A room with one gets dirty a fifth more slowly.', note: 'Dirt −20%', cost: 30, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, boosts: [{ kind: 'dirt', amount: DECOR.bin }] },

@@ -100,7 +100,7 @@ export function autoPlaceFurniture(state: GameState, roomId: string, type: Furni
   }
   const spot = findFreeSpot(state, room, type);
   if (!spot) return fail(`There’s no room left for a ${furnitureSpec(type).name.toLowerCase()}.`);
-  return placeFurniture(state, roomId, type, spot.x, spot.y);
+  return placeFurniture(state, roomId, type, spot.x, spot.y, spot.turn);
 }
 
 /**

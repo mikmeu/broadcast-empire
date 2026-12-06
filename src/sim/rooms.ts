@@ -3,9 +3,9 @@
 // of whole tiles with one door; whatever floor is left over is corridor.
 
 import { BUILD_COST_PER_TILE, FLOOR_LEVEL } from '../config/balance';
-import { furnitureSpec, FLOOR, JOIN_MIN_WALL, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_SIZES, ROOM_TYPE_NAMES, ONE_DESK_ROOMS, STUDIO_REQUIREMENTS, buildableAt, coreOf, hallOf, inRoom, onFloor, partsOf, tileCount, type Building, type Rect, type FurnitureType, type RoomShape, type RoomType, inText } from '../config/office';
+import { furnitureSpec, mountOf, WALL_EDGES, FLOOR, JOIN_MIN_WALL, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_SIZES, ROOM_TYPE_NAMES, ONE_DESK_ROOMS, STUDIO_REQUIREMENTS, buildableAt, coreOf, hallOf, inRoom, onFloor, partsOf, tileCount, type Building, type Rect, type FurnitureType, type RoomShape, type RoomType, inText } from '../config/office';
 import { postRoomNeeded } from './content';
-import { buildingOf, controlRoomOf, doorTiles, findRoom, footprint, isTvStudio, sharedWall } from './office';
+import { buildingOf, controlRoomOf, doorOnEdge, doorTiles, findRoom, footprint, isTvStudio, sharedWall } from './office';
 import { saleBlocker } from './tech';
 import { isUnlocked, lockedReason } from './unlocks';
 import { WEATHER_STUDIOS, weatherStudioOf } from './weather';
@@ -62,6 +62,12 @@ export function corridorTiles(state: GameState, floor: number, rooms: readonly S
   return reached;
 }
 
+/** The tiles a piece covers, in floor coordinates. */
+function wallTiles(room: Rect, f: { type: FurnitureType; x: number; y: number; turn: number }): [number, number][] {
+  const size = footprint(f.type, f.turn);
+  return [...Array(size.w).keys()].flatMap((dx) => [...Array(size.h).keys()].map((dy): [number, number] => [room.x + f.x + dx, room.y + f.y + dy]));
+}
+
 /** The rooms of a floor that walls stand around: every room but the hall that comes with the building. */
 const walled = (state: GameState, floor: number) => state.rooms.filter((r) => r.floor === floor && !r.fixed);
 
@@ -88,6 +94,9 @@ export function roomError(state: GameState, plan: RoomPlan, roomId?: string): st
     // Its furniture stays where it stands on the floor, so it has to be inside the new walls.
     const outside = own.furniture.find((f) => !within(plan, { x: own.x + f.x, y: own.y + f.y, ...footprint(f.type, f.turn) }));
     if (outside) return `The ${furnitureSpec(outside.type).name.toLowerCase()} would be left outside the room. Move or sell it first.`;
+    // A piece on a wall needs that edge to be a wall of the new shape (0.25.0, #623).
+    const loose = own.furniture.find((f) => mountOf(f.type) === 'wall' && !wallTiles(own, f).every(([x, y]) => !inRoom(plan, x + WALL_EDGES[f.turn]!.dx, y + WALL_EDGES[f.turn]!.dy)));
+    if (loose) return `The ${furnitureSpec(loose.type).name.toLowerCase()} would hang on a wall that is gone. Move or sell it first.`;
   }
 
   const corridor = corridorTiles(state, plan.floor, [...others, plan]);
@@ -104,11 +113,15 @@ export function roomError(state: GameState, plan: RoomPlan, roomId?: string): st
   if (!reachable(plan, plan.door)) return 'Nobody could get to that door from the stairs and the lifts.';
   // A door beside the hall opens into it: what stands in the hall may not stand in front of it.
   for (const hall of state.rooms.filter((r) => r.floor === plan.floor && r.fixed)) {
-    const inFront = hall.furniture.find((f) => tiles.outside.some(([x, y]) => overlaps({ x: hall.x + f.x, y: hall.y + f.y, ...footprint(f.type, f.turn) }, { x, y, w: 1, h: 1 })));
+    const onEdge = hall.furniture.find((f) => mountOf(f.type) === 'wall' && wallTiles(hall, f).some(([x, y]) => doorOnEdge(plan.door!, x, y, f.turn)));
+    if (onEdge) return `The ${furnitureSpec(onEdge.type).name.toLowerCase()} in the ${hall.name.toLowerCase()} hangs where the door would open. Move or sell it first.`;
+    const inFront = hall.furniture.find((f) => mountOf(f.type) === 'floor' && tiles.outside.some(([x, y]) => overlaps({ x: hall.x + f.x, y: hall.y + f.y, ...footprint(f.type, f.turn) }, { x, y, w: 1, h: 1 })));
     if (inFront) return `The ${furnitureSpec(inFront.type).name.toLowerCase()} in the ${hall.name.toLowerCase()} stands where the door would open. Move or sell it first.`;
   }
   if (own) {
-    const blocking = own.furniture.find((f) => tiles.inside.some(([x, y]) => overlaps({ x: own.x + f.x, y: own.y + f.y, ...footprint(f.type, f.turn) }, { x, y, w: 1, h: 1 })));
+    const hanging = own.furniture.find((f) => mountOf(f.type) === 'wall' && wallTiles(own, f).some(([x, y]) => doorOnEdge(plan.door!, x, y, f.turn)));
+    if (hanging) return `The ${furnitureSpec(hanging.type).name.toLowerCase()} hangs where the door would be. Move or sell it first.`;
+    const blocking = own.furniture.find((f) => mountOf(f.type) === 'floor' && tiles.inside.some(([x, y]) => overlaps({ x: own.x + f.x, y: own.y + f.y, ...footprint(f.type, f.turn) }, { x, y, w: 1, h: 1 })));
     if (blocking) return `The ${furnitureSpec(blocking.type).name.toLowerCase()} stands where the door would be. Move or sell it first.`;
   }
   return null;

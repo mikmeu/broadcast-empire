@@ -3,9 +3,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { FLOOR_LEVEL } from '../../config/balance';
 import { floorStepForKey, isTextField } from '../keys';
-import { furnitureSpec, ROOM_TYPE_NAMES, floorsOf, inText, type FurnitureType, type RoomType } from '../../config/office';
+import { furnitureSpec, mountOf, ROOM_TYPE_NAMES, floorsOf, inText, type FurnitureType, type RoomType } from '../../config/office';
 import { moveFurniture, placeFurniture, placeStored, rotateFurniture, storeFurniture } from '../../sim/actions';
-import { buildingOf, countOf, findFreeSpot, findRoom, floorPlan, placementError, requirements as checklist, roomsTaking } from '../../sim/office';
+import { buildingOf, countOf, findFreeSpot, findRoom, floorPlan, nextWallTurn, placementError, requirements as checklist, roomsTaking } from '../../sim/office';
 import type { GameState } from '../../sim/state';
 import { CEO_ID, beatAt } from '../../office/layout';
 import { Panel, Tag } from '../components';
@@ -83,6 +83,8 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
     return () => window.removeEventListener('keydown', onKey);
   }, [picking, setCablePick]);
 
+  /** Turns what is on the pointer; a piece for a wall goes to the next wall of its tile that it can hang on (0.25.0, #623). Set below, where the room is known. */
+  const turnIt = useRef<() => void>(() => {});
   // Escape cancels what is going on: placing, moving or drawing, or else the selected piece. R turns what is
   // being placed or moved, or else the selected piece. I stores the selected piece (not while placing, moving or drawing).
   useEffect(() => {
@@ -105,7 +107,7 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
         return;
       }
       if (e.key !== 'r' && e.key !== 'R') return;
-      if (placing || moving) (turnPlacing(), play('turn'));
+      if (placing || moving) (turnIt.current(), play('turn'));
       else if (roomId && furnitureId && run((s) => rotateFurniture(s, roomId, furnitureId))) play('turn');
     };
     window.addEventListener('keydown', onKey);
@@ -152,6 +154,11 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
   /** Why it can't go where it is now, if it can't. */
   const under = cursor ? takers.find((r) => r.roomId === cursor.roomId) : undefined;
   const blocked = carried && cursor && under ? placementError(game, under, carried, cursor.x, cursor.y, placingTurn, lifted?.id) : null;
+  turnIt.current = () => {
+    const next = carried && cursor && under && mountOf(carried) === 'wall' ? nextWallTurn(game, under, carried, cursor.x, cursor.y, placingTurn, lifted?.id) : undefined;
+    if (next !== undefined && cursor) point({ ...cursor, turn: next });
+    else turnPlacing();
+  };
 
   // What is on the pointer starts somewhere, so that the arrow keys and Enter can take it from there. A piece that
   // is moved starts where it stands. A new one starts over a free spot: in the selected room if that takes it,
@@ -163,7 +170,8 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
     const rooms = roomsTaking(game, floor, type);
     for (const candidate of [...rooms.filter((r) => r.roomId === roomId), ...rooms]) {
       const spot = findFreeSpot(game, candidate, type);
-      if (spot) return point({ roomId: candidate.roomId, ...spot });
+      // Only a piece on a wall has a turn of its own to start with: the edge that is free.
+      if (spot) return point({ roomId: candidate.roomId, x: spot.x, y: spot.y, ...(mountOf(type) === 'wall' && { turn: spot.turn }) });
     }
     point(null);
   };
@@ -209,17 +217,19 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
           onSelectRoom={(id) => id !== roomId && openRoom(id, selectedKind(game, id))}
           onSelectFurniture={selectFurniture}
           onSelectPerson={selectPerson}
-          onPlace={(id, x, y, byKey) => {
+          onPlace={(id, x, y, byKey, snapped) => {
+            // A piece that hangs on a wall goes on the edge the pointer snapped to.
+            const turn = snapped ?? placingTurn;
             if (moving && lifted) {
               const { roomId: from, furnitureId: piece } = moving;
-              if (!run((s) => (from ? moveFurniture(s, from, piece, { roomId: id, x, y, turn: placingTurn }) : placeStored(s, piece, id, x, y, placingTurn)))) return;
+              if (!run((s) => (from ? moveFurniture(s, from, piece, { roomId: id, x, y, turn }) : placeStored(s, piece, id, x, y, turn)))) return;
               play(placeSound(lifted.type));
               move(null);
               if (id !== roomId) selectRoom(id);
               return;
             }
             const before = findRoom(game, id);
-            if (!placing || !run((s) => placeFurniture(s, id, placing, x, y, placingTurn))) return;
+            if (!placing || !run((s) => placeFurniture(s, id, placing, x, y, turn))) return;
             play(placeSound(placing));
             // The room it went into shows its panel, with what the room still needs.
             if (id !== roomId) selectRoom(id);
@@ -277,11 +287,15 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
               {blocked
                 ? blocked
                 : takers.length > 0
-                  ? `Point at a free spot in ${either(takers.map((r) => r.name))} and click, or use the arrow keys and Enter. The shape shows how it will stand.`
+                  ? mountOf(carried) === 'wall'
+                    ? `Point at a wall in ${either(takers.map((r) => r.name))} and click: it hangs on the wall nearest the pointer. Turn it to move it to the next wall of its tile.`
+                    : mountOf(carried) === 'ceiling'
+                      ? `Point at a free spot in ${either(takers.map((r) => r.name))} and click. It hangs from the ceiling, above whatever stands there.`
+                      : `Point at a free spot in ${either(takers.map((r) => r.name))} and click, or use the arrow keys and Enter. The shape shows how it will stand.`
                   : `No room on this floor takes it. It goes in a ${either(furnitureSpec(carried).rooms.map((t) => inText(ROOM_TYPE_NAMES[t])))}.`}
             </span>
           </span>
-          <button data-sound="turn" onClick={turnPlacing} title="Turn it a quarter">
+          <button data-sound="turn" onClick={() => turnIt.current()} title={mountOf(carried) === 'wall' ? 'Hang it on the next wall of the tile' : 'Turn it a quarter'}>
             <kbd>R</kbd> Turn
           </button>
           <button onClick={() => (place(null), move(null))} title={lifted ? 'Leave it where it stood' : 'Stop placing'}>
