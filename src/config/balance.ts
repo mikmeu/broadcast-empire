@@ -1325,7 +1325,8 @@ export const LIFE = {
   laterMaxAge: 55,
   youngYears: 2,
   leave: { from: 25, to: 35, children: 1.5, womanDays: 112, manDays: 14, womanNotice: 60, manNotice: 14 },
-  sick: { perYear: 1, lowMorale: 2, older: 1.5, olderFrom: 55, days: { min: 2, max: 10 }, longOneIn: 20, longDays: { min: 30, max: 90 } },
+  /** `robust` (0.25.0, #599): the share of people who never fall ill, chosen by a hash of their id. */
+  sick: { perYear: 1, lowMorale: 2, older: 1.5, olderFrom: 55, days: { min: 2, max: 10 }, longOneIn: 20, longDays: { min: 30, max: 90 }, robust: 0.3, causeFrom: 1.25 },
   retireAt: 65,
   retireNotice: 60,
   death: [

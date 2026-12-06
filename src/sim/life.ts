@@ -9,7 +9,7 @@ import { isWoman } from './names';
 import { Rng } from './rng';
 import { backupBlocker, standInFor, tireBackups } from './backup';
 import { removeEmployee } from './staff';
-import { addHeadline, addMessage, type Employee, type FlexWorker, type GameState, type Person, type Role } from './state';
+import { addHeadline, addMessage, type Employee, type FlexWorker, type GameState, type Person, type Role, type StaffLogEntry } from './state';
 import { TEAMS, isAway } from './teams';
 
 /** A stream of random numbers for one person on one day, apart from the game's own. `what` tells draws apart. */
@@ -82,9 +82,34 @@ export function deathChance(age: number): number {
 /** The daily chance that someone of this age announces a leave, so that they have LIFE.leave.children over the years. */
 export const leaveChance = (age: number) => (age >= LIFE.leave.from && age < LIFE.leave.to ? LIFE.leave.children / ((LIFE.leave.to - LIFE.leave.from) * DAYS_PER_YEAR) : 0);
 
-/** Daily, once the day has turned: people come back, retire, die, fall ill and go on leave. */
-export function lifeEvents(draft: GameState): void {
+/** Whether someone is one of the people who never fall ill (LIFE.sick.robust, 0.25.0, #599): chosen once, from a hash of their id. */
+export const isRobust = (state: Pick<GameState, 'seed'>, id: string) => lifeRng({ seed: state.seed, day: 0 }, id, 'robust').next() < LIFE.sick.robust;
+
+/** Why someone fell ill: the biggest of low morale (from LIFE.sick.causeFrom), boredom and age, or undefined when none raised the chance. No random draw. */
+export function illnessCause(state: GameState, e: Employee, age: number): StaffLogEntry['cause'] {
+  const factors: [NonNullable<StaffLogEntry['cause']>, number][] = [
+    ['morale', sicknessFactor(e.morale) >= LIFE.sick.causeFrom ? sicknessFactor(e.morale) : 1],
+    ['bored', 1 + (BOREOUT.sick - 1) * boreOutShare(state, e)],
+    ['age', age >= LIFE.sick.olderFrom ? LIFE.sick.older : 1],
+  ];
+  let best: (typeof factors)[number] | undefined;
+  for (const f of factors) if (f[1] > 1 && (!best || f[1] > best[1])) best = f;
+  return best?.[0];
+}
+
+/** Keeps a piece of staff news for the head of HR's report on the 1st (0.25.0, #599). */
+export function logStaff(draft: GameState, entry: Omit<StaffLogEntry, 'day'>): void {
+  draft.staffLog.push({ day: draft.day, ...entry });
+}
+
+/**
+ * Daily, once the day has turned: people come back, retire, die, fall ill and go on leave. With `digest` (a head of HR works for you today,
+ * 0.25.0, #599) the news of illness, leave and stand-ins goes to the staff log instead of the mailbox; see warnUncovered for what still comes at once.
+ */
+export function lifeEvents(draft: GameState, digest = false): void {
   const hostsWithBackup: Employee[] = [];
+  // Without a head of HR: the e-mail of each illness, to lose its pop-up when a flex worker covers the person.
+  const told = new Map<string, number>();
   for (const e of [...draft.employees]) {
     const age = ageOf(draft, e);
     if (age === null) continue;
@@ -93,7 +118,8 @@ export function lifeEvents(draft: GameState): void {
 
     if (e.away && draft.day >= e.away.until) {
       e.away = null;
-      if (important) addMessage(draft, 'good', `${e.name} is back at work.`, undefined, undefined, 'staff', 'staffNews');
+      if (digest) logStaff(draft, { kind: 'back', name: e.name, role: e.role });
+      else if (important) addMessage(draft, 'good', `${e.name} is back at work.`, undefined, undefined, 'staff', 'staffNews');
     }
 
     const retireOn = retiresOn(e.bornOn!);
@@ -112,27 +138,50 @@ export function lifeEvents(draft: GameState): void {
 
     // The day a back-up's cover runs out: the host is still ill, and the show goes to reruns unless you hire a temp.
     if (e.away?.reason === 'sick' && e.backupId && !e.away.temp && draft.day - e.away.from === LIFE.backup.maxDays && draft.day < e.away.until) {
-      addMessage(draft, 'warning', `${e.name} is still ill until ${formatDate(e.away.until - 1)}. Their back-up can only stand in for ${LIFE.backup.maxDays} days, and that is over. Take on a temp, or hire someone else.`, undefined, 'staff', undefined, 'staffNews');
+      if (digest) logStaff(draft, { kind: 'backupOver', name: e.name, role: e.role, until: e.away.until });
+      else addMessage(draft, 'warning', `${e.name} is still ill until ${formatDate(e.away.until - 1)}. Their back-up can only stand in for ${LIFE.backup.maxDays} days, and that is over. Take on a temp, or hire someone else.`, undefined, 'staff', undefined, 'staffNews');
     }
     if (e.away) continue;
     // All three are drawn together, so that one's outcome does not move the others.
     const ill = rng.next();
     const expecting = rng.next();
     const spell = rng.next();
-    if (ill < sickChance(age, e.morale, boreOutShare(draft, e))) {
-      fallIll(draft, e, spell, rng, important, hostsWithBackup);
-    } else if (expecting < leaveChance(age)) goOnLeave(draft, e, important);
+    if (ill < sickChance(age, e.morale, boreOutShare(draft, e)) && !isRobust(draft, e.id)) {
+      fallIll(draft, e, spell, rng, important, hostsWithBackup, digest, age, told);
+    } else if (expecting < leaveChance(age)) goOnLeave(draft, e, important, digest);
   }
-  assignFlex(draft);
+  assignFlex(draft, digest);
+  // A flex worker who covers someone the same day: the e-mail stays, the pop-up does not (#599).
+  for (const [id, messageId] of told) {
+    const covered = draft.employees.find((x) => x.id === id)?.away?.temp?.flexId !== undefined;
+    const message = draft.messages.find((m) => m.id === messageId);
+    if (covered && message) delete message.about;
+  }
   // The hosts with a back-up are told once all of the day's illnesses are known, so that the message can say who stands in.
-  for (const e of hostsWithBackup) tellOfIllness(draft, e);
+  for (const e of hostsWithBackup) tellOfIllness(draft, e, digest);
   tireBackups(draft);
 }
 
-/** The message of an ill host who has a back-up: who stands in, or why nobody can. */
-export function tellOfIllness(draft: GameState, e: Employee): void {
+/**
+ * The end of the day, with a head of HR (0.25.0, #599): whoever in a job that stops a show or an office fell ill today and nobody covers
+ * (no temp, no flex worker, no back-up) is still told at once. Run after runAutomation, so a temp the HR manager took on counts.
+ */
+export function warnUncovered(draft: GameState): void {
+  for (const e of draft.employees) {
+    if (e.away?.reason !== 'sick' || e.away.from !== draft.day || e.away.temp || !matters(e.role)) continue;
+    if (e.role === 'host' && standInFor(draft, e)) continue;
+    addMessage(draft, 'warning', `${e.name} is ill until ${formatDate(e.away.until - 1)}. They are paid; nobody does their work meanwhile. ${whatNext(draft, e.role)}`, undefined, 'staff', undefined, 'staffNews');
+  }
+}
+
+/** The message of an ill host who has a back-up: who stands in, or why nobody can. With `digest` the stand-in goes to the staff log, and nobody to stand in is left to warnUncovered. */
+export function tellOfIllness(draft: GameState, e: Employee, digest = false): void {
   const until = formatDate(e.away!.until - 1);
   const backup = standInFor(draft, e);
+  if (digest) {
+    if (backup) logStaff(draft, { kind: 'standIn', name: e.name, role: e.role, by: backup.name });
+    return;
+  }
   const hosts = draft.shows.some((s) => s.hostId === e.id);
   let text: string;
   if (backup) text = `${e.name} is ill until ${until}. They are paid. Their back-up ${backup.name} presents their shows as well as their own, for up to ${LIFE.backup.maxDays} days.`;
@@ -172,7 +221,7 @@ const flexRank = (e: Employee) => (e.role === 'channelManager' ? 0 : TEAMS.produ
  * Daily (0.20.2, #265): a free flex worker stands in for the next person who is away with nobody (see LIFE.flex). With nobody
  * left uncovered, a free flex worker takes the place of the dearest agency temp, and that temp goes. Hosts are left out.
  */
-export function assignFlex(draft: GameState): void {
+export function assignFlex(draft: GameState, digest = false): void {
   const free = freeFlexWorkers(draft);
   if (free.length === 0) return;
   const away = draft.employees.filter((e) => isAway(draft, e) && flexCovers(e.role));
@@ -188,14 +237,16 @@ export function assignFlex(draft: GameState): void {
     const flex = next(e);
     if (!flex) continue;
     e.away!.temp = { name: flex.name, salary: 0, flexId: flex.id };
-    if (matters(e.role)) addMessage(draft, 'info', `${flex.name}, your flex worker, stands in for ${e.name}.`, undefined, undefined, undefined, 'staffNews');
+    if (digest) logStaff(draft, { kind: 'standIn', name: e.name, role: e.role, by: flex.name });
+    else if (matters(e.role)) addMessage(draft, 'info', `${flex.name}, your flex worker, stands in for ${e.name}.`, undefined, undefined, undefined, 'staffNews');
   }
   for (const e of agency) {
     const flex = next(e);
     if (!flex) continue;
     const was = e.away!.temp!.name;
     e.away!.temp = { name: flex.name, salary: 0, flexId: flex.id };
-    addMessage(draft, 'info', `${flex.name}, your flex worker, takes over from the agency temp ${was} for ${e.name}. The agency stops charging you.`, undefined, undefined, undefined, 'staffNews');
+    if (digest) logStaff(draft, { kind: 'standIn', name: e.name, role: e.role, by: flex.name });
+    else addMessage(draft, 'info', `${flex.name}, your flex worker, takes over from the agency temp ${was} for ${e.name}. The agency stops charging you.`, undefined, undefined, undefined, 'staffNews');
   }
 }
 
@@ -203,20 +254,30 @@ export function assignFlex(draft: GameState): void {
 const whatNext = (state: Pick<GameState, 'flexWorkers'>, role: Role) =>
   state.flexWorkers.length > 0 && flexCovers(role) ? 'A flex worker stands in if one is free; if not, take on a temp, or hire someone else.' : 'Take on a temp, or hire someone else.';
 
-function fallIll(draft: GameState, e: Employee, spell: number, rng: Rng, important: boolean, hostsWithBackup: Employee[]): void {
+function fallIll(draft: GameState, e: Employee, spell: number, rng: Rng, important: boolean, hostsWithBackup: Employee[], digest: boolean, age: number, told: Map<string, number>): void {
   const long = spell < 1 / LIFE.sick.longOneIn;
   const days = long ? rng.int(LIFE.sick.longDays.min, LIFE.sick.longDays.max) : rng.int(LIFE.sick.days.min, LIFE.sick.days.max);
   e.away = { reason: 'sick', from: draft.day, until: draft.day + days, temp: null };
+  if (digest) {
+    logStaff(draft, { kind: 'ill', name: e.name, role: e.role, until: e.away.until, long, cause: illnessCause(draft, e, age) });
+    if (e.role === 'host' && e.backupId) hostsWithBackup.push(e);
+    return;
+  }
   if (e.role === 'host' && e.backupId) hostsWithBackup.push(e);
-  else if (important || long) addMessage(draft, 'warning', `${e.name} is ill until ${formatDate(e.away.until - 1)}. They are paid; nobody does their work meanwhile. ${whatNext(draft, e.role)}`, undefined, important ? 'staff' : undefined, undefined, 'staffNews');
+  else if (important || long) {
+    const id = draft.nextMessageId;
+    addMessage(draft, 'warning', `${e.name} is ill until ${formatDate(e.away.until - 1)}. They are paid; nobody does their work meanwhile. ${whatNext(draft, e.role)}`, undefined, important ? 'staff' : undefined, undefined, 'staffNews');
+    if (draft.nextMessageId > id) told.set(e.id, id);
+  }
 }
 
-function goOnLeave(draft: GameState, e: Employee, important: boolean): void {
+function goOnLeave(draft: GameState, e: Employee, important: boolean, digest: boolean): void {
   const woman = isWoman(e.name);
   const notice = woman ? LIFE.leave.womanNotice : LIFE.leave.manNotice;
   const from = draft.day + notice;
   const until = from + (woman ? LIFE.leave.womanDays : LIFE.leave.manDays);
   e.away = { reason: 'leave', from, until, temp: null };
+  if (digest) return logStaff(draft, { kind: 'leave', name: e.name, role: e.role, until });
   const why = woman ? `${firstName(e.name)} is expecting a baby` : `${firstName(e.name)} is about to become a father`;
   const text = `${why} and is on parental leave from ${formatDate(from)} to ${formatDate(until - 1)}. The government pays them, not you. Nobody does their work meanwhile. ${whatNext(draft, e.role)}`;
   addMessage(draft, important ? 'warning' : 'info', text, undefined, important ? 'staff' : undefined, undefined, 'staffNews');
@@ -232,4 +293,47 @@ function die(draft: GameState, e: Employee, age: number): void {
   removeEmployee(draft, e.id);
   addMessage(draft, 'warning', `${e.name} has died, aged ${age}. We are very sorry. Their work needs someone new.`, undefined, 'staff', undefined, 'staffNews');
   if (e.role === 'host' && e.fame >= LIFE.famousHost) addHeadline(draft, `The host ${e.name} has died, aged ${age}.`);
+}
+
+const CAUSES: Record<NonNullable<StaffLogEntry['cause']>, string> = { morale: 'low morale', bored: 'bored of their work', age: `over ${LIFE.sick.olderFrom - 1}` };
+
+/** A list of names for the report: the names when there are few of them, otherwise only how many. */
+const listed = (items: string[], noun: string) => (items.length <= 12 ? items.join(', ') : `${items.length} ${noun}`);
+
+/**
+ * On the 1st (0.25.0, #599): the head of HR's one e-mail of last month's staff news (illness and why, leave, stand-ins, who came back), then the log is
+ * cleared. A month with no news sends nothing. One pop-up a month, from the HR desk.
+ */
+export function sendStaffReport(draft: GameState): void {
+  const log = draft.staffLog;
+  draft.staffLog = [];
+  if (log.length === 0) return;
+  const { year, month } = toCalendarDate(draft.day - 1);
+  const monthName = new Date(Date.UTC(year, month - 1)).toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
+  const of = (kind: StaffLogEntry['kind']) => log.filter((x) => x.kind === kind);
+  const ill = of('ill');
+  const parts: string[] = [];
+  if (ill.length > 0) {
+    const usual = Math.round((draft.employees.length * LIFE.sick.perYear * (1 - LIFE.sick.robust)) / 12);
+    const causes = (Object.keys(CAUSES) as (keyof typeof CAUSES)[]).flatMap((c) => {
+      const n = ill.filter((x) => x.cause === c).length;
+      return n > 0 ? [`${n} ${CAUSES[c]}`] : [];
+    });
+    const sum = `${ill.length} of ${draft.employees.length} people fell ill (about ${usual} is usual at neutral morale)${causes.length > 0 ? `: ${causes.join(', ')}` : ''}.`;
+    const names = ill.length <= 12 ? ` Ill: ${ill.map((x) => `${x.name} until ${formatDate(x.until! - 1)}${x.long ? ' (a long illness)' : ''}`).join(', ')}.` : '';
+    parts.push(sum + names);
+  }
+  const leave = of('leave');
+  if (leave.length > 0) parts.push(`On parental leave: ${listed(leave.map((x) => `${x.name} until ${formatDate(x.until! - 1)}`), 'people')}.`);
+  const standIns = of('standIn');
+  if (standIns.length > 0) parts.push(`Stood in: ${listed(standIns.map((x) => `${x.by} for ${x.name}`), 'stand-ins')}.`);
+  const temps = of('temp');
+  if (temps.length > 0) parts.push(`Agency temps: ${listed(temps.map((x) => `${x.by} for ${x.name}`), 'temps')}.`);
+  const over = of('backupOver');
+  if (over.length > 0) parts.push(`A back-up's cover ran out for ${listed(over.map((x) => x.name), 'hosts')}.`);
+  const back = of('back');
+  if (back.length > 0) parts.push(`Back at work: ${listed(back.map((x) => x.name), 'people')}.`);
+  const away = draft.employees.filter((e) => e.away && e.away.from <= draft.day && e.away.until > draft.day);
+  if (away.length > 0) parts.push(`Still away: ${listed(away.map((e) => `${e.name} until ${formatDate(e.away!.until - 1)}`), 'people')}.`);
+  addMessage(draft, 'info', `${monthName}, HR report. ${parts.join(' ')}`, 'routine', 'staff', undefined, 'staffNews');
 }

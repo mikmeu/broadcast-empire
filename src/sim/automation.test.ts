@@ -224,12 +224,13 @@ describe('the managers who take work over (#511)', () => {
       return s;
     };
 
-    it('gives everyone who is away with nobody in their place an agency temp, at the agency’s price, and writes one mail', () => {
+    it('gives everyone who is away with nobody in their place an agency temp, at the agency’s price, and logs it for the HR report instead of a mail (#599)', () => {
       const s = awayStaff();
       runAutomation(s);
       const ill = s.employees.find((e) => e.id === 'ill')!;
       expect(ill.away!.temp?.salary).toBe(tempPrice(ill));
-      expect(mails(s).filter((t) => /head, head of HR, took on .* for ill from the agency/.test(t))).toHaveLength(1);
+      expect(mails(s).filter((t) => /took on/.test(t))).toHaveLength(0);
+      expect(s.staffLog).toEqual([expect.objectContaining({ kind: 'temp', name: ill.name, by: ill.away!.temp!.name })]);
     });
 
     it('leaves someone whose temp you sent away, and does nothing with the switch off or without a head', () => {
