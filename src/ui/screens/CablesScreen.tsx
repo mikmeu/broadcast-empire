@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { channelOffAirReason } from '../../sim/broadcast';
 import { cableChain, cableDebt, cables as cablesOf, studioConnected } from '../../sim/control';
 import { connectStudio, removeCable } from '../../sim/actions';
@@ -8,7 +9,8 @@ import type { Channel } from '../../sim/state';
 import { play } from '../../audio/player';
 import { CableDiagram } from '../CableDiagram';
 import { layoutChain } from '../cableLayout';
-import { Panel } from '../components';
+import { cableTabs } from '../cableTabs';
+import { GroupedTabs, Panel } from '../components';
 import { floorLabel } from '../officeView';
 import { useGame, useGameStore } from '../store';
 import { useCableDraw } from '../useCableDraw';
@@ -25,13 +27,22 @@ export function CablesScreen() {
   const onAir = (channel: Channel) => channelOffAirReason(game, channel) === null;
   const list = cablesOf(game, onAir);
   const chain = cableChain(game, onAir);
+  const debt = cableDebt(game);
+  const toDraw = debt.count;
+  const groups = cableTabs(chain, debt.short, (id) => roomName(game, id));
+  const allTabs = groups.flatMap((g) => g.tabs);
+  // The tab opens on the first one with a cable to draw, and stays where you put it while the window is open.
+  const first = useRef<string | null>(null);
+  if (first.current === null && allTabs.length > 0) first.current = (allTabs.find((t) => t.count > 0) ?? allTabs[0]!).id;
+  const [picked, setPicked] = useState<string | null>(null);
+  const open = allTabs.find((t) => t.id === picked) ?? allTabs.find((t) => t.id === first.current) ?? allTabs[0];
+  const openGroup = groups.find((g) => g.tabs.includes(open!));
   const layout = layoutChain(
-    chain,
+    open ?? { points: [], links: [] },
     inOrder(game.rooms).map((r) => r.roomId),
     (floor) => (floor === null ? 'Roof' : floorLabel(floor, floorsOf(buildingOf(game)).length, game.floorsUnlocked)),
     (id) => roomName(game, id),
   );
-  const toDraw = cableDebt(game).count;
   const { draw, ends } = useCableDraw();
   const nameOf = (id: string) => {
     const point = chain.points.find((p) => p.id === id);
@@ -66,7 +77,21 @@ export function CablesScreen() {
           <p className={toDraw > 0 ? 'cable-count todo' : 'cable-count'} role="status">
             {toDraw > 0 ? `${toDraw} ${toDraw === 1 ? 'cable' : 'cables'} to draw: what has no cable cannot go out.` : 'Every cable is drawn.'}
           </p>
+          <div className="cable-tabs">
+            <GroupedTabs
+              groups={groups}
+              group={openGroup?.id ?? null}
+              tab={open?.id ?? ''}
+              onGroup={(id) => setPicked(groups.find((g) => g.id === id)?.tabs[0]?.id ?? null)}
+              onTab={setPicked}
+              groupLabel="Cables"
+              tabLabel="Studios"
+              groupGuide="cables-group"
+              tabGuide="cables-tab"
+            />
+          </div>
           <CableDiagram
+            key={open?.id}
             layout={layout}
             ends={ends}
             nameOf={nameOf}
@@ -84,7 +109,7 @@ export function CablesScreen() {
       <div className="cable-legend">
         {chain.points.length > 0 && (
           <ul className="small">
-            {studios.map((room) => {
+            {studios.filter((room) => openGroup?.id === 'mcr' || openGroup?.id === undefined || open?.id === room.roomId).map((room) => {
               const from = isTvStudio(room.type) ? controlRoomOf(game, room.roomId)!.roomId : room.roomId;
               const cable = list.find((c) => c.from === from && c.to === 'mcr');
               const connected = studioConnected(game, room) && hasMcr;
@@ -94,12 +119,12 @@ export function CablesScreen() {
                 </li>
               );
             })}
-            {hasMcr && mcrRoom && (
+            {hasMcr && mcrRoom && (openGroup?.id === 'distribution' || openGroup === undefined) && (
               <li className={antenna ? `cable-${antenna.status}` : 'cable-loose'}>
                 {roomName(game, mcrRoom)} → {end.antenna} · {antenna ? state[antenna.status] : 'not connected'}
               </li>
             )}
-            {roof
+            {(openGroup?.id === 'distribution' || openGroup === undefined) && roof
               .filter((c) => c.to === 'dish')
               .map((cable) => (
                 <li key="dish" className={`cable-${cable.status}`}>

@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { cableChain, cableDebt, withEveryCable } from '../sim/control';
+import { createInitialState } from '../sim/newGame';
+import type { Furniture, GameState, RentedRoom } from '../sim/state';
+import type { FurnitureType, RoomType } from '../config/office';
+import { cableTabs } from './cableTabs';
+
+let n = 0;
+const item = (type: FurnitureType): Furniture => ({ id: `t${++n}`, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+const room = (id: string, type: RoomType, x: number, y: number, kit: FurnitureType[]): RentedRoom => ({ roomId: id, name: id, type, floor: 1, x, y, w: 3, h: 3, door: { x, z: y }, furniture: kit.map(item), cleanliness: 100, issue: null });
+const game = (rooms: RentedRoom[], extra: Partial<GameState> = {}): GameState => ({ ...structuredClone(createInitialState(1)), rooms, ...extra });
+const onAir = () => true;
+const mcr = () => room('mcr', 'masterControl', 8, 0, ['mcrDesk', 'monitorWall']);
+const news = () => room('tv', 'tvNewsStudio', 0, 0, ['camera', 'camera', 'studioLights', 'studioLights', 'newsDesk']);
+const control = () => room('ctl', 'controlRoom', 3, 0, ['controlDesk', 'audioMixer']);
+const tabsOf = (s: GameState) => cableTabs(cableChain(s, onAir), cableDebt(s).short, (id) => id);
+
+describe('the tabs of the Cables window (#630)', () => {
+  it('every line lands in exactly one tab', () => {
+    const weather = room('w', 'weatherStudio', 0, 3, ['greenScreen', 'weatherDesk', 'camera', 'studioLights']);
+    const radio = room('r', 'radioStudio', 0, 9, ['mixingDesk', 'onAirLight']);
+    const s = game([news(), control(), mcr(), weather, radio]);
+    const keys = tabsOf(s).flatMap((g) => g.tabs.flatMap((t) => t.links.map((l) => `${l.from}>${l.to}`)));
+    const all = cableChain(s, onAir).links.map((l) => `${l.from}>${l.to}`);
+    expect([...keys].sort()).toEqual([...all].sort());
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('the counts add up to the cables to draw', () => {
+    const rooms = () => [news(), control(), mcr(), room('r', 'radioStudio', 0, 9, ['mixingDesk', 'onAirLight'])];
+    for (const s of [game(rooms()), withEveryCable(game(rooms())), game(rooms().slice(0, 2))]) {
+      const groups = tabsOf(s);
+      expect(groups.reduce((sum, g) => sum + g.count, 0)).toBe(cableDebt(s).count);
+      for (const g of groups) expect(g.count).toBe(g.tabs.reduce((sum, t) => sum + t.count, 0));
+    }
+  });
+
+  it('the cameras a studio is short of count in its own tab; the mixers in MCR; the antenna in Distribution', () => {
+    const groups = tabsOf(game([news(), control(), mcr()]));
+    expect(groups.map((g) => g.id)).toEqual(['studios', 'mcr', 'distribution']);
+    expect(groups[0]!.tabs.map((t) => [t.id, t.count])).toEqual([['tv', 2]]);
+    expect(groups[1]!.count).toBe(2);
+    expect(groups[2]!.count).toBe(1);
+  });
+
+  it('a radio studio with its own desk has no tab of its own; one that borrows a mixer does', () => {
+    const own = tabsOf(game([room('r', 'radioStudio', 0, 0, ['mixingDesk', 'onAirLight']), mcr()]));
+    expect(own.map((g) => g.id)).toEqual(['mcr', 'distribution']);
+    const lent = tabsOf(game([room('r', 'radioStudio', 0, 0, ['onAirLight']), room('ctl', 'controlRoom', 3, 0, ['audioMixer']), mcr()]));
+    expect(lent[0]!.tabs.map((t) => t.id)).toEqual(['r']);
+  });
+
+  it('the weather studio’s camera shows in the tab of the news studio', () => {
+    const weather = room('w', 'weatherStudio', 0, 3, ['greenScreen', 'weatherDesk', 'camera', 'studioLights']);
+    const camera = weather.furniture.find((f) => f.type === 'camera')!.id;
+    const tab = tabsOf(game([news(), control(), mcr(), weather]))[0]!.tabs.find((t) => t.id === 'tv')!;
+    expect(tab.links.some((l) => l.from === `camera:${camera}`)).toBe(true);
+    expect(tab.points.some((p) => p.id === `camera:${camera}`)).toBe(true);
+  });
+
+  it('before a master control room only the antenna shows', () => {
+    expect(tabsOf(game([room('r', 'radioStudio', 0, 0, ['mixingDesk', 'onAirLight'])])).map((g) => g.id)).toEqual(['distribution']);
+  });
+});
