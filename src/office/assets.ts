@@ -2161,6 +2161,32 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       { box: [0.03, 0.03, 0.005], tone: 'plant', at: [0.9, 0.74, 0.1175] },
     ],
   },
+  // A security camera (#627), hung high on the wall like the speaker: back at z 0.07, nothing past
+  // z 0.12. A grey plate, a short arm and a small grey body lying along the wall with a black lens at
+  // its end, a little hood on top and a red light.
+  securityCamera: {
+    parts: [
+      { box: [0.1, 0.14, 0.02], tone: 'metalMid', at: [0.4, 1.34, 0.08] },
+      { box: [0.05, 0.05, 0.03], tone: 'metalDark', at: [0.4, 1.4, 0.1] },
+      { box: [0.34, 0.12, 0.04], tone: 'metalMid', at: [0.52, 1.36, 0.1] },
+      { box: [0.3, 0.02, 0.05], tone: 'white', at: [0.52, 1.48, 0.095] },
+      { cylinder: [0.055, 0.06], tone: 'fabricDark', roll: 90, at: [0.72, 1.42, 0.1] },
+      { cylinder: [0.03, 0.01], tone: 'glass', roll: 90, at: [0.755, 1.42, 0.1] },
+      { box: [0.025, 0.025, 0.01], tone: 'onAir', at: [0.44, 1.42, 0.12] },
+    ],
+  },
+  // A dome camera (#627), model y 0 is 0.5 under the ceiling: a small round base plate and a smoked
+  // dome of three tiers, with the lens just visible inside.
+  domeCamera: {
+    parts: [
+      { cylinder: [0.17, 0.02], tone: 'metalMid', at: [0.5, 0.48, 0.5] },
+      { cylinder: [0.15, 0.06, 0.16], tone: 'fabricDark', at: [0.5, 0.42, 0.5] },
+      { cylinder: [0.11, 0.05, 0.15], tone: 'fabricDark', at: [0.5, 0.37, 0.5] },
+      { cylinder: [0.06, 0.04, 0.11], tone: 'fabricDark', at: [0.5, 0.33, 0.5] },
+      { cylinder: [0.035, 0.05], tone: 'metalDark', tilt: 90, at: [0.5, 0.4, 0.5] },
+      { cylinder: [0.02, 0.01], tone: 'glass', tilt: 90, at: [0.5, 0.4, 0.545] },
+    ],
+  },
   // After the designer's photo: a white pad on a white easel with the quarter's figures drawn on it as
   // a pie in red, blue, green and orange.
   salesChart: {

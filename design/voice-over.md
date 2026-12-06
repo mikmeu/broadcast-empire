@@ -8,11 +8,11 @@ Everything Uncle Tabby and Penny Cash say in the tutorial, in the order a player
 - **The text on screen is the text below, word for word.** If you change a word while recording, tell me and I change the line to match.
 - **Only the quoted text is spoken.** The numbered how-to list a step shows under it is read, not heard.
 - **Nothing names the player or the company**, and no line has a figure that could change with the game’s balance, so a recording stays right.
-- **116 lines in all**: 4 for Uncle Tabby (127 words, about 1 min), 102 for Penny Cash (3941 words, about 28 min) and 10 for the awards night (109 words, about 1 min).
+- **116 lines in all**: 4 for Uncle Tabby (127 words, about 1 min), 102 for Penny Cash (3943 words, about 28 min) and 10 for the awards night (109 words, about 1 min).
 
 ## To record
 
-3 lines wait for a recording. Until a file is in, the line is shown and not heard: `canned-low.mp3` (new), `news-van.mp3` (new words), `breaking.mp3` (new words). Each is marked below.
+4 lines wait for a recording. Until a file is in, the line is shown and not heard: `canned-low.mp3` (new), `news-van.mp3` (new words), `breaking.mp3` (new words), `security.mp3` (new words). Each is marked below.
 
 ## The four voices
 
@@ -269,7 +269,7 @@ File: `finish.mp3`
 
 ## Penny Cash: hints
 
-Each is said once, the first time it matters. A game does not have to reach all of them. 59 lines, 2393 words, about 17 min.
+Each is said once, the first time it matters. A game does not have to reach all of them. 59 lines, 2395 words, about 17 min.
 
 ### 1. In the red
 
@@ -557,9 +557,10 @@ Said: The first time one of the company’s shows or hosts is nominated for a ra
 ### 41. Fans at the door
 
 File: `security.mp3`  
-Said: The first time a host is famous enough for fans to come after them, while no guard works at a security desk.
+Said: The first time a host is famous enough for fans to come after them, while no guard works at a security desk.  
+**To record again: the words have changed.**
 
-> One of your hosts is famous now, and fame brings fans to the door. Not all of them are friendly. Build a security room, put a desk in it and hire a guard.
+> One of your hosts is famous now, and fame brings fans to the door. Not all of them are friendly. Build a security room, put a desk in it, hire a guard and hang cameras.
 
 ### 42. Pay to vote
 

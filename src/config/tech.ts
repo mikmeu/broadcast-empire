@@ -28,6 +28,7 @@ export type TechId =
   | 'digitalRadioStudio'
   | 'digitalEditing'
   | 'internet'
+  | 'domeCameras'
   | 'digitalLibrary'
   | 'realityFormat'
   | 'flatScreens'
@@ -123,6 +124,7 @@ export const TECHS: readonly Tech[] = [
   { id: 'digitalEditing', name: 'Digital editing', year: 1993, category: 'upgrades', cost: 1200, description: '+15% production skill on every show.', effects: { productionSkill: 1.15 } },
   { id: 'internet', name: 'Internet', year: 1995, category: 'upgrades', cost: 1500, description: 'Marketing +20%, one extra sponsor offer a week.', effects: { marketing: 1.2, extraOffers: 1 } },
   { id: 'singleFrequency', name: 'Single-frequency networks', year: 1995, category: 'upgrades', cost: 1500, description: 'Transmitters tier 2.', effects: { transmitter: 2 } },
+  { id: 'domeCameras', name: 'Dome cameras', year: 1997, category: 'upgrades', cost: 1200, description: 'A dome camera for the security room’s ceiling: it keeps two famous hosts safe, where a wall camera keeps one.', effects: {} },
   { id: 'digitalLibrary', name: 'Digital library', year: 1998, category: 'upgrades', cost: 1200, description: 'Licensed titles another +10% quality and 20% cheaper.', effects: { licensedQuality: 1.1, contentPrice: 0.8 } },
   { id: 'realityFormat', name: 'Reality format', year: 2000, category: 'genres', cost: 1000, description: 'Unlocks reality TV shows.', effects: { unlocks: 'reality' } },
   { id: 'talentShowFormat', name: 'Talent shows', year: 2001, category: 'genres', cost: 1000, description: 'Unlocks talent shows: the jury table and the genre.', effects: { unlocks: 'talentShow' } },

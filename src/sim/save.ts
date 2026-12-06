@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 129;
+export const SAVE_VERSION = 130;
 
 export interface SaveFile {
   version: number;
@@ -1442,6 +1442,16 @@ const MIGRATIONS: Record<number, Migration> = {
     const s = structuredClone(old) as any;
     s.commercialRequests = [];
     return s;
+  },
+  // Security cameras (0.25.0, #627): a guard watches up to four cameras, and a game that has a security desk gets the usual time to hang them.
+  129: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    if ((s.rooms ?? []).some((r) => (r.furniture ?? []).some((f) => f.type === 'securityDesk'))) {
+      s.grace.securityCameras = s.day + GRACE.days;
+      addMessage(s, 'warning', `A guard needs cameras now: each keeps one famous host safe, and a guard watches up to four. Hang them on a wall in any room before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
+    }
+    return s as unknown as Record<string, unknown>;
   },
 };
 

@@ -1203,3 +1203,27 @@ describe('saves from before meetings were seen in the meeting room (#638)', () =
     expect(loaded.state.meetings.sales).toEqual({ on: 2, lift: 8, monthly: false, minutes: true });
   });
 });
+
+// Version 129 (0.25.0, #627).
+describe('saves from before security cameras (#627)', () => {
+  const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+  const withDesk = (s: GameState) => {
+    const room = structuredClone(s.rooms.find((r) => r.type === 'office')!);
+    s.rooms.push({ ...room, roomId: 'old-security', name: 'Old security', type: 'securityRoom', furniture: [{ ...room.furniture[0]!, id: 'old-desk', type: 'securityDesk' }] });
+  };
+
+  it('give a game with a security desk the usual time to hang cameras, and one warning', () => {
+    const s = base();
+    withDesk(s);
+    const loaded = fromSaveFile({ version: 129, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.securityCameras).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /A guard needs cameras/.test(m.text))).toHaveLength(1);
+  });
+
+  it('say nothing to a game without a security desk', () => {
+    const loaded = fromSaveFile({ version: 129, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.securityCameras).toBeUndefined();
+    expect(loaded.state.messages.filter((m) => /A guard needs cameras/.test(m.text))).toHaveLength(0);
+  });
+});

@@ -11,7 +11,7 @@ import { gradesShort } from './grades';
 import { floorBoostAmount, roomBoostAmount } from './boosts';
 import { unsafePenalty } from './conduct';
 import { airings } from './deals';
-import { SUPPORT_ROLES, findRoom, isBroken, isFurnished, missingFurniture, wearsOut, type Desks } from './office';
+import { SUPPORT_ROLES, findRoom, inGrace, isBroken, isFurnished, missingFurniture, wearsOut, type Desks } from './office';
 import { Rng } from './rng';
 import { ownsTech } from './tech';
 import { addMessage, type Employee, type Furniture, type GameState, type Id, type RentedRoom, type Role } from './state';
@@ -107,9 +107,23 @@ export function guardCapacity(state: GameState, desked: Desks): number {
   return Math.floor(state.employees.filter((e) => e.role === 'guard' && desked.has(e.id)).reduce((sum, e) => sum + SECURITY.hostsEach * helperRate(state, e, desked), 0));
 }
 
-/** The hosts a guard looks after: as many targets as the guards cover, the most famous first. */
+/**
+ * How many hosts the cameras keep safe (0.25.0, #627): the guards at their desks watch `camerasEach` cameras each, the
+ * dome cameras first. A wall camera keeps one host safe, a dome camera `domeHosts`. Cameras count in any room. While
+ * the camera rule waits in a game from before it (`grace.securityCameras`), no camera is needed.
+ */
+export function camerasCover(state: GameState, desked: Desks): number {
+  if (inGrace(state, 'securityCameras')) return Infinity;
+  const watched = Math.floor(state.employees.filter((e) => e.role === 'guard' && desked.has(e.id)).reduce((sum, e) => sum + SECURITY.camerasEach * helperRate(state, e, desked), 0));
+  const pieces = state.rooms.flatMap((r) => r.furniture);
+  const domes = Math.min(watched, pieces.filter((f) => f.type === 'domeCamera').length);
+  const walls = Math.min(watched - domes, pieces.filter((f) => f.type === 'securityCamera').length);
+  return domes * SECURITY.domeHosts + walls;
+}
+
+/** The hosts a guard looks after: as many targets as the guards and their cameras cover, the most famous first. */
 export function guardedHosts(state: GameState, desked: Desks): Set<Id> {
-  return new Set(targets(state).slice(0, guardCapacity(state, desked)).map((e) => e.id));
+  return new Set(targets(state).slice(0, Math.min(guardCapacity(state, desked), camerasCover(state, desked))).map((e) => e.id));
 }
 
 /** Mixed into the state of the game's chance to start the stream of the fans who get in. */
@@ -125,10 +139,13 @@ export function runFans(draft: GameState, main: Rng, desked: Desks): void {
   const exposed = targets(draft).filter((e) => !guarded.has(e.id));
   if (exposed.length === 0) return;
   const side = new Rng((main.state ^ SECURITY_STREAM) >>> 0);
+  // A guard sat at a desk but no camera was on the host: say so (0.25.0, #627).
+  const uncovered = guardCapacity(draft, desked) > camerasCover(draft, desked);
   for (const host of exposed) {
     if (side.next() >= SECURITY.incidentChance) continue;
     host.morale = Math.max(0, host.morale - SECURITY.incidentMorale);
-    addMessage(draft, 'warning', `A fan got into the studio and cornered ${host.name}. ${host.name} is shaken. A guard at a security desk would have kept the fans out.`, undefined, 'staff');
+    const why = uncovered ? `No camera was on ${host.name}: a guard watches up to ${SECURITY.camerasEach}.` : 'A guard at a security desk would have kept the fans out.';
+    addMessage(draft, 'warning', `A fan got into the studio and cornered ${host.name}. ${host.name} is shaken. ${why}`, undefined, 'staff');
   }
 }
 
