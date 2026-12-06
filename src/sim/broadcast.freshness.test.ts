@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FRESHNESS_DECAY, FRESHNESS_MIN, JINGLES } from '../config/balance';
+import { FRESHNESS_DECAY, FRESHNESS_MIN, JINGLES, SHOW_JINGLES } from '../config/balance';
 import { slotFactors } from './broadcast';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
@@ -53,5 +53,24 @@ describe('freshness (Phase 12d)', () => {
     for (const show of s.shows) show.freshness = 0.98;
     for (const freshness of aired()) expect(freshness).toBe(1);
     expect(s.shows[0]!.freshness).toBe(0.98);
+  });
+
+  it('airs a show fresher with its own jingles on top of the station pack, never over 1 (#582)', () => {
+    const s = station();
+    const channel = s.channels[0]!;
+    for (const show of s.shows) show.freshness = 0.6;
+    const slot = channel.schedule.findIndex((id) => id !== null);
+    const show = s.shows.find((x) => x.id === channel.schedule[slot])!;
+    const aired = () => slotFactors(s, channel.id)[slot]!.freshness;
+    const plain = aired();
+    expect(plain).toBeCloseTo(0.6, 6);
+    show.jingleOn = s.day;
+    const gain = aired() - plain;
+    expect(gain).toBeGreaterThan(0);
+    expect(gain).toBeLessThanOrEqual(SHOW_JINGLES.musicLift + 1e-9);
+    channel.jinglesOn = s.day;
+    expect(aired()).toBeCloseTo(plain + gain + JINGLES.lift, 6);
+    show.freshness = 0.99;
+    expect(aired()).toBe(1);
   });
 });

@@ -15,7 +15,7 @@ export function taskDays(kind: EngineerTaskKind, skill: number): number {
 }
 
 /** What a task is called in the interface. */
-export const TASK_NAMES: Record<EngineerTaskKind, string> = { promos: 'Promos and moods', jingles: 'Jingle pack' };
+export const TASK_NAMES: Record<EngineerTaskKind, string> = { promos: 'Promos and moods', jingles: 'Jingle pack', showJingles: 'Show jingles' };
 
 /** The task an engineer is on: the one stored, or promos and moods for their station (one day, always) when they have none. Undefined for someone on no station. */
 export function engineerTask(state: GameState, engineer: Employee): EngineerTask | undefined {
@@ -45,6 +45,14 @@ export function runEngineers(draft: GameState, desked: Desks): void {
         if (task.kind === 'jingles') {
           channel.jinglesOn = draft.day;
           addMessage(draft, 'good', `${engineer.name} finished a jingle pack for ${channel.name}: its shows sound fresh for six months.`);
+        }
+        // Jingles for one show (0.25.0, #582); a show cancelled meanwhile has nothing to mark.
+        if (task.kind === 'showJingles') {
+          const show = draft.shows.find((s) => s.id === task.showId);
+          if (show) {
+            show.jingleOn = draft.day;
+            addMessage(draft, 'good', `${engineer.name} made jingles for “${show.name}”: it sounds fresher for a couple of weeks.`);
+          }
         }
       }
     }

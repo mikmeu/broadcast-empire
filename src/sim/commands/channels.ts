@@ -6,7 +6,7 @@ import { SLOTS, getRegion, type Medium, type RegionId } from '../../config/world
 import { barPlayer } from '../auctions';
 import { freshWork } from '../boredom';
 import { formatDate } from '../calendar';
-import { beginJinglePack, jingleBlocker } from '../jingles';
+import { beginJinglePack, beginShowJingles, jingleBlocker, showJingleBlocker } from '../jingles';
 import { barredUntil, freeLicenses, licensePrice, licenseTermDays, MEDIUM_NAMES, playerLicensePrice, startReputation } from '../licenses';
 import { clearItemsOf } from '../merchClear';
 import { checkMilestones } from '../milestones';
@@ -334,6 +334,15 @@ export function startJinglePack(state: GameState, channelId: Id): ActionResult {
     const blocked = jingleBlocker(draft, channelId);
     if (blocked) return fail(blocked);
     beginJinglePack(draft, channelId);
+  });
+}
+
+/** The station's audio engineer starts jingles for one of its shows (0.25.0, #582): a day or so of work, no money; see sim/jingles.ts. */
+export function startShowJingles(state: GameState, channelId: Id, showId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = showJingleBlocker(draft, showId, channelId);
+    if (blocked) return fail(blocked);
+    beginShowJingles(draft, showId, channelId);
   });
 }
 

@@ -1126,6 +1126,18 @@ describe('saves from before pieces hung on walls (#623)', () => {
   });
 });
 
+// Version 127 (0.25.0, #582).
+describe('saves from before jingles for one show (#582)', () => {
+  it('load with no jingles made for any show', () => {
+    const s = structuredClone(sensibleBot(createInitialState(1))) as unknown as GameState;
+    for (const show of s.shows) delete show.jingleOn;
+    const loaded = fromSaveFile({ version: 127, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.shows.length).toBeGreaterThan(0);
+    for (const show of loaded.state.shows) expect(show.jingleOn).toBeNull();
+  });
+});
+
 // Version 126 (0.25.0, #625).
 describe('saves from before ceiling microphones and speakers (#625)', () => {
   const base = () => {

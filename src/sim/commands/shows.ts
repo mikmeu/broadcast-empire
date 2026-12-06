@@ -252,6 +252,8 @@ export function deleteShow(state: GameState, showId: Id): ActionResult {
     draft.shows = draft.shows.filter((s) => s.id !== showId);
     draft.campaigns = draft.campaigns.filter((c) => c.targetId !== showId);
     delete draft.promotion[showId];
+    // An engineer making jingles for it stops (0.25.0, #582).
+    for (const e of draft.employees) if (e.task?.showId === showId) e.task = null;
     for (const channel of draft.channels) {
       channel.schedule = channel.schedule.map((id) => (id === showId ? null : id));
     }

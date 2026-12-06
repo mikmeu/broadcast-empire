@@ -192,12 +192,14 @@ export interface Candidate extends Person {
 }
 
 /** What an audio engineer can be set to (0.25.0, #580); more kinds come with the jingles and commercials. */
-export type EngineerTaskKind = 'promos' | 'jingles';
+export type EngineerTaskKind = 'promos' | 'jingles' | 'showJingles';
 
 /** A task of an audio engineer for one of their station's jobs: it has `daysLeft` days to run from `startedOn`. */
 export interface EngineerTask {
   kind: EngineerTaskKind;
   channelId: Id;
+  /** The show a `showJingles` task is for (0.25.0, #582). */
+  showId?: Id;
   startedOn: number;
   daysLeft: number;
 }
@@ -437,6 +439,8 @@ export interface Show {
   lastEpisode?: number;
   /** The news said about its can (0.25.0, #590), once: it has a week left ('low') or none ('dry'). Cleared when the can lasts 14 days again. */
   bufferNews?: 'low' | 'dry';
+  /** The day the engineer last finished jingles for this show (0.25.0, #582); null before the first. See sim/jingles.ts. */
+  jingleOn?: number | null;
 }
 
 /**
