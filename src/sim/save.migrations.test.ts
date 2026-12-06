@@ -1031,3 +1031,19 @@ describe('saves from before a season was counted in new episodes (#592)', () => 
     expect(shows.map((show) => Math.floor(show.episodesAired / 65))).toEqual(days.map((d) => Math.floor(d / 90)));
   });
 });
+
+// Version 118 (0.25.0, #617).
+describe('saves from before the journalist became the reporter (#617)', () => {
+  it('give the staff, the candidates and the mail of a journalist the new job', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    s.employees = [{ ...s.employees[0], id: 'old-j', role: 'journalist' }, ...s.employees];
+    s.candidates = [{ ...s.candidates[0], id: 'old-c', role: 'journalist' }, ...s.candidates];
+    s.messages = [{ id: 9_999, day: 1, kind: 'info', text: 'Breaking news', from: { name: 'Jo', title: 'Journalist', kind: 'staff' }, read: false }, ...s.messages];
+    const loaded = fromSaveFile({ version: 118, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.employees.find((e) => e.id === 'old-j')!.role).toBe('reporter');
+    expect(loaded.state.candidates.find((c) => c.id === 'old-c')!.role).toBe('reporter');
+    expect(loaded.state.messages.find((m) => m.id === 9_999)!.from.title).toBe('Reporter');
+    expect(JSON.stringify(loaded.state)).not.toContain('journalist');
+  });
+});

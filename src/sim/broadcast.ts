@@ -641,7 +641,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
   const callIns = callInAppeal(callInShare(callCapacity(state, desked), callInSlots(state, desked)));
   // A hit list is more appealing the more of its requests are answered: agents with what the call-ins leave, and clerks with what the letters leave (0.25.0, #585).
   const requests = requestAppeal(requestShare(Math.max(0, callCapacity(state, desked) - callInSlots(state, desked) * CALLS.callIn) + letterRoom(state, desked), requestSlots(state, desked)));
-  // A news van with a journalist makes the news shows of its shift more appealing (0.20.0; see sim/newsVans.ts).
+  // A news van with a reporter makes the news shows of its shift more appealing (0.20.0; see sim/newsVans.ts).
   const vans = crewRates(state, desked);
   // A weather studio next to a news studio, with a meteorologist at its desk, lifts the news made there (0.22.0; see sim/weather.ts).
   const weather = weatherPairs(state);

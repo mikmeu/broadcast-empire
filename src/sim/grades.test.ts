@@ -31,7 +31,7 @@ describe('grades (#558)', () => {
   describe('who has which', () => {
     it('gives production, sales and marketing three grades, the specialist jobs two, and the rest none', () => {
       for (const role of ['production', 'sales', 'marketing'] as Role[]) expect(gradesFor(role)).toEqual(['junior', 'medior', 'senior']);
-      for (const role of ['writer', 'editor', 'engineer', 'journalist', 'meteorologist', 'scheduler', 'researcher', 'lawyer', 'callAgent'] as Role[]) expect(gradesFor(role)).toEqual(['junior', 'senior']);
+      for (const role of ['writer', 'editor', 'engineer', 'reporter', 'meteorologist', 'scheduler', 'researcher', 'lawyer', 'callAgent'] as Role[]) expect(gradesFor(role)).toEqual(['junior', 'senior']);
       for (const role of ['host', 'manager', 'channelManager', 'cleaner', 'technician', 'cook', 'guard', 'psychologist'] as Role[]) expect(gradesFor(role)).toEqual([]);
     });
 

@@ -1,8 +1,8 @@
-// News vans (0.20.0, #20): a van, sent out on a shift with a journalist, makes the news shows of that shift more
+// News vans (0.20.0, #20): a van, sent out on a shift with a reporter, makes the news shows of that shift more
 // appealing, and every trip costs a fee. The day shift is the morning, lunch and afternoon slots, the evening shift
 // the evening and late night. A van gives a lift to every radio and TV news show on the air in its shift; to sports
-// shows only on a day with a sports event on, or in an election campaign. A van needs a journalist at a desk to go
-// out: journalists are matched to the vans that have a shift, in the order they were bought. The numbers are in
+// shows only on a day with a sports event on, or in an election campaign. A van needs a reporter at a desk to go
+// out: reporters are matched to the vans that have a shift, in the order they were bought. The numbers are in
 // NEWS_VAN in config/balance.ts. This file imports no broadcasting code; broadcast.ts and the others call into it.
 
 import { BREAKING, NEWS_VAN } from '../config/balance';
@@ -44,23 +44,23 @@ export function vanCovers(genre: Genre, events: EventContext): boolean {
   return events.election || (events.sports !== null && (genre.medium === 'radio' || events.holderId === PLAYER));
 }
 
-/** The journalist at a desk who crews each van that has a shift: journalists in hiring order, vans in buying order. */
+/** The reporter at a desk who crews each van that has a shift: reporters in hiring order, vans in buying order. */
 export function vanCrews(state: GameState, desked: Desks): Map<Id, Employee> {
-  const journalists = state.employees.filter((e) => e.role === 'journalist' && desked.has(e.id));
+  const reporters = state.employees.filter((e) => e.role === 'reporter' && desked.has(e.id));
   const crews = new Map<Id, Employee>();
   state.vans.filter((v) => v.shift !== null).forEach((van, i) => {
-    const journalist = journalists[i];
-    if (journalist) crews.set(van.id, journalist);
+    const reporter = reporters[i];
+    if (reporter) crews.set(van.id, reporter);
   });
   return crews;
 }
 
-/** How well each shift is crewed today: 0 for a shift without a van and a journalist, else the crew's rate (skill and morale; at most NEWS_VAN.maxCrew). */
+/** How well each shift is crewed today: 0 for a shift without a van and a reporter, else the crew's rate (skill and morale; at most NEWS_VAN.maxCrew). */
 export function crewRates(state: GameState, desked: Desks): Record<VanShift, number> {
   const rates: Record<VanShift, number> = { day: 0, evening: 0 };
-  for (const [vanId, journalist] of vanCrews(state, desked)) {
+  for (const [vanId, reporter] of vanCrews(state, desked)) {
     const shift = state.vans.find((v) => v.id === vanId)!.shift!;
-    rates[shift] = Math.max(rates[shift], Math.min(NEWS_VAN.maxCrew, helperRate(state, journalist, desked)));
+    rates[shift] = Math.max(rates[shift], Math.min(NEWS_VAN.maxCrew, helperRate(state, reporter, desked)));
   }
   return rates;
 }

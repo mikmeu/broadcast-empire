@@ -92,7 +92,7 @@ export type Role =
   | 'recruiter'
   | 'lawyer'
   | 'callAgent'
-  | 'journalist'
+  | 'reporter'
   | 'meteorologist'
   | 'psychologist';
 
@@ -875,7 +875,7 @@ export interface EventRights {
 /** The two shifts a news van goes out on: the day (morning, lunch, afternoon) or the evening (evening, late night). */
 export type VanShift = 'day' | 'evening';
 
-/** A news van (0.20.0). It goes out on its shift, when a journalist at a desk crews it; see sim/newsVans.ts. */
+/** A news van (0.20.0). It goes out on its shift, when a reporter at a desk crews it; see sim/newsVans.ts. */
 export interface NewsVan {
   id: Id;
   boughtOn: number;
@@ -1388,7 +1388,7 @@ export interface GameState {
   themeWeeks: ThemeWeek[];
   /** The events the player planned and held, in the order they were planned (0.24.0, #535); those of the last ten years are kept. Replaces `Channel.lastEvent`. */
   ownEvents: OwnEvent[];
-  /** The news vans the company owns (0.20.0), in the order they were bought: journalists at their desks crew them in that order. */
+  /** The news vans the company owns (0.20.0), in the order they were bought: reporters at their desks crew them in that order. */
   vans: NewsVan[];
   /** The traffic helicopter the company owns, if it has bought one (0.22.0). */
   helicopter: Helicopter | null;

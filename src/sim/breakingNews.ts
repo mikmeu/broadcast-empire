@@ -46,7 +46,7 @@ export const breakInLift = (breakIn: Pick<BreakIn, 'major'>, crewed: boolean) =>
 
 /**
  * A story breaks: it is kept, makes a headline (red in the paper, unless the calendar made one already) and an e-mail,
- * from the journalist if there is one, otherwise Penny.
+ * from the reporter if there is one, otherwise Penny.
  */
 export function startStory(draft: GameState, story: Omit<BreakingStory, 'day' | 'until'>, make: { headline?: boolean; message?: boolean } = {}): void {
   draft.breakingNews.stories.push({ ...story, day: draft.day, until: draft.day + storyDays(story.major) });
@@ -55,7 +55,7 @@ export function startStory(draft: GameState, story: Omit<BreakingStory, 'day' | 
   const last = formatDate(draft.day + storyDays(story.major) - 1);
   const act = draft.channels.length > 0 ? ' You can break in on a channel, in the Channels window.' : '';
   const lift = story.major ? 'a lot' : 'a little';
-  addMessage(draft, 'info', `Breaking news: ${story.headline}\n\nNews shows draw ${lift} more listeners until ${last}.${act}`, 'event', undefined, draft.employees.some((e) => e.role === 'journalist') ? 'journalist' : 'penny', 'breakingNews');
+  addMessage(draft, 'info', `Breaking news: ${story.headline}\n\nNews shows draw ${lift} more listeners until ${last}.${act}`, 'event', undefined, draft.employees.some((e) => e.role === 'reporter') ? 'reporter' : 'penny', 'breakingNews');
 }
 
 const fill = (spec: StorySpec, rng: Rng, draft: GameState): string =>

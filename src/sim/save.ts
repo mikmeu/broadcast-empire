@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 118;
+export const SAVE_VERSION = 119;
 
 export interface SaveFile {
   version: number;
@@ -1343,6 +1343,20 @@ const MIGRATIONS: Record<number, Migration> = {
       if (show.daysAired !== undefined) show.episodesAired = Math.round((show.daysAired * 65) / 90);
       delete show.daysAired;
     }
+    return s;
+  },
+  // The journalist becomes the reporter (0.25.0, #617): the job that crews a news van gets its new name, and "journalist" is free for another job.
+  // Every person with that role (employees, candidates, anyone kept in another list) changes, and so does the title on mail the journalist wrote.
+  118: (old) => {
+    const s = structuredClone(old) as any;
+    const rename = (node: any): void => {
+      if (Array.isArray(node)) return node.forEach(rename);
+      if (node === null || typeof node !== 'object') return;
+      if (node.role === 'journalist') node.role = 'reporter';
+      if (node.kind === 'staff' && node.title === 'Journalist') node.title = 'Reporter';
+      for (const value of Object.values(node)) rename(value);
+    };
+    rename(s);
     return s;
   },
 };

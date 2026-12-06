@@ -108,7 +108,7 @@ export const TECHS: readonly Tech[] = [
   { id: 'phoneIns', name: 'Phone-in lines', year: 1974, category: 'jobs', cost: 300, description: 'Call agents, in a call centre: listeners phone in to the radio talk shows.', effects: { hires: 'callAgent' } },
   { id: 'electricTypewriter', name: 'Electric typewriter', year: 1975, category: 'upgrades', cost: 300, description: 'Workstations tier 2: +10% office output.', effects: { tier: { line: 'office', tier: 2 } } },
   { id: 'videotapeEditing', name: 'Videotape editing', year: 1976, category: 'jobs', cost: 400, description: 'Video editors, and the editing room and desk they work at.', effects: { hires: 'editor' } },
-  { id: 'newsGathering', name: 'Electronic news gathering', year: 1976, category: 'jobs', cost: 400, description: 'The news van: a journalist and a camera on the street.', effects: { van: true } },
+  { id: 'newsGathering', name: 'Electronic news gathering', year: 1976, category: 'jobs', cost: 400, description: 'The news van: a reporter and a camera on the street.', effects: { van: true } },
   { id: 'videotapeLibrary', name: 'Videotape library', year: 1977, category: 'upgrades', cost: 400, description: 'Licensed titles +10% quality and 10% cheaper.', effects: { licensedQuality: 1.1, contentPrice: 0.9 } },
   { id: 'satelliteUplink', name: 'Satellite uplink', year: 1979, category: 'upgrades', cost: 600, description: 'TV studio equipment tier 2; sports rights 25% cheaper.', effects: { tier: { line: 'tv', tier: 2 }, sportsPrice: 0.75 } },
   { id: 'musicVideoFormat', name: 'Music video format', year: 1981, category: 'genres', cost: 400, description: 'Unlocks music videos on the content market.', effects: { unlocks: 'musicVideos' } },
