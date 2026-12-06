@@ -38,7 +38,7 @@ export function boredStart(state: Pick<GameState, 'seed'>, e: Pick<Employee, 'id
 
 /** What a canteen's newest TV screen or radio takes off boredom: BOREDOM.relief while it is new, as far as the canteens serve the staff. 0 to 1. */
 export function boredomRelief(state: GameState): number {
-  const fresh = state.rooms.some((r) => canteenSeats(r) > 0 && r.furniture.some((f) => (f.type === 'tvScreen' || f.type === 'radio') && state.day - f.boughtOn < BOREDOM.reliefDays));
+  const fresh = state.rooms.some((r) => canteenSeats(r) > 0 && r.furniture.some((f) => (f.type === 'tvScreen' || f.type === 'flatScreen' || f.type === 'radio') && state.day - f.boughtOn < BOREDOM.reliefDays));
   return fresh ? BOREDOM.relief * canteenCoverage(state) : 0;
 }
 

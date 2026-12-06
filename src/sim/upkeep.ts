@@ -178,9 +178,12 @@ export function bareCost(room: RentedRoom): number {
   return BARE.perMissing * (lacks.comfort + (lacks.bin ? 1 : 0));
 }
 
-/** Morale points everyone gets from the nicest canteen, as far as the canteens have a seat for them. */
+/**
+ * Morale points everyone gets from the nicest canteen, as far as the canteens have a seat for them: its comfort
+ * pieces and its morale boosts on the wall, such as a flat screen (#626).
+ */
 export function canteenComfort(state: GameState): number {
-  const best = Math.max(0, ...state.rooms.filter((r) => canteenSeats(r) > 0).map(roomComfort));
+  const best = Math.max(0, ...state.rooms.filter((r) => canteenSeats(r) > 0).map((r) => roomComfort(r) + roomMoraleBoost(r)));
   return best * canteenCoverage(state);
 }
 
@@ -189,21 +192,23 @@ export const hasToilets = (state: GameState, floor: number) => state.rooms.some(
 
 /**
  * The morale boosts of a room's own pieces (#624): the strongest floor piece counts, and every piece on the wall
- * adds its points, so paintings stack.
+ * adds its points, so paintings stack. Flat screens (#626) count once per room, and on top of the paintings.
  */
 function roomMoraleBoost(room: RentedRoom): number {
   const isRoom = (b: { reach: string }) => b.reach === 'room';
   let wall = 0;
   let floor = 0;
+  let screen = 0;
   for (const item of room.furniture) {
     const spec = furnitureSpec(item.type);
     for (const b of spec.boosts ?? []) {
       if (b.kind !== 'morale' || !isRoom(b)) continue;
-      if (spec.mount === 'wall') wall += b.amount;
+      if (item.type === 'flatScreen') screen = Math.max(screen, b.amount);
+      else if (spec.mount === 'wall') wall += b.amount;
       else floor = Math.max(floor, b.amount);
     }
   }
-  return floor + wall;
+  return floor + wall + screen;
 }
 
 /**

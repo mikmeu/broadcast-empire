@@ -700,6 +700,7 @@ export const GAME_ARTICLES = {
           `Planters, couches, TV screens, radios, filing cabinets and dressers make a room nicer. Each adds ${COMFORT.perPiece} to the [[morale]] of the people who work there; an aquarium counts as ${FURNITURE.aquarium.comfort} of them. The best ${COMFORT.maxPieces} pieces of a room count.`,
           `From ${BARE.from} staff a workroom should have ${BARE.comfort} comfort points and a bin (an aquarium covers both points). Each one missing costs the people there ${BARE.perMissing} [[morale]], and they say so. Once a head of Facilities is at work ([[managers]]), the Recommendations in the Office window list what each room lacks, with the price and who it helps, and a piece for a job where those people sit, such as a sales chart or a production calendar.`,
           `Paintings hang on the wall of a workroom or the reception and give the people who work there ${DECOR.printSmall}, ${DECOR.oilPainting} or ${DECOR.oldMaster} [[morale]] points (a ${FURNITURE.printSmall.name.toLowerCase()}, an ${FURNITURE.oilPainting.name.toLowerCase()}, an ${FURNITURE.oldMaster.name.toLowerCase()}). Paintings add up, on top of the comfort pieces, but they are not comfort pieces: a bare room still wants its planters.`,
+          `Once Flat screens is researched ([[research]]), a ${FURNITURE.flatScreen.name.toLowerCase()} can hang on the wall of an office, a management office, the CEO’s office or a canteen. It gives the people who work there ${DECOR.flatScreen} [[morale]] points, or everyone the canteen serves. One screen counts in a room, on top of the paintings.`,
         ],
       },
       {
@@ -714,6 +715,7 @@ export const GAME_ARTICLES = {
                 [FURNITURE.printSmall.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.printSmall} morale point; paintings add up`],
                 [FURNITURE.oilPainting.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.oilPainting} morale points; from level ${FURNITURE.oilPainting.level}`],
                 [FURNITURE.oldMaster.name, 'An office or reception, on the wall, two tiles wide', `The people who work there get ${DECOR.oldMaster} morale points; from level ${FURNITURE.oldMaster.level}`],
+                [FURNITURE.flatScreen.name, 'An office, management office, CEO’s office or canteen, on the wall', `The people who work there, or eat there, get ${DECOR.flatScreen} morale points; one counts; needs the Flat screens research`],
                 [FURNITURE.salesChart.name, 'An office',`The sales staff who work there work ${percent(DECOR.salesChart)} better`],
                 [FURNITURE.campaignBoard.name, 'An office, on the wall', `The marketing staff who work there work ${percent(DECOR.campaignBoard)} better`],
                 [FURNITURE.researchBoard.name, 'An office, on the wall', `The researchers who work there get ${percent(DECOR.researchBoard)} more done`],
@@ -1015,7 +1017,7 @@ export const GAME_ARTICLES = {
         body: [
           `Producers, writers, editors, audio engineers, salespeople and marketers get bored of doing the same work. ${BOREDOM.after / 365} to ${(BOREDOM.after + BOREDOM.spread) / 365} years after it began (it differs for each person) they start to lose [[morale]], growing to ${BOREDOM.max} points over a year. They say so, and the Staff window tags them "Bored" with the day their work began.`,
           `New work starts the count again: a new person on a show (or a new genre for everyone on it), a different station for an engineer, a different sales job or a new brand, a new campaign or social media account for a marketer, and a promotion to a higher grade. A revamp of a show does not count.`,
-          `A TV screen or a radio bought for a canteen less than ${BOREDOM.reliefDays} days ago takes ${percent(BOREDOM.relief)} off boredom, as far as the canteen serves the staff. Only the newest one counts.`,
+          `A TV screen, a flat screen or a radio bought for a canteen less than ${BOREDOM.reliefDays} days ago takes ${percent(BOREDOM.relief)} off boredom, as far as the canteen serves the staff. Only the newest one counts.`,
           `**Bore-out.** Boredom makes people ill: up to ${BOREOUT.sick} times as often at full boredom, on top of low morale. And someone who has been bored for ${BOREOUT.after} days while their morale is under ${BOREOUT.below} may hand in a ${BOREOUT.noticeDays}-day notice (about ${BOREOUT.perYear} chances a year). The Staff window tags them with the day they leave. New work or a promotion, including one to head of a department, takes the notice back. A raise does not. If you do nothing, they leave and their work needs someone new.`,
         ],
       },
@@ -1334,7 +1336,7 @@ export const GAME_ARTICLES = {
                 ['A team scattered over offices, from ' + `${TOGETHER.from} staff`, `−${TOGETHER.penalty} for someone at a workstation with fewer than ${TOGETHER.mates} of their team in the room (all of them, in a smaller team)`],
                 ['Lighting or heating out of order', `−${MORALE.issuePenalty}`],
                 ['A host who is unsafe to work with (hosts and production team; half while coached)', `−${PSYCHOLOGY.moralePenalty}`],
-                ['The same work for years (boredom)', `up to −${BOREDOM.max}; a new TV screen or radio in the canteen takes ${percent(BOREDOM.relief)} off for ${BOREDOM.reliefDays} days`],
+                ['The same work for years (boredom)', `up to −${BOREDOM.max}; a new TV screen, flat screen or radio in the canteen takes ${percent(BOREDOM.relief)} off for ${BOREDOM.reliefDays} days`],
               ],
             },
           },

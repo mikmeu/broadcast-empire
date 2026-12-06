@@ -5,7 +5,7 @@ import { sickChance, sicknessFactor } from './life';
 import { hire, promote, promoteGrade, setChannelEngineer, setRoomType, setSalesJob, startCampaign, updateShow, type ActionResult } from './actions';
 import { boreOutShare, boredStart, boredom, boredomRelief, canGetBored, freshWork, longBoreOut, runBoreOut } from './boredom';
 import { sensibleBot } from './bots';
-import { autoPlaceFurniture, rentRoom } from './fixtures';
+import { autoPlaceFurniture, rentRoom, withTechs } from './fixtures';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import type { Employee, GameState, Role } from './state';
@@ -215,6 +215,16 @@ describe('boredom (#560)', () => {
       expect(boredom(s, e)).toBeCloseTo(plain * (1 - relief));
       tv.boughtOn = s.day - BOREDOM.reliefDays;
       expect(boredom(s, e)).toBeCloseTo(plain);
+    });
+
+    it('counts a new flat screen like a new TV (#626)', () => {
+      let s = withTechs(canteen(), 'flatScreens');
+      s = ok(autoPlaceFurniture(s, 'G', 'flatScreen'));
+      const tv = s.rooms.find((r) => r.roomId === 'G')!.furniture.find((f) => f.type === 'flatScreen')!;
+      tv.boughtOn = s.day - 10;
+      expect(boredomRelief(s)).toBeGreaterThan(0);
+      tv.boughtOn = s.day - BOREDOM.reliefDays;
+      expect(boredomRelief(s)).toBe(0);
     });
 
     it('is no relief when nothing new stands in a canteen', () => {
