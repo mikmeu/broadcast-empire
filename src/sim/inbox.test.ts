@@ -43,6 +43,7 @@ function staffed(): GameState {
     employee('hs', 'manager', { name: 'Head Sales', department: 'sales' }),
     employee('hm', 'manager', { name: 'Head Marketing', department: 'marketing' }),
     employee('hr', 'manager', { name: 'Head Research', department: 'research' }),
+    employee('hf', 'manager', { name: 'Head Facilities', department: 'facilities' }),
     employee('rec', 'recruiter', { name: 'Rita Recruiter' }),
     employee('cl', 'cleaner', { name: 'Carl Cleaner' }),
     employee('te', 'technician', { name: 'Tess Technician' }),
@@ -75,6 +76,7 @@ describe('the inbox (0.17.0, #60)', () => {
       expect(sender('sales').title).toBe('Head of Sales');
       expect(sender('marketing').title).toBe('Head of Marketing');
       expect(sender('research').title).toBe('Head of R&D');
+      expect(sender('facilities').title).toBe('Head of Facilities');
       expect(sender('staff')).toEqual({ name: 'Rita Recruiter', title: 'Recruiter', kind: 'staff' });
       expect(sender('cleaner').name).toBe('Carl Cleaner');
       expect(sender('technician')).toEqual({ name: 'Tess Technician', title: 'Technician', kind: 'staff' });
@@ -92,7 +94,7 @@ describe('the inbox (0.17.0, #60)', () => {
       expect(senderFor(s, {}, 'production').title).toMatch(/^Channel manager/);
       expect(senderFor(s, {}, 'research')).toEqual(PENNY);
       const none = empty();
-      for (const desk of ['channel', 'production', 'sales', 'marketing', 'research', 'staff', 'cleaner', 'technician', 'maintenance'] as const) {
+      for (const desk of ['channel', 'production', 'sales', 'marketing', 'research', 'facilities', 'staff', 'cleaner', 'technician', 'maintenance'] as const) {
         expect(senderFor(none, {}, desk)).toEqual(PENNY);
       }
     });

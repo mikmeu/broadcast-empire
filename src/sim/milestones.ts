@@ -126,7 +126,7 @@ const CHECKS: Record<MilestoneId, (state: GameState) => boolean> = {
   fiveSeniors: (s) => grade(s, 'senior') >= MILESTONES.grades.few,
   staff25: (s) => grade(s, 'medior', 'senior') >= MILESTONES.grades.many,
   staff50: (s) => grade(s, 'medior', 'senior') >= MILESTONES.grades.most,
-  allManagers: (s) => (Object.keys(DEPARTMENT_NAMES) as Department[]).every((d) => s.record.managersHired.includes(d)),
+  allManagers: (s) => (Object.keys(DEPARTMENT_NAMES) as Department[]).filter((d) => d !== 'facilities').every((d) => s.record.managersHired.includes(d)),
   longContract: (s) => hosts(s).some((e) => (e.contract?.shows ?? 0) >= MILESTONES.longContract),
   allLongContracts: (s) => hosts(s).length >= MILESTONES.longContractHosts && hosts(s).every((e) => (e.contract?.shows ?? 0) >= MILESTONES.longContract),
   morale70: (s) => spirit(s, 0),

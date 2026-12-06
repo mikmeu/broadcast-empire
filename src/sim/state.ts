@@ -126,7 +126,7 @@ export interface Unrest {
 }
 
 /** Departments that can have a manager. */
-export type Department = 'production' | 'sales' | 'marketing' | 'research' | 'hr';
+export type Department = 'production' | 'sales' | 'marketing' | 'research' | 'hr' | 'facilities';
 
 export interface Person {
   id: Id;

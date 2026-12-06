@@ -10,7 +10,7 @@ import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
 import { campaignForecast } from './marketing';
 import { showQuality } from './broadcast';
-import { ACTIVE_REGIONS, isRecorded, AUTOMATION, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
+import { ACTIVE_REGIONS, isRecorded, AUTOMATION, BARE, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
 import { birthAt } from './life';
 import type { RegionId } from '../config/world';
 import { PERSONALITIES, type Personality } from '../config/rivals';
@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 122;
+export const SAVE_VERSION = 123;
 
 export interface SaveFile {
   version: number;
@@ -1376,6 +1376,16 @@ const MIGRATIONS: Record<number, Migration> = {
   121: (old) => {
     const s = structuredClone(old) as any;
     s.staffLog = [];
+    return s;
+  },
+  // The head of Facilities (0.25.0, #600): the Office window's desks, upkeep and recommendations come from him. A company at level 5 or higher has him unlocked;
+  // one with as many staff as the room advice starts at has to hire him to see them again, and one mail from Penny says so.
+  122: (old) => {
+    const s = structuredClone(old) as any;
+    if (levelOf(s.xp ?? 0) >= UNLOCKS.facilityManager.level && !s.unlocked.includes('facilityManager')) s.unlocked.push('facilityManager');
+    if (s.unlocked.includes('facilityManager') && (s.employees ?? []).length >= BARE.from) {
+      addMessage(s, 'info', 'The Office window’s desks, upkeep and recommendations now come from a head of Facilities. Hire one from the Staff window, and give them a desk in a management office, and they are back. They also write to you on the 1st of each month about what the office needs.', undefined, undefined, 'penny');
+    }
     return s;
   },
 };

@@ -8,7 +8,8 @@ import { buildingOf, findRoom } from './office';
 import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
 import type { GameState, Person, Show } from './state';
 import { tick, advance } from './tick';
-import { AUTOMATION, DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
+import { PENNY } from './inbox';
+import { AUTOMATION, BARE, DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { levelOf, xpForLevel } from '../config/levels';
 import { MILESTONE_LIST } from '../config/milestones';
@@ -766,7 +767,7 @@ describe('saves from before the managers who take work over (#511)', () => {
   });
 
   it('open the heads of Marketing, Sales and HR by the company’s level, and no earlier', () => {
-    const at = (xp: number) => fromSaveFile({ version: 101, savedAt: 1, state: older(xp) as never }).state.unlocked.filter((f) => /Manager$/.test(f));
+    const at = (xp: number) => fromSaveFile({ version: 101, savedAt: 1, state: older(xp) as never }).state.unlocked.filter((f) => /^(marketing|sales|hr)Manager$/.test(f));
     expect(at(0)).toEqual([]);
     expect(at(xpForLevel(3))).toEqual([]);
     expect(at(xpForLevel(4))).toEqual(['marketingManager']);
@@ -1066,6 +1067,34 @@ describe('saves from before the jingle packs (#581)', () => {
     const loaded = fromSaveFile({ version: 120, savedAt: 1, state: s as never });
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.channels.every((c) => c.jinglesOn === null)).toBe(true);
+  });
+});
+
+// Version 122 (0.25.0, #600).
+describe('saves from before the head of Facilities (#600)', () => {
+  const old = (level: number, staff: number) => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    s.xp = xpForLevel(level);
+    s.unlocked = [];
+    s.messages = [];
+    s.employees = Array.from({ length: staff }, (_, i) => ({ ...s.employees[0], id: `e${i}` }));
+    return fromSaveFile({ version: 122, savedAt: 1, state: s as never });
+  };
+
+  it('open him at level 5, and say so in one mail when there are as many staff as the advice starts at', () => {
+    const loaded = old(5, BARE.from);
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.unlocked).toContain('facilityManager');
+    const mails = loaded.state.messages.filter((m) => /head of Facilities/.test(m.text));
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.from).toEqual(PENNY);
+  });
+
+  it('stay quiet with fewer staff, and keep him shut below level 5', () => {
+    expect(old(5, BARE.from - 1).state.messages.filter((m) => /head of Facilities/.test(m.text))).toHaveLength(0);
+    const early = old(4, BARE.from);
+    expect(early.state.unlocked).not.toContain('facilityManager');
+    expect(early.state.messages.filter((m) => /head of Facilities/.test(m.text))).toHaveLength(0);
   });
 });
 

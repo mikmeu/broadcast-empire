@@ -193,6 +193,8 @@ export const METEOROLOGIST_CANDIDATES = 2;
 export const PSYCHOLOGIST_CANDIDATES = 1;
 /** The heads of HR in the hiring pool each month (0.24.0, #511). */
 export const HR_CANDIDATES = 1;
+/** The heads of Facilities in the hiring pool each month (0.25.0, #600), drawn after the head of HR. */
+export const FACILITY_CANDIDATES = 1;
 /**
  * Psychologists and the host who is unsafe to work with (0.22.0, #259). A psychologist at a desk cuts the chance a reality
  * show is sued for an injury by `injuryCut` (the best one counts, less for a weak or unhappy one). Once in `everyYears`

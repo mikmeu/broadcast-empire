@@ -26,6 +26,7 @@ import { selectedKind } from './office/trayContents';
 import { either, worldHours, worldTime } from './office/shared';
 import { AdviceList, DeskSummary, UpkeepSummary } from './office/summaries';
 import { roomAdvice } from '../../sim/roomAdvice';
+import { automationWaiting } from '../../sim/automation';
 
 // The 3D view brings a large library with it, so it is only loaded when shown.
 const Office3D = lazy(() => import('../../office/Office3D').then((m) => ({ default: m.Office3D })));
@@ -313,25 +314,36 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
 export function OfficeOverview() {
   const game = useGame();
   const { setFloor, openRoom, draw } = useOfficeView();
+  // The desks, the upkeep and the recommendations come from the head of Facilities (0.25.0, #600): until he works, one line says what is missing.
+  const waiting = automationWaiting(game, 'facilities');
   return (
     <div className="stack">
-      <Panel title="Desks and upkeep" help="upkeep">
-        <DeskSummary game={game} />
-        <UpkeepSummary game={game} />
-      </Panel>
-      <Panel title="Recommendations" help="office">
-        <AdviceList game={game} onOpen={(id, type) => (draw(null), setFloor(findRoom(game, id)?.floor ?? 1), openRoom(id, type))} />
-      </Panel>
-      <RoomList game={game} />
+      {waiting ? (
+        <Panel title="Desks and upkeep" help="upkeep">
+          <p className="muted small">Your head of Facilities tells you about desks, upkeep and what the rooms need. {waiting}</p>
+        </Panel>
+      ) : (
+        <>
+          <Panel title="Desks and upkeep" help="upkeep">
+            <DeskSummary game={game} />
+            <UpkeepSummary game={game} />
+          </Panel>
+          <Panel title="Recommendations" help="office">
+            <AdviceList game={game} onOpen={(id, type) => (draw(null), setFloor(findRoom(game, id)?.floor ?? 1), openRoom(id, type))} />
+          </Panel>
+        </>
+      )}
+      <RoomList game={game} advised={!waiting} />
     </div>
   );
 }
 
 /** Every room of the building, by floor: another way to a room than clicking it in the office, and the one for the keyboard. */
-function RoomList({ game }: { game: GameState }) {
+function RoomList({ game, advised }: { game: GameState; advised: boolean }) {
   const { roomId, setFloor, selectRoom, openRoom, draw } = useOfficeView();
   const rooms = floorPlan(game);
-  const { tags } = roomAdvice(game);
+  // The Bare and Dreadful tags are the head of Facilities's advice too.
+  const tags = advised ? roomAdvice(game).tags : new Map<string, 'Bare' | 'Dreadful'>();
   const floors = floorsOf(buildingOf(game)).filter((f) => rooms.some((r) => r.floor === f));
   return (
     <Panel title="Rooms" help="office">

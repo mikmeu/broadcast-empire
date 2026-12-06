@@ -88,10 +88,10 @@ const JOB_TITLES: Record<Role, string> = {
 };
 
 /** The heads of the departments, by the department (DEPARTMENT_NAMES in staff.ts, which cannot be imported here). */
-const HEAD_OF: Record<Department, string> = { production: 'Head of Production', sales: 'Head of Sales', marketing: 'Head of Marketing', research: 'Head of R&D', hr: 'Head of HR' };
+const HEAD_OF: Record<Department, string> = { production: 'Head of Production', sales: 'Head of Sales', marketing: 'Head of Marketing', research: 'Head of R&D', hr: 'Head of HR', facilities: 'Head of Facilities' };
 
 /** Who writes for a department when it has no head: its own people. Production has the channel managers, who lead it. */
-const DEPARTMENT_STAFF: Record<Exclude<Department, 'production' | 'hr'>, Role> = { sales: 'sales', marketing: 'marketing', research: 'researcher' };
+const DEPARTMENT_STAFF: Record<Exclude<Department, 'production' | 'hr' | 'facilities'>, Role> = { sales: 'sales', marketing: 'marketing', research: 'researcher' };
 
 /**
  * The desk a message comes from when the code that sent it named none: a
@@ -141,6 +141,9 @@ function personAt(state: GameState, desk: Desk, channelId?: Id): Employee | unde
       const head = state.employees.find((e) => e.role === 'manager' && e.department === desk);
       return head ?? (desk === 'production' ? channelManager() : senior(withRole(DEPARTMENT_STAFF[desk])));
     }
+    // The head of Facilities (0.25.0, #600) writes the monthly mail about the office; without one, Penny does.
+    case 'facilities':
+      return state.employees.find((e) => e.role === 'manager' && e.department === desk);
     case 'researcher': {
       // One of the researchers in turn, by the techs researched so far, so that no random draw is spent.
       const team = withRole('researcher').sort((a, b) => a.hiredOn - b.hiredOn || a.id.localeCompare(b.id));

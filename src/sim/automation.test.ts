@@ -77,6 +77,17 @@ describe('the managers who take work over (#511)', () => {
       expect(automationWaiting(s, 'sales', desked)).toMatch(/open at level 6/);
     });
 
+    it('has a head of Facilities too (#600): his level is 5, and a department with no head says to hire one', () => {
+      const s = company('facilities', 70);
+      expect(automatingManager(s, 'facilities', employeesWithDesk(s))?.id).toBe('head');
+      expect(automationWaiting(s, 'facilities')).toBeNull();
+      s.unlocked = s.unlocked.filter((f) => f !== 'facilityManager');
+      expect(automationWaiting(s, 'facilities')).toMatch(/open at level 5/);
+      s.employees = [];
+      s.unlocked.push('facilityManager');
+      expect(automationWaiting(s, 'facilities')).toBe('Waiting for a facilities manager: hire one.');
+    });
+
     it('needs a desk', () => {
       const s = company('sales', 90);
       s.rooms = s.rooms.filter((r) => r.roomId !== 'mgmt');
