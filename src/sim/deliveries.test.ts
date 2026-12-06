@@ -14,7 +14,7 @@ const piece = (id: string, type: FurnitureType, x = 0, y = 0): Furniture => ({ i
 const room = (roomId: string, type: RentedRoom['type'], x: number, w: number, kit: [string, FurnitureType, number?, number?][]): RentedRoom => ({
   roomId, name: roomId, floor: 1, x, y: 0, w, h: 5, door: { x: x + 1.5, z: 0 }, type, furniture: kit.map(([id, t, px, py]) => piece(id, t, px, py)), cleanliness: 100, issue: null,
 });
-const kids: Show = { id: 'kids', name: 'kids', genre: 'kids', hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal', fans: 0.8, hype: 0.8, daysAired: 400 };
+const kids: Show = { id: 'kids', name: 'kids', genre: 'kids', hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal', fans: 0.8, hype: 0.8, episodesAired: 400 };
 
 /** A company in 1995 with a gift shop, a storage room, a post room with a clerk, and a toy item with no goods. Staff: the clerk, a person on orders. */
 function game(clerks = 1): GameState {

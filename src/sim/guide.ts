@@ -221,7 +221,7 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   technician: (s) => count(s, 'technician') === 0 && s.rooms.some((r) => r.furniture.some((f) => wearsOut(f.type) && f.condition < 70)),
   'master-control': (s) => !inTvChapter(s) && s.channels.some((c) => { const problem = masterControlProblem(s, c); return problem !== null && problem !== ANTENNA_CABLE_PROBLEM; }),
   // New equipment starts unconnected (0.24.0, #516): once a show has gone out, a cable left to draw is worth a word.
-  'cable-loose': (s) => cablesToDraw(s) > 0 && s.shows.some((show) => (show.daysAired ?? 0) > 0),
+  'cable-loose': (s) => cablesToDraw(s) > 0 && s.shows.some((show) => (show.episodesAired ?? 0) > 0),
   maintenance: (s) => count(s, 'maintenance') === 0 && s.rooms.some((r) => r.issue),
   canteen: (s) => s.employees.length >= 10 && !s.rooms.some((r) => r.type === 'canteen') && s.money >= CUSHION * 2,
   cook: (s) => s.employees.length >= 15 && count(s, 'cook') === 0 && canteenCoverage(s) > 0 && s.money >= CUSHION * 2,

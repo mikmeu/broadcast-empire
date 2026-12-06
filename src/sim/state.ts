@@ -383,8 +383,8 @@ export interface Show {
   fans?: number;
   /** How much the show is the talk of the day, 0–1 (0.21.0): it fades, and awards, a good run and a campaign lift it. Merchandise sells on it. */
   hype?: number;
-  /** Days the show has been on the air (0.24.0, #521): 90 make a season (SEASON in config/balance.ts). The merchandise of its seasons follows. */
-  daysAired?: number;
+  /** New episodes aired (0.25.0, #592): 65 make a season (SEASON in config/balance.ts). A recorded show counts the new episodes out of the can (not reruns), a live show its days on the air. The merchandise of its seasons follows. */
+  episodesAired?: number;
   /** Set once the show's merchandise has first sold, so the player is told only once. */
   sells?: boolean;
   /** For a show made in advance (0.25.0, #589; see sim/recording.ts): the scripts its writers have turned in and nobody has shot yet; fractional, so the pace adds up. */

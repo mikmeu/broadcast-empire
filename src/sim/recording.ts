@@ -191,6 +191,7 @@ export function takeEpisodes(draft: GameState, result: DayResult): void {
     if (!show || !isRecorded(show.genre) || !show.canned || show.canned.episodes <= 0) return;
     show.lastEpisode = show.canned.quality;
     show.canned.episodes -= 1;
+    show.episodesAired = (show.episodesAired ?? 0) + 1; // a new episode counts towards the season (#592)
   };
   for (const slot of result.channels.filter((c) => c.isPlayer).flatMap((c) => c.slots)) {
     if (slot.showId && !slot.titleId && !slot.rerun) take(draft.shows.find((s) => s.id === slot.showId));
