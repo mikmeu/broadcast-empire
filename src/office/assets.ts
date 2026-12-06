@@ -2200,6 +2200,23 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       { box: [0.025, 0.025, 0.01], tone: 'onAir', at: [0.44, 1.42, 0.12] },
     ],
   },
+  // Camera monitors (#633), 2 tiles wide, hung on the wall at desk height: back at z 0.07, nothing past
+  // z 0.12. A dark frame on a grey bracket with four small grey screens in a 2x2 grid, one lit pale
+  // (the camera on show), a red light and a row of buttons under them.
+  securityMonitors: {
+    parts: [
+      { box: [0.5, 0.1, 0.02], tone: 'metalMid', at: [1, 0.82, 0.08] },
+      { box: [1.84, 0.9, 0.04], tone: 'metalDark', at: [1, 0.9, 0.09] },
+      ...[0, 1].flatMap((row) => [0, 1].map((i): Part => ({
+        box: [0.8, 0.32, 0.01],
+        tone: row === 1 && i === 0 ? 'white' : 'metalMid',
+        at: [0.5 + i, 1.44 - row * 0.38, 0.115],
+      }))),
+      ...[0, 1].flatMap((row) => [0, 1].map((i): Part => ({ box: [0.68, 0.2, 0.005], tone: row === 1 && i === 0 ? 'white' : 'metal', at: [0.5 + i, 1.5 - row * 0.38, 0.1225] }))),
+      { box: [0.3, 0.025, 0.005], tone: 'metal', at: [0.5, 0.94, 0.12] },
+      { box: [0.03, 0.03, 0.01], tone: 'onAir', at: [1.8, 0.94, 0.115] },
+    ],
+  },
   // A dome camera (#627), model y 0 is 0.5 under the ceiling: a small round base plate and a smoked
   // dome of three tiers, with the lens just visible inside.
   domeCamera: {
