@@ -130,8 +130,11 @@ export const REVAMP_COST = 3_000;
  * (scaled by the writing), at most once in `cooldownDays`. The genre's signature option draws `signature` times the audience, always.
  */
 export const FORMAT = { perAct: 0.06, cooldownDays: 28, signature: 1.05 };
-/** A consultant's brainstorm for a whole channel (0.21.0, #252): a fee, and a price for each of the channel's shows it makes fresh. */
-export const BRAINSTORM = { consultant: 2_500, perShow: 2_000 };
+/**
+ * A consultant's brainstorm for a whole channel (0.21.0, #252): a fee, and a price for each of the channel's shows it makes fresh.
+ * Since 0.25.0 (#601) it takes a day for each show, `maxDays` at most, in a meeting room from `from` to `to` o'clock, and a channel has one every `every` days.
+ */
+export const BRAINSTORM = { consultant: 2_500, perShow: 2_000, every: 30, maxDays: 7, from: 10, to: 13 };
 /** Months of salary paid when firing someone. */
 export const SEVERANCE_MONTHS = 1;
 /** Month-ends below €0 in a row before the company goes bankrupt. */

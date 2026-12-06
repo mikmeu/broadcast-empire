@@ -4,7 +4,10 @@ import { canAirIn, getGenre } from '../../config/genres';
 import { AUDIENCES, SLOT_HOURS, SLOT_NAMES, SLOTS } from '../../config/world';
 import { formatHours } from '../../sim/calendar';
 import { callBrainstorm, scheduleShow } from '../../sim/actions';
-import { brainstormBlocker, brainstormCost, brainstormShows } from '../../sim/morale';
+import { brainstormBlocker, brainstormCost, brainstormDays, brainstormShows } from '../../sim/morale';
+import { brainstormRuns } from '../../sim/teams';
+import { BRAINSTORM } from '../../config/balance';
+import { formatDate } from '../../sim/calendar';
 import { isUnlocked } from '../../sim/unlocks';
 import { channelOffAirReason, channelRegions, channelSpecialization, scheduledChannels, showQuality, simulateDay } from '../../sim/broadcast';
 import type { Channel, GameState, Id, Show } from '../../sim/state';
@@ -53,6 +56,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
   const run = useGameStore((s) => s.run);
   const offAir = channelOffAirReason(game, channel);
   const brainstormBlocked = brainstormBlocker(game, channel.id);
+  const brainstormNow = brainstormRuns(game, channel.id) ? game.brainstorms[channel.id]! : null;
   const regions = channelRegions(game, channel.id);
   const specialization = channelSpecialization(game, channel);
   const scheduler = scheduledChannels(game, employeesWithDesk(game)).get(channel.id);
@@ -189,11 +193,24 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
           help="schedule"
           actions={
             <span className="row">
-              {isUnlocked(game, 'brainstorms') && (
-                <button type="button" disabled={brainstormBlocked !== null} title={brainstormBlocked ?? 'A consultant leads a brainstorm in a meeting room: every show of yours here is fresh again. The production team of this channel gets half a day’s work done.'} onClick={() => run((s) => callBrainstorm(s, channel.id))}>
-                  Brainstorm · {formatMoney(brainstormCost(game, channel.id))} · {brainstormShows(game, channel.id).length === 1 ? '1 show' : `${brainstormShows(game, channel.id).length} shows`}
-                </button>
-              )}
+              {isUnlocked(game, 'brainstorms') &&
+                (brainstormNow ? (
+                  <Tag tone="good">
+                    Brainstorm · day {game.day - brainstormNow.from + 1} of {brainstormNow.until - brainstormNow.from + 1} · ends {formatDate(brainstormNow.until)}
+                  </Tag>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={brainstormBlocked !== null}
+                    title={
+                      brainstormBlocked ??
+                      `A consultant meets the production team of this channel in a meeting room for ${brainstormDays(game, channel.id) === 1 ? 'a day' : `${brainstormDays(game, channel.id)} days`}, ${BRAINSTORM.from}:00 to ${BRAINSTORM.to}:00, and the team gets half its work done on those days. When it is over, these shows are fresh again: ${brainstormShows(game, channel.id).map((s) => s.name).join(', ')}.`
+                    }
+                    onClick={() => run((s) => callBrainstorm(s, channel.id))}
+                  >
+                    Brainstorm · {formatMoney(brainstormCost(game, channel.id))} · {brainstormShows(game, channel.id).length === 1 ? '1 show' : `${brainstormShows(game, channel.id).length} shows`}
+                  </button>
+                ))}
               {specialization && <Tag>{specialization}</Tag>}
               {offAir ? <Tag tone="danger">Off air: {offAir}</Tag> : <Tag tone="good">On air</Tag>}
             </span>

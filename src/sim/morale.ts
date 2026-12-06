@@ -15,7 +15,7 @@ import { fromChannel, type From } from './inbox';
 import { minutesOf, type MinutesFacts } from './minutes';
 import { managerOf } from './staff';
 import { addMessage, type Channel, type Employee, type GameState, type Id, type Meeting, type RentedRoom, type Show, type TeamId } from './state';
-import { TEAMS, TEAM_IDS, channelMembers, departmentMembers, isStriking, teamMembers } from './teams';
+import { TEAMS, TEAM_IDS, brainstormOn, brainstormRuns, channelMembers, departmentMembers, isStriking, teamMembers } from './teams';
 
 // --- Meetings ---
 
@@ -44,7 +44,7 @@ const nextAfter = (state: GameState, meeting: Meeting | undefined) => (meeting?.
 const heldToday = (state: GameState) =>
   TEAM_IDS.filter((id) => state.meetings[id]?.on === state.day).length +
   Object.values(state.channelMeetings).filter((m) => m?.on === state.day).length +
-  Object.values(state.brainstorms).filter((day) => day === state.day).length;
+  Object.keys(state.brainstorms).filter((id) => brainstormRuns(state, id)).length;
 
 /** The morale a meeting of so many people today would lift them by: in full when everyone has a seat in the room it gets. */
 function liftToday(state: GameState, people: number): number {
@@ -165,27 +165,65 @@ export function brainstormShows(state: GameState, channelId: Id): Show[] {
 /** What a brainstorm for a channel costs: the consultant, and each show it makes fresh. */
 export const brainstormCost = (state: GameState, channelId: Id): number => BRAINSTORM.consultant + BRAINSTORM.perShow * brainstormShows(state, channelId).length;
 
+/** How many days a brainstorm for a channel takes: one for each show it covers, a week at most. */
+export const brainstormDays = (state: GameState, channelId: Id): number => Math.min(BRAINSTORM.maxDays, brainstormShows(state, channelId).length);
+
+/** The day a channel may have its next brainstorm: a month after the last started. */
+export const nextBrainstorm = (state: GameState, channelId: Id): number => {
+  const last = state.brainstorms[channelId];
+  return last ? last.from + BRAINSTORM.every : state.day;
+};
+
 /** Why a brainstorm can't be held for a channel today, or null if it can. */
 export function brainstormBlocker(state: GameState, channelId: Id): string | null {
   const channel = state.channels.find((c) => c.id === channelId);
   if (!channel) return 'That channel doesn’t exist.';
   if (!isUnlocked(state, 'brainstorms')) return lockedReason('brainstorms');
+  if (brainstormRuns(state, channelId)) return `${channel.name} has a brainstorm until ${formatDate(state.brainstorms[channelId]!.until)}.`;
+  if (nextBrainstorm(state, channelId) > state.day) return `${channel.name} had a brainstorm on ${formatDate(state.brainstorms[channelId]!.from)}: the next can be on ${formatDate(nextBrainstorm(state, channelId))}.`;
   if (brainstormShows(state, channelId).length === 0) return `None of the shows of ${channel.name} that you made needs freshening up.`;
-  if (state.brainstorms[channelId] === state.day) return `${channel.name} had a brainstorm today.`;
   if (meetingRooms(state).length === 0) return 'Build a meeting room and put a meeting table in it first.';
   if (heldToday(state) >= meetingRooms(state).length) return 'Every meeting room is taken today.';
   if (state.money < brainstormCost(state, channelId)) return `Not enough money (${formatEuro(brainstormCost(state, channelId))} needed).`;
   return null;
 }
 
-/** A consultant runs a brainstorm for a channel: it pays, its shows are fresh again and its production team gets less done today. Call on a draft that `brainstormBlocker` allows. */
+/**
+ * A consultant starts a brainstorm for a channel (#601): it pays now, and the production team meets the consultant in a meeting room on each of its days,
+ * with less of its work done. The shows are fresh again when it ends (`endBrainstorms`). Call on a draft that `brainstormBlocker` allows.
+ */
 export function holdBrainstorm(draft: GameState, channelId: Id): void {
   const channel = draft.channels.find((c) => c.id === channelId)!;
   const shows = brainstormShows(draft, channelId);
+  const days = brainstormDays(draft, channelId);
   spend(draft, brainstormCost(draft, channelId), 'revamps');
-  for (const show of shows) show.freshness = 1;
-  draft.brainstorms[channelId] = draft.day;
-  addMessage(draft, 'good', `A consultant ran a brainstorm for ${channel.name}: ${shows.length === 1 ? '1 show is' : `${shows.length} shows are`} fresh again.`);
+  draft.brainstorms[channelId] = { from: draft.day, until: draft.day + days - 1, shows: shows.map((s) => s.id), done: false };
+  addMessage(draft, 'info', `A consultant starts a brainstorm for ${channel.name}: ${days === 1 ? 'one day' : `${days} days`} in a meeting room, until ${formatDate(draft.day + days - 1)}.`);
+}
+
+/**
+ * The meeting room a channel's brainstorm sits in today: the next one `heldToday` hands out, so after the meetings of the day, and in the order of the channels.
+ * Undefined when the brainstorm is not on, or when every room is taken (it skips the day).
+ */
+export function brainstormRoom(state: GameState, channelId: Id): RentedRoom | undefined {
+  if (!brainstormOn(state, channelId)) return undefined;
+  const meetings = TEAM_IDS.filter((id) => state.meetings[id]?.on === state.day).length + Object.values(state.channelMeetings).filter((m) => m?.on === state.day).length;
+  const before = state.channels.filter((c) => brainstormRuns(state, c.id)).findIndex((c) => c.id === channelId);
+  return meetingRooms(state)[meetings + before];
+}
+
+/** The day after a brainstorm's last: the shows it covers that are still on the channel are fresh again. */
+export function endBrainstorms(draft: GameState): void {
+  for (const [channelId, brainstorm] of Object.entries(draft.brainstorms)) {
+    if (!brainstorm || brainstorm.done || draft.day <= brainstorm.until) continue;
+    brainstorm.done = true;
+    const channel = draft.channels.find((c) => c.id === channelId);
+    if (!channel) continue;
+    const onChannel = new Set(channel.schedule);
+    const fresh = draft.shows.filter((s) => brainstorm.shows.includes(s.id) && onChannel.has(s.id));
+    for (const show of fresh) show.freshness = 1;
+    addMessage(draft, 'good', `The brainstorm for ${channel.name} is over: ${fresh.length === 1 ? '1 show is' : `${fresh.length} shows are`} fresh again.`);
+  }
 }
 
 // --- Strikes ---

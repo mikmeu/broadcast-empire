@@ -38,7 +38,7 @@ import { runEngineers } from './engineers';
 import { runCampaigns } from './marketing';
 import { checkMilestones, hasMilestone } from './milestones';
 import { buildingOf, employeesWithDesk, type Desks } from './office';
-import { runMeetings, runUnrest } from './morale';
+import { endBrainstorms, runMeetings, runUnrest } from './morale';
 import { conductEvents } from './conduct';
 import { runBoreOut } from './boredom';
 import { lifeEvents, sendStaffReport, warnUncovered } from './life';
@@ -76,6 +76,7 @@ export function tick(state: GameState): GameState {
   const inReach = new Set(researchable(state).map((tech) => tech.id));
   const decadeWasReady = decadeReady(state);
   const desked = employeesWithDesk(draft);
+  endBrainstorms(draft);
   runMeetings(draft, desked);
   runRecording(draft, desked);
 

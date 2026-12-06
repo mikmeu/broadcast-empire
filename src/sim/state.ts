@@ -103,6 +103,17 @@ export type Role =
  */
 export type TeamId = 'hosts' | 'production' | 'sales' | 'marketing' | 'research' | 'support';
 
+/**
+ * A consultant's brainstorm for a channel (0.25.0, #601): it runs from `from` to `until`, both days included, one day for each show it covers,
+ * and the shows are fresh again on the day after. `shows` are fixed when it starts; `done` is set when they have been made fresh.
+ */
+export interface Brainstorm {
+  from: number;
+  until: number;
+  shows: Id[];
+  done: boolean;
+}
+
 /** When a team last met in a meeting room, and whether it meets every month by itself (0.15.0). */
 export interface Meeting {
   /** The day of the last meeting, or null if it has not met yet. */
@@ -1472,8 +1483,8 @@ export interface GameState {
   meetings: Partial<Record<TeamId, Meeting>>;
   /** The meetings a channel manager calls for the production staff of their channel (0.17.0), by the channel's id. */
   channelMeetings: Partial<Record<Id, Meeting>>;
-  /** The day a consultant last ran a brainstorm for a channel's shows (0.21.0, #252), by the channel's id. */
-  brainstorms: Partial<Record<Id, number>>;
+  /** The last brainstorm a consultant ran for a channel's shows (0.21.0, #252; it takes days since 0.25.0, #601), by the channel's id. */
+  brainstorms: Partial<Record<Id, Brainstorm>>;
   /** Teams that threaten to strike or are on strike (0.15.0), by team. */
   unrest: Partial<Record<TeamId, Unrest>>;
 

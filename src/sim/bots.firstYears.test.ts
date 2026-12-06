@@ -491,8 +491,8 @@ describe('the test players poach, brainstorm and use flex workers and back-ups (
     const fresh = (s: GameState) => own.every((o) => s.shows.find((x) => x.id === o.id)!.freshness >= 1);
     const held = play(growthBot, start, 40, (s) => s.brainstorms[channel.id] !== undefined && dayOfMonth(s) > 15, (s) => (s.brainstorms[channel.id] === undefined ? stale(s) : s));
     expect(held.brainstorms[channel.id]).toBeDefined();
-    expect(dayOfMonth({ ...held, day: held.brainstorms[channel.id]! })).toBe(15);
-    expect(fresh(held) || held.brainstorms[channel.id]! > 0).toBe(true);
+    expect(dayOfMonth({ ...held, day: held.brainstorms[channel.id]!.from })).toBe(15);
+    expect(fresh(held) || held.brainstorms[channel.id]!.from > 0).toBe(true);
     const revamped = play(without('brainstorms')(growthBot), start, 40, (s) => dayOfMonth(s) === 1 && s.day > start.day + 3, (s) => (dayOfMonth(s) === 1 ? stale(s) : s));
     expect(revamped.brainstorms[channel.id]).toBeUndefined();
   }, 120_000);

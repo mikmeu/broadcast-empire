@@ -4,12 +4,12 @@ import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../confi
 import { buildRoom, callBrainstorm, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { addMissingEquipment, autoPlaceFurniture } from './fixtures';
-import { brainstormBlocker, brainstormCost, brainstormShows } from './morale';
+import { brainstormBlocker, brainstormCost, brainstormDays, brainstormShows, endBrainstorms } from './morale';
 import { createInitialState } from './newGame';
 import { proposeRoom } from './rooms';
 import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
 import type { GameState } from './state';
-import { channelMembers, inMeeting, meetingFactor } from './teams';
+import { brainstormOn, channelMembers, inMeeting, meetingFactor } from './teams';
 import { advance } from './tick';
 import { unlockAll } from './unlocks';
 
@@ -47,7 +47,7 @@ function stale(): GameState {
   return s;
 }
 
-describe('brainstorms (0.21.0, #252)', () => {
+describe('brainstorms (0.21.0, #252; they take days, #601)', () => {
   it('is a feature that opens at level 6', () => {
     const s = stale();
     s.unlocked = s.unlocked.filter((f) => f !== 'brainstorms');
@@ -81,13 +81,44 @@ describe('brainstorms (0.21.0, #252)', () => {
     const covered = brainstormShows(s, channel.id).map((x) => x.id);
     expect(covered).not.toContain(second!.id);
     expect(covered).not.toContain('elsewhere');
-    const done = ok(callBrainstorm(s, channel.id));
-    expect(done.money).toBe(before - price);
-    expect(done.ledger.revamps).toBe(revamps + price);
+    const started = ok(callBrainstorm(s, channel.id));
+    expect(started.money).toBe(before - price);
+    expect(started.ledger.revamps).toBe(revamps + price);
+    expect(started.brainstorms[channel.id]).toMatchObject({ from: started.day, shows: covered, done: false });
+    // Nothing is fresh while it runs (#601): the shows are fresh the day after its last day.
+    expect(started.messages.at(-1)!.text).toMatch(/A consultant starts a brainstorm for/);
+    for (const id of covered) expect(started.shows.find((x) => x.id === id)!.freshness).toBe(0.5);
+    // On its last day nothing has changed; the day after, the covered shows are fresh and no others.
+    const last = structuredClone(started);
+    last.day = started.brainstorms[channel.id]!.until;
+    endBrainstorms(last);
+    expect(last.brainstorms[channel.id]!.done).toBe(false);
+    const done = structuredClone(started);
+    done.day = started.brainstorms[channel.id]!.until + 1;
+    endBrainstorms(done);
     for (const id of covered) expect(done.shows.find((x) => x.id === id)!.freshness).toBe(1);
     expect(done.shows.find((x) => x.id === 'elsewhere')!.freshness).toBe(0.3);
-    expect(done.brainstorms[channel.id]).toBe(done.day);
-    expect(done.messages.at(-1)!.text).toMatch(/A consultant ran a brainstorm for .*fresh again/);
+    expect(done.brainstorms[channel.id]!.done).toBe(true);
+    expect(done.messages.at(-1)!.text).toMatch(/The brainstorm for .* is over: .* fresh again/);
+  });
+
+  it('lasts a day for each show it covers, a week at most, and leaves out a show that left the channel (#601)', () => {
+    const s = stale();
+    const channel = s.channels[0]!;
+    const covered = brainstormShows(s, channel.id);
+    expect(brainstormDays(s, channel.id)).toBe(Math.min(BRAINSTORM.maxDays, covered.length));
+    for (let n = 0; n < 9; n++) s.shows.push({ ...structuredClone(covered[0]!), id: `extra-${n}`, freshness: 0.5 }), channel.schedule.push(`extra-${n}`);
+    expect(brainstormDays(s, channel.id)).toBe(BRAINSTORM.maxDays);
+    const started = ok(callBrainstorm(s, channel.id));
+    const brainstorm = started.brainstorms[channel.id]!;
+    expect(brainstorm.until - brainstorm.from + 1).toBe(BRAINSTORM.maxDays);
+    // A show that is dropped from the schedule meanwhile is not freshened, and the money is not given back.
+    const dropped = brainstorm.shows[0]!;
+    started.channels[0]!.schedule = started.channels[0]!.schedule.filter((id) => id !== dropped);
+    started.day = brainstorm.until + 1;
+    endBrainstorms(started);
+    expect(started.shows.find((x) => x.id === dropped)!.freshness).toBe(0.5);
+    expect(started.shows.find((x) => x.id === brainstorm.shows[1])!.freshness).toBe(1);
   });
 
   it('leaves bought titles out: they get fresh by resting', () => {
@@ -107,12 +138,20 @@ describe('brainstorms (0.21.0, #252)', () => {
       expect(brainstormBlocker(s, s.channels[0]!.id)).toMatch(/needs freshening up/);
     });
 
-    it('the channel had one today', () => {
+    it('the channel has one that runs, or had one in the last month (#601)', () => {
       const start = stale();
       const s = ok(callBrainstorm(start, start.channels[0]!.id));
       for (const show of s.shows) show.freshness = 0.5;
-      expect(brainstormBlocker(s, s.channels[0]!.id)).toMatch(/had a brainstorm today/);
-      expect(brainstormBlocker(advance(s, 1), s.channels[0]!.id) ?? '').not.toMatch(/had a brainstorm today/);
+      const channel = s.channels[0]!;
+      const brainstorm = s.brainstorms[channel.id]!;
+      expect(brainstormBlocker(s, channel.id)).toMatch(/has a brainstorm until/);
+      const after = structuredClone(s);
+      after.day = brainstorm.until + 1;
+      endBrainstorms(after);
+      for (const show of after.shows) show.freshness = 0.5;
+      expect(brainstormBlocker(after, channel.id)).toMatch(/had a brainstorm on .*: the next can be on/);
+      after.day = brainstorm.from + BRAINSTORM.every;
+      expect(brainstormBlocker(after, channel.id) ?? '').not.toMatch(/had a brainstorm|has a brainstorm/);
     });
 
     it('there is no meeting room', () => {
@@ -131,7 +170,6 @@ describe('brainstorms (0.21.0, #252)', () => {
       const twin = { ...structuredClone(done.channels[0]!), id: 'second' };
       done.channels.push(twin);
       for (const show of done.shows) show.freshness = 0.5;
-      done.brainstorms[done.channels[0]!.id] = done.day;
       expect(brainstormBlocker(done, 'second')).toMatch(/Every meeting room is taken/);
     });
 
@@ -142,17 +180,47 @@ describe('brainstorms (0.21.0, #252)', () => {
     });
   });
 
-  it('takes a meeting room and halves the work of the channel’s production team for the day', () => {
+  it('takes a meeting room and halves the work of the channel’s production team on each of its days, and not after', () => {
     const s = stale();
     const channel = s.channels[0]!;
     const crew = channelMembers(s, channel.id);
     expect(crew.length).toBeGreaterThan(0);
     expect(crew.every((e) => !inMeeting(s, e))).toBe(true);
-    const done = ok(callBrainstorm(s, channel.id));
-    expect(crew.every((e) => inMeeting(done, e))).toBe(true);
-    expect(meetingFactor(done, crew[0]!)).toBe(MEETINGS.workOnTheDay);
-    const next = advance(done, 1);
+    const started = ok(callBrainstorm(s, channel.id));
+    const { from, until } = started.brainstorms[channel.id]!;
+    for (let day = from; day <= until; day++) {
+      const then = { ...started, day };
+      expect(brainstormOn(then, channel.id)).toBe(true);
+      expect(crew.every((e) => inMeeting(then, e))).toBe(true);
+      expect(meetingFactor(then, crew[0]!)).toBe(MEETINGS.workOnTheDay);
+    }
+    const next = { ...started, day: until + 1 };
     expect(crew.every((e) => !inMeeting(next, e))).toBe(true);
+  });
+
+  it('skips a day when there is no meeting room left to sit in', () => {
+    const start = stale();
+    const s = ok(callBrainstorm(start, start.channels[0]!.id));
+    const channel = s.channels[0]!;
+    const crew = channelMembers(s, channel.id);
+    expect(crew.every((e) => inMeeting(s, e))).toBe(true);
+    s.rooms = s.rooms.filter((r) => r.type !== 'meetingRoom');
+    expect(brainstormOn(s, channel.id)).toBe(false);
+    expect(crew.every((e) => !inMeeting(s, e))).toBe(true);
+    // It still ends on time.
+    s.day = s.brainstorms[channel.id]!.until + 1;
+    endBrainstorms(s);
+    expect(s.brainstorms[channel.id]!.done).toBe(true);
+  });
+
+  it('loads a save from before it took days: the last brainstorm is a finished one on that day', () => {
+    const state = stale();
+    const channelId = state.channels[0]!.id;
+    const file = JSON.parse(JSON.stringify(toSaveFile(state, 0)));
+    file.state.brainstorms = { [channelId]: 40 };
+    const loaded = fromSaveFile({ ...file, version: 123 });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.brainstorms[channelId]).toEqual({ from: 40, until: 40, shows: [], done: true });
   });
 
   it('loads from save version 79 with no brainstorms held', () => {
