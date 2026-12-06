@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 119;
+export const SAVE_VERSION = 120;
 
 export interface SaveFile {
   version: number;
@@ -1357,6 +1357,13 @@ const MIGRATIONS: Record<number, Migration> = {
       for (const value of Object.values(node)) rename(value);
     };
     rename(s);
+    return s;
+  },
+  // Tasks for the audio engineer (0.25.0, #580): every station has promos (none yet) and every engineer a task slot (empty: promos and moods).
+  119: (old) => {
+    const s = structuredClone(old) as any;
+    for (const channel of s.channels ?? []) channel.promos = 0;
+    for (const employee of s.employees ?? []) employee.task = null;
     return s;
   },
 };

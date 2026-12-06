@@ -178,6 +178,17 @@ export interface Candidate extends Person {
   rivalOffer?: { rivalId: Id; on: number } | null;
 }
 
+/** What an audio engineer can be set to (0.25.0, #580); more kinds come with the jingles and commercials. */
+export type EngineerTaskKind = 'promos';
+
+/** A task of an audio engineer for one of their station's jobs: it has `daysLeft` days to run from `startedOn`. */
+export interface EngineerTask {
+  kind: EngineerTaskKind;
+  channelId: Id;
+  startedOn: number;
+  daysLeft: number;
+}
+
 export interface Employee extends Person {
   hiredOn: number;
   /** XP towards the next level. */
@@ -215,6 +226,8 @@ export interface Employee extends Person {
   salesJob?: SalesJob;
   /** The sponsors a salesperson on brands works on, by name; the last ones pause when their grade falls under what it takes (see BRANDS). */
   brands?: string[];
+  /** An audio engineer's task (0.25.0, #580); missing or null means promos and moods for their station. See sim/engineers.ts. */
+  task?: EngineerTask | null;
   /**
    * A host who is unsafe to work with (0.22.0, #259; see PSYCHOLOGY). `since` is the day it began; `coachedUntil` the day a
    * psychologist's coaching ends, or null; `reported` once the press has heard; `cleared` once coached (never again).
@@ -347,6 +360,8 @@ export interface Channel {
   schedule: (Id | null)[];
   /** 0–1 per region. */
   reputation: Partial<Record<RegionId, number>>;
+  /** What the station's promos and moods are worth, 0–1 (0.25.0, #580): the engineer builds it, it fades without one. Missing counts as 0. */
+  promos?: number;
   /** The social media account (0.18.0): its marketer and its following, 0–1. Null while there is none. */
   social: { marketerId: Id | null; following: number } | null;
   /** Minutes of ads an hour (0.21.0): the dial, ADS.min to ADS.max. See sim/adMinutes.ts. */

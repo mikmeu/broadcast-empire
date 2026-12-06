@@ -139,7 +139,8 @@ export function engineeringText(game: GameState): string {
   const radio = game.channels.filter((c) => c.medium === 'radio');
   const desked = employeesWithDesk(game);
   const worked = radio.filter((c) => c.engineerId && desked.has(c.engineerId) && game.employees.some((e) => e.id === c.engineerId && e.role === 'engineer')).length;
-  return `${worked} of ${plural(radio.length, 'radio station')} ${worked === 1 ? 'has' : 'have'} a working audio engineer. Every produced show on such a station loses up to ${Math.round(ENGINEERS.slower * 100)}% less of its freshness.`;
+  const promoted = radio.filter((c) => (c.promos ?? 0) > 0.005).length;
+  return `${worked} of ${plural(radio.length, 'radio station')} ${worked === 1 ? 'has' : 'have'} a working audio engineer. Every produced show on such a station loses up to ${Math.round(ENGINEERS.slower * 100)}% less of its freshness.${promoted > 0 ? ` ${plural(promoted, 'station')} ${promoted === 1 ? 'is' : 'are'} getting promos and moods.` : ''}`;
 }
 
 /** The music stations the music schedulers look after (0.18.0). */

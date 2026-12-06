@@ -28,6 +28,7 @@ import {
 } from '../../sim/actions';
 import { channelOffAirReason, channelSpecialization, scheduledChannels } from '../../sim/broadcast';
 import { employeesWithDesk } from '../../sim/office';
+import { promosPromotion } from '../../sim/marketing';
 import { formatDate } from '../../sim/calendar';
 import { dailyEpisodeCost, dailyRoyalties } from '../../sim/economy';
 import { suggestChannelName } from '../../sim/names';
@@ -349,7 +350,7 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
         <div className="field">
           <span className="field-label">Audio engineer</span>
           {engineers.length === 0 ? (
-            <span className="muted small">Hire an audio engineer in the Staff window. They give every produced show on this station its bump.</span>
+            <span className="muted small">Hire an audio engineer in the Staff window. They give every produced show on this station its bump, and make promos and moods for it.</span>
           ) : (
             <div className="choices hosts" role="radiogroup" aria-label={`Audio engineer for ${channel.name}`}>
               {engineers.map((m) => {
@@ -391,6 +392,15 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
             <span className="muted small">None: schedule {SPECIALIZATION.minSlots}+ shows from one genre group</span>
           )}
         </dd>
+        {channel.medium === 'radio' && (channel.engineerId || (channel.promos ?? 0) > 0.005) && (
+          <>
+            <dt>Promos and moods</dt>
+            <dd>
+              {formatPercent(channel.promos ?? 0)} · +{Math.round(promosPromotion(game, channel.id) * 100)}% appeal
+              {!(channel.engineerId && desked.has(channel.engineerId)) && <span className="muted small"> · fading, no audio engineer at work</span>}
+            </dd>
+          </>
+        )}
         {channel.medium === 'radio' && (
           <>
             <dt>Theme week</dt>

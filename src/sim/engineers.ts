@@ -1,0 +1,47 @@
+// What an audio engineer does with their days (0.25.0, #580). The one you put on a radio station has a task: it takes a number of days that
+// depends on their skill. With no task they make promos and moods for their station, a day of work that builds up what the station is worth in
+// appeal (see promosPromotion in marketing.ts). The standing freshness bump of #512 stays during any task (see engineerRota in broadcast.ts).
+
+import { ENGINEER_TASKS, PROMOS } from '../config/balance';
+import type { Desks } from './office';
+import { effectiveSkill } from './staff';
+import type { Channel, Employee, EngineerTask, EngineerTaskKind, GameState, Id } from './state';
+import { workFactor } from './upkeep';
+
+/** How many days a task of a kind takes at a skill: the base days at skill 50, half of them at 100, twice at 25 or less; never under one. */
+export function taskDays(kind: EngineerTaskKind, skill: number): number {
+  const { days, baseSkill, slowestSkill } = ENGINEER_TASKS;
+  return Math.max(1, Math.round((days[kind] * baseSkill) / Math.max(slowestSkill, skill)));
+}
+
+/** The task an engineer is on: the one stored, or promos and moods for their station (one day, always) when they have none. Undefined for someone on no station. */
+export function engineerTask(state: GameState, engineer: Employee): EngineerTask | undefined {
+  if (engineer.task) return engineer.task;
+  const channel = state.channels.find((c) => c.engineerId === engineer.id);
+  return channel ? { kind: 'promos', channelId: channel.id, startedOn: state.day, daysLeft: ENGINEER_TASKS.days.promos } : undefined;
+}
+
+/** The radio station an engineer is put on, if any. */
+export const stationOf = (state: GameState, engineerId: Id): Channel | undefined => state.channels.find((c) => c.engineerId === engineerId);
+
+/** Daily: tasks run down and end; an engineer with no task, or on promos, builds their station's promos; a station without a working engineer loses them. */
+export function runEngineers(draft: GameState, desked: Desks): void {
+  for (const channel of draft.channels) {
+    if (channel.medium !== 'radio') continue;
+    const engineer = draft.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer');
+    if (!engineer || !desked.has(engineer.id)) {
+      if (channel.promos) channel.promos = channel.promos < 0.001 ? 0 : channel.promos * (1 - PROMOS.fadeRate);
+      continue;
+    }
+    const task = engineer.task;
+    if (task) {
+      task.daysLeft -= 1;
+      if (task.daysLeft <= 0) engineer.task = null;
+    }
+    // A task of another kind has the engineer's days; promos and moods are the work of one without.
+    if (task && task.kind !== 'promos') continue;
+    const current = channel.promos ?? 0;
+    const target = (effectiveSkill(draft, engineer, desked) / 100) * workFactor(draft, engineer, desked);
+    channel.promos = Math.min(1, Math.max(0, current + (target - current) * PROMOS.buildRate));
+  }
+}

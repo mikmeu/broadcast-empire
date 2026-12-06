@@ -212,7 +212,9 @@ describe('rooms in the save (Phase 13a)', () => {
       // (An employee has a conduct once the save has a migration for it (0.22.0); an old test save has none.)
       // (And a host has a contract once the save has one (0.24.0, #550); the migration spreads the ends.)
       // (And no notice is handed in once the save has one (0.24.0, #561); the migration gives everyone a null.)
-      employees: s.employees.map(({ conduct: _conduct, contract: _contract, quitting: _quitting, ...e }) => e),
+      // (And an engineer has a task slot and a station promos once the save has them (0.25.0, #580); the migration gives them null and 0.)
+      employees: s.employees.map(({ conduct: _conduct, contract: _contract, quitting: _quitting, task: _task, ...e }) => e),
+      channels: s.channels.map(({ promos: _promos, ...c }) => c),
       // (A license has a record once the save has a migration for it (0.19.0); a new one has none until a complaint is upheld (#254).)
       licenses: s.licenses.map(({ record: _record, ...l }) => l),
       money: Math.round(s.money * 100),
