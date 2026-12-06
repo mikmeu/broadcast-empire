@@ -4,7 +4,7 @@ import { channelOffAirReason } from './broadcast';
 import { cablesToDraw } from './control';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
-import { buildingOf, findRoom } from './office';
+import { buildingOf, findRoom, placementError } from './office';
 import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
 import type { GameState, Person, Show } from './state';
 import { tick, advance } from './tick';
@@ -1106,5 +1106,22 @@ describe('saves from before the HR report (#599)', () => {
     const loaded = fromSaveFile({ version: 121, savedAt: 1, state: s as never });
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.staffLog).toEqual([]);
+  });
+});
+
+// Version 124 (0.25.0, #623).
+describe('saves from before pieces hung on walls (#623)', () => {
+  it('hang a calendar from the floor on a wall, or store it', () => {
+    const s = structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+    const room = s.rooms.find((r) => r.type === 'office')!;
+    room.furniture = room.furniture.filter((f) => f.type !== 'calendar');
+    room.furniture.push({ id: 'f-old-1', type: 'calendar', x: 1, y: 1, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+    const loaded = fromSaveFile({ version: 124, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const now = loaded.state.rooms.find((r) => r.roomId === room.roomId)!;
+    const hung = now.furniture.find((f) => f.id === 'f-old-1');
+    const stored = loaded.state.storage.find((f) => f.id === 'f-old-1');
+    expect(Boolean(hung) !== Boolean(stored)).toBe(true);
+    if (hung) expect(placementError(loaded.state, { ...now, furniture: now.furniture.filter((f) => f.id !== hung.id) }, 'calendar', hung.x, hung.y, hung.turn)).toBeNull();
   });
 });

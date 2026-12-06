@@ -10,7 +10,7 @@ import type { Furniture, Id, RentedRoom, Role, Show } from '../../sim/state';
 import { furnitureAsset, keepsColours, MATERIAL_TONES, MODELS, modelScale, modelUrl, type ModelId, type Part, type Tone } from '../assets';
 import { inUseOrFree } from '../../mods/partsTree';
 import { partsAt } from '../layout';
-import { Shape, WALL, usePointerCursor } from './frame';
+import { Shape, ViewTurn, WALL, usePointerCursor } from './frame';
 import { isOneColour, type Materials, type Surface } from './materials';
 
 /** Letter on the tag of a support staff member at work in a room. */
@@ -123,6 +123,17 @@ function Walls({ layout, materials, selected }: { layout: RoomLayout; materials:
 
 const NOBODY: ReadonlySet<number> = new Set();
 
+/** A set of materials made see-through, one for each set that is given: pieces near the camera and under the ceiling are drawn so (0.25.0, #623). */
+const seeThroughOf = new WeakMap<Materials, Materials>();
+function seeThrough(materials: Materials): Materials {
+  let made = seeThroughOf.get(materials);
+  if (!made) {
+    made = Object.fromEntries(Object.entries(materials).map(([key, material]) => [key, Object.assign(material.clone(), { transparent: true, opacity: 0.3, depthWrite: false })])) as Materials;
+    seeThroughOf.set(materials, made);
+  }
+  return made;
+}
+
 export function FurnitureModel({ item, origin, selected, live, materials, onSelect, inUse = NOBODY, children }: {
   item: Furniture;
   /** The places of the piece with someone at them (see `spotsInUse`): parts tied to another place are not drawn. Left out, nobody is there (the catalog, the ghost). */
@@ -141,13 +152,33 @@ export function FurnitureModel({ item, origin, selected, live, materials, onSele
   const broken = isBroken(item);
   const pointer = usePointerCursor(Boolean(onSelect));
   // Off the air, everything that glows red is dark.
-  const shown = useMemo(() => (live ? materials : { ...materials, onAir: materials.metalDark }), [live, materials]);
+  // Pieces on a wall (0.25.0, #623): a strip of full-height wall behind them, as wide as the piece, since room walls are low.
+  // On the walls nearest the camera, and under the ceiling, a piece is drawn see-through so it hides nobody.
+  const viewTurn = useContext(ViewTurn);
+  const mount = spec.mount ?? 'floor';
+  const edge = ((item.turn % 4) + 4) % 4;
+  const facing = mount === 'wall' && (edge === 2 ? viewTurn === 0 || viewTurn === 3 : edge === 0 ? viewTurn === 1 || viewTurn === 2 : edge === 3 ? viewTurn <= 1 : viewTurn >= 2);
+  const fade = (facing || mount === 'ceiling') && !isOneColour(materials);
+  const shown = useMemo(() => {
+    const base = fade ? seeThrough(materials) : materials;
+    return live ? base : { ...base, onAir: base.metalDark };
+  }, [fade, live, materials]);
+  const alongX = edge % 2 === 0;
   return (
     <group
-      position={[origin[0], 0, origin[1]]}
+      position={[origin[0], mount === 'ceiling' ? WALL.high - 0.5 : 0, origin[1]]}
       onClick={onSelect ? (e) => (e.stopPropagation(), onSelect()) : undefined}
       {...pointer}
     >
+      {mount === 'wall' && !facing && (
+        <mesh
+          position={[edge === 3 ? size.w : edge === 1 ? 0 : size.w / 2, WALL.high / 2, edge === 2 ? size.h : edge === 0 ? 0 : size.h / 2]}
+          material={materials.backWall}
+          receiveShadow
+        >
+          <boxGeometry args={alongX ? [size.w, WALL.high, WALL.thick - 0.02] : [WALL.thick - 0.02, WALL.high, size.h]} />
+        </mesh>
+      )}
       {/* The parts are laid out unturned, then turned as a whole about the middle of the tiles they cover. */}
       <group position={[size.w / 2, 0, size.h / 2]} rotation={[0, ((item.turn + (furnitureAsset(item.type).angle ?? 0)) * Math.PI) / 2, 0]}>
         <group position={[-spec.w / 2, 0, -spec.h / 2]}>

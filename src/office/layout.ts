@@ -3,7 +3,7 @@
 
 import { BRAINSTORM, EVENT_NEEDS, MERCH, isRecorded } from '../config/balance';
 import { onTill } from '../sim/staff';
-import { furnitureSpec, AUDIENCE_PER_SEATING, BUILDINGS, CORE, FLOOR, RECEPTION, ROOM_TYPE_NAMES, coreFrame, coreOf, inText, largestPart, partsOf, serviceRoomsOf, type Building, type FurnitureType, type RoomLayout, type RoomShape } from '../config/office';
+import { furnitureSpec, mountOf, AUDIENCE_PER_SEATING, BUILDINGS, CORE, FLOOR, RECEPTION, ROOM_TYPE_NAMES, coreFrame, coreOf, inText, largestPart, partsOf, serviceRoomsOf, type Building, type FurnitureType, type RoomLayout, type RoomShape } from '../config/office';
 import { OFFICE_DAY, SLOTS, SLOT_HOURS } from '../config/world';
 import { CEO_ID, CEO_SHIFT, DAY, studioHours, studioSlots, atWork, audienceName, busWalkFor, castName, ceoOf, chance, contestantName, doorTime, eventAudience, eventPhase, eventPlays, eventSeat, eventServer, SERVED, serverName, consultantId, consultantStays, guestId, guestName, guestStays, mealPlan, receptionistName, shiftOf, travelFor, travelOf, type Meal, type Shift, type Travel } from './day';
 import { formatDate, formatHour, hourAt, monthNumber } from '../sim/calendar';
@@ -691,7 +691,8 @@ class RoomTiles {
     state: GameState,
     private room: RentedRoom,
   ) {
-    this.covered = new Set(room.furniture.flatMap((f) => {
+    // Pieces on a wall or under the ceiling take no floor (0.25.0, #623).
+    this.covered = new Set(room.furniture.filter((f) => mountOf(f.type) === 'floor').flatMap((f) => {
       const size = footprint(f.type, f.turn);
       return Array.from({ length: size.w * size.h }, (_, n) => `${f.x + (n % size.w)},${f.y + Math.floor(n / size.w)}`);
     }));

@@ -33,7 +33,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 124;
+export const SAVE_VERSION = 125;
 
 export interface SaveFile {
   version: number;
@@ -1395,6 +1395,26 @@ const MIGRATIONS: Record<number, Migration> = {
       if (typeof day === 'number') s.brainstorms[id] = { from: day, until: day, shows: [], done: true };
     }
     return s;
+  },
+  // Pieces that hang on walls (0.25.0, #623): the production calendar, the research whiteboard and the campaign board leave the floor.
+  // Each hangs on a free wall edge of the tile it stood on if it can, otherwise on the first free wall in its room, otherwise it goes to storage.
+  124: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    for (const room of s.rooms ?? []) {
+      for (const piece of (room.furniture ?? []).filter((f) => (['calendar', 'campaignBoard', 'researchBoard'] as string[]).includes(f.type))) {
+        room.furniture = room.furniture.filter((f) => f !== piece);
+        const turn = [0, 1, 2, 3].find((t) => placementError(s, room, piece.type, piece.x, piece.y, t) === null);
+        const spot = turn !== undefined ? { x: piece.x, y: piece.y, turn } : placeAgain(s, room, piece);
+        if (spot) {
+          Object.assign(piece, spot);
+          room.furniture.push(piece);
+        } else {
+          s.storage ??= [];
+          s.storage.push(piece);
+        }
+      }
+    }
+    return s as unknown as Record<string, unknown>;
   },
 };
 

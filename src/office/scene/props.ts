@@ -18,7 +18,7 @@ export interface Props {
   /** The tile that what is being placed or moved is over, if any. */
   cursor: { roomId: string; x: number; y: number } | null;
   /** The pointer or the arrow keys went to another tile, or left the rooms. */
-  onPoint: (cursor: { roomId: string; x: number; y: number } | null) => void;
+  onPoint: (cursor: { roomId: string; x: number; y: number; turn?: number } | null) => void;
   /** The small window of the selected piece of furniture: it is kept beside the piece. */
   pieceWindow?: ReactNode;
   /** No walking and no moving poses. */
@@ -37,7 +37,7 @@ export interface Props {
   onSelectFurniture: (furnitureId: Id) => void;
   onSelectPerson: (personId: Id) => void;
   /** A tile was picked for what is being placed or moved: with a click, or with Enter (`byKey`). */
-  onPlace: (roomId: string, x: number, y: number, byKey?: boolean) => void;
+  onPlace: (roomId: string, x: number, y: number, byKey?: boolean, turn?: number) => void;
   /** The room being drawn, if any: what was dragged so far and the door it has (see `Drawing` in ui/officeView.ts). */
   drawing: { roomId: string | null; kind?: RoomType | null; rect: Rect | null; door: { x: number; z: number } | null } | null;
   /** A rectangle was dragged on the floor. */
