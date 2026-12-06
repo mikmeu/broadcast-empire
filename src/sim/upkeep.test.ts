@@ -271,3 +271,31 @@ describe('conditions in the quality formula', () => {
     expect(showQuality(happy, show).quality).toBeCloseTo(base.quality * MORALE.maxFactor);
   });
 });
+
+describe('switch boards wear (#632)', () => {
+  const withBoard = (condition: number): GameState => {
+    const s = station();
+    s.rooms.push({ roomId: 'SW', name: 'Switch room', type: 'switchRoom', floor: 1, x: 90, y: 90, w: 1, h: 2, door: { x: 90, z: 90 }, furniture: [{ id: 'sw-board', type: 'switchBoard', x: 0, y: 0, turn: 0, tier: 1, condition, boughtOn: 0 }], cleanliness: 100, issue: null });
+    return s;
+  };
+  const board = (s: GameState) => room(s, 'SW').furniture[0]!;
+
+  it('a board wears like other equipment, and a technician repairs it', () => {
+    expect(board(tick(withBoard(100))).condition).toBeCloseTo(100 - WEAR.perDay);
+    const s = withBoard(50);
+    add(s, 'technician');
+    expect(board(tick(s)).condition).toBeGreaterThan(50);
+  });
+
+  it('a board at 30 or less is repaired before a more worn piece', () => {
+    const s = withBoard(WEAR.boardFirstBelow);
+    room(s, OFFICE).furniture.filter((f) => f.type === 'workstation').forEach((f) => { f.condition = 5; });
+    add(s, 'technician', 0);
+    expect(board(tick(s)).condition).toBeGreaterThan(WEAR.boardFirstBelow);
+  });
+
+  it('the breakdown message of a switch room says the studios are off the air', () => {
+    const next = tick(withBoard(0.1));
+    expect(next.messages.some((m) => m.text.includes('The switch board in Switch room has broken down') && m.text.includes('off the air'))).toBe(true);
+  });
+});

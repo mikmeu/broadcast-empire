@@ -7,7 +7,7 @@ import { getGenre } from '../config/genres';
 import type { RoomType } from '../config/office';
 import { RECEPTION, STUDIO_REQUIREMENTS } from '../config/office';
 import { onAirIds } from './deals';
-import { borrowedDesks, cableDistance, controlRoomOf, findRoom, inGrace, inOrder, inReach, isFurnished, isTvStudio, switchBoards, tvControlRooms } from './office';
+import { boardWorks, borrowedDesks, cableDistance, controlRoomOf, findRoom, inGrace, inOrder, inReach, isFurnished, isTvStudio, switchBoards, tvControlRooms } from './office';
 import { ownsTech } from './tech';
 import type { Channel, Furniture, GameState, Id, RentedRoom } from './state';
 import { notWorking } from './teams';
@@ -170,6 +170,8 @@ export interface ChainPoint {
   floor: number | null;
   /** The unit is not there: the line still ends here, but at nothing. */
   missing: boolean;
+  /** A switch board that has broken down: it carries nothing until it is repaired (0.25.0, #632). */
+  broken?: boolean;
 }
 
 /**
@@ -280,7 +282,7 @@ export function cablePlan(state: GameState): { points: ChainPoint[]; needs: Cabl
   if (mcrId) {
     // Each board takes one line on to master control, from any floor; it is due once a mixer is drawn to the board.
     for (const board of boards) {
-      points.push({ id: `board:${board.roomId}`, kind: 'board', room: board.roomId, floor: board.floor, missing: false });
+      points.push({ id: `board:${board.roomId}`, kind: 'board', room: board.roomId, floor: board.floor, missing: false, ...(boardWorks(board) ? {} : { broken: true }) });
       needs.push({ from: `board:${board.roomId}`, to: mcrId, owner: null, kind: used.has(board.roomId) ? 'line' : 'extra' });
     }
     needs.push({ from: mcrId, to: 'antenna', owner: null, kind: 'line' });
@@ -357,14 +359,19 @@ export function cableDebt(state: GameState, plan: { needs: readonly CableNeed[];
 export const cablesToDraw = (state: GameState): number => cableDebt(state).count;
 
 /** Whether the lines a studio needs to reach master control are drawn (a game with no master control room has nothing to draw to). */
-export function studioConnected(state: GameState, room: RentedRoom): boolean {
+export const studioConnected = (state: GameState, room: RentedRoom): boolean => connected(state, room, false);
+
+/** Whether the studio would be connected if its switch boards worked: it is off the air only because a board is broken (0.25.0, #632). */
+export const studioOnBrokenBoard = (state: GameState, room: RentedRoom): boolean => !connected(state, room, false) && connected(state, room, true);
+
+function connected(state: GameState, room: RentedRoom, ignoreBroken: boolean): boolean {
   const mcr = cableMcr(state);
   if (!mcr) return true;
   const mcrId = `mcr:${mcr.roomId}`;
-  /** Whether a unit gets to master control: straight, when it is within reach (or its game is in grace), or through a switch board in reach whose line goes on to master control (0.25.0, #631). */
+  /** Whether a unit gets to master control: straight, when it is within reach (or its game is in grace), or through a switch board in reach that works and whose line goes on to master control (0.25.0, #631, #632). */
   const routed = (unit: string, from: RentedRoom, piece: Furniture | undefined) => {
     if (isDrawn(state, unit, mcrId) && (inReach(from, piece, mcr) || inGrace(state, 'switchBoards'))) return true;
-    return switchBoards(state).some((board) => inReach(from, piece, board) && isDrawn(state, unit, `board:${board.roomId}`) && isDrawn(state, `board:${board.roomId}`, mcrId));
+    return switchBoards(state).some((board) => (ignoreBroken || boardWorks(board)) && inReach(from, piece, board) && isDrawn(state, unit, `board:${board.roomId}`) && isDrawn(state, `board:${board.roomId}`, mcrId));
   };
   if (isTvStudio(room.type)) {
     const control = controlRoomOf(state, room.roomId);
@@ -512,8 +519,9 @@ export function cables(state: GameState, onAir: (channel: Channel) => boolean): 
     // A studio out of master control's reach has its cable run to the switch board it is drawn to, and the board has one on to master control (0.25.0, #631).
     const lent = borrowedDesks(state).get(room.roomId);
     const units = tv ? [`video:${from}`, `audio:${from}`] : lent ? [`audio:${lent.item.id}`] : [`studio:${room.roomId}`];
-    const wire = (state.wires ?? []).find((w) => units.includes(w.from) && w.to.startsWith('board:') && isDrawn(state, w.to, `mcr:${mcr.roomId}`));
-    const board = wire ? switchBoards(state).find((b) => `board:${b.roomId}` === wire.to) : undefined;
+    const boards = switchBoards(state).filter(boardWorks);
+    const wire = (state.wires ?? []).find((w) => units.includes(w.from) && boards.some((b) => `board:${b.roomId}` === w.to) && isDrawn(state, w.to, `mcr:${mcr.roomId}`));
+    const board = wire ? boards.find((b) => `board:${b.roomId}` === wire.to) : undefined;
     if (board && !isDrawn(state, units[0]!, `mcr:${mcr.roomId}`)) {
       out.push({ from, to: 'board', toRoom: board.roomId, status: status(room.roomId) });
       if (!out.some((c) => c.from === board.roomId && c.to === 'mcr')) out.push({ from: board.roomId, to: 'mcr', status: status(room.roomId) });

@@ -13,7 +13,7 @@ import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releas
 import { joinPlan } from '../../../sim/rooms';
 import { buyOutCost, letBlocker, letFee, letOf, tenantFor } from '../../../sim/deals';
 import { isUnlocked } from '../../../sim/unlocks';
-import { crewing, crewPosts, masterControlRoom, needsMasterControl, throughMasterControl } from '../../../sim/control';
+import { crewing, crewPosts, masterControlRoom, needsMasterControl, studioOnBrokenBoard, throughMasterControl } from '../../../sim/control';
 import { adjacentRooms, borrowedDesks, controlRoomOf, countOf, isTvStudio, tvControlRooms, deskOf, deskHolders, employeesWithDesk, isFurnished, isWorkplace, ownDesk, ownerOf, workplacesIn, findRoom, isBroken, monthlyRent, needsDesk, requirements as checklist, roomLayout, roomName, studioKit, wearsOut } from '../../../sim/office';
 import type { Furniture, GameState, Id, RentedRoom } from '../../../sim/state';
 import { formatDate, toCalendarDate } from '../../../sim/calendar';
@@ -537,6 +537,10 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         </div>
       )}
 
+      {room.type === 'switchRoom' && room.furniture.some(isBroken) && (() => {
+        const off = game.rooms.filter((r) => studioOnBrokenBoard(game, r)).map((r) => roomName(game, r.roomId));
+        return <p><Tag tone="danger">{off.length > 0 ? `Broken: ${either(off)} ${off.length === 1 ? 'is' : 'are'} off the air until a technician repairs it` : 'Broken: it carries nothing until a technician repairs it'}</Tag></p>;
+      })()}
       {room.type === 'controlRoom' && (
         <div className="requirements">
           <h3>Serves</h3>
