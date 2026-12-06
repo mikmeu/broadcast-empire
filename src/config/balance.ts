@@ -283,6 +283,18 @@ export const ADS = {
  * `slower` less of its freshness each day it airs.
  */
 export const ENGINEERS = { slower: 0.5 };
+/** What an audio engineer's tasks take (0.25.0, #580): `days` at skill 50 for each kind; the days halve at skill 100 and double at skill 25 or less, never under one. */
+export const ENGINEER_TASKS = {
+  days: { promos: 1 },
+  /** Skill under which a task takes the longest, and the skill the base days are for. */
+  slowestSkill: 25,
+  baseSkill: 50,
+} as const;
+/**
+ * Promos and moods (0.25.0, #580): what an engineer with no other task makes for their radio station. `maxPromotion` is the appeal at full value, in
+ * the same units as MARKETING.maxPromotion; the value moves towards the engineer's skill at `buildRate` a day, and fades at `fadeRate` without one.
+ */
+export const PROMOS = { maxPromotion: 0.08, buildRate: 0.05, fadeRate: 0.02 };
 /** Music schedulers in the hiring pool each month (0.18.0), drawn after the recruiters. */
 export const SCHEDULER_CANDIDATES = 2;
 /** Guards in the hiring pool each month (0.18.0), drawn after the music schedulers. */

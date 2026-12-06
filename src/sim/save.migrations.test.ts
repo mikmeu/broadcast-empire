@@ -1047,3 +1047,14 @@ describe('saves from before the journalist became the reporter (#617)', () => {
     expect(JSON.stringify(loaded.state)).not.toContain('journalist');
   });
 });
+
+// Version 119 (0.25.0, #580).
+describe('saves from before the audio engineer had tasks (#580)', () => {
+  it('give every station no promos yet and every engineer an empty task slot', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const loaded = fromSaveFile({ version: 119, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.channels.every((c) => c.promos === 0)).toBe(true);
+    expect(loaded.state.employees.every((e) => e.task === null)).toBe(true);
+  });
+});

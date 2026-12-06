@@ -279,6 +279,7 @@ export function closeChannel(state: GameState, channelId: Id): ActionResult {
     if (!channel) return fail('That channel doesn’t exist.');
     for (const event of draft.ownEvents.filter((e) => e.channelId === channelId && e.status === 'planned')) callOffEvent(draft, event, `${channel.name} was closed.`);
     for (const event of draft.ownEvents.filter((e) => e.broadcastOn === channelId && e.status === 'planned')) dropBroadcast(draft, event, `${channel.name} was closed.`);
+    for (const e of draft.employees) if (e.task?.channelId === channelId) e.task = null;
     clearItemsOf(draft, channelId, `the mugs of ${channel.name}`);
     draft.channels = draft.channels.filter((c) => c.id !== channelId);
     draft.licenses = draft.licenses.filter((l) => l.channelId !== channelId);
@@ -341,6 +342,8 @@ export function setChannelEngineer(state: GameState, channelId: Id, employeeId: 
     }
     // A different station is new work.
     if (employeeId !== null && channel.engineerId !== employeeId) freshWork(draft, [employeeId]);
+    // Whoever had the station, and whoever takes it, starts with no task: the old station's promos fade.
+    for (const e of draft.employees) if (e.id === employeeId || e.id === channel.engineerId) e.task = null;
     channel.engineerId = employeeId;
   });
 }

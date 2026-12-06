@@ -1065,7 +1065,9 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
       const desked = employeesWithDesk(game);
       if (!desked.has(employee.id)) return null;
       const shows = [...engineeredShows(game, desked).values()].filter((x) => x.engineerId === employee.id).length;
-      return <Tag tone={shows === 0 ? 'warning' : undefined}>Looks after {station.name} · {shows} {shows === 1 ? 'show' : 'shows'}</Tag>;
+      // Promos and moods unless a task says otherwise; the later tasks name themselves with their days left (0.25.0, #580).
+      const task = employee.task && employee.task.kind !== 'promos' ? `${employee.task.kind} · ${employee.task.daysLeft} ${employee.task.daysLeft === 1 ? 'day' : 'days'} left` : 'Promos and moods';
+      return <Tag tone={shows === 0 ? 'warning' : undefined}>Looks after {station.name} · {shows} {shows === 1 ? 'show' : 'shows'} · {task}</Tag>;
     }
     case 'scheduler': {
       const desked = employeesWithDesk(game);

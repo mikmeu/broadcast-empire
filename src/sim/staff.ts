@@ -301,6 +301,8 @@ export function unassign(draft: GameState, employeeId: Id): void {
     if (channel.managerId === employeeId) channel.managerId = null;
     if (channel.engineerId === employeeId) channel.engineerId = null;
   }
+  const leaver = draft.employees.find((e) => e.id === employeeId);
+  if (leaver) leaver.task = null;
   // A marketer who leaves a team goes on without them; a campaign with nobody left ends (0.24.0, #566).
   for (const campaign of draft.campaigns) {
     if (!campaign.team.includes(employeeId)) continue;
