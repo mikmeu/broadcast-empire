@@ -596,6 +596,15 @@ describe('rivals poach managers (#511)', () => {
     expect(until(talent, 3_000).poachOffers).toEqual([]);
   });
 
+  it('courts a head of Facilities like any other head (#600)', () => {
+    const s = managed(60, 95);
+    s.employees.find((e) => e.id === 'head')!.department = 'facilities';
+    const offered = until(s);
+    const head = offered.employees.find((e) => e.id === offered.poachOffers[0]!.hostId)!;
+    expect(head.department).toBe('facilities');
+    expect(offered.messages.at(-1)!.text).toContain('head of Facilities');
+  });
+
   it('makes one offer at a time, and leaves one you matched alone for a while', () => {
     const s = managed(90);
     s.poachOffers.push({ id: 'po-x', hostId: 'nobody', rivalId: s.rivals[0]!.id, salary: 1, expiresOn: s.day + 99 });

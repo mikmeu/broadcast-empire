@@ -695,7 +695,7 @@ export const GAME_ARTICLES = {
         heading: 'Comfort',
         body: [
           `Planters, couches, TV screens, radios, filing cabinets and dressers make a room nicer. Each adds ${COMFORT.perPiece} to the [[morale]] of the people who work there; an aquarium counts as ${FURNITURE.aquarium.comfort} of them. The best ${COMFORT.maxPieces} pieces of a room count.`,
-          `From ${BARE.from} staff a workroom should have ${BARE.comfort} comfort points and a bin (an aquarium covers both points). Each one missing costs the people there ${BARE.perMissing} [[morale]], and they say so. The Recommendations in the Office window list what each room lacks, with the price and who it helps, and a piece for a job where those people sit, such as a sales chart or a production calendar.`,
+          `From ${BARE.from} staff a workroom should have ${BARE.comfort} comfort points and a bin (an aquarium covers both points). Each one missing costs the people there ${BARE.perMissing} [[morale]], and they say so. Once a head of Facilities is at work ([[managers]]), the Recommendations in the Office window list what each room lacks, with the price and who it helps, and a piece for a job where those people sit, such as a sales chart or a production calendar.`,
         ],
       },
       {
@@ -1225,6 +1225,13 @@ export const GAME_ARTICLES = {
           `**Marketing:** a campaign no longer starts again: the same medium for the same target works less well for two years ([[marketing]]). A campaign that was running before 0.24.0 ran on as a small newspaper ad and ends with its time. A switch in the Marketing window has the manager propose campaigns, which you accept or decline there: nothing starts or is paid until you accept, and a proposal lapses after ${AUTOMATION.proposalDays} days. Each day he picks the channel or show with the most listeners and the least promotion left (one whose promotion is still above ${AUTOMATION.promotedBelow * 100}% is left alone, and so is one with a campaign running). For it he takes the medium that should bring the most listeners for the money, the full price of all the regions it broadcasts in, up to the most a day you set with the dial beside the switch, and a run of ${AUTOMATION.campaignWeeks} weeks, the peak week, so it ends before it wears out. The marketer who leads is the lowest grade who may lead that medium, and free juniors help. He proposes nothing that would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank for the whole run: he lowers the budget first. He sends one mail a day of what he proposed. If you decline a proposal, that channel or show gets no new one for ${AUTOMATION.declineDays / 7} weeks.`,
           '**HR:** a switch in the Staff window takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place ([[staff]]). Not for someone whose temp you sent away, nor for a host whose back-up stands in.',
           'A switch keeps its setting while its manager is missing. The window says why the work waits.',
+        ],
+      },
+      {
+        heading: 'The facilities manager',
+        body: [
+          `A head of **Facilities** opens at level ${UNLOCKS.facilityManager.level} (since 0.25.0). He has no switch and no team: he tells you what the office needs. While he is at work, with a desk in a management office and a skill above ${AUTOMATION.skillAbove}, the Office window shows its desks, the upkeep, the Recommendations and the Bare and Dreadful tags on rooms ([[office]]). Without him it holds one line that says why.`,
+          'On the 1st of each month he mails you up to three recommendations, the upkeep the staff cannot keep up with, the canteen and anyone without a desk, or that the office is in good order. The Upkeep group in the inbox settings mutes it. Nobody can be made head of Facilities from the staff: you hire him from the pool.',
         ],
       },
       {

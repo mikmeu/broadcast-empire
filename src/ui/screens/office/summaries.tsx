@@ -3,6 +3,7 @@
 import { Fragment, useState } from 'react';
 import { seatTeams } from '../../../sim/actions';
 import { roomAdvice } from '../../../sim/roomAdvice';
+import { shortOfStaff } from '../../../sim/facilities';
 import { useGameStore } from '../../store';
 import { CLEANLINESS } from '../../../config/balance';
 import { furnitureSpec } from '../../../config/office';
@@ -248,6 +249,6 @@ export function AdviceList({ game, onOpen }: { game: GameState; onOpen: (roomId:
 /** Whether the support staff can do the daily work, and whether something is already in a bad state (`bad`). */
 function LoadTag({ load, bad, hire }: { load: Workload; bad: boolean; hire: string }) {
   if (load.needed === 0) return null;
-  if (load.capacity >= load.needed) return bad ? <Tag>Catching up</Tag> : <Tag tone="good">Keeping up</Tag>;
+  if (!shortOfStaff(load)) return bad ? <Tag>Catching up</Tag> : <Tag tone="good">Keeping up</Tag>;
   return <Tag tone={bad ? 'danger' : 'warning'}>{load.capacity === 0 ? `No ${hire}` : `Not enough ${hire}`}</Tag>;
 }

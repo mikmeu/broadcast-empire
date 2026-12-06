@@ -5,7 +5,7 @@
 
 import type { MilestoneId } from './milestones';
 
-export const FEATURES = ['regions', 'sales', 'marketing', 'research', 'events', 'content', 'sportsRights', 'merchandise', 'showSales', 'themeWeeks', 'secondTvLicense', 'brainstorms', 'weather', 'helicopter', 'takeovers', 'transmitters', 'wholeTakeover', 'thirdTvChannel', 'marketingManager', 'salesManager', 'hrManager', 'connectStudio'] as const;
+export const FEATURES = ['regions', 'sales', 'marketing', 'research', 'events', 'content', 'sportsRights', 'merchandise', 'showSales', 'themeWeeks', 'secondTvLicense', 'brainstorms', 'weather', 'helicopter', 'takeovers', 'transmitters', 'wholeTakeover', 'thirdTvChannel', 'marketingManager', 'salesManager', 'hrManager', 'facilityManager', 'connectStudio'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** A window of the game, or one of the sections of the broadcasting window: where news about something is to be found. */
@@ -49,6 +49,8 @@ export const UNLOCKS: Record<Feature, Unlock> = {
   marketingManager: { level: 4, name: 'Marketing managers', plural: true, opens: 'a head of Marketing, who proposes campaigns', window: 'marketing' },
   salesManager: { level: 6, name: 'Sales managers', plural: true, opens: 'a head of Sales, who signs sponsors and buys merchandise again by themselves', window: 'sales' },
   hrManager: { level: 9, name: 'HR managers', plural: true, opens: 'a head of HR, who takes on temps by themselves', window: 'staff' },
+  // The head of Facilities (0.25.0, #600): the Office window's desks, upkeep and recommendations, and a monthly mail about the office.
+  facilityManager: { level: 5, name: 'Facilities managers', plural: true, opens: 'a head of Facilities, who tells you what the office needs', window: 'staff' },
   // The button in the Cables window that draws the cables of one studio (0.24.0, #516).
   connectStudio: { level: 13, name: 'Connecting a studio', opens: 'a button in the Cables window that draws every cable of a studio for you', window: 'cables' },
 };

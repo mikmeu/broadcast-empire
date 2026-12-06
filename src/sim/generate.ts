@@ -1,4 +1,4 @@
-import { CALL_AGENT_CANDIDATES, CANDIDATE_POOL, CLERK_CANDIDATES, COOK_CANDIDATES, EDITOR_CANDIDATES, ENGINEER_CANDIDATES, GUARD_CANDIDATES, HR_CANDIDATES, REPORTER_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, OPENING_SHOWS, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, RIVAL_DIFFICULTY, RIVAL_ERA, RIVAL_QUALITY_CAP, RIVALRY, TV_HOST_CANDIDATES, RIVAL_START_REPUTATION, SCHEDULER_CANDIDATES, SKILL_RANGE, START_YEAR, TALENT_MANAGER_CANDIDATES, WRITER_CANDIDATES } from '../config/balance';
+import { CALL_AGENT_CANDIDATES, CANDIDATE_POOL, CLERK_CANDIDATES, COOK_CANDIDATES, EDITOR_CANDIDATES, ENGINEER_CANDIDATES, FACILITY_CANDIDATES, GUARD_CANDIDATES, HR_CANDIDATES, REPORTER_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, OPENING_SHOWS, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, RIVAL_DIFFICULTY, RIVAL_ERA, RIVAL_QUALITY_CAP, RIVALRY, TV_HOST_CANDIDATES, RIVAL_START_REPUTATION, SCHEDULER_CANDIDATES, SKILL_RANGE, START_YEAR, TALENT_MANAGER_CANDIDATES, WRITER_CANDIDATES } from '../config/balance';
 import { GENRES, getGenre, hasHost, type GenreId } from '../config/genres';
 import { LOGO_COLORS } from '../config/names';
 import { PERSONALITIES, type Personality, type RivalChannelSpec } from '../config/rivals';
@@ -136,6 +136,8 @@ export function generateCandidates(draft: GameState, rng: Rng, year: number, ope
   }
   // The head of HR (0.24.0, #511) comes last of all, so that nobody drawn before is any different.
   for (let i = 0; i < HR_CANDIDATES; i++) people.push({ ...generatePerson(draft, side, 'manager', year, 'radio', `p${draft.nextId}h${i}`), department: 'hr' });
+  // The head of Facilities (0.25.0, #600) after him, for the same reason.
+  for (let i = 0; i < FACILITY_CANDIDATES; i++) people.push({ ...generatePerson(draft, side, 'manager', year, 'radio', `p${draft.nextId}f${i}`), department: 'facilities' });
   return people.map((p) => ({ ...p, foundFor: null }));
 }
 

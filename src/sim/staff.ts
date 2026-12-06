@@ -13,8 +13,8 @@ import { featureOfRole, isUnlocked, lockedReason } from './unlocks';
 import { workFactor } from './upkeep';
 import { addMessage, type Department, type Employee, type GameState, type Id, type RentedRoom, type Role } from './state';
 
-/** Roles a department manager leads. HR (0.24.0, #511) has no team: no skill boost, no meetings. */
-const DEPARTMENT_ROLE: Record<Exclude<Department, 'hr'>, Role> = { production: 'production', sales: 'sales', marketing: 'marketing', research: 'researcher' };
+/** Roles a department manager leads. HR (0.24.0, #511) and Facilities (0.25.0, #600) have no team: no skill boost, no meetings. */
+const DEPARTMENT_ROLE: Record<Exclude<Department, 'hr' | 'facilities'>, Role> = { production: 'production', sales: 'sales', marketing: 'marketing', research: 'researcher' };
 
 export const DEPARTMENT_NAMES: Record<Department, string> = {
   production: 'Production',
@@ -22,6 +22,7 @@ export const DEPARTMENT_NAMES: Record<Department, string> = {
   marketing: 'Marketing',
   research: 'R&D',
   hr: 'HR',
+  facilities: 'Facilities',
 };
 
 /** The manager leading a department, if they have a desk. */
@@ -201,7 +202,7 @@ export function finishTraining(draft: GameState, rng: Rng): void {
 }
 
 function managedSkill(state: GameState, employee: Employee, desked: Desks): number {
-  const department = (Object.keys(DEPARTMENT_ROLE) as Exclude<Department, 'hr'>[]).find((d) => DEPARTMENT_ROLE[d] === employee.role);
+  const department = (Object.keys(DEPARTMENT_ROLE) as Exclude<Department, 'hr' | 'facilities'>[]).find((d) => DEPARTMENT_ROLE[d] === employee.role);
   const manager = department && managerOf(state, department, desked);
   if (!manager) return skillAtWork(employee);
   const team = state.employees

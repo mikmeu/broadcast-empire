@@ -1,12 +1,14 @@
 // What the managers do by themselves (0.24.0, #511). A Sales, Marketing or HR manager who is hired, has a desk and is good enough
 // takes work off your hands: the Sales manager buys merchandise again and signs sponsors, the Marketing manager proposes campaigns
 // for you to accept (#597; see runCampaigns in marketing.ts), the HR manager takes on temps. The levels that open them are in config/unlocks.ts.
+// The head of Facilities (0.25.0, #600) only advises: the Office window's lists and a monthly mail (facilities.ts).
 // Nothing here draws a random number.
 
 import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, DAYS_PER_YEAR, MARKETING, type CampaignMedium } from '../config/balance';
 import { AUDIENCES, type RegionId } from '../config/world';
 import type { Feature } from '../config/unlocks';
-import { toCalendarDate } from './calendar';
+import { isFirstOfMonth, toCalendarDate } from './calendar';
+import { officeMail } from './facilities';
 import { buyBlocker, orderBoxes } from './commands/merch';
 import { campaignBlocker, targetRegions, type CampaignInput } from './commands/marketing';
 import { campaignForecast, campaignTargetName, freeMarketers, mediumBlocker, promotionFor, targetListeners } from './marketing';
@@ -29,7 +31,7 @@ import { addMessage, newId, type Department, type Employee, type GameState, type
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
 /** The departments whose head automates something, and the feature that opens each head. */
-export const AUTOMATING: Partial<Record<Department, Feature>> = { sales: 'salesManager', marketing: 'marketingManager', hr: 'hrManager' };
+export const AUTOMATING: Partial<Record<Department, Feature>> = { sales: 'salesManager', marketing: 'marketingManager', hr: 'hrManager', facilities: 'facilityManager' };
 
 /**
  * The manager who automates their department's work today, or undefined: their level is open, they have a desk, they are at work (or a stand-in
@@ -239,6 +241,9 @@ export function runAutomation(draft: GameState): void {
     const proposed = proposeCampaigns(draft);
     if (proposed.length > 0) addMessage(draft, 'info', `${marketing.name}, head of Marketing, proposes ${proposed.join('; ')}. Accept or decline them in the Marketing window.`, 'routine', 'marketing');
   }
+  // The head of Facilities writes on the 1st of the month, when he is at work (0.25.0, #600). Without a switch: the Upkeep mail group mutes it.
+  const facilities = isFirstOfMonth(draft.day) ? automatingManager(draft, 'facilities', desked) : undefined;
+  if (facilities) addMessage(draft, 'info', officeMail(draft, facilities.name, desked), 'routine', undefined, 'facilities', 'upkeep');
   const hr = draft.automation.temps || draft.automation.contracts || draft.automation.promotions ? automatingManager(draft, 'hr', desked) : undefined;
   if (hr && draft.automation.temps) {
     hireTemps(draft);
