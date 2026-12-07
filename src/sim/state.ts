@@ -247,6 +247,8 @@ export interface Employee extends Person {
   courseIn: string | null;
   /** The day a manager was sent on the executive course, for one a year each (0.25.0, #647; see EXECUTIVE_COURSE); missing if never. */
   executiveOn?: number;
+  /** The id of the car park bay (src/office/parking.ts) that is this manager's own (0.25.0, #673): their car parks there, for rent (DEMANDS.parking). Missing: none. */
+  parkingBay?: number;
   /**
    * A host who has signed with a rival and works out their notice: they leave at the start of `on` (see POACH.noticeDays), or null.
    * `found` once a recruiter has found someone in their place (0.17.0; see RECRUITING).

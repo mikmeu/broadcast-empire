@@ -166,7 +166,7 @@ describe('demands not met (#671)', () => {
     manager.skill = 70;
     const calm = moraleTarget(s, manager, desked);
     expect(moraleParts(s, manager, desked).demands).toBe(0);
-    manager.skill = 90;
+    manager.skill = DEMANDS.floor.above + 1;
     const parts = moraleParts(s, manager, desked);
     expect(parts.demands).toBe(3 * DEMANDS.moralePerUnmet);
     expect(moraleTarget(s, manager, desked)).toBeCloseTo(calm - 3 * DEMANDS.moralePerUnmet);
@@ -174,6 +174,16 @@ describe('demands not met (#671)', () => {
     expect(kinds(s, manager)).toContain('demands');
     expect(thoughtsOf(s, manager).find((t) => t.kind === 'demands')!.tone).toBe('bad');
     expect(thoughtTally(s).some((t) => t.kind === 'demands')).toBe(true);
+  });
+
+  it('make a manager above 85 who has no parking space say so (#673)', () => {
+    const s = station();
+    const manager = add(s, 'channelManager');
+    const desked = employeesWithDesk(s);
+    manager.skill = DEMANDS.parking.above + 1;
+    expect(moraleParts(s, manager, desked).demands).toBe(4 * DEMANDS.moralePerUnmet);
+    manager.parkingBay = 0;
+    expect(moraleParts(s, manager, desked).demands).toBe(3 * DEMANDS.moralePerUnmet);
   });
 
   it('leave everyone else alone', () => {

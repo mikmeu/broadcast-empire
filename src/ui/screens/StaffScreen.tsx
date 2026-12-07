@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { AUTOMATION, AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, PARTY, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation, setClerkTask, setResearchTask, throwParty } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, giveParkingBay, takeParkingBay, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation, setClerkTask, setResearchTask, throwParty } from '../../sim/actions';
 import { marketResearchBlocker } from '../../sim/marketResearch';
 import { formatDate } from '../../sim/calendar';
 import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
@@ -26,7 +26,8 @@ import { TALLY_NAMES, describeMorale, thoughtContext, thoughtTally, thoughtsOf, 
 import { FURNITURE } from '../../config/office';
 import { packingBlocker } from '../../sim/merchandise';
 import { DEPARTMENT_NAMES, hasCourses, inHouseCourse, onAirtime, onDeals, onOrders, onTill, promotionBlocker, promotionDepartment, talentBlocker, talentCost, trainingBlocker, trainingCost, workshops, xpForNextLevel } from '../../sim/staff';
-import { salaryFor } from '../../sim/economy';
+import { bayRent, salaryFor } from '../../sim/economy';
+import { freeBays } from '../../sim/commands/staff';
 import type { ClerkTask, Department, Employee, FlexFocus, FlexWorker, GameState, Id, Meeting, Person, RentedRoom, ResearchTask, Role, TeamId } from '../../sim/state';
 import { Avatar } from '../Avatar';
 import { FEATURES } from '../../config/unlocks';
@@ -1052,6 +1053,21 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           Course · {formatMoney(trainingCost(game, employee))}
           {workshop && <span className="muted"> · in the workshop · {seatsFree(workshop.seats - workshop.pupils.length)}</span>}
         </button>
+      )}
+      {isPoachableManager(employee) && (
+        employee.parkingBay != null ? (
+          <button title={`Their car parks in bay ${employee.parkingBay + 1} every day. Giving it back saves ${formatMoney(bayRent(game))} a month.`} onClick={() => run((s) => takeParkingBay(s, employee.id))}>
+            Give back parking space
+          </button>
+        ) : (
+          <button
+            disabled={freeBays(game).length === 0}
+            title={freeBays(game).length === 0 ? 'There is no free bay in the car park.' : `A bay of their own for ${formatMoney(bayRent(game))} a month. Their car parks there every day.`}
+            onClick={() => run((s) => giveParkingBay(s, employee.id))}
+          >
+            Parking space · {formatMoney(bayRent(game))}/mo
+          </button>
+        )
       )}
       {employee.role === 'host' && employee.skill <= TALENT.maxSkill && employee.talentUntil == null && (
         <button

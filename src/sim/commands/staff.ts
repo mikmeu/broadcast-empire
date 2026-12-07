@@ -12,7 +12,11 @@ import { formatDate } from '../calendar';
 import { fileRivalCase, maybeSued } from '../legal';
 import { breakFine, holds, lengthBlocker, newContract, payForLength, renewBlocker, renewHost } from '../hostContracts';
 import { workableBrands } from '../sales';
-import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
+import { companyCarBays } from '../../office/day';
+import { lotOf, walkFrom } from '../../office/parking';
+import { siteOfGame } from '../../office/sites';
+import { layoutOf } from '../../office/townLayout';
+import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
 import { seatingPlan, splitTeams } from '../seating';
 import { freshWork, takeBackNotice } from '../boredom';
 import { goingRate, nextSeniority, seniorityBlocker } from '../grades';
@@ -86,6 +90,38 @@ export function endContract(state: GameState, hostId: Id): ActionResult {
     const host = draft.employees.find((e) => e.id === hostId);
     if (!host?.contract || host.role !== 'host') return fail('That host has no contract to end.');
     host.contract.ending = true;
+  });
+}
+
+/** Who can be given a bay of their own: a channel manager or head of department (0.25.0, #673). */
+const canHaveBay = (e: Employee) => e.role === 'channelManager' || e.role === 'manager';
+
+/** The open car bays nobody holds yet, nearest the door first: the way a car's driver walks from the bay to the corner of the lot, by its length. */
+export function freeBays(state: GameState) {
+  const lot = lotOf(buildingOf(state), layoutOf(siteOfGame(state)));
+  const held = new Set(state.employees.flatMap((e) => (e.parkingBay != null ? [e.parkingBay] : [])));
+  const walk = (bay: ReturnType<typeof companyCarBays>[number]) => walkFrom(lot, bay).reduce((sum, p, n, way) => (n === 0 ? 0 : sum + Math.hypot(p[0] - way[n - 1]![0], p[1] - way[n - 1]![1])), 0);
+  return companyCarBays(state).filter((b) => !held.has(b.id)).map((bay) => ({ bay, walk: walk(bay) })).sort((a, b) => a.walk - b.walk || a.bay.id - b.bay.id).map((x) => x.bay);
+}
+
+/** Gives a manager a parking bay of their own, the free one with the shortest walk to the door; it costs rent every month (0.25.0, #673). */
+export function giveParkingBay(state: GameState, employeeId: Id): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee || !canHaveBay(employee)) return fail('Only a channel manager or a head of department can have a parking space.');
+    if (employee.parkingBay != null) return fail(`${employee.name} has a parking space already.`);
+    const bay = freeBays(draft)[0];
+    if (!bay) return fail('There is no free bay in the car park.');
+    employee.parkingBay = bay.id;
+  });
+}
+
+/** Takes a manager's parking bay back, and its rent with it. */
+export function takeParkingBay(state: GameState, employeeId: Id): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee || employee.parkingBay == null) return fail('That person has no parking space.');
+    delete employee.parkingBay;
   });
 }
 

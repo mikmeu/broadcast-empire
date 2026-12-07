@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEMANDS } from '../config/balance';
 import type { RoomType } from '../config/office';
-import { assignDesk, buildRoom, setRoomHost } from './actions';
+import { assignDesk, buildRoom, giveParkingBay, setRoomHost, takeParkingBay } from './actions';
+import { freeBays } from './commands/staff';
 import { sensibleBot } from './bots';
 import { demandsOf, unmetDemands, wantedText } from './demands';
 import { addMissingEquipment } from './fixtures';
@@ -9,6 +10,7 @@ import { proposeRoom } from './rooms';
 import { createInitialState } from './newGame';
 import { ownDesk, workplacesIn } from './office';
 import type { Employee, GameState } from './state';
+import { thoughtsOf } from './thoughts';
 import { unlockAll } from './unlocks';
 
 const station = () => structuredClone(unlockAll(sensibleBot(createInitialState(1))));
@@ -166,9 +168,60 @@ describe('what managers want (#671)', () => {
   });
 
   it('leaves every demand unmet for a manager without an office of their own', () => {
-    const { s, manager } = managed(90);
+    const { s, manager } = managed(DEMANDS.floor.above + 1);
     manager.desk = null;
     expect(unmetDemands(s, manager)).toBe(3);
     expect(wantedText(s, manager)).toBe('a bigger office, a higher floor and something nice to look at');
+  });
+
+  it('gives a manager the free bay nearest the door, once, and takes it back (#673)', () => {
+    const { s, manager } = managed(90);
+    const other = s.employees.find((e) => e.role === 'manager' && e.id !== manager.id) ?? s.employees.find((e) => e.role === 'channelManager' && e.id !== manager.id);
+    const near = freeBays(s)[0]!;
+    const given = giveParkingBay(s, manager.id);
+    if (!given.ok) throw new Error(given.error);
+    expect(given.state.employees.find((e) => e.id === manager.id)!.parkingBay).toBe(near.id);
+    expect(freeBays(given.state).some((b) => b.id === near.id)).toBe(false);
+    expect(giveParkingBay(given.state, manager.id).ok).toBe(false);
+    if (other) {
+      const second = giveParkingBay(given.state, other.id);
+      if (second.ok) expect(second.state.employees.find((e) => e.id === other.id)!.parkingBay).not.toBe(near.id);
+    }
+    const back = takeParkingBay(given.state, manager.id);
+    if (!back.ok) throw new Error(back.error);
+    expect(back.state.employees.find((e) => e.id === manager.id)!.parkingBay).toBeUndefined();
+    expect(takeParkingBay(back.state, manager.id).ok).toBe(false);
+  });
+
+  it('refuses a bay for a host, and when no bay is free (#673)', () => {
+    const { s, manager } = managed(90);
+    const host = s.employees.find((e) => e.role === 'host')!;
+    expect(giveParkingBay(s, host.id).ok).toBe(false);
+    for (const [n, bay] of freeBays(s).entries()) s.employees.push({ ...structuredClone(manager), id: `held-${n}`, role: 'clerk', parkingBay: bay.id });
+    const full = giveParkingBay(s, manager.id);
+    expect(full.ok).toBe(false);
+  });
+
+  it('says so in words about parking when the office is right and the bay is all that is missing (#673)', () => {
+    const { s, manager } = managed(90);
+    const room = ownDesk(s, manager)!.room;
+    room.parts = undefined;
+    room.w = 6;
+    room.h = 6;
+    room.floor = s.floorsUnlocked;
+    room.furniture.push({ id: 'art', type: 'oilPainting', x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: s.day });
+    expect(demandsOf(s, manager).filter((d) => !d.met).map((d) => d.kind)).toEqual(['parking']);
+    expect(thoughtsOf(s, manager).find((t) => t.kind === 'demands')!.text).toMatch(/parking/);
+  });
+
+  it('asks for a parking space of their own above 85 (#673), met by holding a bay', () => {
+    const { s, manager } = managed(DEMANDS.parking.above);
+    expect(demandsOf(s, manager).some((d) => d.kind === 'parking')).toBe(false);
+    manager.skill = DEMANDS.parking.above + 1;
+    expect(demandsOf(s, manager).map((d) => d.kind)).toEqual(['tiles', 'floor', 'worth', 'parking']);
+    expect(demandsOf(s, manager).find((d) => d.kind === 'parking')!.met).toBe(false);
+    expect(wantedText(s, manager)).toContain('a parking space of their own');
+    manager.parkingBay = 2;
+    expect(demandsOf(s, manager).find((d) => d.kind === 'parking')!.met).toBe(true);
   });
 });

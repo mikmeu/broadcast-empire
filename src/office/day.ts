@@ -244,11 +244,15 @@ export const ceoOf = (state: GameState) => ({ id: CEO_ID, name: state.playerName
  * the others walk, take the bus, drive or take a taxi as the day has it. Whether
  * there is a bay for the car is another matter: see `travelFor`.
  */
-export function travelOf(employee: { id: Id; role: Employee['role'] | 'ceo' }, day: number): Travel {
+export function travelOf(employee: { id: Id; role: Employee['role'] | 'ceo'; parkingBay?: number }, day: number): Travel {
+  if (employee.parkingBay != null) return 'car';
   const roll = chance(employee.id, day, 1);
   if (employee.role === 'host') return roll < DAY.hostsByCar ? 'car' : 'taxi';
   return roll < DAY.onFoot ? 'walk' : roll < DAY.onFoot + DAY.byBus ? 'bus' : roll < DAY.onFoot + DAY.byBus + DAY.byCar ? 'car' : 'taxi';
 }
+
+/** The bays for cars that are open in this game's car park. */
+export const companyCarBays = (state: GameState) => carBays(buildingOf(state), state.floorsUnlocked, layoutOf(siteOfGame(state)));
 
 /** The bays of the company's car park that go to the cars of a day, by the id of whoever parks there (0.20.0). */
 export type CarPlan = Map<Id, number>;
@@ -259,12 +263,17 @@ let planned: { state: GameState; employees: GameState['employees']; floors: numb
  * Who parks where on a day. Everyone who would come by car (`travelOf`) gets a
  * bay of the open part of the lot (parking.ts) that is free for as long as
  * their car is there, starting from a place in the lot that follows from their
- * id; someone for whom there is none takes a taxi instead. No random numbers
+ * id; a manager with a bay of their own always parks in it; someone for whom there is none takes a taxi instead. No random numbers
  * are drawn, so nothing else in a seeded game moves.
  */
 export function carPlan(state: GameState, day: number): CarPlan {
   if (planned?.state === state && planned.employees === state.employees && planned.floors === state.floorsUnlocked && planned.day === day) return planned.plan;
-  const bays = carBays(buildingOf(state), state.floorsUnlocked, layoutOf(siteOfGame(state)));
+  const open = companyCarBays(state);
+  // A manager's own bay (#673) is theirs alone: it leaves the pool, and their car goes straight into it.
+  const own = new Map<Id, number>();
+  for (const e of state.employees) if (e.parkingBay != null && open.some((b) => b.id === e.parkingBay) && ![...own.values()].includes(e.parkingBay)) own.set(e.id, e.parkingBay);
+  const reserved = new Set(own.values());
+  const bays = open.filter((b) => !reserved.has(b.id));
   const wishes = [...state.employees, ceoOf(state)].flatMap((person) => {
     if (travelOf(person, day) !== 'car') return [];
     const shift = person.role === 'ceo' ? CEO_SHIFT : shiftOf(state, person);
@@ -276,6 +285,10 @@ export function carPlan(state: GameState, day: number): CarPlan {
   const plan: CarPlan = new Map();
   const taken: { bay: number; from: number; to: number }[] = [];
   for (const { id, from, to } of wishes.sort((a, b) => a.from - b.from || (a.id < b.id ? -1 : 1))) {
+    if (own.has(id)) {
+      plan.set(id, own.get(id)!);
+      continue;
+    }
     const first = Math.floor(chance(id, day, 7) * bays.length);
     for (let n = 0; n < bays.length; n++) {
       const bay = bays[(first + n) % bays.length]!.id;

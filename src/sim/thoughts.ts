@@ -161,7 +161,8 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
       else say('demands', 'bad', 'Toilets down the corridor? Really?', 'I want toilets next to my dressing room.');
     } else if (wants.some((d) => d.kind === 'floor')) say('demands', 'bad', 'Why am I not on the top floor?', 'Someone like me belongs on the top floor.');
     else if (wants.some((d) => d.kind === 'tiles')) say('demands', 'bad', 'My office is too small for someone like me.', 'I need more room than this.');
-    else say('demands', 'bad', 'My office could do with something nice in it.', 'A manager of my standing deserves better than bare walls.');
+    else if (wants.some((d) => d.kind === 'worth')) say('demands', 'bad', 'My office could do with something nice in it.', 'A manager of my standing deserves better than bare walls.');
+    else say('demands', 'bad', 'I circled the block for a parking space again.', 'Someone of my standing should not hunt for a parking space.');
   }
   // Strings cost at most 3, under the usual threshold, so the thought shows whenever there are any (like a fault).
   if (parts.strings > 0) say('strings', 'bad', 'The sponsor tells me what to say.', 'Our sponsor wants a say in my show.');
