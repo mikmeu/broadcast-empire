@@ -37,7 +37,7 @@ export function ContentScreen() {
 function MarketPanel({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const genres = LICENSED.filter((g) => game.market.titles.some((t) => t.genre === g.id));
-  const [genre, setGenre] = useState<GenreId>(genres[0]?.id ?? 'movies');
+  const [genre, setGenre] = useState<GenreId>(genres[0]?.id ?? 'series');
   const titles = game.market.titles.filter((t) => t.genre === genre).sort((a, b) => b.quality - a.quality);
   const capacity = libraryCapacity(game);
   const noPost = postRoomNeeded(game);
@@ -184,7 +184,7 @@ function LibraryPanel({ game }: { game: GameState }) {
                       <Meter value={t.freshness} tone="yellow" label={`Freshness ${formatPercent(t.freshness)}`} /> {formatPercent(t.freshness)}
                     </span>
                   </td>
-                  <td className="num">{t.airingsLeft}</td>
+                  <td className="num">{t.dealId === undefined ? t.airingsLeft : 'Under contract'}</td>
                   <td className="num">
                     <button
                       className="link danger"

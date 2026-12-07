@@ -77,8 +77,10 @@ function licensedProgram(state: GameState & { tvId: string }, genre: GenreId, sl
 describe('content market and library', () => {
   it('offers titles every month', () => {
     const s = unlockAll(createInitialState(1));
-    expect(s.market.titles.filter((t) => t.genre === 'movies')).toHaveLength(CONTENT.titlesPerMonth.movies!);
+    expect(s.market.titles.filter((t) => t.genre === 'series')).toHaveLength(CONTENT.titlesPerMonth.series!);
     expect(s.market.titles.some((t) => t.genre === 'musicVideos')).toBe(false);
+    // Films and documentaries come from the film studios (0.25.0, #683).
+    expect(s.market.titles.some((t) => t.genre === 'movies' || t.genre === 'documentary')).toBe(false);
     expect(s.market.rights.length).toBeGreaterThan(0);
   });
 

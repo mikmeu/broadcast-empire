@@ -177,7 +177,7 @@ export function ShowTitles({ game, show }: { game: GameState; show: Show }) {
       {titles.length > 0 && (
         <div className="quality-grid">
           {titles.slice(0, 8).map((t) => (
-            <TitleRow key={t.id} name={t.name} freshness={t.freshness} left={t.airingsLeft} />
+            <TitleRow key={t.id} name={t.name} freshness={t.freshness} left={t.dealId === undefined ? `${t.airingsLeft} left` : 'under contract'} />
           ))}
         </div>
       )}
@@ -224,13 +224,13 @@ export function ShowCan({ game, show }: { game: GameState; show: Show }) {
   );
 }
 
-function TitleRow({ name, freshness, left }: { name: string; freshness: number; left: number }) {
+function TitleRow({ name, freshness, left }: { name: string; freshness: number; left: string }) {
   return (
     <>
       <span className="muted">{name}</span>
       <Meter value={freshness} tone="yellow" label={`Freshness ${formatPercent(freshness)}`} />
       <span className="muted">
-        {formatPercent(freshness)} · {left} left
+        {formatPercent(freshness)} · {left}
       </span>
     </>
   );

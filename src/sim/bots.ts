@@ -1,7 +1,7 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, SEATS_PER_MEETING_TABLE, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
@@ -86,6 +86,9 @@ import { contractsToRenew, showsLeft } from './hostContracts';
 import { roomAdvice } from './roomAdvice';
 import { bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior, showQuality } from './broadcast';
 import { isLicensed } from './content';
+import { FILM_STUDIO_LIST, type StudioGenre } from '../config/filmStudios';
+import { dealBlocker, proposeDeal, studiosFor, titleOptions } from './filmStudios';
+import { signStudio } from './commands/filmStudios';
 import { takesVotes, votesWanted, votingOpen } from './calls';
 import { buyOut, letStudio, sellShow } from './commands/deals';
 import { buyOutCost, buyersFor, estimateSale, letBlocker, saleBlocker, salesAtDesk } from './deals';
@@ -1892,6 +1895,23 @@ const TV_STATION: StationPlan = {
   region: 'capital',
 };
 
+/**
+ * Signs the cheapest film studio that makes a genre for a year (0.25.0, #683), when the library holds no title of it under contract:
+ * as many titles as the library has room for, up to `most`, and while the money lasts. #687 measures and tunes this.
+ */
+function signStudioFor(state: GameState, genre: GenreId, most: number): GameState {
+  if (state.library.some((t) => t.genre === genre && t.dealId !== undefined)) return state;
+  const studios = studiosFor(genre as StudioGenre, FILM_STUDIO_LIST).sort((a, b) => FILM_STUDIOS.pricePerAiring[a.tier] - FILM_STUDIOS.pricePerAiring[b.tier]);
+  const months = Math.max(...FILM_STUDIOS.months);
+  for (const studio of studios) {
+    for (const titles of titleOptions(studio).filter((n) => n <= most).reverse()) {
+      if (dealBlocker(state, studio.id, titles, months) || state.money - proposeDeal(state, studio.id, titles).upfront < 100_000) continue;
+      return attempt(state, (x) => signStudio(x, studio.id, titles, months));
+    }
+  }
+  return state;
+}
+
 /** Keeps enough titles in the library for the licensed programs, buying the best value first. */
 function stockLibrary(state: GameState): GameState {
   let s = state;
@@ -1907,6 +1927,9 @@ function stockLibrary(state: GameState): GameState {
     if (tvSlotGenre(s, LATE_SLOT) === 'documentary') wanted.documentary = 30;
     if (s.techs.includes('teleshoppingFormat')) wanted.teleshopping = 40;
   }
+  // Films and documentaries come from a studio's contract, not the market.
+  // Ten titles keep a daily programme at full freshness (TITLES_FOR_FULL_FRESHNESS is 9), and the library has few shelves.
+  for (const genre of CONTENT.studioGenres) if ((wanted[genre] ?? 0) > 0) s = signStudioFor(s, genre, 10 * Math.max(1, tvChannels));
   const offers = [...s.market.titles].sort((a, b) => b.quality ** 2 / Math.max(1, b.price / b.airings) - a.quality ** 2 / Math.max(1, a.price / a.airings));
   for (const offer of offers) {
     const have = airingsByGenre(s).get(offer.genre) ?? 0;
@@ -2262,7 +2285,7 @@ const STREAM_TITLES = 40;
 
 /** Buys the best titles on the market (no teleshopping) until the service has enough: they cost nothing until they air, and an airing's price a month on the service. */
 function stockCatalogue(state: GameState): GameState {
-  let s = state;
+  let s = signStudioFor(state, 'movies', STREAM_TITLES);
   const offers = s.market.titles.filter((o) => o.genre !== 'teleshopping' && o.quality >= 0.5).sort((a, b) => b.quality - a.quality);
   for (const offer of offers) {
     if (onDemandTitles(s).length >= STREAM_TITLES || libraryUsed(s) >= libraryCapacity(s)) break;

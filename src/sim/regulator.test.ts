@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { REGULATOR, RENEWAL } from '../config/balance';
 import type { GenreId } from '../config/genres';
 import { sensibleBot } from './bots';
-import { ADULT_FROM, mayAir, pickTitles, refreshMarket } from './content';
+import { ADULT_FROM, mayAir, pickTitles } from './content';
+import { signStudio } from './actions';
+import { unlockAll } from './unlocks';
 import { costFactor } from './difficulty';
 import { createInitialState } from './newGame';
-import { Rng } from './rng';
 import { checkRules, decideComplaints, holderAdvantage, newRecord, recordNote, recordOf, upheldChance } from './regulator';
 import { SAVE_VERSION, fromSaveFile, toSaveFile } from './save';
 import type { ChannelDay, DayResult, GameState, SlotResult, Title } from './state';
@@ -147,23 +148,19 @@ describe('The broadcasting authority (0.19.0, R120)', () => {
     expect(pickTitles(s).get(`${channel.id}:3`)?.id).toBe('adult');
   });
 
-  it('about a third of the films on the market are for adults, and nothing else is', () => {
-    const s = createInitialState(3);
-    s.day = 365 * 30;
-    s.techs = [...s.techs];
-    let films = 0;
-    let adults = 0;
-    for (let m = 0; m < 40; m++) {
-      refreshMarket(s, new Rng(m + 1));
-      for (const offer of s.market.titles) {
-        if (offer.genre === 'movies') {
-          films++;
-          if (offer.adult) adults++;
-        } else expect(offer.adult).toBeUndefined();
-      }
-    }
-    if (films > 0) expect(adults / films).toBeGreaterThan(REGULATOR.adultShare - 0.15);
-    if (films > 0) expect(adults / films).toBeLessThan(REGULATOR.adultShare + 0.15);
+  it('about a third of the films from a studio are for adults, and nothing else is (#683)', () => {
+    const s = unlockAll(createInitialState(3));
+    s.money = 50_000_000;
+    s.rooms.push({ type: 'library', furniture: [{ type: 'serverRack', tier: 2 }] } as unknown as GameState['rooms'][number]);
+    for (const offer of s.market.titles) expect(offer.adult).toBeUndefined();
+    const signed = signStudio(s, 'gmg', 300, 12);
+    if (!signed.ok) throw new Error(signed.error);
+    const films = signed.state.library.filter((t) => t.genre === 'movies');
+    expect(films.length).toBeGreaterThan(200);
+    const adults = films.filter((t) => t.adult).length;
+    expect(adults / films.length).toBeGreaterThan(REGULATOR.adultShare - 0.15);
+    expect(adults / films.length).toBeLessThan(REGULATOR.adultShare + 0.15);
+    for (const t of signed.state.library.filter((x) => x.genre !== 'movies')) expect(t.adult).toBeUndefined();
   });
 
   describe('the save', () => {
