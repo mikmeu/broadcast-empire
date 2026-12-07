@@ -53,6 +53,7 @@ export const ARTICLE_IDS = [
   'freshness',
   'television',
   'content-market',
+  'film-studios',
   'sports-rights',
   'streaming',
   'theme-weeks',

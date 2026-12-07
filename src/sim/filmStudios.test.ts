@@ -3,7 +3,8 @@ import { FILM_STUDIOS } from '../config/balance';
 import { FILM_STUDIO_LIST } from '../config/filmStudios';
 import { endStudio, signStudio, type ActionResult } from './actions';
 import { canAir, libraryUsed, pickTitles, updateLibrary } from './content';
-import { dealBlocker, endPenalty, monthsToDays, proposeDeal, titleOptions } from './filmStudios';
+import { dealBlocker, endPenalty, monthsToDays, proposeDeal, titleOptions, warnAboutStudios } from './filmStudios';
+import { DUE } from './guide';
 import { sensibleBot } from './bots';
 import { advance } from './tick';
 import { payTitles } from './economy';
@@ -154,6 +155,33 @@ describe('film studios (#683)', () => {
     channel.schedule[3] = show.id;
     const picked = pickTitles(s).get(`${channel.id}:3`);
     expect(picked?.dealId).toBe(s.studioDeals[0]!.id);
+  });
+});
+
+describe('film studios: the warning before the end (#684)', () => {
+  it('an e-mail goes out once, 30 days before the contract ends', () => {
+    const s = ok(signStudio(company(), 'miramaxi', 10, 3));
+    const deal = s.studioDeals[0]!;
+    const texts = (state: GameState) => state.messages.filter((m) => /Miramaxi ends on/.test(m.text));
+    const before = structuredClone(s);
+    before.day = deal.endDay - FILM_STUDIOS.warnDays - 1;
+    warnAboutStudios(before);
+    expect(texts(before)).toHaveLength(0);
+    const on = structuredClone(s);
+    on.day = deal.endDay - FILM_STUDIOS.warnDays;
+    warnAboutStudios(on);
+    expect(texts(on)).toHaveLength(1);
+    on.day += 1;
+    warnAboutStudios(on);
+    expect(texts(on)).toHaveLength(1);
+  });
+
+  it('Penny’s hint is due in the last month of a contract, and not before', () => {
+    const s = ok(signStudio(company(), 'miramaxi', 10, 3));
+    const deal = s.studioDeals[0]!;
+    expect(DUE['studio-ending']!(s)).toBe(false);
+    s.day = deal.endDay - FILM_STUDIOS.warnDays;
+    expect(DUE['studio-ending']!(s)).toBe(true);
   });
 });
 

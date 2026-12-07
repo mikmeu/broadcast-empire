@@ -647,6 +647,8 @@ export const FILM_STUDIOS = {
   upfrontShare: 0.25,
   /** The share of the rest of the contract paid for ending it early. */
   endShare: 0.5,
+  /** Days before a contract ends that an e-mail says so (0.25.0, #684). */
+  warnDays: 30,
   /** Lengths of a contract, in months, and the days they last. */
   months: [3, 6, 12] as readonly number[],
   daysPerMonth: 30.44,

@@ -450,6 +450,15 @@ export const HINTS: readonly Line[] = [
     to: 'broadcast:content',
   },
   {
+    id: 'studio-ending',
+    wiki: 'film-studios',
+    speaker: 'penny',
+    when: 'The first time a contract with a film studio has a month or less to run.',
+    title: 'A studio contract ends',
+    say: 'Your contract with a film studio ends within a month. On that day its titles leave the library, and the slot they filled shows reruns. Sign it again when it ends, or sign another studio now.',
+    to: 'broadcast:content',
+  },
+  {
     id: 'second-region',
     wiki: 'licenses',
     speaker: 'penny',

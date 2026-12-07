@@ -4276,6 +4276,30 @@ button.place-number {
   min-width: 0;
 }
 
+/* The film studios (0.25.0, #684): cards side by side on a wide screen, one column on a narrow one. */
+.studio-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 10px;
+}
+
+.studio-cards .deal-card {
+  padding: 10px 12px;
+  border: var(--rule) solid var(--surface-sunk);
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.studio-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-form .segmented {
+  flex-wrap: wrap;
+}
+
 /* An item of the gift shop (0.24.0, #522): labelled lines that wrap, so a narrow window needs no sideways scroll. */
 .merch-item {
   display: flex;

@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { GENRES, getGenre, type GenreId } from '../../config/genres';
-import { EVENTS, RECORDS, SPORTS_RIGHTS } from '../../config/balance';
-import { airingPrice, buyRecords, buyRights, buyTitle, recordsPrice, discardTitle, placeRightsBid, rightsPrice, titlePrice, withdrawRightsBid } from '../../sim/actions';
+import { EVENTS, FILM_STUDIOS, RECORDS, SPORTS_RIGHTS } from '../../config/balance';
+import { FILM_STUDIO_LIST, getFilmStudio, type FilmStudio } from '../../config/filmStudios';
+import { airingPrice, buyRecords, buyRights, buyTitle, endStudio, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid } from '../../sim/actions';
+import { dealBlocker, daysLeft, endPenalty, playerDeals, proposeDeal, titleOptions } from '../../sim/filmStudios';
+import { settledFreshness } from '../../sim/insight';
 import { formatDate } from '../../sim/calendar';
 import { hasRecords, libraryCapacity, libraryUsed, playsRecords, postRoomNeeded, recordsBlocker } from '../../sim/content';
 import { genreAvailable } from '../../sim/tech';
 import { isUnlocked, lockedReason } from '../../sim/unlocks';
 import { eventRightsHolder, nextSportsEvent } from '../../sim/events';
-import { PLAYER, type GameState, type RightsAuction } from '../../sim/state';
+import { PLAYER, type GameState, type RightsAuction, type StudioDeal } from '../../sim/state';
 import { Empty, Meter, Panel, Tag } from '../components';
 import { formatMoney, formatPercent } from '../format';
 import { useGame, useGameStore } from '../store';
@@ -22,6 +25,7 @@ export function ContentScreen() {
   return (
     <div className="two-col">
       <div className="stack">
+        {open && <FilmStudiosPanel game={game} />}
         {open ? <MarketPanel game={game} /> : <Panel title="Content market"><Empty>{lockedReason('content')}</Empty></Panel>}
         <RecordsPanel game={game} />
       </div>
@@ -31,6 +35,121 @@ export function ContentScreen() {
         {open && <SportsPanel game={game} />}
       </div>
     </div>
+  );
+}
+
+/** Who holds a film studio, as the card says it. */
+function holderLabel(game: GameState, deal: StudioDeal | undefined): string {
+  if (!deal) return 'Free';
+  if (deal.ownerId === PLAYER) return `Yours, until ${formatDate(deal.endDay)}`;
+  return `${game.rivals.find((r) => r.id === deal.ownerId)?.name ?? 'A rival'}, until ${formatDate(deal.endDay)}`;
+}
+
+const TIER_NAMES = { big: 'Big', medium: 'Medium', small: 'Small' } as const;
+const makes = (studio: FilmStudio) => studio.genres.map((g) => (g === 'movies' ? 'films' : 'documentaries')).join(' and ');
+
+/** The film studios (0.25.0, #684): a card for each, a form for the deal, and your contracts. */
+function FilmStudiosPanel({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const mine = playerDeals(game);
+  return (
+    <Panel title="Film studios" help="film-studios">
+      <p className="muted small">
+        Films and documentaries come from the studios, on an exclusive contract: its titles are in your library until it ends,
+        and each airing is paid on the day it airs. Part of the contract is paid when you sign.
+      </p>
+      {mine.length > 0 && (
+        <div>
+          <h3 className="small">Your contracts</h3>
+          {mine.map((deal) => {
+            const studio = getFilmStudio(deal.studioId);
+            const penalty = endPenalty(game, deal);
+            return (
+              <div key={deal.id} className="row">
+                <strong>{studio.name}</strong>
+                <span className="muted small">
+                  {deal.titles} titles · {formatMoney(deal.perAiring)} an airing · {daysLeft(game, deal)} days left, until {formatDate(deal.endDay)}
+                </span>
+                <button
+                  className="link danger"
+                  onClick={() =>
+                    window.confirm(`Ending it now costs ${formatMoney(penalty)}, half of what is left of it. Its titles leave the library.`) && run((s) => endStudio(s, deal.id))
+                  }
+                >
+                  End early
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="studio-cards">
+        {FILM_STUDIO_LIST.map((studio) => (
+          <StudioCard key={studio.id} game={game} studio={studio} />
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function StudioCard({ game, studio }: { game: GameState; studio: FilmStudio }) {
+  const run = useGameStore((s) => s.run);
+  const options = titleOptions(studio);
+  const [open, setOpen] = useState(false);
+  const [titles, setTitles] = useState(options[0]!);
+  const [months, setMonths] = useState(FILM_STUDIOS.months[FILM_STUDIOS.months.length - 1]!);
+  const deal = game.studioDeals.find((d) => d.studioId === studio.id);
+  const terms = proposeDeal(game, studio.id, titles);
+  const blocker = dealBlocker(game, studio.id, titles, months);
+  const makesNothing = !studio.genres.some((g) => genreAvailable(game, g));
+  return (
+    <article className="deal-card">
+      <header>
+        <h3>{studio.name}</h3>
+        <Tag>{TIER_NAMES[studio.tier]}</Tag>
+      </header>
+      <div className="muted small">
+        Makes {makes(studio)} · up to {studio.catalogue} titles
+      </div>
+      <span className="stat small">
+        <Meter value={studio.quality[1]} label={`Best quality ${formatPercent(studio.quality[1])}`} /> quality {formatPercent(studio.quality[0])}–{formatPercent(studio.quality[1])}
+      </span>
+      <div className="small">{holderLabel(game, deal)}</div>
+      {makesNothing ? (
+        <p className="muted small">{blocker}</p>
+      ) : deal ? null : !open ? (
+        <button className="primary" onClick={() => setOpen(true)}>Make an offer</button>
+      ) : (
+        <div className="studio-form">
+          <label className="small">
+            Titles{' '}
+            <select value={titles} onChange={(e) => setTitles(Number(e.target.value))}>
+              {options.map((n) => (
+                <option key={n} value={n}>{n} titles</option>
+              ))}
+            </select>
+          </label>
+          <div className="segmented" role="group" aria-label="Length">
+            {FILM_STUDIOS.months.map((m) => (
+              <button key={m} aria-pressed={m === months} className={m === months ? 'active' : undefined} onClick={() => setMonths(m)}>
+                {m} months
+              </button>
+            ))}
+          </div>
+          <div className="small">
+            The studio asks {formatMoney(terms.perAiring)} an airing, {formatMoney(terms.upfront)} up front, {formatMoney(terms.total)} if every title airs once.
+          </div>
+          <div className="muted small">
+            One airing a day, the titles stay {formatPercent(settledFreshness(titles))} fresh.
+          </div>
+          <div className="row">
+            <button className="primary" disabled={blocker !== null} onClick={() => run((s) => signStudio(s, studio.id, titles, months))}>Sign</button>
+            <button className="link" onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+          {blocker && <p className="muted small">{blocker}</p>}
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -45,7 +164,7 @@ function MarketPanel({ game }: { game: GameState }) {
   return (
     <Panel title="Content market" help="content-market">
       <p className="muted small">
-        Licensed titles for TV: each comes with a number of airings. A library program on your schedule airs one title a
+        Series and other titles for TV (films and documentaries come from the film studios): each comes with a number of airings. A library program on your schedule airs one title a
         day, and a title gets stale if it airs too often. Nothing is paid when you buy: each airing is paid on the day it
         airs. New titles arrive on the 1st of every month; what you don’t buy goes to other broadcasters.
       </p>
@@ -184,14 +303,16 @@ function LibraryPanel({ game }: { game: GameState }) {
                       <Meter value={t.freshness} tone="yellow" label={`Freshness ${formatPercent(t.freshness)}`} /> {formatPercent(t.freshness)}
                     </span>
                   </td>
-                  <td className="num">{t.dealId === undefined ? t.airingsLeft : 'Under contract'}</td>
+                  <td className="num">{t.dealId === undefined ? t.airingsLeft : `Under contract until ${formatDate(game.studioDeals.find((d) => d.id === t.dealId)?.endDay ?? game.day)}`}</td>
                   <td className="num">
-                    <button
-                      className="link danger"
-                      onClick={() => window.confirm(`Throw “${t.name}” out of the library? Its airings that are left go back to the distributor.`) && run((s) => discardTitle(s, t.id))}
-                    >
-                      Discard
-                    </button>
+                    {t.dealId === undefined && (
+                      <button
+                        className="link danger"
+                        onClick={() => window.confirm(`Throw “${t.name}” out of the library? Its airings that are left go back to the distributor.`) && run((s) => discardTitle(s, t.id))}
+                      >
+                        Discard
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
