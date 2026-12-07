@@ -93,10 +93,10 @@ export function tick(state: GameState): GameState {
   payFlight(draft, result);
   growFans(draft, result);
   // Deliveries (0.24.0, #523): the morning van and the sorting come before the shop sells; the afternoon van after it.
-  morningVan(draft, result);
+  morningVan(draft, result, desked);
   sortGoods(draft, result, desked);
   sellMerchandise(draft, result, desked);
-  afternoonVan(draft, result);
+  afternoonVan(draft, result, desked);
   trackContracts(draft, result);
   settleBreakIns(draft, result);
   workOnRelations(draft, desked);

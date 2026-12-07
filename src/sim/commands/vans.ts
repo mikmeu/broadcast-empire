@@ -1,6 +1,7 @@
 // The news vans (0.20.0): buying one, sending it out on a shift, selling it.
 
-import { NEWS_VAN } from '../../config/balance';
+import { DELIVERY_VAN, NEWS_VAN } from '../../config/balance';
+import { deliveryVanBlocker, deliveryVanValue, runsBlocker } from '../deliveryVan';
 import { vanBlocker, vanValue } from '../newsVans';
 import { newId, type GameState, type Id, type VanShift } from '../state';
 import { type ActionResult, act, fail, pay } from './core';
@@ -27,6 +28,40 @@ export function sellNewsVan(state: GameState, vanId: Id): ActionResult {
     const refund = vanValue(van, draft.day);
     draft.money += refund;
     draft.ledger.purchases -= refund;
+  });
+}
+
+/** Buys your own delivery van (0.25.0, #611). It starts with the courier's two trips, a driver is a clerk on the driver task. */
+export function buyDeliveryVan(state: GameState): ActionResult {
+  return act(state, (draft) => {
+    const blocked = deliveryVanBlocker(draft);
+    if (blocked) return fail(blocked);
+    const paid = pay(draft, DELIVERY_VAN.price, 'purchases');
+    if (paid) return paid;
+    draft.deliveryVan = { boughtOn: draft.day, price: DELIVERY_VAN.price, runs: [...DELIVERY_VAN.defaultRuns] };
+  });
+}
+
+/** Sells the delivery van for what it is worth. Its driver goes back to everything. */
+export function sellDeliveryVan(state: GameState): ActionResult {
+  return act(state, (draft) => {
+    if (!draft.deliveryVan) return fail('You don’t have a delivery van.');
+    const refund = deliveryVanValue(draft.deliveryVan, draft.day);
+    draft.deliveryVan = null;
+    draft.money += refund;
+    draft.ledger.purchases -= refund;
+    for (const e of draft.employees) if (e.clerkTask === 'driver') e.clerkTask = null;
+  });
+}
+
+/** Sets the hours of the delivery van's trips: one to `maxRuns`, each on a whole hour in office hours. */
+export function setDeliveryRuns(state: GameState, runs: readonly number[]): ActionResult {
+  return act(state, (draft) => {
+    if (!draft.deliveryVan) return fail('You don’t have a delivery van.');
+    const blocked = runsBlocker(runs);
+    if (blocked) return fail(blocked);
+    if (runs.length === 0) return fail('The van needs at least one trip.');
+    draft.deliveryVan.runs = [...runs].sort((a, b) => a - b);
   });
 }
 

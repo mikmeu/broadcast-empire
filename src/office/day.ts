@@ -14,6 +14,7 @@ import { eventContext } from '../sim/events';
 import { rushShows } from '../sim/helicopter';
 import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
+import { tripHours } from '../sim/deliveryVan';
 import { shiftOf as vanShiftOf, vanCovers, vanCrews } from '../sim/newsVans';
 import { buildingOf, employeesWithDesk, isBroken } from '../sim/office';
 import { brainstormRoom, channelMeetingLeader, channelTeamText, meetingLeader, meetingRoomsToday } from '../sim/morale';
@@ -559,7 +560,9 @@ export function deliveryTripsOf(state: GameState, day: number): DeliveryTrip[] {
   if (state.merch.items.length === 0 || shops(state).length === 0) return [];
   const news = vanTripsOf(state, day);
   const bays = vanBays(buildingOf(state), state.floorsUnlocked, layoutOf(siteOfGame(state)));
-  return [DELIVERY.morning, DELIVERY.afternoon].flatMap((from, n): DeliveryTrip[] => {
+  // Your own van (0.25.0, #611) comes at the hours you set when a driver is at work; else the hired courier at his two.
+  const { hours } = tripHours(state, employeesWithDesk(state));
+  return hours.flatMap((from, n): DeliveryTrip[] => {
     const to = from + DELIVERY.stay;
     const bay = bays.find((b) => news.every((t) => t.bay !== b.id || (t.out !== null && t.out <= from && (t.back === null || t.back >= to))));
     return bay ? [{ key: `${day}:delivery:${n}`, bay: bay.id, in: from, out: to }] : [];

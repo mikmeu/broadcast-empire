@@ -97,6 +97,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     themeWeeks: [],
     ownEvents: [],
     vans: [],
+    deliveryVan: null,
     helicopter: null,
     breakingNews: { stories: [], told: [], breakIns: [] },
     poachOffers: [],

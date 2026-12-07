@@ -19,7 +19,7 @@ const LEDGER_LABELS: Partial<Record<keyof Ledger, string>> = {
   production: 'TV episode budgets',
   titles: 'Airings of bought titles',
   royalties: 'Music royalties',
-  newsVans: 'News van trips',
+  newsVans: 'Van trips',
   helicopter: 'Helicopter flights',
   streaming: 'Streaming service',
   loanPayments: 'Loan repayments',

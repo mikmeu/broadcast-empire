@@ -14,7 +14,7 @@ import { airings } from './deals';
 import { SUPPORT_ROLES, findRoom, inGrace, isBroken, isFurnished, missingFurniture, wearsOut, type Desks } from './office';
 import { Rng } from './rng';
 import { ownsTech } from './tech';
-import { addMessage, type Employee, type Furniture, type GameState, type Id, type RentedRoom, type Role } from './state';
+import { addMessage, type ClerkTask, type Employee, type Furniture, type GameState, type Id, type RentedRoom, type Role } from './state';
 import { meetingFactor, meetingLift, notWorking } from './teams';
 import { crewPosts, crewing, pruneWires, wiredCameras } from './control';
 
@@ -85,9 +85,24 @@ export function hotMealCoverage(state: GameState, desked: Desks): number {
   return Math.min(canteenCoverage(state), hotMeals(state, desked) / state.employees.length);
 }
 
-/** Staff whose post the clerks at a sorting case sort in a day. */
+/** What a clerk works on: missing or null is everything (0.25.0, #611). */
+export const taskOf = (e: Pick<Employee, 'clerkTask'>): 'everything' | ClerkTask => e.clerkTask ?? 'everything';
+
+/** Persons' worth of a day's time of the clerks at a sorting case, by what they work on: letters, packages and everything (the driver sorts nothing). */
+export function clerkTime(state: GameState, desked: Desks): { letters: number; packages: number; everything: number } {
+  const time = { letters: 0, packages: 0, everything: 0 };
+  for (const e of state.employees) {
+    if (e.role !== 'clerk' || !desked.has(e.id)) continue;
+    const task = taskOf(e);
+    if (task !== 'driver') time[task] += POST.staffEach * helperRate(state, e, desked);
+  }
+  return time;
+}
+
+/** Staff whose post the clerks at a sorting case sort in a day: those on letters or everything (#611). */
 export function postSorted(state: GameState, desked: Desks): number {
-  return state.employees.filter((e) => e.role === 'clerk' && desked.has(e.id)).reduce((sum, e) => sum + POST.staffEach * helperRate(state, e, desked), 0);
+  const time = clerkTime(state, desked);
+  return time.letters + time.everything;
 }
 
 /** Share of the staff whose post is sorted (0–1). */

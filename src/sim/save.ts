@@ -34,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 135;
+export const SAVE_VERSION = 136;
 
 export interface SaveFile {
   version: number;
@@ -1504,6 +1504,13 @@ const MIGRATIONS: Record<number, Migration> = {
       s.grace.psychologistRoom = s.day + GRACE.days;
       addMessage(s, 'warning', `A psychologist works in a room of their own now, with a couch and an armchair. Build one before ${formatDate(s.grace.psychologistRoom)}, or they stop working.`, undefined, 'staff');
     }
+    return s;
+  },
+  // Your own delivery van and clerk tasks (0.25.0, #611): no van yet; every clerk works on everything, as before (`clerkTask` null).
+  135: (old) => {
+    const s = structuredClone(old) as any;
+    s.deliveryVan ??= null;
+    for (const e of s.employees ?? []) if (e.role === 'clerk') e.clerkTask ??= null;
     return s;
   },
 };

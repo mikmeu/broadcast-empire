@@ -3,9 +3,10 @@
 // them out and the money comes. Goods on their way are saved in `state.merch.deliveries`; `MerchItem.units` is what the house holds.
 // The numbers are in DELIVERY (config/balance.ts). Nothing here draws from the random stream.
 
-import { DELIVERY, MERCH, ORDERS, SUPPORT, POST, REQUESTS } from '../config/balance';
+import { DELIVERY, DELIVERY_VAN, MERCH, ORDERS, SUPPORT, POST, REQUESTS } from '../config/balance';
+import { tripHours } from './deliveryVan';
 import type { Desks } from './office';
-import { helperRate, postSorted } from './upkeep';
+import { clerkTime, helperRate, taskOf } from './upkeep';
 import type { CallsDay, DeliveriesDay, DayResult, GameState, Id, MerchItem, Parcel } from './state';
 
 const EPS = 1e-6;
@@ -56,13 +57,22 @@ export const deliveriesStuck = (state: Pick<GameState, 'merch' | 'day'>) =>
  * DELIVERY.unitsPerPerson. The hit lists' requests they answered come next (`calls` of the day, #585; REQUESTS.perStaff of them to a person's worth), before the goods.
  */
 export function sortCapacity(state: GameState, desked: Desks, calls?: CallsDay): number {
+  // Clerk tasks (#611): clerks on letters do the post and then the requests, never the goods; clerks on packages do only the goods; clerks on everything do what is left.
+  const time = clerkTime(state, desked);
+  const staff = state.employees.length;
+  const lettersLeft = Math.max(0, time.letters - staff);
+  const everythingLeft = Math.max(0, time.everything - Math.max(0, staff - time.letters));
   const requests = (calls?.requests?.letters ?? 0) / REQUESTS.perStaff;
-  return Math.max(0, postSorted(state, desked) - state.employees.length - requests) * DELIVERY.unitsPerPerson;
+  const fromEverything = Math.max(0, requests - lettersLeft);
+  return (time.packages + Math.max(0, everythingLeft - fromEverything)) * DELIVERY.unitsPerPerson;
 }
 
-/** Why the post room sorts no goods, or null: no clerk at a sorting case, or all of their time goes to letters. */
+/** Why the post room sorts no goods, or null: no clerk on packages or everything at a sorting case, or all of their time goes to letters. */
 export function sortBlocker(state: GameState, desked: Desks): string | null {
-  if (!state.employees.some((e) => e.role === 'clerk' && desked.has(e.id))) return 'No clerk works at a sorting case in a post room.';
+  const sorters = state.employees.filter((e) => e.role === 'clerk' && desked.has(e.id) && taskOf(e) !== 'driver' && taskOf(e) !== 'letters');
+  if (sorters.length === 0) {
+    return state.employees.some((e) => e.role === 'clerk' && desked.has(e.id)) ? 'No clerk is on packages or everything: letters and the van are other tasks.' : 'No clerk works at a sorting case in a post room.';
+  }
   return sortCapacity(state, desked) > 0 ? null : 'The clerks’ time goes to the staff’s letters: another clerk would sort the goods.';
 }
 
@@ -82,10 +92,11 @@ function addUnsorted(draft: GameState, item: Id, units: number, paid: number, pm
   } else lots.push(pm ? { item, units, paid, arrived: draft.day, pm } : { item, units, paid, arrived: draft.day });
 }
 
-/** A van brings up to a load of what was bought on an earlier day, the oldest first. */
-function bring(draft: GameState, result: DayResult, pm: boolean): void {
+/** A van brings up to a load of what was bought on an earlier day, the oldest first. Returns the units it brought. */
+function bring(draft: GameState, result: DayResult, pm: boolean): number {
   const d = draft.merch.deliveries;
   let room = vanUnits();
+  let brought = 0;
   const rest: typeof d.ordered = [];
   for (const lot of d.ordered) {
     if (lot.day >= draft.day || room <= EPS) {
@@ -95,15 +106,36 @@ function bring(draft: GameState, result: DayResult, pm: boolean): void {
     const n = Math.min(room, lot.units);
     const paid = (lot.paid * n) / lot.units;
     room -= n;
+    brought += n;
     addUnsorted(draft, lot.item, n, paid, pm);
     dayOf(result).arrived += n;
     if (lot.units - n > EPS) rest.push({ ...lot, units: lot.units - n, paid: lot.paid - paid });
   }
   d.ordered = rest;
+  return brought;
 }
 
-/** The morning van (about 9:00): what was bought on an earlier day. */
-export const morningVan = (draft: GameState, result: DayResult): void => bring(draft, result, false);
+/** A trip is paid for: your own van's `run` or the courier's `courierRun`, with the news vans' running costs (#611). */
+function payTrip(draft: GameState, result: DayResult, own: boolean): void {
+  const cost = own ? DELIVERY_VAN.run : DELIVERY_VAN.courierRun;
+  draft.money -= cost;
+  draft.ledger.newsVans += cost;
+  const today = dayOf(result);
+  today.trips = (today.trips ?? 0) + 1;
+  today.tripCost = (today.tripCost ?? 0) + cost;
+}
+
+/** Trips of a day on the van's clock: those before noon bring goods sorted the same day, those from noon on bring goods for the next and take the parcels out. */
+function tripsToday(draft: GameState, desked: Desks | undefined, pm: boolean): { count: number; own: boolean } {
+  const { hours, own } = desked ? tripHours(draft, desked) : { hours: [DELIVERY.morning, DELIVERY.afternoon], own: false };
+  return { count: hours.filter((h) => (h >= DELIVERY_VAN.noon) === pm).length, own };
+}
+
+/** The morning van (about 9:00): what was bought on an earlier day. Your own van makes each of its trips before noon, the hired courier one. Without `desked` the courier comes. */
+export function morningVan(draft: GameState, result: DayResult, desked?: Desks): void {
+  const { count, own } = tripsToday(draft, desked, false);
+  for (let i = 0; i < count; i++) if (bring(draft, result, false) > 0) payTrip(draft, result, own);
+}
 
 /**
  * The clerks sort, with the time their letters leave over: first the parcels of orders (the money waits in them), then the goods the vans
@@ -165,21 +197,28 @@ export function addParcel(draft: GameState, result: DayResult, item: MerchItem, 
 }
 
 /** The afternoon van (about 14:00): takes the sorted parcels out, and the money comes; and brings its own load for the post room. */
-export function afternoonVan(draft: GameState, result: DayResult): void {
+export function afternoonVan(draft: GameState, result: DayResult, desked?: Desks): void {
   const d = draft.merch.deliveries;
-  const sent = d.parcels.filter((p) => p.sorted);
-  if (sent.length > 0) {
-    const money = sent.reduce((n, p) => n + p.money, 0);
-    dayOf(result).sent += sent.reduce((n, p) => n + p.units, 0);
-    d.parcels = d.parcels.filter((p) => !p.sorted);
-    if (money > 0) {
-      draft.money += money;
-      draft.ledger.revenue += money;
-      draft.ledger.merchandise += money;
-      result.merchandise = (result.merchandise ?? 0) + money;
+  const { count, own } = tripsToday(draft, desked, true);
+  for (let i = 0; i < count; i++) {
+    let moved = 0;
+    // The first trip from noon on takes the sorted parcels out; the money comes then.
+    const sent = i === 0 ? d.parcels.filter((p) => p.sorted) : [];
+    if (sent.length > 0) {
+      const money = sent.reduce((n, p) => n + p.money, 0);
+      moved += sent.reduce((n, p) => n + p.units, 0);
+      dayOf(result).sent += moved;
+      d.parcels = d.parcels.filter((p) => !p.sorted);
+      if (money > 0) {
+        draft.money += money;
+        draft.ledger.revenue += money;
+        draft.ledger.merchandise += money;
+        result.merchandise = (result.merchandise ?? 0) + money;
+      }
     }
+    moved += bring(draft, result, true);
+    if (moved > 0) payTrip(draft, result, own);
   }
-  bring(draft, result, true);
 }
 
 // --- For the Deliveries tab ---
@@ -197,7 +236,7 @@ export function deliveryProblem(state: GameState, desked: Desks): { stage: 'post
 /** What the people of a stage would be, for a number of units sent out a week: packers and clerks needed, from your own staff's average (skill 50 if you have none). */
 export function staffFor(state: GameState, desked: Desks, perWeek: number, packerUnits?: number): { packers: number; clerks: number; packersHave: number; clerksHave: number } {
   const units = Math.max(0, perWeek) / 7;
-  const mine = state.employees.filter((e) => e.role === 'clerk' && desked.has(e.id));
+  const mine = state.employees.filter((e) => e.role === 'clerk' && desked.has(e.id) && taskOf(e) !== 'driver');
   const rate = mine.length > 0 ? mine.reduce((n, e) => n + helperRate(state, e, desked), 0) / mine.length : SUPPORT.skillBase + 0.5;
   const band = ORDERS.bands.find((b) => b.from >= 50) ?? ORDERS.bands[0]!;
   // A packer of your own: the units a day they pack (the caller reads it from `orderPackers`, which this file cannot import); else a packer of skill 50.
