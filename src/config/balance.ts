@@ -415,6 +415,12 @@ export const TRAINING = {
  */
 export const WORKSHOP = { salaryMonths: 1, seatsPerPiece: 1 };
 
+/**
+ * The executive course (0.25.0, #647) for department heads, channel managers and talent managers: a week away, a flat gain, no stand-in
+ * (a head's automation waits). Each manager goes once in `everyDays`, and only below `maxSkill`.
+ */
+export const EXECUTIVE_COURSE = { days: 7, salaryMonths: 1, skillGain: 10, maxSkill: 80, everyDays: 365 };
+
 // --- Sales (sponsor contracts) ---
 
 export const SALES = {

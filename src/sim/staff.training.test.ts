@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { TRAINING, SALARY, TALENT_MANAGER_CANDIDATES, WORKSHOP } from '../config/balance';
+import { EXECUTIVE_COURSE, TRAINING, SALARY, TALENT_MANAGER_CANDIDATES, WORKSHOP } from '../config/balance';
 import { hire, sendOnTraining, type ActionResult, buildRoom, releaseRoom, sellFurniture } from './actions';
 import { autoPlaceFurniture, addMissingEquipment } from './fixtures';
 import { hostSkill } from './broadcast';
 import { sensibleBot, type Bot } from './bots';
 import { createInitialState } from './newGame';
-import { skillAtWork, trainingBlocker, trainingCost, inHouseCourse, workshops } from './staff';
+import { finishTraining, skillAtWork, trainingBlocker, trainingCost, inHouseCourse, workshops } from './staff';
 import type { GameState, Person } from './state';
 import { tick, advance } from './tick';
 import { unlockAll } from './unlocks';
@@ -234,6 +234,80 @@ describe('version 0.18.0', () => {
       expect(state.employees.every((e) => e.courseIn === null)).toBe(true);
       expect(state.employees[0]!.trainingUntil).toBe(s.day + 10);
     });
+  });
+});
+
+describe('the executive course (#647)', () => {
+  const head = (s: GameState, extra: Partial<Person> = {}) => hirePerson(s, { role: 'manager', department: 'production', salary: 3_000, skill: 60, ...extra });
+
+  it('costs a month of salary, takes a week, and is paid under training', () => {
+    const s = head(station());
+    const id = s.lastId!;
+    const e = s.employees.find((x) => x.id === id)!;
+    expect(trainingBlocker(s, e)).toBeNull();
+    expect(trainingCost(s, e)).toBe(3_000 * EXECUTIVE_COURSE.salaryMonths);
+    const sent = ok(sendOnTraining(s, id));
+    const after = sent.employees.find((x) => x.id === id)!;
+    expect(after.trainingUntil).toBe(s.day + EXECUTIVE_COURSE.days);
+    expect(after.executiveOn).toBe(s.day);
+    expect(after.courseIn).toBeNull();
+    expect(s.money - sent.money).toBe(3_000);
+  });
+
+  it('adds a flat 10 skill with no random draw, and caps at 100', () => {
+    const rng = { int: () => { throw new Error('drew a number'); } } as unknown as Rng;
+    const s2 = head(station());
+    const sent = ok(sendOnTraining(s2, s2.lastId!));
+    const e = sent.employees.find((x) => x.id === s2.lastId)!;
+    e.trainingUntil = sent.day + 1;
+    finishTraining(sent, rng);
+    expect(e.trainingUntil).toBeNull();
+    expect(e.skill).toBe(70);
+    e.skill = 95;
+    e.trainingUntil = sent.day + 1;
+    finishTraining(sent, rng);
+    expect(e.skill).toBe(100);
+  });
+
+  it('is refused at skill 80 and above', () => {
+    const s = head(station(), { skill: EXECUTIVE_COURSE.maxSkill });
+    expect(trainingBlocker(s, s.employees.find((x) => x.id === s.lastId)!)).toMatch(/outgrown/);
+  });
+
+  it('is once a year for each manager, and one at a time', () => {
+    const a = head(station());
+    const aId = a.lastId!;
+    const b = head(a, { department: 'sales' });
+    const bId = b.lastId!;
+    const sent = ok(sendOnTraining(b, aId));
+    expect(error(sendOnTraining(sent, bId))).toMatch(/one at a time/);
+    const back = structuredClone(sent);
+    const first = back.employees.find((x) => x.id === aId)!;
+    first.trainingUntil = null;
+    expect(trainingBlocker(back, first)).toMatch(/once a year/);
+    back.day += EXECUTIVE_COURSE.everyDays;
+    expect(trainingBlocker(back, first)).toBeNull();
+  });
+
+  it('is for channel managers and talent managers too, and takes no workshop seat', () => {
+    const s = withWorkshop(station());
+    const teacher = s.employees.find((x) => x.id === s.lastId)!;
+    expect(inHouseCourse(s)).toBeDefined();
+    expect(trainingCost(s, teacher)).toBe(Math.round(teacher.salary / 100) * 100);
+    const sent = ok(sendOnTraining(s, teacher.id));
+    expect(sent.employees.find((x) => x.id === teacher.id)!.courseIn).toBeNull();
+    expect(workshops(sent)).toHaveLength(0);
+  });
+
+  it('keeps a head on a course from arranging staff courses outside', () => {
+    const s = head(room(station(), deskRoomFor('manager'), deskFor('manager')));
+    const id = s.lastId!;
+    expect(employeesWithDesk(s).has(id)).toBe(true);
+    const worker = hirePerson(s, { role: 'production', skill: 50 });
+    const target = worker.employees.find((x) => x.id === worker.lastId)!;
+    expect(trainingBlocker(worker, target)).toBeNull();
+    const away = ok(sendOnTraining(worker, id));
+    expect(trainingBlocker(away, away.employees.find((x) => x.id === target.id)!)).toMatch(/is on a course until/);
   });
 });
 }

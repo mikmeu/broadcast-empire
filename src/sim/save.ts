@@ -34,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 137;
+export const SAVE_VERSION = 138;
 
 export interface SaveFile {
   version: number;
@@ -1519,6 +1519,8 @@ const MIGRATIONS: Record<number, Migration> = {
     s.officeParty ??= null;
     return s;
   },
+  // The executive course (0.25.0, #647): no manager has been on one yet, so `executiveOn` stays missing on everyone.
+  137: (old) => structuredClone(old),
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */

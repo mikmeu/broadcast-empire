@@ -1,6 +1,6 @@
 // Department managers, effective skill and staff experience.
 
-import { ADS, BRANDS, MANAGER, SERVERS, TALENT, TRAINING, WORKSHOP, XP } from '../config/balance';
+import { ADS, BRANDS, EXECUTIVE_COURSE, MANAGER, SERVERS, TALENT, TRAINING, WORKSHOP, XP } from '../config/balance';
 import { unservedPcs } from './servers';
 import { roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
@@ -65,8 +65,14 @@ const TRAINED_BY: Partial<Record<Role, { head: string; department?: Department }
   editor: { head: 'the head of Production', department: 'production' },
 };
 
+/** The managers the executive course is for (0.25.0, #647). */
+const EXECUTIVES: Role[] = ['manager', 'channelManager', 'talentManager'];
+
+/** Whether someone is sent on the executive course, not a staff course. */
+export const isExecutive = (employee: Pick<Employee, 'role'>) => EXECUTIVES.includes(employee.role);
+
 /** Whether there are courses for a job at all. */
-export const hasCourses = (role: Role) => TRAINED_BY[role] !== undefined;
+export const hasCourses = (role: Role) => TRAINED_BY[role] !== undefined || EXECUTIVES.includes(role);
 
 /** A workshop where courses are given, with its talent manager and its seats (0.18.0). */
 export interface Workshop {
@@ -84,7 +90,7 @@ export interface Workshop {
 export function workshops(state: GameState, desked: Desks = employeesWithDesk(state)): Workshop[] {
   return state.rooms.flatMap((room) => {
     if (room.type !== 'workshop' || !isFurnished(room)) return [];
-    const teacher = state.employees.find((e) => e.role === 'talentManager' && desked.get(e.id)?.roomId === room.roomId);
+    const teacher = state.employees.find((e) => e.role === 'talentManager' && e.trainingUntil == null && desked.get(e.id)?.roomId === room.roomId);
     if (!teacher) return [];
     const seats = room.furniture.filter((f) => f.type === 'trainingSeat').length * WORKSHOP.seatsPerPiece;
     return [{ room, teacher, seats, pupils: state.employees.filter((e) => e.trainingUntil != null && e.courseIn === room.roomId) }];
@@ -99,7 +105,7 @@ export const inHouseCourse = (state: GameState): Workshop | undefined =>
 
 /** What a course for someone costs: the course and their stand-in, or in a workshop the stand-in alone. */
 export const trainingCost = (state: GameState, employee: Employee) =>
-  Math.round((employee.salary * (inHouseCourse(state) ? WORKSHOP.salaryMonths : TRAINING.salaryMonths)) / 100) * 100;
+  Math.round((employee.salary * (isExecutive(employee) ? EXECUTIVE_COURSE.salaryMonths : inHouseCourse(state) ? WORKSHOP.salaryMonths : TRAINING.salaryMonths)) / 100) * 100;
 
 /** Why a host held to their contract (0.24.0, #551) can do nothing else, or null: paid until the last day, presenting nothing. */
 export const heldBlocker = (employee: Pick<Employee, 'name' | 'contract'>): string | null =>
@@ -112,20 +118,39 @@ export const heldBlocker = (employee: Pick<Employee, 'name' | 'contract'>): stri
  */
 export function trainingBlocker(state: GameState, employee: Employee): string | null {
   const course = TRAINED_BY[employee.role];
-  if (!course) return 'There are no courses for this job.';
+  if (!course && !isExecutive(employee)) return 'There are no courses for this job.';
   const held = heldBlocker(employee);
   if (held) return held;
   if (employee.trainingUntil != null) return `${employee.name} is on a course already, until ${formatDate(employee.trainingUntil)}.`;
+  if (!course) return executiveBlocker(state, employee);
   // The talent programme is a course of its own: no second one meanwhile (#143).
   if (employee.talentUntil != null) return `${employee.name} is in the talent programme until ${formatDate(employee.talentUntil)}.`;
   if (employee.skill >= XP.maxSkill) return `${employee.name} has nothing left to learn.`;
   const desked = employeesWithDesk(state);
   if (inHouseCourse(state)) return null;
   const full = workshops(state, desked).length > 0 ? 'Every training seat is taken. ' : '';
+  // A head who is away on a course themselves arranges nothing meanwhile (0.25.0, #647).
   const head = course.department ? managerOf(state, course.department, desked) : state.employees.find((e) => e.role === 'channelManager' && desked.has(e.id));
+  if (head?.trainingUntil != null) return `${full}${head.name}, ${course.head}, is on a course until ${formatDate(head.trainingUntil)}: a course outside waits for them.`;
   if (!head) return `${full}A course outside is arranged by ${course.head}, at a desk: hire one first, or a talent manager for a workshop.`;
   const away = state.employees.find((e) => e.role === employee.role && e.trainingUntil != null && e.courseIn == null);
   if (away) return `${full}${away.name} is on a course outside until ${formatDate(away.trainingUntil!)}: one at a time.`;
+  return null;
+}
+
+/**
+ * Why a manager can't go on the executive course today, or null (0.25.0, #647): nobody arranges it but you, it takes no workshop seat, one
+ * manager is away at a time, each goes once a year, and only below EXECUTIVE_COURSE.maxSkill.
+ */
+function executiveBlocker(state: GameState, employee: Employee): string | null {
+  if (employee.leaving) return `${employee.name} is leaving.`;
+  if (employee.talentUntil != null) return `${employee.name} is in the talent programme until ${formatDate(employee.talentUntil)}.`;
+  if (employee.skill >= EXECUTIVE_COURSE.maxSkill) return `${employee.name} has outgrown the executive course.`;
+  if (employee.executiveOn != null && state.day < employee.executiveOn + EXECUTIVE_COURSE.everyDays) {
+    return `${employee.name} went on the executive course on ${formatDate(employee.executiveOn)}: once a year.`;
+  }
+  const away = state.employees.find((e) => isExecutive(e) && e.trainingUntil != null);
+  if (away) return `${away.name} is on the executive course until ${formatDate(away.trainingUntil!)}: one at a time.`;
   return null;
 }
 
@@ -187,7 +212,8 @@ export function finishTraining(draft: GameState, rng: Rng): void {
     if (e.trainingUntil == null || e.trainingUntil > draft.day + 1) continue;
     e.trainingUntil = null;
     e.courseIn = null;
-    e.skill = Math.min(XP.maxSkill, e.skill + rng.int(TRAINING.skillGain.min, TRAINING.skillGain.max));
+    // A manager's gain is flat and draws no random number, so seeded games keep theirs (0.25.0, #647).
+    e.skill = Math.min(XP.maxSkill, e.skill + (isExecutive(e) ? EXECUTIVE_COURSE.skillGain : rng.int(TRAINING.skillGain.min, TRAINING.skillGain.max)));
     const oldSalary = e.salary;
     e.salary = Math.max(e.salary, goingRate(e, draft));
     const raise = e.salary > oldSalary ? ` Their salary goes up to €${e.salary.toLocaleString('en-IE')}.` : '';
