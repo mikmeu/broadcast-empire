@@ -1369,6 +1369,18 @@ describe('saves from before switch boards (#631)', () => {
     expect(cablesToDraw({ ...loaded.state, day: loaded.state.day + GRACE.days + 1 })).toBe(1);
   });
 
+  it('an older game loads with no delivery van and every clerk on everything (#611)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const clerk = { ...structuredClone(state.employees[0]!), id: 'c1', role: 'clerk' as const };
+    state.employees.push(clerk);
+    delete (state as { deliveryVan?: unknown }).deliveryVan;
+    delete (clerk as { clerkTask?: unknown }).clerkTask;
+    const loaded = fromSaveFile({ version: 135, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.deliveryVan).toBeNull();
+    expect(loaded.state.employees.find((e) => e.id === 'c1')!.clerkTask).toBeNull();
+  });
+
   it('say nothing to a game whose studios are all within reach', () => {
     const loaded = fromSaveFile({ version: 130, savedAt: 1, state: structuredClone(old(6)) as never });
     expect(loaded.state.grace.switchBoards).toBeUndefined();

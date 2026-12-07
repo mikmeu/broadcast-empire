@@ -255,6 +255,8 @@ export interface Employee extends Person {
   backupId?: Id | null;
   /** What a salesperson works on (0.21.0, #360): deals (offers, selling shows, letting studios) or brands (relationships). Missing counts as deals. */
   salesJob?: SalesJob;
+  /** What a post room clerk works on (0.25.0, #611). Missing or null means everything. */
+  clerkTask?: ClerkTask | null;
   /** The sponsors a salesperson on brands works on, by name; the last ones pause when their grade falls under what it takes (see BRANDS). */
   brands?: string[];
   /** An audio engineer's task (0.25.0, #580); missing or null means promos and moods for their station. See sim/engineers.ts. */
@@ -511,6 +513,9 @@ export interface DeliveriesDay {
   sortedOut: number;
   /** Taken away by the afternoon van. */
   sent: number;
+  /** Trips the van or the courier made, and what they cost (0.25.0, #611). Missing on older days. */
+  trips?: number;
+  tripCost?: number;
 }
 
 /** The merchandise the company has made (0.24.0, #521). */
@@ -949,6 +954,18 @@ export interface NewsVan {
   price: number;
   /** Null while it stands parked. */
   shift: VanShift | null;
+}
+
+/** What a post room clerk works on (0.25.0, #611): drive the delivery van, the staff's letters, or the packages. Missing or null is everything, as clerks always worked. */
+export type ClerkTask = 'driver' | 'letters' | 'packages';
+
+/** The company's own delivery van (0.25.0, #611): at most one; a clerk on the driver task drives it at the hours of `runs`. See sim/deliveryVan.ts. */
+export interface DeliveryVan {
+  boughtOn: number;
+  /** What it cost: it sells for a share of this. */
+  price: number;
+  /** The hours of its trips on the office clock, whole hours, in order. */
+  runs: number[];
 }
 
 /** The traffic helicopter (0.22.0, #395): the company owns at most one, and it needs no crew; see sim/helicopter.ts. */
@@ -1460,6 +1477,8 @@ export interface GameState {
   ownEvents: OwnEvent[];
   /** The news vans the company owns (0.20.0), in the order they were bought: reporters at their desks crew them in that order. */
   vans: NewsVan[];
+  /** The company's own delivery van, if it has bought one (0.25.0, #611). */
+  deliveryVan: DeliveryVan | null;
   /** The traffic helicopter the company owns, if it has bought one (0.22.0). */
   helicopter: Helicopter | null;
   /** Breaking news (0.20.0): the stories running and recent, the ones told, and the player's break-ins. */

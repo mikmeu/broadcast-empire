@@ -1124,6 +1124,14 @@ export const BUSY = { christmas: 2, event: 1.5, eventDays: 2, warnDays: 7 };
 export const DELIVERY = { vanBoxes: 20, unitsPerPerson: 5, pile: 500, stuckDays: 3, morning: 9, afternoon: 14, stay: 0.5 };
 
 /**
+ * Your own delivery van (0.25.0, #611). It costs `price`; each trip it makes costs `run` (a running cost, with the news vans'). It drives the
+ * hours you set, at most `maxRuns` a day; a trip before `noon` brings goods that are sorted the same day, one from `noon` on also takes the
+ * sorted parcels out. With no van, or no driver at work, the hired courier comes at DELIVERY.morning and DELIVERY.afternoon and charges
+ * `courierRun` a trip (only a trip that carries something).
+ */
+export const DELIVERY_VAN = { price: 20_000, run: 40, courierRun: 60, maxRuns: 3, noon: 12, defaultRuns: [9, 14] as readonly number[] };
+
+/**
  * Tapes by era and medium (0.21.0): from the year on, what a tape sells for, and how much is wanted (1 = a normal
  * demand). TV starts with no tapes at all; VHS is dear and niche in the 1970s, cheap and everywhere in the 1990s,
  * and DVD takes over by 2010. Radio sells cassettes throughout. You pay half the price.

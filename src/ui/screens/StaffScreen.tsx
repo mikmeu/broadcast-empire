@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { AUTOMATION, AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation, setClerkTask } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
@@ -24,7 +24,7 @@ import { FURNITURE } from '../../config/office';
 import { packingBlocker } from '../../sim/merchandise';
 import { DEPARTMENT_NAMES, hasCourses, inHouseCourse, onAirtime, onDeals, onOrders, onTill, promotionBlocker, promotionDepartment, talentBlocker, talentCost, trainingBlocker, trainingCost, workshops, xpForNextLevel } from '../../sim/staff';
 import { salaryFor } from '../../sim/economy';
-import type { Department, Employee, FlexFocus, FlexWorker, GameState, Id, Meeting, Person, RentedRoom, Role, TeamId } from '../../sim/state';
+import type { ClerkTask, Department, Employee, FlexFocus, FlexWorker, GameState, Id, Meeting, Person, RentedRoom, Role, TeamId } from '../../sim/state';
 import { Avatar } from '../Avatar';
 import { FEATURES } from '../../config/unlocks';
 import { canHire, isUnlocked } from '../../sim/unlocks';
@@ -33,6 +33,11 @@ import { Empty, GroupedTabs, LockNote, Meter, Panel, Tag } from '../components';
 import { formatMoney, formatPercent } from '../format';
 import { CONTROLS_FROM, TEAM_TABS, awayStaff, groupOf, listStaff, needsAttention, openTop, sortsFor, topDots, useStaffList, visiblePoolGroups, visibleStaffGroups, type StaffSort, type StaffTop } from '../staffList';
 import { useGame, useGameStore } from '../store';
+
+/** The tasks of a post room clerk (0.25.0, #611), for the picker; '' is everything. */
+const CLERK_TASKS: Record<'' | ClerkTask, string> = { '': 'Everything', letters: 'Letters', packages: 'Packages', driver: 'Drive the van' };
+/** What the tag of a clerk at a sorting case says. */
+const CLERK_TAGS: Record<'' | ClerkTask, string> = { '': 'Sorts the post and the goods', letters: 'Sorts the post', packages: 'Sorts the packages', driver: 'Drives the delivery van' };
 
 const ROLE_NAMES: Record<Role, string> = {
   host: 'Hosts',
@@ -881,6 +886,28 @@ function BackupSelect({ game, host }: { game: GameState; host: Employee }) {
   );
 }
 
+/** What a post room clerk works on (0.25.0, #611): a native select, so it works on a small screen. The driver option shows only once you have a delivery van. */
+function ClerkTaskSelect({ game, clerk }: { game: GameState; clerk: Employee }) {
+  const run = useGameStore((s) => s.run);
+  return (
+    <label className="backup-select">
+      <span className="small">Task</span>
+      <select
+        value={clerk.clerkTask ?? ''}
+        aria-label={`Task of ${clerk.name}`}
+        title="Everything: the letters first, then the goods and the requests with the time left. Letters: only the staff’s post and the hit lists’ requests. Packages: only the goods in and the parcels out. Drive the van: only your own delivery van, and one clerk at most."
+        onChange={(e) => run((s) => setClerkTask(s, clerk.id, (e.target.value || null) as ClerkTask | null))}
+      >
+        {(Object.keys(CLERK_TASKS) as ('' | ClerkTask)[]).map((id) => (
+          <option key={id} value={id} disabled={id === 'driver' && !game.deliveryVan}>
+            {CLERK_TASKS[id]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function EmployeeRow({ game, employee, context }: { game: GameState; employee: Employee; context: ThoughtContext }) {
   const run = useGameStore((s) => s.run);
   const thought = thoughtsOf(game, employee, context)[0];
@@ -948,6 +975,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         )
       )}
       {employee.role === 'host' && !employee.contract?.held && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupSelect game={game} host={employee} />}
+      {employee.role === 'clerk' && <ClerkTaskSelect game={game} clerk={employee} />}
       {employee.role === 'host' && employee.courtedOn != null && employee.courtedOn + POACH.restDays > game.day && (
         <p className="muted">Rivals leave them alone until {formatDate(employee.courtedOn + POACH.restDays).slice(4)}.</p>
       )}
@@ -1115,7 +1143,7 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
     case 'cook':
       return employeesWithDesk(game).has(employee.id) ? <Tag>Cooks for the canteen</Tag> : null;
     case 'clerk':
-      return employeesWithDesk(game).has(employee.id) ? <Tag>Sorts the post</Tag> : null;
+      return employeesWithDesk(game).has(employee.id) ? <Tag>{CLERK_TAGS[employee.clerkTask ?? '']}</Tag> : null;
     case 'guard':
       return employeesWithDesk(game).has(employee.id) ? <Tag>Keeps the fans away</Tag> : null;
     case 'talentManager': {

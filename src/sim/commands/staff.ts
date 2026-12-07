@@ -20,7 +20,7 @@ import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
 import { DEPARTMENT_NAMES, brandLimit, heldBlocker, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
-import { addHeadline, addMessage, newId, type Automation, type Employee, type FlexFocus, type GameState, type Id, type Meeting, type Role, type SalesJob, type TeamId } from '../state';
+import { addHeadline, addMessage, newId, type Automation, type ClerkTask, type Employee, type FlexFocus, type GameState, type Id, type Meeting, type Role, type SalesJob, type TeamId } from '../state';
 import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, meetingRooms, payStrikeBonus } from '../morale';
 import { TEAMS } from '../teams';
 import { type ActionResult, act, fail, formatEuro } from './core';
@@ -99,6 +99,16 @@ export function setSalesJob(state: GameState, employeeId: Id, job: SalesJob): Ac
     employee.salesJob = job;
     if (job === 'brands') employee.brands ??= [];
     else delete employee.brands;
+  });
+}
+
+/** Sets what a post room clerk works on (0.25.0, #611): the van, the letters, the packages, or null for everything. One driver at most: a second one takes over, and the first goes back to everything. */
+export function setClerkTask(state: GameState, employeeId: Id, task: ClerkTask | null): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee || employee.role !== 'clerk') return fail('Only a post room clerk has a task to set.');
+    if (task === 'driver') for (const other of draft.employees) if (other.id !== employee.id && other.role === 'clerk' && other.clerkTask === 'driver') other.clerkTask = null;
+    employee.clerkTask = task;
   });
 }
 

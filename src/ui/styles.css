@@ -3534,6 +3534,21 @@ button.place-number {
   max-width: 100%;
 }
 
+/* The trips of the delivery van (#611): rows of an hour picker and a button, wrapping on a small screen. */
+.trip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.trip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
 .segmented {
   display: flex;
   flex-wrap: wrap;

@@ -39,6 +39,22 @@ describe('the delivery van in the town (0.24.0, #523)', () => {
     expect(new Set(trips.map((t) => t.key)).size).toBe(2);
   });
 
+  it('your own van comes at the hours you set when a clerk drives it (#611)', () => {
+    const s = withShop();
+    s.deliveryVan = { boughtOn: 0, price: 20_000, runs: [8, 10, 16] };
+    // No driver: the courier.
+    expect(deliveryTripsOf(s, 0).map((t) => t.in)).toEqual([DELIVERY.morning, DELIVERY.afternoon]);
+    const clerk = { ...structuredClone(s.employees[0]!), id: 'driver', role: 'clerk' as const, clerkTask: 'driver' as const };
+    s.employees.push(clerk);
+    s.rooms.push({
+      roomId: 'post', name: 'Post room', floor: 1, x: 30, y: 0, w: 4, h: 4, door: { x: 31.5, z: 0 }, type: 'postRoom', cleanliness: 100, issue: null,
+      furniture: [piece('case', 'sortingCase', 0, 0)],
+    } as never);
+    const hours = deliveryTripsOf(s, 0).map((t) => t.in);
+    expect(hours.length).toBeGreaterThan(0);
+    for (const h of hours) expect([8, 10, 16]).toContain(h);
+  });
+
   it('does not come without a gift shop that works, or without items', () => {
     const s = withShop();
     expect(deliveryTripsOf({ ...s, merch: { ...s.merch, items: [] } }, 0)).toEqual([]);

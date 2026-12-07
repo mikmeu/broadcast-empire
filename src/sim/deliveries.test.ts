@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DELIVERY, MERCH, REQUESTS } from '../config/balance';
+import { DELIVERY, DELIVERY_VAN, MERCH, REQUESTS } from '../config/balance';
+import { buyDeliveryVan, sellDeliveryVan, setClerkTask, setDeliveryRuns } from './actions';
+import { clerkTime, postSorted } from './upkeep';
 import { dayCalls, letterRoom } from './calls';
 import type { FurnitureType } from '../config/office';
 import { buyBoxes, deleteItem, deleteShow } from './actions';
 import { toDay } from './calendar';
-import { afternoonVan, deliveriesStuck, deliveryProblem, incomingUnits, morningVan, pileLeft, pileUnits, sortCapacity, sortGoods, staffFor, unsortedUnits, vanUnits } from './deliveries';
+import { afternoonVan, deliveriesStuck, deliveryProblem, incomingUnits, morningVan, pileLeft, pileUnits, sortBlocker, sortCapacity, sortGoods, staffFor, unsortedUnits, vanUnits } from './deliveries';
 import { merchandiseStuck, roomLeft, sellMerchandise } from './merchandise';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
@@ -203,7 +205,8 @@ describe('deliveries: orders out (#523)', () => {
     const before = s.money;
     afternoonVan(s, second);
     expect(second.deliveries!.sent).toBeCloseTo(parcel.units);
-    expect(s.money - before).toBeCloseTo(parcel.money);
+    // The courier charges for the trip (#611).
+    expect(s.money - before).toBeCloseTo(parcel.money - DELIVERY_VAN.courierRun);
     expect(second.merchandise).toBeCloseTo(parcel.money);
     expect(s.ledger.merchandise).toBeCloseTo(parcel.money);
     expect(s.merch.deliveries.parcels).toEqual([]);
@@ -301,5 +304,119 @@ describe('deliveries: the hint for staff (#523)', () => {
     expect(hint.packersHave).toBe(1);
     expect(staffFor(s, employeesWithDesk(s), 6_000).clerks).toBeGreaterThan(hint.clerks);
     expect(staffFor(s, employeesWithDesk(s), 0).packers).toBe(0);
+  });
+});
+
+describe('deliveries: clerk tasks and your own van (#611)', () => {
+  const task = (s: GameState, id: string, t: 'driver' | 'letters' | 'packages' | null) => {
+    const r = setClerkTask(s, id, t);
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  };
+  const withVan = (s: GameState, runs: number[]) => ({ ...s, deliveryVan: { boughtOn: s.day, price: DELIVERY_VAN.price, runs } });
+
+  it('a game where every clerk is on everything sorts as before: what the staff’s letters leave over', () => {
+    const s = game(3);
+    const desked = employeesWithDesk(s);
+    expect(sortCapacity(s, desked)).toBeCloseTo(Math.max(0, postSorted(s, desked) - s.employees.length) * DELIVERY.unitsPerPerson);
+  });
+
+  it('a clerk on letters never sorts goods; one on packages sorts only goods', () => {
+    const every = game(3);
+    const all = sortCapacity(every, employeesWithDesk(every));
+    const letters = task(every, 'clerk0', 'letters');
+    expect(sortCapacity(letters, employeesWithDesk(letters))).toBeLessThan(all);
+    const packages = task(every, 'clerk0', 'packages');
+    const time = clerkTime(packages, employeesWithDesk(packages));
+    expect(time.packages).toBeGreaterThan(0);
+    expect(sortCapacity(packages, employeesWithDesk(packages))).toBeGreaterThanOrEqual(time.packages * DELIVERY.unitsPerPerson);
+    // Only clerks on packages: no letters are sorted, so the post is not done, but the goods are.
+    let lone = every;
+    for (const id of ['clerk0', 'clerk1', 'clerk2']) lone = task(lone, id, 'packages');
+    expect(postSorted(lone, employeesWithDesk(lone))).toBe(0);
+    expect(sortCapacity(lone, employeesWithDesk(lone))).toBeGreaterThan(0);
+    // Only letters: nothing for the goods, and the blocker says why.
+    let none = every;
+    for (const id of ['clerk0', 'clerk1', 'clerk2']) none = task(none, id, 'letters');
+    expect(sortCapacity(none, employeesWithDesk(none))).toBe(0);
+    expect(sortBlocker(none, employeesWithDesk(none))).toMatch(/packages or everything/);
+  });
+
+  it('the driver sorts nothing and counts for no post; one driver at most', () => {
+    const s = task(game(3), 'clerk0', 'driver');
+    const plain = game(3);
+    expect(clerkTime(s, employeesWithDesk(s)).everything).toBeLessThan(clerkTime(plain, employeesWithDesk(plain)).everything);
+    const second = task(s, 'clerk1', 'driver');
+    expect(second.employees.filter((e) => e.clerkTask === 'driver').map((e) => e.id)).toEqual(['clerk1']);
+    expect(second.employees.find((e) => e.id === 'clerk0')!.clerkTask).toBeNull();
+    expect(setClerkTask(s, 'packer', 'letters').ok).toBe(false);
+  });
+
+  it('buys, sells and sets the trips of the van within its limits', () => {
+    const s = game(3);
+    const r = buyDeliveryVan(s);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.deliveryVan!.runs).toEqual([...DELIVERY_VAN.defaultRuns]);
+    expect(r.state.money).toBe(s.money - DELIVERY_VAN.price);
+    expect(buyDeliveryVan(r.state).ok).toBe(false);
+    expect(setDeliveryRuns(r.state, [8, 11, 15, 18]).ok).toBe(false);
+    expect(setDeliveryRuns(r.state, [7]).ok).toBe(false);
+    expect(setDeliveryRuns(r.state, [9, 9]).ok).toBe(false);
+    expect(setDeliveryRuns(r.state, []).ok).toBe(false);
+    const set = setDeliveryRuns(r.state, [15, 8, 10]);
+    if (!set.ok) throw new Error(set.error);
+    expect(set.state.deliveryVan!.runs).toEqual([8, 10, 15]);
+    const driven = task(set.state, 'clerk0', 'driver');
+    const sold = sellDeliveryVan(driven);
+    if (!sold.ok) throw new Error(sold.error);
+    expect(sold.state.deliveryVan).toBeNull();
+    expect(sold.state.employees.find((e) => e.id === 'clerk0')!.clerkTask).toBeNull();
+    expect(sold.state.money).toBeGreaterThan(driven.money);
+    expect(buyDeliveryVan({ ...s, unlocked: [] }).ok).toBe(false);
+  });
+
+  it('your van makes each trip before noon bring a load, paid per trip; the courier comes with no driver', () => {
+    const s = task(withVan(game(3), [8, 10, 14]), 'clerk0', 'driver');
+    s.merch.deliveries.ordered = [{ item: 'toy', units: 50 * MERCH.box, paid: 50 * 200, day: s.day }];
+    s.day += 1;
+    const result = dayOf(s);
+    const money = s.money;
+    morningVan(s, result, employeesWithDesk(s));
+    expect(unsortedUnits(s)).toBe(2 * vanUnits());
+    expect(s.money).toBe(money - 2 * DELIVERY_VAN.run);
+    expect(s.merch.deliveries.unsorted.every((l) => !l.pm)).toBe(true);
+    afternoonVan(s, result, employeesWithDesk(s));
+    expect(s.merch.deliveries.unsorted.some((l) => l.pm)).toBe(true);
+    expect(result.deliveries!.trips).toBe(3);
+    expect(result.deliveries!.tripCost).toBe(3 * DELIVERY_VAN.run);
+    // No driver: the courier brings one load before noon, and charges.
+    const c = withVan(game(3), [8, 10, 14]);
+    c.merch.deliveries.ordered = [{ item: 'toy', units: 50 * MERCH.box, paid: 50 * 200, day: c.day }];
+    c.day += 1;
+    const after = c.money;
+    morningVan(c, dayOf(c), employeesWithDesk(c));
+    expect(unsortedUnits(c)).toBe(vanUnits());
+    expect(c.money).toBe(after - DELIVERY_VAN.courierRun);
+  });
+
+  it('a trip before noon is sorted the same day, and a trip from noon on sends the parcels', () => {
+    const s = task(withVan(game(3), [9, 13]), 'clerk0', 'driver');
+    s.merch.deliveries.ordered = [{ item: 'toy', units: 2 * MERCH.box, paid: 400, day: s.day }];
+    s.merch.deliveries.parcels = [{ item: 'toy', name: 'Toy', units: 10, money: 100, sorted: true }];
+    s.day += 1;
+    const desked = employeesWithDesk(s);
+    const result = dayOf(s);
+    morningVan(s, result, desked);
+    sortGoods(s, result, desked);
+    expect(toy(s).units).toBeGreaterThan(0);
+    const money = s.money;
+    afternoonVan(s, result, desked);
+    expect(result.deliveries!.sent).toBe(10);
+    expect(s.money).toBe(money + 100 - DELIVERY_VAN.run);
+    // A van that makes no trip from noon on leaves the parcels in the post room.
+    const early = task(withVan(game(3), [9]), 'clerk0', 'driver');
+    early.merch.deliveries.parcels = [{ item: 'toy', name: 'Toy', units: 10, money: 100, sorted: true }];
+    afternoonVan(early, dayOf(early), employeesWithDesk(early));
+    expect(early.merch.deliveries.parcels).toHaveLength(1);
   });
 });

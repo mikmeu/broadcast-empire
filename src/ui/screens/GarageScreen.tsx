@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Empty, Panel } from '../components';
+import { DeliveryVanScreen } from './DeliveryVanScreen';
 import { VansScreen } from './VansScreen';
 
-/** The tabs of the Garage. The delivery van is a place kept for a later version: nothing is bought there yet. */
+/** The tabs of the Garage: the news vans, and your own delivery van (0.25.0, #611). */
 const TABS = {
   vans: { label: 'News vans' },
   delivery: { label: 'Delivery van' },
@@ -21,13 +21,7 @@ export function GarageScreen() {
           </button>
         ))}
       </div>
-      {tab === 'vans' ? (
-        <VansScreen />
-      ) : (
-        <Panel title="Delivery van">
-          <Empty>Nothing here yet. The delivery van comes in a later version.</Empty>
-        </Panel>
-      )}
+      {tab === 'vans' ? <VansScreen /> : <DeliveryVanScreen />}
     </>
   );
 }
