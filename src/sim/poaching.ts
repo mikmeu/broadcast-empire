@@ -1,7 +1,8 @@
 // Host poaching (prompt.md section 10): rivals now and then make one of the
 // player's famous hosts an offer, and the player can sign a rival's host.
 
-import { HOST_CONTRACTS, MORALE, POACH, PRESTIGE } from '../config/balance';
+import { DEMANDS, HOST_CONTRACTS, MORALE, POACH, PRESTIGE } from '../config/balance';
+import { unmetDemands } from './demands';
 import { breakFine, fineFor, newContract } from './hostContracts';
 import { getGenre, hasHost, type GenreId } from '../config/genres';
 import { formatDate } from './calendar';
@@ -18,6 +19,17 @@ import { addHeadline, addMessage, newId, type Employee, type GameState, type Id,
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 const round50 = (n: number) => Math.round(n / 50) * 50;
+
+/** One draw picks among `items` by weight (0.25.0, #671). With equal weights it picks the very item `rng.pick` would: the same draw, the same index. */
+export function pickWeighted<T>(rng: Rng, items: readonly T[], weight: (item: T) => number): T {
+  const total = items.reduce((sum, item) => sum + weight(item), 0);
+  let r = rng.next() * total;
+  for (const item of items) {
+    r -= weight(item);
+    if (r < 0) return item;
+  }
+  return items[items.length - 1]!;
+}
 
 /** The medium a host works in (hosts specialize in genres of one medium). */
 const hostMedium = (specialties: readonly GenreId[]) => (specialties[0] ? getGenre(specialties[0]).medium : 'radio');
@@ -91,7 +103,7 @@ export function rivalPoachAttempt(draft: GameState, rng: Rng): void {
     return;
   }
   if (roll >= POACH.monthlyChance * cut) return;
-  const host = rng.pick(targets);
+  const host = pickWeighted(rng, targets, (e) => 1 + unmetDemands(draft, e));
   const rivals = draft.rivals.filter((r) => r.channels.some((c) => c.medium === hostMedium(host.specialties)));
   if (rivals.length === 0) return;
   const rival = rng.pick(rivals);
@@ -133,10 +145,13 @@ export function rivalManagerOffer(draft: GameState): void {
   const rng = lifeRng(draft, 'managers', 'poach');
   const roll = rng.next();
   const cut = 1 - PRESTIGE.poachCut * prestigePull(draft);
-  if (draft.poachOffers.length > 0 || roll >= POACH.monthlyChance * cut || draft.rivals.length === 0) return;
+  if (draft.poachOffers.length > 0 || draft.rivals.length === 0) return;
   const targets = draft.employees.filter((e) => isPoachableManager(e) && e.skill > POACH.managerSkill && !e.leaving && (e.courtedOn == null || e.courtedOn + POACH.restDays <= draft.day));
   if (targets.length === 0) return;
-  const manager = rng.pick(targets);
+  // Every demand not met makes the offer likelier (0.25.0, #671): by the manager who wants most.
+  const wanting = Math.max(...targets.map((e) => unmetDemands(draft, e)));
+  if (roll >= POACH.monthlyChance * cut * (1 + DEMANDS.poachPerUnmet * wanting)) return;
+  const manager = pickWeighted(rng, targets, (e) => 1 + unmetDemands(draft, e));
   const rival = rng.pick(draft.rivals);
   const premium = POACH.premium.min + rng.next() * (POACH.premium.max - POACH.premium.min);
   const salary = round50(salaryFor(manager.role, manager.skill, manager.fame, draft) * premium);

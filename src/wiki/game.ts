@@ -157,6 +157,7 @@ import {
   LEGAL,
   GRADES,
   BOREDOM,
+  DEMANDS,
   BOREOUT,
   LIFE,
   RECRUITING,
@@ -1276,6 +1277,13 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'What they want',
+        body: [
+          `A channel manager or head of a department with a skill above ${DEMANDS.office.above} wants a management office of ${DEMANDS.office.tiles} tiles or more, with pieces in it worth ${euro(DEMANDS.office.worth)} at the shop price: an aquarium, a dresser or a painting, not counting their desk. Above ${DEMANDS.floor.above} the office must also be on the highest floor you have rented.`,
+          `The Staff window lists what each wants and ticks what they have. Every demand not met costs them ${DEMANDS.moralePerUnmet} morale, and makes a rival’s offer ${percent(DEMANDS.poachPerUnmet)} more likely each (the one who wants most counts, and the others are likelier to be picked). A manager with no office of their own has every demand unmet. Renting a higher floor puts the floor demand out of reach until their office moves up.`,
+        ],
+      },
+      {
         heading: 'The management office',
         body: [
           `Managers do not work at a workstation. Every manager, of a channel or of a department, needs a **${lower(FURNITURE.managerDesk.name)}** in a **management office** of their own: one desk to a room (since 0.16.0), which you build and set up like any other ([[office]]). A desk costs ${euro(FURNITURE.managerDesk.cost)} and does not wear out; a small room is enough, as rent goes by the tile.`,
@@ -1363,6 +1371,7 @@ export const GAME_ARTICLES = {
                 ['Lighting or heating out of order', `−${MORALE.issuePenalty}`],
                 ['A host who is unsafe to work with (hosts and production team; half while coached)', `−${PSYCHOLOGY.moralePenalty}`],
                 ['The same work for years (boredom)', `up to −${BOREDOM.max}; a new TV screen, flat screen or radio in the canteen takes ${percent(BOREDOM.relief)} off for ${BOREDOM.reliefDays} days`],
+                ['A manager’s demand not met ([[managers]])', `−${DEMANDS.moralePerUnmet} for each`],
               ],
             },
           },

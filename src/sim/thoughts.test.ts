@@ -1,7 +1,7 @@
 // What staff say (0.20.0, #154).
 
 import { describe, expect, it } from 'vitest';
-import { BARE, MORALE, THOUGHTS } from '../config/balance';
+import { BARE, DEMANDS, MORALE, THOUGHTS } from '../config/balance';
 import { roomOfKind } from './fixtures';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
@@ -155,5 +155,30 @@ describe('the parts of morale', () => {
     expect(text).toContain(`${MORALE.neutral} base`);
     expect(text).toContain(`−${MORALE.dirtPenalty} dirt`);
     expect(text).not.toContain('canteen');
+  });
+});
+
+describe('demands not met (#671)', () => {
+  it('cost morale for each, are named in the breakdown, and make the manager say so', () => {
+    const s = station();
+    const manager = add(s, 'channelManager');
+    const desked = employeesWithDesk(s);
+    manager.skill = 70;
+    const calm = moraleTarget(s, manager, desked);
+    expect(moraleParts(s, manager, desked).demands).toBe(0);
+    manager.skill = 90;
+    const parts = moraleParts(s, manager, desked);
+    expect(parts.demands).toBe(3 * DEMANDS.moralePerUnmet);
+    expect(moraleTarget(s, manager, desked)).toBeCloseTo(calm - 3 * DEMANDS.moralePerUnmet);
+    expect(describeMorale(parts)).toContain(`−${3 * DEMANDS.moralePerUnmet} unmet demands`);
+    expect(kinds(s, manager)).toContain('demands');
+    expect(thoughtsOf(s, manager).find((t) => t.kind === 'demands')!.tone).toBe('bad');
+    expect(thoughtTally(s).some((t) => t.kind === 'demands')).toBe(true);
+  });
+
+  it('leave everyone else alone', () => {
+    const s = station();
+    const desked = employeesWithDesk(s);
+    for (const e of s.employees.filter((x) => x.role !== 'channelManager')) expect(moraleParts(s, e, desked).demands).toBe(0);
   });
 });

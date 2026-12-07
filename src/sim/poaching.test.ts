@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { HOST_CONTRACTS, LEGAL, POACH, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
-import { agreeRivalHost, declinePoachOffer, hire, matchPoachOffer, poachHost, takeOverRival, type ActionResult } from './actions';
+import { assignDesk, agreeRivalHost, declinePoachOffer, hire, matchPoachOffer, poachHost, takeOverRival, type ActionResult } from './actions';
 import { refreshRivalShows } from './rivals';
 import { sensibleBot } from './bots';
 import { toDay } from './calendar';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { DUE } from './guide';
-import { hostGivesNotice, hostLeaves, poachCooldown, poachTargets, resolvePoachOffers, resolvePoolOffers, rivalContractEnds, rivalHostSkill, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
+import { unmetDemands } from './demands';
+import { ownDesk, workplacesIn } from './office';
+import { pickWeighted, hostGivesNotice, hostLeaves, poachCooldown, poachTargets, resolvePoachOffers, resolvePoolOffers, rivalContractEnds, rivalHostSkill, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import type { GameState } from './state';
 import { advance, tick } from './tick';
 import { withoutContracts, withoutRecordRooms } from './fixtures';
@@ -418,7 +420,8 @@ describe('rivals poach on purpose (#413)', () => {
     rivalPoachAttempt(s, rng);
     expect(s.poachOffers).toHaveLength(1);
     expect(s.poachOffers[0]!.fee).toBeUndefined();
-    expect(draws()).toBe(2);
+    // The roll, the host pick (one `next`, as `rng.pick` makes in a real stream; this fake's `pick` draws nothing) and the premium.
+    expect(draws()).toBe(3);
   });
 });
 
@@ -621,6 +624,58 @@ describe('rivals poach managers (#511)', () => {
     until(a);
     expect(a.rngState).toBe(before);
     expect(until(managed(90)).poachOffers).toEqual(a.poachOffers);
+  });
+
+  describe('demands not met (#671)', () => {
+    /** Offers made in `days` days of rolls, each cleared at once. The manager has a desk and an office that meets every demand, or none. */
+    function offersIn(met: boolean, days = 3_000): number {
+      let s = managed(90);
+      if (met) {
+        const manager = s.employees.find((e) => e.role === 'channelManager')!;
+        s = ok(assignDesk(s, manager.id, s.rooms.filter((r) => r.type === 'managementOffice').flatMap(workplacesIn)[0]!.id));
+        const room = ownDesk(s, s.employees.find((e) => e.id === manager.id)!)!.room;
+        room.parts = undefined;
+        room.w = 6;
+        room.h = 4;
+        s.floorsUnlocked = room.floor;
+        room.furniture.push({ id: 'art', type: 'oilPainting', x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: s.day });
+        expect(unmetDemands(s, s.employees.find((e) => e.id === manager.id)!)).toBe(0);
+      }
+      let offers = 0;
+      for (let i = 0; i < days; i++) {
+        s.day += 1;
+        rivalManagerOffer(s);
+        offers += s.poachOffers.length;
+        s.poachOffers = [];
+      }
+      return offers;
+    }
+
+    it('make an offer likelier', () => {
+      const met = offersIn(true);
+      const unmet = offersIn(false);
+      expect(met).toBeGreaterThan(0);
+      expect(unmet).toBeGreaterThan(met * 1.5);
+    });
+
+    it('pick the very same index as rng.pick when every weight is equal, so the game’s main stream does not move', () => {
+      const items = ['a', 'b', 'c', 'd', 'e'];
+      for (let seed = 1; seed <= 200; seed++) {
+        expect(pickWeighted(new Rng(seed), items, () => 1)).toBe(new Rng(seed).pick(items));
+      }
+      const a = new Rng(7);
+      const b = new Rng(7);
+      pickWeighted(a, items, () => 1);
+      b.pick(items);
+      expect(a.next()).toBe(b.next());
+    });
+
+    it('weigh a pick toward whoever has more unmet', () => {
+      const items = ['wants', 'content'];
+      let wants = 0;
+      for (let seed = 1; seed <= 400; seed++) if (pickWeighted(new Rng(seed), items, (i) => (i === 'wants' ? 4 : 1)) === 'wants') wants++;
+      expect(wants).toBeGreaterThan(260);
+    });
   });
 
   it('a manager whose offer you let go works out the notice, then leaves: the channel is off the air, the rival gains no show', () => {
