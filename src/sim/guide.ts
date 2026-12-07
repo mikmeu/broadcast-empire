@@ -13,7 +13,7 @@ import { transmitterBlocker, transmitterPrice } from './transmitters';
 import { unsafeHost } from './conduct';
 import { contractsToRenew } from './hostContracts';
 import { hasRushNews, helicopterBlocker } from './helicopter';
-import { ACTIVE_REGIONS, MAX_PLAYER_CHANNELS, NEWS_VAN, RECORDS, RIVALRY, WEATHER } from '../config/balance';
+import { ACTIVE_REGIONS, MAX_PLAYER_CHANNELS, NEWS_VAN, PARTY, RECORDS, RIVALRY, WEATHER } from '../config/balance';
 import { HINTS, OFFER, STEPS, TV_STEPS, WELCOME, type Line } from '../config/guide';
 import { SLOTS } from '../config/world';
 import { AD_LAW_NEWS_DAY } from './adMinutes';
@@ -29,7 +29,8 @@ import { channelOffAirReason, channelRegions, isMusicStation, talksOnly } from '
 import { eventHosts, firstEventDay, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
 import { titleSupply, TITLES_LOW_DAYS } from './insight';
 import { canSupply, CAN_LOW_DAYS } from './recording';
-import { canteenCoverage, guardCapacity, targets } from './upkeep';
+import { partyHeldThisYear, partyRooms } from './party';
+import { averageMorale, canteenCoverage, guardCapacity, targets } from './upkeep';
 import { PLAYER, type GameState, type Role } from './state';
 import { ANTENNA_CABLE_PROBLEM, SERVER_PROBLEM, cablePlan, cablesToDraw, headquartersMissing, isDrawn, licensedChannels, masterControlProblem, masterControlRoom, studioConnected } from './control';
 import { serversRequired, unservedPcs } from './servers';
@@ -232,6 +233,8 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   maintenance: (s) => count(s, 'maintenance') === 0 && s.rooms.some((r) => r.issue),
   canteen: (s) => s.employees.length >= 10 && !s.rooms.some((r) => r.type === 'canteen') && s.money >= CUSHION * 2,
   cook: (s) => s.employees.length >= 15 && count(s, 'cook') === 0 && canteenCoverage(s) > 0 && s.money >= CUSHION * 2,
+  // A tired staff, a room for a party and none thrown this year (0.25.0, #615).
+  party: (s) => s.employees.length > 0 && averageMorale(s) < PARTY.hintBelow && !partyHeldThisYear(s) && partyRooms(s).length > 0,
   strike: (s) => Object.values(s.unrest).some((unrest) => unrest?.warnedOn != null || unrest?.strikeUntil != null),
   research: (s) => count(s, 'researcher') === 0 && s.monthlyReports.length >= 4 && s.money >= CUSHION * 2,
   television: (s) => {

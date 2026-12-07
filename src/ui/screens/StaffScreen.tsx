@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
-import { AUTOMATION, AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
+import { AUTOMATION, AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, PARTY, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation, setClerkTask } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation, setClerkTask, throwParty } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
@@ -19,6 +19,7 @@ import { SUPPORT_ROLES, employeesWithDesk, needsDesk, ownDesk, roomName } from '
 import { channelMeetingBlocker, channelPlan, meetingBlocker, meetingRooms, meetingSeats, teamPlan, type MeetingPlan, strikeBonus, strikeDay, teamMorale } from '../../sim/morale';
 import { TEAMS, TEAM_IDS, channelMembers, departmentMembers, isAway, isStriking, liftOf, notWorking, onStrike, teamMembers, teamOf } from '../../sim/teams';
 import { moraleParts, sharedMorale, technicianTitle } from '../../sim/upkeep';
+import { partyBlocker, partyLift, partyPlaces, partyRooms, planParty } from '../../sim/party';
 import { TALLY_NAMES, describeMorale, thoughtContext, thoughtTally, thoughtsOf, type Thought, type ThoughtContext } from '../../sim/thoughts';
 import { FURNITURE } from '../../config/office';
 import { packingBlocker } from '../../sim/merchandise';
@@ -441,6 +442,7 @@ function Teams({ game }: { game: GameState }) {
     shared.canteen > 0 && `the canteen +${Math.round(shared.canteen)}`,
     shared.meals > 0 && `hot meals +${Math.round(shared.meals)}`,
     shared.post > 0 && `the post +${Math.round(shared.post)}`,
+    partyLift(game) > 0 && `the party +${Math.round(partyLift(game))}`,
   ].filter(Boolean);
   return (
     <Panel title="Teams" help="morale">
@@ -522,6 +524,7 @@ function Teams({ game }: { game: GameState }) {
           );
         })}
       </ul>
+      <OfficeParty game={game} />
       <p className="muted small">
         Morale lifted for everyone: {parts.length > 0 ? parts.join(', ') : 'nothing yet (a canteen, a cook and a post room each add to it)'}. A team whose morale stays under {STRIKES.below} for {STRIKES.warnAfter} days threatens to strike.
       </p>
@@ -531,6 +534,40 @@ function Teams({ game }: { game: GameState }) {
         </p>
       )}
     </Panel>
+  );
+}
+
+/** The yearly office party (#615): the room it is held in, what it costs and lifts, and the button. You plan it yourself; it does not come by itself. */
+function OfficeParty({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const rooms = partyRooms(game);
+  const [chosen, setChosen] = useState<Id | ''>('');
+  const roomId = rooms.some((r) => r.roomId === chosen) ? chosen : rooms[0]?.roomId;
+  const plan = planParty(game, roomId);
+  const blocked = partyBlocker(game, roomId);
+  const last = game.officeParty;
+  return (
+    <div className="team-meeting">
+      <strong>Office party</strong>
+      {rooms.length > 0 && (
+        <label className="small" title="A canteen or an event hall. The hall has a stage and music: it lifts more and costs more">
+          Room{' '}
+          <select value={roomId ?? ''} onChange={(e) => setChosen(e.target.value)}>
+            {rooms.map((r) => (
+              <option key={r.roomId} value={r.roomId}>
+                {r.name} ({r.type === 'eventHall' ? 'event hall' : 'canteen'}, {partyPlaces(game, r)} places)
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button disabled={blocked !== null} title={blocked ?? ''} onClick={() => roomId && run((s) => throwParty(s, roomId))}>
+        Throw the party
+      </button>
+      {plan && <span className="muted small">{formatMoney(plan.cost)} · +{plan.lift} morale for {PARTY.lasts} days, less boredom for {PARTY.boredDays} · room for {Math.min(plan.places, game.employees.length)} of {game.employees.length}</span>}
+      {blocked && <span className="muted small">{blocked}</span>}
+      {last && <Tag tone={partyLift(game) > 0 ? 'good' : undefined}>Held on {formatDate(last.on)}{partyLift(game) > 0 ? `, +${last.lift} morale until ${formatDate(last.on + PARTY.lasts)}` : ''}</Tag>}
+    </div>
   );
 }
 

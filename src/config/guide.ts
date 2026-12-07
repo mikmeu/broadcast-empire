@@ -572,6 +572,15 @@ export const HINTS: readonly Line[] = [
     to: 'staff',
   },
   {
+    id: 'party',
+    wiki: 'morale',
+    speaker: 'penny',
+    when: 'The first time the staff’s morale is low, no party has been thrown this calendar year, and a canteen or an event hall could hold one (0.25.0, #615).',
+    title: 'Throw a party',
+    say: 'Your people look worn out. Once a year you can throw an office party, in the canteen or the event hall. It costs a fair bit for each person, and morale lifts for weeks and boredom eases for months. The hall has a stage and music, so it costs more and lifts more. You plan it yourself on the Staff screen.',
+    to: 'staff',
+  },
+  {
     id: 'research',
     wiki: 'research',
     speaker: 'penny',

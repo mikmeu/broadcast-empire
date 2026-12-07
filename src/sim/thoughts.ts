@@ -37,6 +37,7 @@ export type ThoughtKind =
   | 'course'
   | 'talent'
   | 'meeting'
+  | 'party'
   | 'canteen'
   | 'meals'
   | 'post'
@@ -75,7 +76,7 @@ const pick = (employee: Employee, kind: ThoughtKind, options: string[]) => optio
 const ORDER: Record<ThoughtKind, number> = {
   noDesk: 0, brokenDesk: 0, noShow: 1, noChannel: 1, dirt: 2, fault: 3, bare: 3, apart: 3, ambition: 3, bored: 3, fans: 4, strings: 4, unsafe: 4, strike: 5, quitting: 5,
   offer: 10, raise: 11, leaving: 12, course: 20, talent: 21, held: 22,
-  meeting: 30, canteen: 31, meals: 32, post: 33, comfort: 34, mood: 40,
+  meeting: 30, party: 30, canteen: 31, meals: 32, post: 33, comfort: 34, mood: 40,
 };
 
 /** Up to `THOUGHTS.max` thoughts of someone, the most important first. */
@@ -158,6 +159,7 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
   }
   if (parts.fans >= min) say('fans', 'bad', 'Fans keep waiting for me at the door.', 'I am afraid of the fans. Where is a guard?');
   if (parts.meeting >= min) say('meeting', 'good', 'That meeting did us good.', 'It helped to be heard in the meeting.');
+  if (parts.party >= min) say('party', 'good', 'That was a good party.', 'I still cannot believe the boss danced.');
   if (parts.canteen + parts.canteenComfort >= min) say('canteen', 'good', 'A real canteen at last.', 'The canteen is the best part of my day.');
   if (parts.meals >= min) say('meals', 'good', 'Hot meals at lunch. I could get used to this.', 'The cooks are looking after us.');
   if (parts.post >= min) say('post', 'good', 'My letters arrive on time now.', 'The post room does a good job.');
@@ -180,6 +182,7 @@ export function describeMorale(parts: MoraleParts): string {
     part(parts.meals, 'hot meals'),
     part(parts.post, 'post'),
     part(parts.meeting, 'meeting'),
+    part(parts.party, 'office party'),
     part(parts.comfort, 'comfort'),
     part(parts.canteenComfort, 'canteen comfort'),
     part(-parts.dirt, 'dirt'),

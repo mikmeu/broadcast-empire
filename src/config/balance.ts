@@ -1357,6 +1357,24 @@ export const ROBBERY = { perBlock: 0.002, insured: 0.5 };
 export const MEETINGS = { morale: 8, lasts: 30, every: 30, workOnTheDay: 0.5, from: 14, to: 16, standing: 4, standingWork: 0.25 };
 
 /**
+ * The yearly office party (0.25.0, #615): once a calendar year you can throw one, in a canteen or in your own event hall. It costs
+ * `perGuest` for each person on the staff and lifts everyone's morale by `morale` for `lasts` days (less when the room is too small for
+ * the whole staff), and `boredRelief` of boredom is taken off for `boredDays`. The hall has music on its stage: it lifts more and costs
+ * more. The office shows the party from `from` to `to` on its day.
+ */
+export const PARTY = {
+  canteen: { morale: 10, perGuest: 100 },
+  hall: { morale: 14, perGuest: 175 },
+  lasts: 45,
+  boredRelief: 0.5,
+  boredDays: 90,
+  from: 16,
+  to: 18,
+  /** Penny's hint: the staff's average morale is under this and no party was held this year. */
+  hintBelow: 55,
+};
+
+/**
  * Strikes (0.15.0). A team whose average morale stays under `below` for
  * `warnAfter` days threatens to strike; if it is still under `below`
  * `strikeAfter` days later, it walks out for `days` days. Morale back at

@@ -1,7 +1,8 @@
 // Where everyone is in the 3D office. Pure: it only reads the game state and
 // the asset registry, so the view just draws what this returns.
 
-import { BRAINSTORM, EVENT_NEEDS, LIVE_ROOM, MEETINGS, MERCH, PSYCHOLOGY, isRecorded } from '../config/balance';
+import { BRAINSTORM, EVENT_NEEDS, LIVE_ROOM, MEETINGS, MERCH, PARTY, PSYCHOLOGY, isRecorded } from '../config/balance';
+import { partySession } from '../sim/party';
 import { isLiveShow, livePairs } from '../sim/liveRoom';
 import { visitsToday } from '../sim/conduct';
 import { onTill } from '../sim/staff';
@@ -523,6 +524,14 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
     return room && spot ? { ...spot, roomId: room.roomId, floor: room.floor, status: 'meeting', meeting: `a talk with ${visit.psychologist.name}` } : null;
   };
 
+  /** The office party (#615): everyone at work who is not on the air stands about the room it is held in, from PARTY.from to PARTY.to. */
+  const party = routine && hour >= PARTY.from && hour < PARTY.to ? partySession(state) : null;
+  const partyTiles = party && new RoomTiles(state, party.room);
+  const toParty = (): Place | null => {
+    const tile = partyTiles?.take();
+    return party && tile ? { ...tile, roomId: party.room.roomId, floor: party.room.floor, status: 'meeting', meeting: 'the office party' } : null;
+  };
+
   /** Where an employee is, before anyone leaves for a moment. */
   const placeOf =(e: Employee): Place => {
     if (needsDesk(e.role)) {
@@ -594,7 +603,8 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
     if (notWorking(state, e)) continue;
     const shift = routine ? shiftOf(state, e) : null;
     if (routine && !atWork(shift, travelOf(e, day), hour, busWalk)) continue;
-    const place = placeOf(e);
+    const working = placeOf(e);
+    const place = working.status === 'onAir' ? working : (toParty() ?? working);
     // A temp sits at the desk of the one they stand in for, as the character their own name gives.
     const base = { id: e.id, name: e.away?.temp ? e.away.temp.name : e.name, role: e.role };
     // Once a day, at a moment of their own, everyone who is not on the air or at the table is gone for a moment.

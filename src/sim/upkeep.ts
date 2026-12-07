@@ -15,6 +15,7 @@ import { SUPPORT_ROLES, findRoom, inGrace, isBroken, isFurnished, missingFurnitu
 import { Rng } from './rng';
 import { ownsTech } from './tech';
 import { addMessage, type ClerkTask, type Employee, type Furniture, type GameState, type Id, type RentedRoom, type Role } from './state';
+import { partyLift } from './party';
 import { meetingFactor, meetingLift, notWorking } from './teams';
 import { crewPosts, crewing, pruneWires, wiredCameras } from './control';
 
@@ -334,6 +335,8 @@ export interface MoraleParts {
   meals: number;
   post: number;
   meeting: number;
+  /** The yearly office party, for everyone (0.25.0, #615). */
+  party: number;
   /** Comfort pieces and toilets in their own rooms. */
   comfort: number;
   /** The comfort of the nicest canteen. */
@@ -373,6 +376,7 @@ export function moraleParts(
     meals: shared.meals,
     post: shared.post,
     meeting: meetingLift(state, employee),
+    party: partyLift(state),
     comfort: comfort(state, employee, desked),
     canteenComfort: canteenComfort(state),
     dirt: MORALE.dirtPenalty * Math.max(0, ...rooms.map(dirtiness)),
@@ -397,7 +401,7 @@ export function moraleTarget(
   apart: ReadonlySet<Id> = apartPeople(state, desked),
 ): number {
   const p = moraleParts(state, employee, desked, shared, guarded, apart);
-  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + (p.comfort + p.canteenComfort) - p.dirt - p.bare - p.apart - p.issue - p.fans - p.strings - p.unsafe - p.ambition - p.bored;
+  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + p.party + (p.comfort + p.canteenComfort) - p.dirt - p.bare - p.apart - p.issue - p.fans - p.strings - p.unsafe - p.ambition - p.bored;
   return Math.max(0, Math.min(100, target));
 }
 

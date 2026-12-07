@@ -5,6 +5,7 @@
 import { BOREDOM, BOREOUT, DAYS_PER_YEAR, LIFE, PSYCHOLOGY } from '../config/balance';
 import { formatDate } from './calendar';
 import { lifeRng, retiresOn } from './life';
+import { partyBoredRelief } from './party';
 import { removeEmployee } from './staff';
 import { addMessage, type Employee, type GameState, type Id } from './state';
 import { isAway } from './teams';
@@ -47,9 +48,9 @@ export function boredom(state: GameState, e: Employee): number {
   const start = boredStart(state, e);
   if (start === undefined || state.day <= start) return 0;
   const grown = BOREDOM.max * Math.min(1, (state.day - start) / BOREDOM.grows);
-  // A visit to the psychologist halves it for a while, on top of the canteen's relief (0.25.0, #613).
+  // A visit to the psychologist halves it for a while, on top of the canteen's relief (0.25.0, #613), and so does the yearly party (#615).
   const visited = e.visitedOn !== undefined && state.day - e.visitedOn < PSYCHOLOGY.visitDays ? 1 - PSYCHOLOGY.visitRelief : 1;
-  return grown * (1 - boredomRelief(state)) * visited;
+  return grown * (1 - boredomRelief(state)) * visited * (1 - partyBoredRelief(state));
 }
 
 /** How bored someone is, from 0 to 1 (0.24.0, #561): what bore-out makes them ill by. */

@@ -37,6 +37,7 @@ import {
   hireTemp,
   poachHost,
   callBrainstorm,
+  throwParty,
   setBackupHost,
   hireFlexWorker,
   letFlexWorkerGo,
@@ -105,6 +106,7 @@ import { sameSlot, standInFor } from './backup';
 import { freeFlexWorkers } from './life';
 import { jingleBlocker, tvJingleBlocker } from './jingles';
 import { brainstormBlocker, brainstormCost, brainstormShows } from './morale';
+import { partyBlocker, partyRooms, planParty } from './party';
 import { poachCooldown, poachTargets } from './poaching';
 import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { repayLoan, takeLoan } from './commands/money';
@@ -459,6 +461,7 @@ export const LEAVE_OUT = {
   formats: { what: 'documentaries, teleshopping, a game show and reality TV on the TV channel (the plain schedule stays)', usedBy: ['tv', 'stream'] },
   poaching: { what: 'signing a rival’s host for the weakest show of that genre', usedBy: GROWERS },
   brainstorms: { what: 'a consultant’s brainstorm when it is cheaper than the revamps', usedBy: GROWERS },
+  officeParty: { what: 'the yearly office party, in the largest canteen or hall, when 100k is left after it', usedBy: GROWERS },
   jinglePacks: { what: 'a jingle pack for every radio station with an audio engineer, once a year', usedBy: GROWERS },
   tvJingles: { what: 'a jingle for the best produced TV show, once every three years', usedBy: ['tv', 'network', 'stream'] },
   commercials: { what: 'the commercials switch on for every audio engineer, so they make what sponsors ask for', usedBy: GROWERS },
@@ -1613,6 +1616,15 @@ function makeJinglePacks(state: GameState): GameState {
   return state.channels.reduce((s, channel) => (jingleBlocker(s, channel.id) === null ? attempt(s, (x) => startJinglePack(x, channel.id)) : s), state);
 }
 
+/** The yearly office party (#615), on 15 December in the largest room for it, when 100k is left after it is paid. */
+function holdOfficeParty(state: GameState): GameState {
+  const date = toCalendarDate(state.day);
+  if (leftOut('officeParty') || date.month !== 12) return state;
+  const room = partyRooms(state)[0];
+  const plan = planParty(state, room?.roomId);
+  return room && plan && partyBlocker(state, room.roomId) === null && state.money - plan.cost > 100_000 ? attempt(state, (x) => throwParty(x, room.roomId)) : state;
+}
+
 /** The commercials switch on for each audio engineer (#584), on the 15th: sponsors ask, and the engineer makes the commercial by themselves. */
 function allowCommercials(state: GameState): GameState {
   if (leftOut('commercials')) return state;
@@ -1669,7 +1681,7 @@ function nameBackups(state: GameState): GameState {
 /** The staff moves of the growers (#457): poaching, flex workers and back-ups on the 1st of the month, brainstorms on the 15th. */
 function staffMoves(state: GameState): GameState {
   const day = toCalendarDate(state.day).dayOfMonth;
-  if (day === 15) return allowCommercials(makeTvJingle(makeJinglePacks(holdBrainstorms(state))));
+  if (day === 15) return allowCommercials(makeTvJingle(makeJinglePacks(holdBrainstorms(holdOfficeParty(state)))));
   return day === 1 ? nameBackups(hireFlexWorkers(poachRivalHost(state))) : state;
 }
 

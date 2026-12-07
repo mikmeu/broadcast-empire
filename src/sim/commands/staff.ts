@@ -22,6 +22,7 @@ import { Rng } from '../rng';
 import { DEPARTMENT_NAMES, brandLimit, heldBlocker, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
 import { addHeadline, addMessage, newId, type Automation, type ClerkTask, type Employee, type FlexFocus, type GameState, type Id, type Meeting, type Role, type SalesJob, type TeamId } from '../state';
 import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, meetingRooms, payStrikeBonus } from '../morale';
+import { holdParty, partyBlocker } from '../party';
 import { TEAMS } from '../teams';
 import { type ActionResult, act, fail, formatEuro } from './core';
 
@@ -382,6 +383,15 @@ export function callMeeting(state: GameState, team: TeamId): ActionResult {
     const blocked = meetingBlocker(draft, team);
     if (blocked) return fail(blocked);
     holdMeeting(draft, team);
+  });
+}
+
+/** Throws the yearly office party today in a canteen or an event hall (#615): everyone is happier and less bored for a while. */
+export function throwParty(state: GameState, roomId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = partyBlocker(draft, roomId);
+    if (blocked) return fail(blocked);
+    holdParty(draft, roomId);
   });
 }
 

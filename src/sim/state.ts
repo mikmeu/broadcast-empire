@@ -132,6 +132,13 @@ export interface Meeting {
   roomChoice?: Id;
 }
 
+/** The office party last thrown (0.25.0, #615): the day, the room, and the morale it lifts everyone by (fixed on the day, less when the room was too small). */
+export interface OfficeParty {
+  on: number;
+  roomId: Id;
+  lift: number;
+}
+
 /** A team whose morale is too low (0.15.0; see STRIKES in balance.ts). */
 export interface Unrest {
   /** The first day of the spell of low morale. */
@@ -1479,6 +1486,8 @@ export interface GameState {
   vans: NewsVan[];
   /** The company's own delivery van, if it has bought one (0.25.0, #611). */
   deliveryVan: DeliveryVan | null;
+  /** The last office party (0.25.0, #615), or null if there has not been one. See sim/party.ts. */
+  officeParty: OfficeParty | null;
   /** The traffic helicopter the company owns, if it has bought one (0.22.0). */
   helicopter: Helicopter | null;
   /** Breaking news (0.20.0): the stories running and recent, the ones told, and the player's break-ins. */
