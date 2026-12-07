@@ -1425,6 +1425,14 @@ describe('saves from before switch boards (#631)', () => {
     expect(fromSaveFile(toSaveFile(loaded.state, 1)).state.employees[0]!.parkingBay).toBe(3);
   });
 
+  it('an older game loads with no executive helicopter (#674)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    delete (state as { executiveHelicopter?: unknown }).executiveHelicopter;
+    const loaded = fromSaveFile({ version: 142, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.executiveHelicopter).toBeNull();
+  });
+
   it('an older game loads with its researchers on points and no market research done (#666)', () => {
     const state = structuredClone(createInitialState(1)) as unknown as GameState;
     const researcher = { ...structuredClone(state.employees[0]!), id: 'r1', role: 'researcher' as const };

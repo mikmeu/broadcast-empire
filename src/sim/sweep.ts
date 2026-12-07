@@ -495,6 +495,7 @@ export function purchasesMade(before: GameState, after: GameState): Purchase[] {
   }
   for (const v of after.vans.filter((x) => !before.vans.some((b) => b.id === x.id))) add('van', 'news van', v.price);
   if (after.helicopter && !before.helicopter) add('helicopter', 'helicopter', after.helicopter.price);
+  if (after.executiveHelicopter && !before.executiveHelicopter) add('helicopter', 'executive helicopter', after.executiveHelicopter.price);
   if (after.streaming && !before.streaming) add('streaming', 'streaming', 0);
   const rooms: Purchase[] = [];
   const topFloor = Math.max(...before.rooms.map((r) => r.floor), 0);

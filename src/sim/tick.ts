@@ -25,7 +25,7 @@ import { reportLosses, type Loss, snapshotSlots, titleSupply, warnAboutTitles, w
 import { watchCrews } from './staffing';
 import { eventContext, runEvents } from './events';
 import { payTrips } from './newsVans';
-import { payFlight } from './helicopter';
+import { payExecFlight, payFlight } from './helicopter';
 import { settleBreakIns } from './breakingNews';
 import { runOwnEvents, staffEvents } from './ownEventBooking';
 import { runThemeWeeks } from './themeWeekBooking';
@@ -96,6 +96,7 @@ export function tick(state: GameState): GameState {
   payRoyalties(draft, result);
   payTrips(draft, result, desked, eventContext(draft));
   payFlight(draft, result);
+  payExecFlight(draft);
   growFans(draft, result);
   // Deliveries (0.24.0, #523): the morning van and the sorting come before the shop sells; the afternoon van after it.
   morningVan(draft, result, desked);

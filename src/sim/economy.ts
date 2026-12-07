@@ -7,6 +7,7 @@ import {
   EPISODE_COST,
   LOAN,
   NEWS_VAN,
+  EXEC_HELICOPTER,
   HELICOPTER,
   PRESTIGE,
   SALARY,
@@ -22,7 +23,7 @@ import { playerLicenseMonthly } from './licenses';
 import { employeesWithDesk, monthlyRent, rentPerTile } from './office';
 import { eventContext } from './events';
 import { plannedTrips, vanValue } from './newsVans';
-import { helicopterValue, plannedFlight } from './helicopter';
+import { execFlies, helicopterValue, plannedFlight } from './helicopter';
 import { resaleValue } from './tech';
 import { pickTitles } from './content';
 import { streamingCosts, subscriptionIncome } from './streaming';
@@ -191,7 +192,8 @@ export function outlook(state: GameState): { income: number; sponsors: number; f
   // The trips of the news vans that are crewed and have a show to report on (0.20.0).
   const newsVans = state.vans.length === 0 ? 0 : plannedTrips(state, employeesWithDesk(state), eventContext(state)).size * NEWS_VAN.trip * perMonth;
   // The flights of the traffic helicopter, if news is on in a rush hour (0.22.0).
-  const helicopter = plannedFlight(state) ? HELICOPTER.flight * perMonth : 0;
+  // And of the executive helicopter, on the days someone who wants it works for you (0.25.0, #674).
+  const helicopter = (plannedFlight(state) ? HELICOPTER.flight * perMonth : 0) + (execFlies(state) ? EXEC_HELICOPTER.flight * perMonth : 0);
   const loan = state.loan?.monthlyPayment ?? 0;
   const monthly = monthlyCosts(state);
   const costs = monthly.salaries + monthly.rent + monthly.licenseFees + episodes + titles + royalties + newsVans + helicopter + streaming + loan;
@@ -244,7 +246,7 @@ export function companyValue(state: GameState): number {
     .reduce((sum, f) => sum + resaleValue(f, state.day), 0);
   const licenses = state.licenses.reduce((sum, l) => sum + l.price, 0);
   const vans = state.vans.reduce((sum, v) => sum + vanValue(v, state.day), 0);
-  const heli = state.helicopter ? helicopterValue(state.helicopter, state.day) : 0;
+  const heli = (state.helicopter ? helicopterValue(state.helicopter, state.day) : 0) + (state.executiveHelicopter ? helicopterValue(state.executiveHelicopter, state.day) : 0);
   const recent = state.monthlyReports.slice(-3);
   const avgRevenue = recent.length > 0 ? recent.reduce((sum, r) => sum + r.revenue, 0) / recent.length : 0;
   return Math.max(0, state.money) + furniture + vans + heli + licenses + LOAN.revenueMonths * avgRevenue - (state.loan?.balance ?? 0);

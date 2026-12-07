@@ -100,6 +100,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     deliveryVan: null,
     officeParty: null,
     helicopter: null,
+    executiveHelicopter: null,
     breakingNews: { stories: [], told: [], breakIns: [] },
     poachOffers: [],
     awards: { nominations: null, past: [], raises: [] },

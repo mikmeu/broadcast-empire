@@ -1,7 +1,7 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, SEATS_PER_MEETING_TABLE, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
@@ -19,7 +19,9 @@ import {
   createItem,
   placeItem,
   buyNewsVan,
+  buyExecHelicopter,
   buyHelicopter,
+  sellExecHelicopter,
   sellHelicopter,
   buyRecords,
   buyRights,
@@ -90,7 +92,7 @@ import { buyOutCost, buyersFor, estimateSale, letBlocker, saleBlocker, salesAtDe
 import { shiftOf, vanBlocker } from './newsVans';
 import { canHire, isUnlocked, tvChannelsOnAir } from './unlocks';
 import { weatherStudioOf } from './weather';
-import { hasRushNews, helicopterBlocker } from './helicopter';
+import { execHelicopterBlocker, hasRushNews, helicopterBlocker, wantsExecHelicopter } from './helicopter';
 import { hasGoodsOnTheWay, onTheWay } from './deliveries';
 import { demandFor, kindBlocker, kindsOfShow, ordersBlocker, roomLeft, seasonsAired, sellsMerchandise, shelfPieces, shopHolds } from './merchandise';
 import { createBlocker, findItem } from './commands/merch';
@@ -440,6 +442,7 @@ export const LEAVE_OUT = {
   events: { what: 'staging its own events', usedBy: GROWERS },
   themeWeeks: { what: 'booking theme weeks', usedBy: GROWERS },
   helicopter: { what: 'buying the traffic helicopter', usedBy: GROWERS },
+  executiveHelicopter: { what: 'buying the executive helicopter', usedBy: GROWERS },
   giftShop: { what: 'the gift shop', usedBy: WITH_SHOP },
   secondStation: { what: 'the second radio station', usedBy: [...GROWERS, 'nosupport'] },
   sponsors: { what: 'accepting sponsor offers (the deal salespeople stay)', usedBy: CAPITAL_AND_UP },
@@ -682,6 +685,9 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
   // It costs up to about €182,000 a year in flights (#435: €500 a day, lift ×1.12), and a bot's news draws only a little more for it: a bot buys only when rich and sheds it when cash runs low.
   if (s.helicopter && s.money < HELICOPTER_SELL_BELOW) s = attempt(s, sellHelicopter);
   else if (!leftOut('helicopter') && helicopterBlocker(s) === null && hasRushNews(s) && s.money >= budget + HELICOPTER.price + HELICOPTER_RESERVE) s = attempt(s, buyHelicopter);
+  // The executive helicopter (0.25.0, #674): only once a manager above skill 90 wants one, with the same reserve; sold when cash runs low, like the traffic one.
+  if (s.executiveHelicopter && s.money < HELICOPTER_SELL_BELOW) s = attempt(s, sellExecHelicopter);
+  else if (!leftOut('executiveHelicopter') && execHelicopterBlocker(s) === null && wantsExecHelicopter(s).length > 0 && s.money >= budget + EXEC_HELICOPTER.price + HELICOPTER_RESERVE) s = attempt(s, buyExecHelicopter);
   if (!room('meetingRoom') && placeFor(s, 'meetingRoom')) s = setUpStudio(s, 'meetingRoom');
   // A table for every 8 people of the largest team, as far as they fit (#602): people who stand cost morale and work.
   const meeting = room('meetingRoom');

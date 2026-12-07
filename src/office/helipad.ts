@@ -54,7 +54,19 @@ function gap(a: Rect, b: Rect): number {
  * Null only for a building with no room for the smallest pad.
  */
 export function helipadSpot(building: Building): HelipadSpot | null {
-  const blocks = obstacles(building);
+  return spotAmong(building, obstacles(building));
+}
+
+/**
+ * Where the second pad goes (0.25.0, #674), for the executive helicopter: the same search, with the first pad as one more obstacle,
+ * a tile of ground between them. Null for a roof with no room for it.
+ */
+export function secondHelipadSpot(building: Building): HelipadSpot | null {
+  const first = helipadSpot(building);
+  return spotAmong(building, first ? [...obstacles(building), { rect: around(first.x, first.z, first.size, first.size), room: 1 }] : obstacles(building));
+}
+
+function spotAmong(building: Building, blocks: { rect: Rect; room: number }[]): HelipadSpot | null {
   for (const size of HELIPAD_SIZES) {
     let best: { spot: HelipadSpot; free: number } | null = null;
     for (const wing of building.wings) {

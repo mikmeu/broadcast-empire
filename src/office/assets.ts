@@ -239,7 +239,7 @@ export interface FurnitureAsset {
  * on its sides and a light on top, after the designer's photo; and once the
  * satellite uplink is researched, a big white dish on a frame, tilted up at the sky.
  */
-export const ROOF_ASSETS: Record<'antenna' | 'dish' | 'helipad' | 'helicopter' | 'helicopterRotor' | 'helicopterTail', Part[]> = {
+export const ROOF_ASSETS: Record<'antenna' | 'dish' | 'helipad' | 'helicopter' | 'executiveHelicopter' | 'helicopterRotor' | 'helicopterTail', Part[]> = {
   antenna: [
     { box: [1.6, 0.3, 1.6], tone: 'metalDark', at: [0, 0, 0] },
     ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((band): Part[] => {
@@ -303,6 +303,33 @@ export const ROOF_ASSETS: Record<'antenna' | 'dish' | 'helipad' | 'helicopter' |
     { box: [0.05, 0.5, 0.28], tone: 'onAir', at: [0, 0.62, -1.15] },
     { box: [0.3, 0.04, 0.2], tone: 'white', at: [0, 0.7, -1.0] },
     { cylinder: [0.04, 0.05], tone: 'lamp', at: [0, 1.12, -1.2] },
+  ],
+  // The company helicopter, a sleek executive machine in dark metal with a gold stripe, about 2.8 tiles nose to tail,
+  // nose towards +z, skids on y = 0, centred on its origin. Its mast and tail fin stand where the traffic helicopter's
+  // do, so it takes the same rotors at HELICOPTER_ROTOR_AT and HELICOPTER_TAIL_AT.
+  executiveHelicopter: [
+    // Skids and their struts.
+    ...[-0.4, 0.4].flatMap((x): Part[] => [
+      { box: [0.07, 0.06, 1.9], tone: 'metalMid', at: [x, 0, 0.2] },
+      { box: [0.05, 0.3, 0.05], tone: 'metalMid', at: [x, 0.06, 0.7] },
+      { box: [0.05, 0.3, 0.05], tone: 'metalMid', at: [x, 0.06, -0.3] },
+    ]),
+    // Long low cabin, a gold stripe along its flanks, the raked glass nose and the roof windows.
+    { box: [0.86, 0.56, 1.5], tone: 'metalDark', at: [0, 0.34, 0.1] },
+    ...[-0.44, 0.44].map((x): Part => ({ box: [0.02, 0.05, 1.5], tone: 'lamp', at: [x, 0.5, 0.1] })),
+    { box: [0.76, 0.4, 0.5], tone: 'glass', at: [0, 0.4, 0.95] },
+    { box: [0.7, 0.2, 0.4], tone: 'glass', at: [0, 0.6, 0.78], tilt: -25 },
+    ...[-0.44, 0.44].map((x): Part => ({ box: [0.02, 0.2, 0.7], tone: 'glass', at: [x, 0.58, 0.1] })),
+    // Engine hump, rotor mast and a gold ring at its foot.
+    { box: [0.6, 0.25, 0.8], tone: 'metalDark', at: [0, 0.9, -0.1] },
+    { cylinder: [0.06, 0.3], tone: 'metalMid', at: [0, 1.15, -0.1] },
+    { cylinder: [0.1, 0.03], tone: 'lamp', at: [0, 1.15, -0.1] },
+    // Tail boom tapering back, the fin with a gold tip and a small tailplane.
+    { box: [0.2, 0.2, 0.7], tone: 'metalDark', at: [0, 0.58, -0.75] },
+    { box: [0.12, 0.14, 0.7], tone: 'metalDark', at: [0, 0.6, -1.15] },
+    { box: [0.05, 0.5, 0.26], tone: 'metalDark', at: [0, 0.62, -1.27] },
+    { box: [0.06, 0.06, 0.26], tone: 'lamp', at: [0, 1.06, -1.27] },
+    { box: [0.4, 0.04, 0.18], tone: 'metalDark', at: [0, 0.7, -1.0] },
   ],
   // The main rotor: two blades crossing and a hub, centred on its origin at y = 0, to spin about the vertical axis.
   helicopterRotor: [

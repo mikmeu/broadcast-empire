@@ -186,6 +186,17 @@ describe('demands not met (#671)', () => {
     expect(moraleParts(s, manager, desked).demands).toBe(3 * DEMANDS.moralePerUnmet);
   });
 
+  it('make a manager above 90 who has no helicopter say so (#674)', () => {
+    const s = station();
+    const manager = add(s, 'channelManager');
+    const desked = employeesWithDesk(s);
+    manager.skill = DEMANDS.helicopter.above + 1;
+    manager.parkingBay = 0;
+    expect(moraleParts(s, manager, desked).demands).toBe(4 * DEMANDS.moralePerUnmet);
+    s.executiveHelicopter = { boughtOn: s.day, price: 1 };
+    expect(moraleParts(s, manager, desked).demands).toBe(3 * DEMANDS.moralePerUnmet);
+  });
+
   it('leave everyone else alone', () => {
     const s = station();
     const desked = employeesWithDesk(s);
