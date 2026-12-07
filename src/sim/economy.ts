@@ -2,6 +2,7 @@ import {
   BAILOUT,
   BANKRUPTCY_MONTHS,
   DAYS_PER_YEAR,
+  DEMANDS,
   DIVIDEND,
   EPISODE_COST,
   LOAN,
@@ -18,7 +19,7 @@ import { toCalendarDate } from './calendar';
 import { addDividendXp } from './levels';
 import { costFactor, regionCostFactor } from './difficulty';
 import { playerLicenseMonthly } from './licenses';
-import { employeesWithDesk, monthlyRent } from './office';
+import { employeesWithDesk, monthlyRent, rentPerTile } from './office';
 import { eventContext } from './events';
 import { plannedTrips, vanValue } from './newsVans';
 import { helicopterValue, plannedFlight } from './helicopter';
@@ -60,12 +61,15 @@ export interface MonthlyCosts {
   licenseFees: number;
 }
 
+/** What a manager's own parking bay costs a month (0.25.0, #673): the rent of DEMANDS.parking.tiles tiles, in this game. */
+export const bayRent = (state: Pick<GameState, 'difficulty'> & Partial<Pick<GameState, 'headquarters'>>): number => Math.round((DEMANDS.parking.tiles * rentPerTile(state)) / 10) * 10;
+
 /** What the company currently pays per month in recurring costs (excluding loan payments). */
 export function monthlyCosts(state: GameState): MonthlyCosts {
   return {
     // Not those on parental leave (the state pays them), and what the agency charges for their temps (0.20.0).
     salaries: state.employees.reduce((sum, e) => sum + (e.away?.reason === 'leave' && state.day >= e.away.from && state.day < e.away.until ? 0 : e.salary) + (e.away?.temp?.salary ?? 0), 0) + state.flexWorkers.reduce((sum, f) => sum + f.salary, 0),
-    rent: state.rooms.reduce((sum, r) => sum + monthlyRent(r, state), 0),
+    rent: state.rooms.reduce((sum, r) => sum + monthlyRent(r, state), 0) + state.employees.filter((e) => e.parkingBay != null).length * bayRent(state),
     licenseFees: state.licenses.reduce((sum, l) => sum + playerLicenseMonthly(state, l.medium, l.regionId), 0),
   };
 }

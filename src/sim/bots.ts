@@ -33,6 +33,7 @@ import {
   grantRaise,
   renewContract,
   endContract,
+  giveParkingBay,
   hire,
   hireTemp,
   poachHost,
@@ -1461,6 +1462,8 @@ function furnishManagers(state: GameState): GameState {
       if (!next) break;
       s = next;
     }
+    // A manager who wants a parking space of their own gets one (#673); a lot with no free bay just waits.
+    if (s.money >= TRAINING_RESERVE && demandsOf(s, e).some((d) => d.kind === 'parking' && !d.met)) s = attempt(s, (x) => giveParkingBay(x, e.id));
   }
   return s;
 }

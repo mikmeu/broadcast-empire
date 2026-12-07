@@ -16,7 +16,8 @@ import { layoutOf, touchesGrid, type Layout, type Rect as Area } from '../townLa
 import { homeMastTier } from '../../sim/transmitters';
 import { Fountain } from './Fountain';
 import { Mast } from './Mast';
-import { Parking } from './Parking';
+import { Parking, type ReservedBay } from './Parking';
+import { companyCarBays } from '../day';
 import { KERB, kerbGeometry, slabGeometry } from './kerb';
 import { StreetLamp } from './StreetLamp';
 import { Roads, kerbTop } from './Roads';
@@ -50,6 +51,11 @@ export const Town = memo(function Town({ floor, seed, site, game, still, materia
   const own = layout.own(building);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const blocks = useMemo(() => townBlocks(site, building), [site, building, decor]);
+  // The bays that are a manager's own, with their name for the board (#673).
+  const employees = game?.employees;
+  const floors = game?.floorsUnlocked;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const reserved = useMemo<ReservedBay[]>(() => (game ? game.employees.flatMap((e) => { const bay = e.parkingBay == null ? undefined : companyCarBays(game).find((b) => b.id === e.parkingBay); return bay ? [{ bay, name: e.name.split(' ').slice(-1)[0]! }] : []; }) : []), [employees, floors]);
   const pad = { w: CITY.block.w - CITY.streetWidth, d: CITY.block.d - CITY.streetWidth };
   const tint = materials.city.color;
   // A town laid out by its roads (#218) has open land all round, and its roads laid on it.
@@ -94,7 +100,7 @@ export const Town = memo(function Town({ floor, seed, site, game, still, materia
         {layout.map && <RoadMarks layout={layout} bare={roadPlan.bare} level={roadLevel} materials={materials} />}
         <TransmitterMast layout={layout} game={game} materials={materials} />
         <BusStop layout={layout} materials={materials} />
-        <Parking building={building} level={game ? game.floorsUnlocked : building.floors} town={layout} materials={materials} />
+        <Parking building={building} level={game ? game.floorsUnlocked : building.floors} town={layout} materials={materials} reserved={reserved} />
         <StreetLife key={seed} seed={seed} site={site} game={game} still={still} materials={materials} />
         <Railway layout={layout} train={site.train} still={still} materials={materials} tint={tint} />
       </group>

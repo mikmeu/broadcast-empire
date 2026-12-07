@@ -639,6 +639,8 @@ describe('rivals poach managers (#511)', () => {
         room.h = 4;
         s.floorsUnlocked = room.floor;
         room.furniture.push({ id: 'art', type: 'oilPainting', x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: s.day });
+        // Above 85 they want a parking space of their own too (#673).
+        s.employees.find((e) => e.id === manager.id)!.parkingBay = 0;
         expect(unmetDemands(s, s.employees.find((e) => e.id === manager.id)!)).toBe(0);
       }
       let offers = 0;

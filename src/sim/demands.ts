@@ -1,7 +1,7 @@
 // What a manager or a host wants (0.25.0, #671 and #672, parts 1 and 2 of #612). Pure: worked out from skill, fame and the building, so nothing is saved.
 // A manager above DEMANDS.office.above wants a bigger management office with something worth looking at in it; above DEMANDS.floor.above also on the
 // highest floor you have. A host above DEMANDS.host.room wants a dressing room of their own, above .size a bigger or better-furnished one, above .toilet
-// toilets next door to it. Poaching, host contracts and morale read `unmetDemands`.
+// toilets next door to it. Above DEMANDS.parking.above a manager also wants a parking bay of their own (#673). Poaching, host contracts and morale read `unmetDemands`.
 
 import { DEMANDS } from '../config/balance';
 import { furnitureSpec, tileCount, type FurnitureType } from '../config/office';
@@ -15,7 +15,7 @@ const isManager = (e: Pick<Employee, 'role'>) => e.role === 'channelManager' || 
 const NOT_EXTRAS: readonly FurnitureType[] = ['makeupTable', 'clothesRail', 'securityCamera', 'domeCamera'];
 
 export interface Demand {
-  kind: 'tiles' | 'floor' | 'worth' | 'room' | 'size' | 'toilet';
+  kind: 'tiles' | 'floor' | 'worth' | 'room' | 'size' | 'toilet' | 'parking';
   /** The number asked for: tiles, a floor, or euros of pieces. */
   needs: number;
   met: boolean;
@@ -56,6 +56,7 @@ export function demandsOf(state: GameState, e: Employee): Demand[] {
   if (e.skill > DEMANDS.floor.above) list.push({ kind: 'floor', needs: state.floorsUnlocked, met: !!room && room.floor === state.floorsUnlocked, text: `floor ${state.floorsUnlocked}` });
   const pieces = room ? room.furniture.filter((f) => f.id !== office!.item.id).reduce((sum, f) => sum + furnitureSpec(f.type).cost, 0) : 0;
   list.push({ kind: 'worth', needs: worth, met: pieces >= worth, text: `${formatEuro(worth)} of pieces` });
+  if (e.skill > DEMANDS.parking.above) list.push({ kind: 'parking', needs: 1, met: e.parkingBay != null, text: 'a parking space' });
   return list;
 }
 
@@ -71,6 +72,7 @@ export function wantedText(state: GameState, e: Employee): string {
     room: 'a dressing room of their own',
     size: 'a bigger dressing room',
     toilet: 'toilets next to it',
+    parking: 'a parking space of their own',
   } as const;
   const list = demandsOf(state, e).filter((d) => !d.met).map((d) => words[d.kind]);
   return list.length < 2 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;

@@ -1278,10 +1278,12 @@ export const BOREDOM = {
  * refuse to renew (`refusePerUnmet`, a chance each) and costs `moralePerUnmet` morale points. Nothing is saved: it is all worked out from the building.
  * Hosts (#672): above fame `host.room` a dressing room of their own, above `host.size` one of `host.tiles` tiles or with `host.worth` € of extra pieces
  * in it, above `host.toilet` toilets that share a wall with it. A host with a private room is cornered by fans `privateRoomCut` as often.
+ * Parking (#673): a manager above `parking.above` wants a bay of their own. It costs the rent of `parking.tiles` tiles a month.
  */
 export const DEMANDS = {
   office: { above: 70, tiles: 20, worth: 2_500 },
   floor: { above: 80 },
+  parking: { above: 85, tiles: 6 },
   host: { room: 60, size: 70, toilet: 80, tiles: 25, worth: 2_000 },
   privateRoomCut: 0.5,
   poachPerUnmet: 0.5,

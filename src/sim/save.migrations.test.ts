@@ -1415,6 +1415,16 @@ describe('saves from before switch boards (#631)', () => {
     expect(fromSaveFile(toSaveFile(loaded.state, 1)).state.rooms.find((r) => r.roomId === 'dr')!.hostId).toBe('someone');
   });
 
+  it('an older game loads with nobody holding a parking bay (#673)', () => {
+    const state = structuredClone(sensibleBot(createInitialState(1))) as unknown as GameState;
+    expect(state.employees.length).toBeGreaterThan(0);
+    const loaded = fromSaveFile({ version: 141, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.employees.every((e) => e.parkingBay === undefined)).toBe(true);
+    loaded.state.employees[0]!.parkingBay = 3;
+    expect(fromSaveFile(toSaveFile(loaded.state, 1)).state.employees[0]!.parkingBay).toBe(3);
+  });
+
   it('an older game loads with its researchers on points and no market research done (#666)', () => {
     const state = structuredClone(createInitialState(1)) as unknown as GameState;
     const researcher = { ...structuredClone(state.employees[0]!), id: 'r1', role: 'researcher' as const };
