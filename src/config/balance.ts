@@ -1276,10 +1276,14 @@ export const BOREDOM = {
  * `office.tiles` tiles or more, with pieces worth `office.worth` € in it (catalogue price, the manager's desk left out). Above `floor.above` the office must
  * also be on the highest floor you have. Each demand not met makes a rival's offer likelier (`poachPerUnmet`: +50% on the monthly chance each), makes a host
  * refuse to renew (`refusePerUnmet`, a chance each) and costs `moralePerUnmet` morale points. Nothing is saved: it is all worked out from the building.
+ * Hosts (#672): above fame `host.room` a dressing room of their own, above `host.size` one of `host.tiles` tiles or with `host.worth` € of extra pieces
+ * in it, above `host.toilet` toilets that share a wall with it. A host with a private room is cornered by fans `privateRoomCut` as often.
  */
 export const DEMANDS = {
   office: { above: 70, tiles: 20, worth: 2_500 },
   floor: { above: 80 },
+  host: { room: 60, size: 70, toilet: 80, tiles: 25, worth: 2_000 },
+  privateRoomCut: 0.5,
   poachPerUnmet: 0.5,
   refusePerUnmet: 0.15,
   moralePerUnmet: 3,

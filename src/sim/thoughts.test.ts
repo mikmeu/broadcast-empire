@@ -181,4 +181,16 @@ describe('demands not met (#671)', () => {
     const desked = employeesWithDesk(s);
     for (const e of s.employees.filter((x) => x.role !== 'channelManager')) expect(moraleParts(s, e, desked).demands).toBe(0);
   });
+
+  it('make a famous host ask for a dressing room in their own words (#672)', () => {
+    const s = station();
+    const host = add(s, 'host');
+    const desked = employeesWithDesk(s);
+    host.fame = DEMANDS.host.room + 1;
+    expect(moraleParts(s, host, desked).demands).toBe(DEMANDS.moralePerUnmet);
+    expect(thoughtsOf(s, host).find((t) => t.kind === 'demands')!.text).toMatch(/dressing room/);
+    host.fame = DEMANDS.host.toilet + 1;
+    expect(moraleParts(s, host, desked).demands).toBe(3 * DEMANDS.moralePerUnmet);
+    expect(thoughtsOf(s, host).find((t) => t.kind === 'demands')!.text).toMatch(/dressing room/);
+  });
 });

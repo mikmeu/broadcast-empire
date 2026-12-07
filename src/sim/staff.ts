@@ -333,6 +333,8 @@ export function unassign(draft: GameState, employeeId: Id): void {
   }
   const leaver = draft.employees.find((e) => e.id === employeeId);
   if (leaver) leaver.task = null;
+  // A dressing room set for someone who leaves or is promoted is for everyone again (0.25.0, #672).
+  for (const room of draft.rooms) if (room.hostId === employeeId) delete room.hostId;
   // A marketer who leaves a team goes on without them; a campaign with nobody left ends (0.24.0, #566).
   for (const campaign of draft.campaigns) {
     if (!campaign.team.includes(employeeId)) continue;

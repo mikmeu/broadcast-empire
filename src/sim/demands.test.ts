@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEMANDS } from '../config/balance';
-import { assignDesk } from './actions';
+import type { RoomType } from '../config/office';
+import { assignDesk, buildRoom, setRoomHost } from './actions';
 import { sensibleBot } from './bots';
 import { demandsOf, unmetDemands, wantedText } from './demands';
+import { addMissingEquipment } from './fixtures';
+import { proposeRoom } from './rooms';
 import { createInitialState } from './newGame';
 import { ownDesk, workplacesIn } from './office';
 import type { Employee, GameState } from './state';
@@ -22,6 +25,95 @@ function managed(skill: number): { s: GameState; manager: Employee } {
   seated.skill = skill;
   return { s, manager: seated };
 }
+
+/** A station with a host of the given fame; hosts of both media ask. */
+function famous(fame: number): { s: GameState; host: Employee } {
+  const s = station();
+  const host = s.employees.find((e) => e.role === 'host')!;
+  host.fame = fame;
+  return { s, host };
+}
+
+/** Builds a room of a kind with all it needs; the id comes back with the state. */
+function built(s: GameState, type: RoomType): GameState & { lastId: string } {
+  const plan = proposeRoom(s, 1, type);
+  if (!plan) throw new Error(`no place for ${type}`);
+  const result = buildRoom(s, { ...plan, type });
+  if (!result.ok) throw new Error(result.error);
+  const equipped = addMissingEquipment(result.state, result.id!);
+  if (!equipped.ok) throw new Error(equipped.error);
+  return Object.assign(equipped.state, { lastId: result.id! });
+}
+
+describe('what hosts want (#672)', () => {
+  it('asks nothing of a host of fame 60 or less, and asks for more as fame grows, radio hosts too', () => {
+    const { s, host } = famous(DEMANDS.host.room);
+    expect(demandsOf(s, host)).toEqual([]);
+    host.fame = DEMANDS.host.room + 1;
+    expect(demandsOf(s, host).map((d) => d.kind)).toEqual(['room']);
+    host.fame = DEMANDS.host.size + 1;
+    expect(demandsOf(s, host).map((d) => d.kind)).toEqual(['room', 'size']);
+    host.fame = DEMANDS.host.toilet + 1;
+    expect(demandsOf(s, host).map((d) => d.kind)).toEqual(['room', 'size', 'toilet']);
+    host.specialties = ['top40'];
+    expect(unmetDemands(s, host)).toBe(3);
+    expect(wantedText(s, host)).toBe('a dressing room of their own, a bigger dressing room and toilets next to it');
+  });
+
+  it('meets the room demand with a furnished dressing room set for them, and not with one for everyone', () => {
+    const { s: base, host } = famous(65);
+    const s = built(base, 'dressingRoom');
+    expect(unmetDemands(s, host)).toBe(1);
+    const given = setRoomHost(s, s.lastId, host.id);
+    if (!given.ok) throw new Error(given.error);
+    expect(unmetDemands(given.state, host)).toBe(0);
+    // A room that lacks what it needs does not count.
+    const bare = structuredClone(given.state);
+    bare.rooms.find((r) => r.roomId === s.lastId)!.furniture = [];
+    expect(unmetDemands(bare, host)).toBe(1);
+  });
+
+  it('meets “bigger or better” with 25 tiles or with €2,000 of pieces besides the tables, rails and cameras', () => {
+    const { s: base, host } = famous(75);
+    const withRoom = built(base, 'dressingRoom');
+    const given = setRoomHost(withRoom, withRoom.lastId, host.id);
+    if (!given.ok) throw new Error(given.error);
+    const s = given.state;
+    const room = s.rooms.find((r) => r.roomId === withRoom.lastId)!;
+    expect(demandsOf(s, host).find((d) => d.kind === 'size')!.met).toBe(false);
+    // Cameras do not count.
+    room.furniture.push({ id: 'cam', type: 'domeCamera', x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: s.day });
+    room.furniture.push({ id: 'cam2', type: 'securityCamera', x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: s.day });
+    expect(demandsOf(s, host).find((d) => d.kind === 'size')!.met).toBe(false);
+    room.furniture.push({ id: 'art', type: 'oilPainting', x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: s.day });
+    expect(demandsOf(s, host).find((d) => d.kind === 'size')!.met).toBe(true);
+    room.furniture = room.furniture.filter((f) => f.id !== 'art');
+    room.parts = undefined;
+    room.w = 5;
+    room.h = 5;
+    expect(demandsOf(s, host).find((d) => d.kind === 'size')!.met).toBe(true);
+  });
+
+  it('meets the toilet demand with furnished toilets that share a wall with the room, and not with any others', () => {
+    const { s: base, host } = famous(85);
+    const withRoom = built(base, 'dressingRoom');
+    const given = setRoomHost(withRoom, withRoom.lastId, host.id);
+    if (!given.ok) throw new Error(given.error);
+    const s = given.state;
+    expect(demandsOf(s, host).find((d) => d.kind === 'toilet')!.met).toBe(false);
+    const next = built(s, 'toilets');
+    const toilets = next.rooms.find((r) => r.roomId === next.lastId)!;
+    const room = next.rooms.find((r) => r.roomId === withRoom.lastId)!;
+    // Wherever the game put them, move them to the wall of the dressing room, and away again.
+    Object.assign(toilets, { floor: room.floor, x: room.x + room.w, y: room.y, parts: undefined });
+    expect(demandsOf(next, host).find((d) => d.kind === 'toilet')!.met).toBe(true);
+    toilets.floor = room.floor + 1;
+    expect(demandsOf(next, host).find((d) => d.kind === 'toilet')!.met).toBe(false);
+    toilets.floor = room.floor;
+    toilets.furniture = [];
+    expect(demandsOf(next, host).find((d) => d.kind === 'toilet')!.met).toBe(false);
+  });
+});
 
 describe('what managers want (#671)', () => {
   it('asks nothing of a manager at skill 70 or less, nor of a host, nor of a talent manager', () => {

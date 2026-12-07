@@ -155,7 +155,11 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
   // A demand not met costs a few points each, so the thought shows whenever there is one.
   if (parts.demands > 0) {
     const wants = demandsOf(state, employee).filter((d) => !d.met);
-    if (wants.some((d) => d.kind === 'floor')) say('demands', 'bad', 'Why am I not on the top floor?', 'Someone like me belongs on the top floor.');
+    if (employee.role === 'host') {
+      if (wants.some((d) => d.kind === 'room')) say('demands', 'bad', 'I want a dressing room of my own.', 'Someone with my name should not share a dressing room.');
+      else if (wants.some((d) => d.kind === 'size')) say('demands', 'bad', 'My dressing room is a cupboard.', 'Give me a bigger dressing room, or something nice in it.');
+      else say('demands', 'bad', 'Toilets down the corridor? Really?', 'I want toilets next to my dressing room.');
+    } else if (wants.some((d) => d.kind === 'floor')) say('demands', 'bad', 'Why am I not on the top floor?', 'Someone like me belongs on the top floor.');
     else if (wants.some((d) => d.kind === 'tiles')) say('demands', 'bad', 'My office is too small for someone like me.', 'I need more room than this.');
     else say('demands', 'bad', 'My office could do with something nice in it.', 'A manager of my standing deserves better than bare walls.');
   }

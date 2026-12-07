@@ -66,6 +66,7 @@ import { crewing, headquartersProblem, masterControlProblem, studioConnected, st
 import { airtimeChannels, effectiveSkill, skillAtWork } from './staff';
 import { soldIn } from './deals';
 import { presenterOf } from './backup';
+import { privateRoomOf } from './demands';
 import { PLAYER, type Channel, type ChannelDay, type DayResult, type Employee, type GameState, type Id, type RivalShow, type Role, type Show, type ShowSale, type SlotFactors, type Title } from './state';
 import { cleanlinessFactor, moraleFactor } from './upkeep';
 import { awayWithoutTemp, isAway, isStriking, meetingFactor, onStrike } from './teams';
@@ -259,19 +260,24 @@ export function scheduledChannels(state: GameState, desked: Desks): Map<Id, { sc
 /**
  * The hosts of TV shows who are made up in a dressing room before they go on
  * (0.14.0): two for every make-up table in a dressing room that has all it
- * needs, the most famous first.
+ * needs, the most famous first. A dressing room set for one host (0.25.0, #672) makes up only them, and its tables
+ * are not shared.
  */
 export function madeUpHosts(state: GameState): Set<Id> {
-  const tables = state.rooms.filter((r) => r.type === 'dressingRoom' && isFurnished(r)).reduce((n, r) => n + r.furniture.filter((f) => f.type === 'makeupTable').length, 0);
-  if (tables === 0) return new Set();
   const hosts = new Set(state.shows.filter((s) => s.hostId && getGenre(s.genre).medium === 'tv').map((s) => s.hostId!));
-  return new Set(
-    state.employees
-      .filter((e) => hosts.has(e.id))
+  const own = new Set(state.employees.filter((e) => e.role === 'host' && privateRoomOf(state, e.id)).map((e) => e.id));
+  const shared = state.rooms.filter((r) => r.type === 'dressingRoom' && isFurnished(r) && !(r.hostId && own.has(r.hostId)));
+  const tables = shared.reduce((n, r) => n + r.furniture.filter((f) => f.type === 'makeupTable').length, 0);
+  const ready = [...own].filter((id) => hosts.has(id));
+  if (tables === 0) return new Set(ready);
+  return new Set([
+    ...ready,
+    ...state.employees
+      .filter((e) => hosts.has(e.id) && !own.has(e.id))
       .sort((a, b) => b.fame - a.fame || a.hiredOn - b.hiredOn)
       .slice(0, tables * DRESSING.hostsPerTable)
       .map((e) => e.id),
-  );
+  ]);
 }
 
 /**

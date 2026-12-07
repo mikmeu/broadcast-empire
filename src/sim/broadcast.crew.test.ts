@@ -450,6 +450,32 @@ describe('version 0.14.0', () => {
       // Radio hosts are not made up.
       expect([...madeUpHosts(s)].every((id) => s.shows.some((x) => x.hostId === id && getGenre(x.genre).medium === 'tv'))).toBe(true);
     });
+
+    it('makes up only its own host in a room set for one host, and shares only the tables of the other rooms (#672)', () => {
+      let s: GameState & { lastId?: string } = room(station(), 'tvKidsStudio');
+      const studio = s.lastId!;
+      s = producers(s, 3);
+      const staff = (s as GameState & { staff: string[] }).staff;
+      s = hirePerson(s, { role: 'host', specialties: ['kids'], fame: 50 });
+      const first = s.lastId!;
+      s = ok(createShow(s, { name: 'Kids Club', genre: 'kids', hostId: first, staffIds: staff, studioId: studio }));
+      s = hirePerson(s, { role: 'host', specialties: ['kids'], fame: 90 });
+      const famous = s.lastId!;
+      s.shows.push({ ...structuredClone(s.shows.find((x) => x.name === 'Kids Club')!), id: 'second-show', name: 'Kids Club 2', hostId: famous });
+      s = room(s, 'dressingRoom');
+      const dressing = s.lastId!;
+      // For everyone: two hosts to a table, as before.
+      expect(madeUpHosts(s)).toEqual(new Set([first, famous]));
+      // Set for the lesser host: they are made up alone, and the famous one waits for a table of the shared rooms, of which there is none.
+      s.rooms.find((r) => r.roomId === dressing)!.hostId = first;
+      expect(madeUpHosts(s)).toEqual(new Set([first]));
+      // A second room for everyone makes up the famous host again.
+      s = room(s, 'dressingRoom');
+      expect(madeUpHosts(s)).toEqual(new Set([first, famous]));
+      // A room set for a host who is gone is for everyone.
+      s.rooms.find((r) => r.roomId === dressing)!.hostId = 'nobody';
+      expect(madeUpHosts(s).has(famous)).toBe(true);
+    });
   });
 
   it('has a wiki article about writers', () => {

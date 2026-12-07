@@ -12,7 +12,7 @@ import { takeoversForSale, takeoverPrice } from './takeovers';
 import { transmitterBlocker, transmitterPrice } from './transmitters';
 import { unsafeHost } from './conduct';
 import { contractsToRenew } from './hostContracts';
-import { unmetDemands } from './demands';
+import { demandsOf, unmetDemands } from './demands';
 import { hasRushNews, helicopterBlocker } from './helicopter';
 import { ACTIVE_REGIONS, MAX_PLAYER_CHANNELS, NEWS_VAN, PARTY, RECORDS, RIVALRY, WEATHER } from '../config/balance';
 import { HINTS, OFFER, STEPS, TV_STEPS, WELCOME, type Line } from '../config/guide';
@@ -235,7 +235,9 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   canteen: (s) => s.employees.length >= 10 && !s.rooms.some((r) => r.type === 'canteen') && s.money >= CUSHION * 2,
   cook: (s) => s.employees.length >= 15 && count(s, 'cook') === 0 && canteenCoverage(s) > 0 && s.money >= CUSHION * 2,
   // A tired staff, a room for a party and none thrown this year (0.25.0, #615).
-  demands: (s) => s.employees.some((e) => unmetDemands(s, e) > 0),
+  demands: (s) => s.employees.some((e) => e.role !== 'host' && unmetDemands(s, e) > 0),
+  // A host who wants a dressing room of their own and has none (0.25.0, #672).
+  'dressing-room': (s) => s.employees.some((e) => demandsOf(s, e).some((d) => d.kind === 'room' && !d.met)),
   party: (s) => s.employees.length > 0 && averageMorale(s) < PARTY.hintBelow && !partyHeldThisYear(s) && partyRooms(s).length > 0,
   strike: (s) => Object.values(s.unrest).some((unrest) => unrest?.warnedOn != null || unrest?.strikeUntil != null),
   research: (s) => count(s, 'researcher') === 0 && s.monthlyReports.length >= 4 && s.money >= CUSHION * 2,

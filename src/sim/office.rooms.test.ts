@@ -3,7 +3,7 @@ import { RENT_PER_TILE } from '../config/balance';
 import { BUILDINGS, RECEPTION, getPlot, plotsOf, receptionOf } from '../config/office';
 import { doorway, peopleOnFloor, roomAt, roomsOnFloor, CORRIDOR_Z } from '../office/layout';
 import { walkPath } from '../office/routes';
-import { placeFurniture, releaseRoom, setRoomType, type ActionResult, renameRoom } from './actions';
+import { fire, placeFurniture, releaseRoom, setRoomHost, setRoomType, type ActionResult, renameRoom } from './actions';
 import { autoPlaceFurniture, onLetteredPlan, rentRoom } from './fixtures';
 import { sensibleBot, type Bot } from './bots';
 import { monthlyCosts } from './economy';
@@ -256,5 +256,46 @@ describe('version 0.10.0', () => {
       // A show made there says so by the new name; nothing else about the room changes.
       expect(findRoom(named, studio.roomId)).toMatchObject({ type: 'radioStudio', furniture: studio.furniture });
     });
+  });
+});
+
+describe('setting a dressing room for one host (#672)', () => {
+  const dressing = (s: GameState, id: string) => ok(setRoomType(ok(rentRoom(s, id)), id, 'dressingRoom'));
+  const error = (result: ActionResult) => (result.ok ? '' : result.error);
+  const [U, V] = ['A', 'B'];
+  /** A game with nothing rented yet, and the people of the sensible test player. */
+  const fresh = (): GameState => ({ ...rich(createInitialState(1)), employees: structuredClone(station().employees) });
+
+  it('gives a room to a host, frees their other room, and goes back to everyone', () => {
+    const base = fresh();
+    const host = base.employees.find((e) => e.role === 'host')!;
+    const s = dressing(dressing(base, U), V);
+    const first = ok(setRoomHost(s, U, host.id));
+    expect(findRoom(first, U)!.hostId).toBe(host.id);
+    const second = ok(setRoomHost(first, V, host.id));
+    expect(findRoom(second, V)!.hostId).toBe(host.id);
+    expect(findRoom(second, U)!.hostId).toBeUndefined();
+    expect(findRoom(ok(setRoomHost(second, V, null)), V)!.hostId).toBeUndefined();
+  });
+
+  it('refuses a room that is no dressing room, and someone who is no host', () => {
+    const base = fresh();
+    const host = base.employees.find((e) => e.role === 'host')!;
+    const other = base.employees.find((e) => e.role !== 'host')!;
+    const office = ok(setRoomType(ok(rentRoom(base, U)), U, 'office'));
+    expect(error(setRoomHost(office, U, host.id))).toMatch(/Only a dressing room/);
+    const s = dressing(base, V);
+    expect(error(setRoomHost(s, V, other.id))).toMatch(/Only a host/);
+    expect(error(setRoomHost(s, 'nowhere', host.id))).toMatch(/don’t have this room/);
+  });
+
+  it('is for everyone again when the room changes kind or the host leaves', () => {
+    const base = fresh();
+    const host = base.employees.find((e) => e.role === 'host')!;
+    const s = ok(setRoomHost(dressing(base, U), U, host.id));
+    const office = ok(setRoomType(s, U, 'office'));
+    expect(findRoom(office, U)!.hostId).toBeUndefined();
+    expect(findRoom(ok(setRoomType(office, U, 'dressingRoom')), U)!.hostId).toBeUndefined();
+    expect(findRoom(ok(fire(s, host.id)), U)!.hostId).toBeUndefined();
   });
 });
