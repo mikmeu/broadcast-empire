@@ -596,6 +596,8 @@ export const SOCIAL = {
 export const CONTENT = {
   /** New titles on the market each month, per genre. */
   titlesPerMonth: { movies: 10, series: 8, documentary: 5, musicVideos: 4, teleshopping: 2, cartoons: 4 } as Partial<Record<GenreId, number>>,
+  /** Genres that come from a film studio's contract and not from the market (0.25.0, #683; FILM_STUDIOS). */
+  studioGenres: ['movies', 'documentary'] as readonly GenreId[],
   /** Airings included in a title. */
   airings: {
     movies: [10, 20],
@@ -625,6 +627,29 @@ export const CONTENT = {
   freshnessPerAiring: 0.85,
   freshnessRecovery: 0.02,
   minFreshness: 0.3,
+};
+
+/**
+ * Film studios (0.25.0, #683; the studios themselves are in config/filmStudios.ts). Films and documentaries come from a
+ * studio's exclusive contract and no longer from the monthly market. A contract has a number of titles (in steps of
+ * `titles.step`, from the tier's fewest to the studio's catalogue), a length, a price per airing by tier, and a
+ * share of titles × price paid when it is signed. Each airing is then paid at the full price. Ending early costs
+ * `endShare` of the rest of the contract.
+ */
+export const FILM_STUDIOS = {
+  /** Price per airing, by tier, before the discount and the technology and difficulty multipliers. */
+  pricePerAiring: { big: 750, medium: 400, small: 200 },
+  /** Titles a contract holds: the fewest by tier, and the step. */
+  titles: { min: { big: 50, medium: 30, small: 10 }, step: 10 },
+  /** More titles are cheaper: `perStep` off the price for each `step` titles above `from`, at most `max`. */
+  discount: { from: 50, step: 50, perStep: 0.05, max: 0.2 },
+  /** The share of titles × price per airing paid when the contract is signed. */
+  upfrontShare: 0.25,
+  /** The share of the rest of the contract paid for ending it early. */
+  endShare: 0.5,
+  /** Lengths of a contract, in months, and the days they last. */
+  months: [3, 6, 12] as readonly number[],
+  daysPerMonth: 30.44,
 };
 
 /** Produced TV shows cost this much per episode (sets, costumes, crew) on each day they air. */

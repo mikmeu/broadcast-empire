@@ -9,7 +9,7 @@
 import { DAYS_PER_YEAR, START_YEAR, STREAMING } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { toCalendarDate } from './calendar';
-import { titleQuality } from './content';
+import { canAir, titleQuality } from './content';
 import { streamingRacks } from './servers';
 import { addHeadline, addMessage, type GameState, type Id, type Title } from './state';
 import { countryPopulation } from './world';
@@ -20,7 +20,7 @@ export const formatPrice = (price: number) => `€${Number.isInteger(price) ? pr
 // --- What it offers ---
 
 /** The titles of the library that go on the service: all but teleshopping, which nobody watches by choice. */
-export const onDemandTitles = (state: GameState): Title[] => state.library.filter((t) => t.genre !== 'teleshopping' && t.airingsLeft > 0);
+export const onDemandTitles = (state: GameState): Title[] => state.library.filter((t) => t.genre !== 'teleshopping' && canAir(t));
 
 export interface Catalogue {
   /** Shows that went out yesterday: the TV shows, and the radio shows once Podcasting is researched. */

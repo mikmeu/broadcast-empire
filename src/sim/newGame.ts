@@ -92,6 +92,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     market: { titles: [], rights: [] },
     relations: {},
     sportsRights: [],
+    studioDeals: [],
     rightsAuctions: [],
     eventRights: [],
     themeWeeks: [],

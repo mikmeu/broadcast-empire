@@ -34,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 143;
+export const SAVE_VERSION = 144;
 
 export interface SaveFile {
   version: number;
@@ -1542,6 +1542,12 @@ const MIGRATIONS: Record<number, Migration> = {
   142: (old) => {
     const s = structuredClone(old) as any;
     s.executiveHelicopter ??= null;
+    return s;
+  },
+  // Film studios (0.25.0, #683): no contracts yet; films and documentaries already in the library keep their airings until they run out.
+  143: (old) => {
+    const s = structuredClone(old) as any;
+    s.studioDeals ??= [];
     return s;
   },
 };

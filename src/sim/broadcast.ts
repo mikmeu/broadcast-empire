@@ -45,7 +45,7 @@ import { getGenre, hasHost, hasSignature, lawsuitSource, type Genre, type GenreG
 import { furnitureSpec, type FurnitureType } from '../config/office';
 import { roomBoostAmount } from './boosts';
 import { AUDIENCES, SLOTS, type AudienceId, type Medium, type RegionId } from '../config/world';
-import { activeRights, hasRecords, isLicensed, libraryCapacity, pickTitles, recordsOf, titleQuality } from './content';
+import { activeRights, canAir, hasRecords, isLicensed, libraryCapacity, pickTitles, recordsOf, titleQuality } from './content';
 import { jingleLift, showJingleLift, tvJingleLift } from './jingles';
 import { promotionFor } from './marketing';
 import { adAppeal, adDemand, adIncome, adSold, averageReputation } from './adMinutes';
@@ -370,7 +370,7 @@ export { titleQuality };
 /** Quality of the best title a licensed program can air today. */
 function licensedQuality(state: GameState, show: Show): QualityBreakdown {
   const problems: string[] = [];
-  const titles = state.library.filter((t) => t.genre === show.genre && t.airingsLeft > 0);
+  const titles = state.library.filter((t) => t.genre === show.genre && canAir(t));
   if (libraryCapacity(state) === 0) problems.push('No library with shelving');
   else if (titles.length === 0) problems.push(`No ${getGenre(show.genre).name.toLowerCase()} left in the library: buy more on the content market`);
   const best = problems.length > 0 ? 0 : titleQuality(state, Math.max(...titles.map((t) => t.quality)));

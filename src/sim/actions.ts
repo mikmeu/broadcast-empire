@@ -11,6 +11,7 @@ export { placeRightsBid, withdrawRightsBid, buyLicense, takeOverLicense, takeOve
 export { type ShowInput, createShow, updateShow, deleteShow, startTvJingle, revampShow, rewriteShow, rewriteGain, nextRewrite, callBrainstorm, scheduleShow, setShowTone, settleCase, sueRival } from './commands/shows';
 export { sellShow, letStudio, buyOut } from './commands/deals';
 export { acceptOffer, cancelContract, chooseMakegood, renegotiateContract, declineOffer, titlePrice, rightsPrice, airingPrice, buyTitle, buyRecords, recordsPrice, discardTitle, buyRights, placeBid, withdrawBid } from './commands/content';
+export { signStudio, endStudio } from './commands/filmStudios';
 export { type CampaignInput, startCampaign, openSocialAccount, closeSocialAccount, campaignBlocker, targetRegions, setCampaignBudget, stopCampaign, acceptProposal, declineProposal, planEvent, cancelEvent, bookThemeWeek, cancelThemeWeek } from './commands/marketing';
 export { buyNewsVan, sellNewsVan, assignVan, buyDeliveryVan, sellDeliveryVan, setDeliveryRuns } from './commands/vans';
 export { setClerkTask } from './commands/staff';
