@@ -990,6 +990,13 @@ export const HELICOPTER = {
 };
 
 /**
+ * The executive helicopter (0.25.0, #674, part 4 of #612). A second machine, bought at the same level for `price`, with a pad of its own on the roof.
+ * It only meets the demand of a manager of skill above `DEMANDS.helicopter.above`. On a day when you employ someone who wants it, it flies
+ * (in the lunch hours) and costs `flight`; with nobody wanting it, it stays on its pad and costs nothing. It gives the shows nothing.
+ */
+export const EXEC_HELICOPTER = { price: 300_000, flight: 300 };
+
+/**
  * The kinds of merchandise item (0.24.0, #521): what a show, a channel or a host can sell. The three lines of 0.21.0 (tapes,
  * clothes, gifts) are gone: each kind belongs to a shelf group, the pieces of the gift shop that hold it.
  */
@@ -1279,11 +1286,13 @@ export const BOREDOM = {
  * Hosts (#672): above fame `host.room` a dressing room of their own, above `host.size` one of `host.tiles` tiles or with `host.worth` € of extra pieces
  * in it, above `host.toilet` toilets that share a wall with it. A host with a private room is cornered by fans `privateRoomCut` as often.
  * Parking (#673): a manager above `parking.above` wants a bay of their own. It costs the rent of `parking.tiles` tiles a month.
+ * Helicopter (#674): a manager above `helicopter.above` wants a company helicopter: the executive one (`EXEC_HELICOPTER`) meets it, the traffic one does not.
  */
 export const DEMANDS = {
   office: { above: 70, tiles: 20, worth: 2_500 },
   floor: { above: 80 },
   parking: { above: 85, tiles: 6 },
+  helicopter: { above: 90 },
   host: { room: 60, size: 70, toilet: 80, tiles: 25, worth: 2_000 },
   privateRoomCut: 0.5,
   poachPerUnmet: 0.5,

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS } from '../config/office';
 import { SLOT_HOURS } from '../config/world';
-import { buyHelicopter } from '../sim/actions';
+import { buyExecHelicopter, buyHelicopter } from '../sim/actions';
 import { createInitialState } from '../sim/newGame';
 import type { GameState } from '../sim/state';
 import { unlockAll } from '../sim/unlocks';
-import { helicopterHoursOf } from './day';
-import { circuitOf, FLIGHT_HEIGHT, flightAt, helipadSpot } from './helipad';
+import { execHelicopterHoursOf, helicopterHoursOf } from './day';
+import { circuitOf, FLIGHT_HEIGHT, flightAt, helipadSpot, secondHelipadSpot } from './helipad';
 
 function withNews(slots: number[], owned = true): GameState {
   const base = { ...unlockAll(createInitialState(1)), money: 5_000_000 };
@@ -54,6 +54,29 @@ describe('The helicopter over the roof (0.22.0, #395)', () => {
         const c = flightAt(b, p, windows, 10);
         expect(a.yaw).not.toBeCloseTo(c.yaw, 3);
       }
+    });
+  });
+
+  describe('the executive helicopter (#674)', () => {
+    it('has a second pad on every roof, clear of the first', () => {
+      for (const [name, b] of Object.entries(BUILDINGS)) {
+        const first = helipadSpot(b)!;
+        const second = secondHelipadSpot(b);
+        expect(second, name).not.toBeNull();
+        const apart = Math.max(Math.abs(first.x - second!.x) - (first.size + second!.size) / 2, Math.abs(first.z - second!.z) - (first.size + second!.size) / 2);
+        expect(apart, name).toBeGreaterThanOrEqual(0);
+      }
+    });
+
+    it('flies in the lunch hours, and only on a day someone wants it', () => {
+      const base = { ...unlockAll(createInitialState(1)), money: 5_000_000 };
+      const owned = structuredClone((buyExecHelicopter(base) as { ok: true; state: GameState }).state);
+      expect(execHelicopterHoursOf(owned)).toEqual([]);
+      owned.employees.push({ ...structuredClone(owned.employees[0]!), id: 'boss', role: 'channelManager', skill: 95 });
+      expect(execHelicopterHoursOf(owned)).toEqual([[...SLOT_HOURS.lunch]]);
+      expect(execHelicopterHoursOf(base)).toEqual([]);
+      // Never in the air together with the traffic helicopter, which keeps to the rush slots.
+      expect(helicopterHoursOf(withNews([0, 3]))).not.toContainEqual([...SLOT_HOURS.lunch]);
     });
   });
 });

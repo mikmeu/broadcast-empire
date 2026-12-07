@@ -14,6 +14,6 @@ export { acceptOffer, cancelContract, chooseMakegood, renegotiateContract, decli
 export { type CampaignInput, startCampaign, openSocialAccount, closeSocialAccount, campaignBlocker, targetRegions, setCampaignBudget, stopCampaign, acceptProposal, declineProposal, planEvent, cancelEvent, bookThemeWeek, cancelThemeWeek } from './commands/marketing';
 export { buyNewsVan, sellNewsVan, assignVan, buyDeliveryVan, sellDeliveryVan, setDeliveryRuns } from './commands/vans';
 export { setClerkTask } from './commands/staff';
-export { buyHelicopter, sellHelicopter } from './commands/helicopter';
+export { buyExecHelicopter, buyHelicopter, sellExecHelicopter, sellHelicopter } from './commands/helicopter';
 export { breakIn } from './commands/breaking';
 export { openStreaming, setStreamingPrice, closeStreaming, takeLoan, repayLoan } from './commands/money';

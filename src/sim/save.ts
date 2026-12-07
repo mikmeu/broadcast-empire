@@ -34,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 142;
+export const SAVE_VERSION = 143;
 
 export interface SaveFile {
   version: number;
@@ -1538,6 +1538,12 @@ const MIGRATIONS: Record<number, Migration> = {
   140: (old) => structuredClone(old),
   // A manager's own parking space (0.25.0, #673): `Employee.parkingBay`, the id of a bay of the car park; missing on everyone.
   141: (old) => structuredClone(old),
+  // The executive helicopter (0.25.0, #674): the company owns none yet.
+  142: (old) => {
+    const s = structuredClone(old) as any;
+    s.executiveHelicopter ??= null;
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */

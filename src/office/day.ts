@@ -11,7 +11,7 @@ import { getGenre } from '../config/genres';
 import { presenterOf } from '../sim/backup';
 import { onAirIds, slotsOf } from '../sim/deals';
 import { eventContext } from '../sim/events';
-import { rushShows } from '../sim/helicopter';
+import { execFlies, rushShows } from '../sim/helicopter';
 import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
 import { tripHours } from '../sim/deliveryVan';
@@ -591,6 +591,14 @@ export function helicopterHoursOf(state: GameState): [number, number][] {
   if (!state.helicopter) return [];
   const slots = new Set(rushShows(state).map((a) => a.slot));
   return [...slots].sort((a, b) => a - b).map((slot) => [SLOT_HOURS[SLOTS[slot]!][0], SLOT_HOURS[SLOTS[slot]!][1]]);
+}
+
+/**
+ * When the executive helicopter flies (0.25.0, #674): the lunch hours of a day someone who wants it works for the company, so never
+ * together with the traffic helicopter, which keeps to the rush slots. Nothing otherwise: it stays on its pad.
+ */
+export function execHelicopterHoursOf(state: GameState): [number, number][] {
+  return execFlies(state) ? [[SLOT_HOURS.lunch[0], SLOT_HOURS.lunch[1]]] : [];
 }
 
 /** A meal in the canteen: who eats on which seat, from when to when. */

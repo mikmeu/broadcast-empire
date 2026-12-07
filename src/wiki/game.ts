@@ -139,6 +139,7 @@ import {
   WEATHER,
   LIVE_ROOM,
   NEWS_VAN,
+  EXEC_HELICOPTER,
   HELICOPTER,
   LICENSE_BASE_POPULATION,
   TRANSMITTER,
@@ -418,7 +419,7 @@ export const GAME_ARTICLES = {
                 ['Inbox', 'The news, as e-mails from your staff ([[inbox]]). The number on it is what you have not read.'],
                 ['Staff', 'Three tabs: your people, your teams, and hiring, with the hiring pool and rival [[hosts]] you could sign.'],
                 ['On air', '[[channels]], [[shows]], the [[schedule]], bought [[content-market|content]], the [[ratings]], and who makes which [[shows|show]].'],
-                ['Garage', 'The company’s vehicles: the [[news-van|news vans]], the traffic [[helicopter]], and your own delivery van. It opens with the research of the news van, at level 10 for the helicopter, or with merchandise (level 9).'],
+                ['Garage', 'The company’s vehicles: the [[news-van|news vans]], the traffic [[helicopter]], the executive helicopter, and your own delivery van. It opens with the research of the news van, at level 10 for the helicopter, or with merchandise (level 9).'],
                 ['Licenses', 'The map of [[etheria]]: who broadcasts where, and which [[licenses]] are free.'],
                 ['Sales', '[[sponsors|Sponsor]] offers and contracts.'],
                 ['Marketing', '[[marketing|Campaigns]] and [[prestige|events of your own]].'],
@@ -1286,7 +1287,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'What they want',
         body: [
-          `A channel manager or head of a department with a skill above ${DEMANDS.office.above} wants a management office of ${DEMANDS.office.tiles} tiles or more, with pieces in it worth ${euro(DEMANDS.office.worth)} at the shop price: an aquarium, a dresser or a painting, not counting their desk. Above ${DEMANDS.floor.above} the office must also be on the highest floor you have rented. Above ${DEMANDS.parking.above} they also want a parking space of their own: give one from their row in the Staff window, for the rent of ${DEMANDS.parking.tiles} tiles a month (${euro(DEMANDS.parking.tiles * RENT_PER_TILE)} on normal in the capital). Their car then parks there every day ([[headquarters]]).`,
+          `A channel manager or head of a department with a skill above ${DEMANDS.office.above} wants a management office of ${DEMANDS.office.tiles} tiles or more, with pieces in it worth ${euro(DEMANDS.office.worth)} at the shop price: an aquarium, a dresser or a painting, not counting their desk. Above ${DEMANDS.floor.above} the office must also be on the highest floor you have rented. Above ${DEMANDS.parking.above} they also want a parking space of their own: give one from their row in the Staff window, for the rent of ${DEMANDS.parking.tiles} tiles a month (${euro(DEMANDS.parking.tiles * RENT_PER_TILE)} on normal in the capital). Their car then parks there every day ([[headquarters]]). Above ${DEMANDS.helicopter.above} they also want a company helicopter: the [[helicopter|executive helicopter]] meets it, the traffic helicopter does not.`,
           `The Staff window lists what each wants and ticks what they have. Every demand not met costs them ${DEMANDS.moralePerUnmet} morale, and makes a rival’s offer ${percent(DEMANDS.poachPerUnmet)} more likely each (the one who wants most counts, and the others are likelier to be picked). A manager with no office of their own has every demand unmet. Renting a higher floor puts the floor demand out of reach until their office moves up.`,
         ],
       },
@@ -2287,6 +2288,8 @@ export const GAME_ARTICLES = {
       ['A helicopter costs', euro(HELICOPTER.price)],
       ['A flight costs', `${euro(HELICOPTER.flight)} on each day it flies`],
       ['Lift', percent(HELICOPTER.lift - 1)],
+      ['An executive helicopter costs', euro(EXEC_HELICOPTER.price)],
+      ['An executive flight costs', `${euro(EXEC_HELICOPTER.flight)} on each day it flies`],
     ],
     sections: [
       {
@@ -2309,8 +2312,15 @@ export const GAME_ARTICLES = {
           { tip: 'At that price it pays back only if the news in the rush hours draws a lot of listeners. Look at the shows in the morning and evening slots before you buy.' },
         ],
       },
+      {
+        heading: 'The executive helicopter',
+        body: [
+          `A channel manager or head of a department with a skill above ${DEMANDS.helicopter.above} wants a company helicopter, and the traffic helicopter does not count. Buy an **executive helicopter** in the Garage for ${euro(EXEC_HELICOPTER.price)}, from the same level. It is a dark machine on a second pad on the roof, and you can have one.`,
+          `It flies at lunch on each day you employ someone who wants it, and the day costs ${euro(EXEC_HELICOPTER.flight)}, on the same line in Finance as the traffic helicopter. With nobody wanting it, it stays on the pad and costs nothing. It does nothing for the shows. A manager whose demand is met is less likely to leave ([[managers]]).`,
+        ],
+      },
     ],
-    seeAlso: ['news-van', 'weather-studio', 'ratings', 'money'],
+    seeAlso: ['news-van', 'weather-studio', 'ratings', 'money', 'managers'],
   },
 
   transmitters: {

@@ -224,4 +224,29 @@ describe('what managers want (#671)', () => {
     manager.parkingBay = 2;
     expect(demandsOf(s, manager).find((d) => d.kind === 'parking')!.met).toBe(true);
   });
+
+  it('asks for a company helicopter above 90 (#674), met only by the executive one', () => {
+    const { s, manager } = managed(DEMANDS.helicopter.above);
+    expect(demandsOf(s, manager).some((d) => d.kind === 'helicopter')).toBe(false);
+    manager.skill = DEMANDS.helicopter.above + 1;
+    expect(demandsOf(s, manager).map((d) => d.kind)).toEqual(['tiles', 'floor', 'worth', 'parking', 'helicopter']);
+    expect(wantedText(s, manager)).toContain('a company helicopter');
+    s.helicopter = { boughtOn: s.day, price: 1 };
+    expect(demandsOf(s, manager).find((d) => d.kind === 'helicopter')!.met).toBe(false);
+    s.executiveHelicopter = { boughtOn: s.day, price: 1 };
+    expect(demandsOf(s, manager).find((d) => d.kind === 'helicopter')!.met).toBe(true);
+  });
+
+  it('says so in words about the helicopter when it is all that is missing (#674)', () => {
+    const { s, manager } = managed(DEMANDS.helicopter.above + 1);
+    const room = ownDesk(s, manager)!.room;
+    room.parts = undefined;
+    room.w = 6;
+    room.h = 6;
+    room.floor = s.floorsUnlocked;
+    room.furniture.push({ id: 'art', type: 'oilPainting', x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: s.day });
+    manager.parkingBay = 0;
+    expect(demandsOf(s, manager).filter((d) => !d.met).map((d) => d.kind)).toEqual(['helicopter']);
+    expect(thoughtsOf(s, manager).find((t) => t.kind === 'demands')!.text).toMatch(/helicopter/);
+  });
 });

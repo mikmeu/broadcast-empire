@@ -1533,6 +1533,8 @@ export interface GameState {
   officeParty: OfficeParty | null;
   /** The traffic helicopter the company owns, if it has bought one (0.22.0). */
   helicopter: Helicopter | null;
+  /** The executive helicopter, if the company has bought one (0.25.0, #674): it flies managers who want it. See sim/helicopter.ts. */
+  executiveHelicopter: Helicopter | null;
   /** Breaking news (0.20.0): the stories running and recent, the ones told, and the player's break-ins. */
   breakingNews: BreakingNews;
   poachOffers: PoachOffer[];
