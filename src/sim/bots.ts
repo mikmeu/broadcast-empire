@@ -687,7 +687,7 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
   else if (!leftOut('helicopter') && helicopterBlocker(s) === null && hasRushNews(s) && s.money >= budget + HELICOPTER.price + HELICOPTER_RESERVE) s = attempt(s, buyHelicopter);
   // The executive helicopter (0.25.0, #674): only once a manager above skill 90 wants one, with the same reserve; sold when cash runs low, like the traffic one.
   if (s.executiveHelicopter && s.money < HELICOPTER_SELL_BELOW) s = attempt(s, sellExecHelicopter);
-  else if (!leftOut('executiveHelicopter') && execHelicopterBlocker(s) === null && wantsExecHelicopter(s).length > 0 && s.money >= budget + EXEC_HELICOPTER.price + HELICOPTER_RESERVE) s = attempt(s, buyExecHelicopter);
+  else if (!leftOut('executiveHelicopter') && s.money >= budget + EXEC_HELICOPTER.price + HELICOPTER_RESERVE && execHelicopterBlocker(s) === null && wantsExecHelicopter(s).length > 0) s = attempt(s, buyExecHelicopter);
   if (!room('meetingRoom') && placeFor(s, 'meetingRoom')) s = setUpStudio(s, 'meetingRoom');
   // A table for every 8 people of the largest team, as far as they fit (#602): people who stand cost morale and work.
   const meeting = room('meetingRoom');
