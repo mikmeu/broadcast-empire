@@ -34,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 144;
+export const SAVE_VERSION = 145;
 
 export interface SaveFile {
   version: number;
@@ -1083,7 +1083,7 @@ const MIGRATIONS: Record<number, Migration> = {
   // van. Nothing is on its way yet, and all stock stays where it is. A game with a gift shop is told where the goods go now.
   96: (old) => {
     const s = structuredClone(old) as any;
-    s.merch.deliveries = { ordered: [], unsorted: [], parcels: [] };
+    s.merch.deliveries = { ordered: [], unsorted: [], parcels: [], titles: [] };
     if (s.rooms.some((r: any) => r.type === 'giftShop')) {
       addMessage(s, 'warning', 'Boxes you buy now come on a delivery van the next day, and the clerks of the post room sort them into storage with the time their letters leave over: a post room with a clerk is needed. Orders go out through the post room and the afternoon van. The Deliveries tab in Merchandise shows the flow and where it is stuck.', undefined, undefined, undefined, 'salesReports');
     }
@@ -1548,6 +1548,12 @@ const MIGRATIONS: Record<number, Migration> = {
   143: (old) => {
     const s = structuredClone(old) as any;
     s.studioDeals ??= [];
+    return s;
+  },
+  // Studio titles come by van (0.25.0, #685): none on their way in an older save.
+  144: (old) => {
+    const s = structuredClone(old) as any;
+    if (s.merch?.deliveries) s.merch.deliveries.titles ??= [];
     return s;
   },
 };

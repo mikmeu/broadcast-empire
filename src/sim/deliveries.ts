@@ -3,11 +3,11 @@
 // them out and the money comes. Goods on their way are saved in `state.merch.deliveries`; `MerchItem.units` is what the house holds.
 // The numbers are in DELIVERY (config/balance.ts). Nothing here draws from the random stream.
 
-import { DELIVERY, DELIVERY_VAN, MERCH, ORDERS, SUPPORT, POST, REQUESTS } from '../config/balance';
+import { DELIVERY, DELIVERY_VAN, FILM_STUDIOS, MERCH, ORDERS, SUPPORT, POST, REQUESTS } from '../config/balance';
 import { tripHours } from './deliveryVan';
 import type { Desks } from './office';
 import { clerkTime, helperRate, taskOf } from './upkeep';
-import type { CallsDay, DeliveriesDay, DayResult, GameState, Id, MerchItem, Parcel } from './state';
+import { addMessage, type CallsDay, type DeliveriesDay, type DayResult, type GameState, type Id, type MerchItem, type Parcel, type TitleLot } from './state';
 
 const EPS = 1e-6;
 
@@ -46,9 +46,21 @@ export const hasGoodsOnTheWay = (state: Pick<GameState, 'merch'>, item: Pick<Mer
 export const incomingPaid = (state: Pick<GameState, 'merch'>, itemId: Id) =>
   state.merch.deliveries.ordered.reduce((n, l) => (l.item === itemId ? n + l.paid : n), 0) + state.merch.deliveries.unsorted.reduce((n, l) => (l.item === itemId ? n + l.paid : n), 0);
 
-/** Whether goods have waited in the post room for more than DELIVERY.stuckDays days, or the parcel pile is full. */
+/** Studio titles waiting in the post room to be sorted into the library (0.25.0, #685). */
+export const titlesToSort = (state: Pick<GameState, 'merch'>) =>
+  state.merch.deliveries.titles.reduce((n, l) => (l.arrived === undefined ? n : n + l.titles.length), 0);
+
+/** Studio titles waiting for a van: signed, and not yet on one. */
+export const titlesAtTheDoor = (state: Pick<GameState, 'merch'>) =>
+  state.merch.deliveries.titles.reduce((n, l) => (l.arrived === undefined ? n + l.titles.length : n), 0);
+
+/** Whether titles have waited in the post room for more than DELIVERY.stuckDays days. */
+const titlesStuck = (state: Pick<GameState, 'merch' | 'day'>) =>
+  state.merch.deliveries.titles.some((l) => l.arrived !== undefined && state.day - l.arrived > DELIVERY.stuckDays);
+
+/** Whether goods or titles have waited in the post room for more than DELIVERY.stuckDays days, or the parcel pile is full. */
 export const deliveriesStuck = (state: Pick<GameState, 'merch' | 'day'>) =>
-  state.merch.deliveries.unsorted.some((l) => state.day - l.arrived > DELIVERY.stuckDays) || pileLeft(state) <= 0;
+  state.merch.deliveries.unsorted.some((l) => state.day - l.arrived > DELIVERY.stuckDays) || titlesStuck(state) || pileLeft(state) <= 0;
 
 // --- The post room's time ---
 
@@ -92,11 +104,38 @@ function addUnsorted(draft: GameState, item: Id, units: number, paid: number, pm
   } else lots.push(pm ? { item, units, paid, arrived: draft.day, pm } : { item, units, paid, arrived: draft.day });
 }
 
-/** A van brings up to a load of what was bought on an earlier day, the oldest first. Returns the units it brought. */
+/** The titles of contracts signed on an earlier day go first, each taking `titleUnits` of the van; a lot can be split. Returns the units they took. */
+function bringTitles(draft: GameState, result: DayResult, pm: boolean, room: number): number {
+  const d = draft.merch.deliveries;
+  const unit = FILM_STUDIOS.titleUnits;
+  let left = Math.floor((room + EPS) / unit);
+  let count = 0;
+  const lots: TitleLot[] = [];
+  for (const lot of d.titles) {
+    if (lot.arrived !== undefined || lot.signed >= draft.day || left <= 0) {
+      lots.push(lot);
+      continue;
+    }
+    const n = Math.min(left, lot.titles.length);
+    left -= n;
+    count += n;
+    const load = lot.titles.slice(0, n);
+    const same = lots.find((l) => l.dealId === lot.dealId && l.arrived === draft.day && !!l.pm === pm);
+    if (same) same.titles.push(...load);
+    else lots.push({ dealId: lot.dealId, titles: load, signed: lot.signed, arrived: draft.day, ...(pm && { pm }) });
+    if (n < lot.titles.length) lots.push({ ...lot, titles: lot.titles.slice(n) });
+  }
+  d.titles = lots;
+  dayOf(result).arrived += count * unit;
+  return count * unit;
+}
+
+/** A van brings up to a load: the studio titles first, then what was bought on an earlier day, the oldest first. Returns the units it brought. */
 function bring(draft: GameState, result: DayResult, pm: boolean): number {
   const d = draft.merch.deliveries;
   let room = vanUnits();
-  let brought = 0;
+  let brought = bringTitles(draft, result, pm, room);
+  room -= brought;
   const rest: typeof d.ordered = [];
   for (const lot of d.ordered) {
     if (lot.day >= draft.day || room <= EPS) {
@@ -144,7 +183,7 @@ export function morningVan(draft: GameState, result: DayResult, desked?: Desks):
  */
 export function sortGoods(draft: GameState, result: DayResult, desked: Desks): void {
   const d = draft.merch.deliveries;
-  if (d.unsorted.length === 0 && d.parcels.every((p) => p.sorted)) return;
+  if (d.unsorted.length === 0 && d.titles.length === 0 && d.parcels.every((p) => p.sorted)) return;
   let time = sortCapacity(draft, desked, result.calls);
   const today = dayOf(result);
   const parcels: Parcel[] = [];
@@ -167,6 +206,21 @@ export function sortGoods(draft: GameState, result: DayResult, desked: Desks): v
     }
   }
   d.parcels = parcels;
+  // Then the studio titles (0.25.0, #685), each taking `titleUnits` of the time; the afternoon van's wait until the next day. They go into the library.
+  const unit = FILM_STUDIOS.titleUnits;
+  const lots: TitleLot[] = [];
+  for (const lot of d.titles) {
+    if (lot.arrived === undefined || (lot.pm && lot.arrived >= draft.day) || time < unit - EPS) {
+      lots.push(lot);
+      continue;
+    }
+    const n = Math.min(Math.floor((time + EPS) / unit), lot.titles.length);
+    time -= n * unit;
+    draft.library.push(...lot.titles.slice(0, n));
+    today.sortedIn += n * unit;
+    if (n < lot.titles.length) lots.push({ ...lot, titles: lot.titles.slice(n) });
+  }
+  d.titles = lots;
   const rest: typeof d.unsorted = [];
   for (const lot of d.unsorted) {
     const item = draft.merch.items.find((i) => i.id === lot.item);
@@ -184,6 +238,20 @@ export function sortGoods(draft: GameState, result: DayResult, desked: Desks): v
     if (lot.units - n > EPS) rest.push({ ...lot, units: lot.units - n, paid: lot.paid - paid });
   }
   d.unsorted = rest;
+}
+
+/** Daily: Production says, once, that studio titles wait in the post room and nobody sorts them (0.25.0, #685). */
+export function warnAboutStudioTitles(draft: GameState, desked: Desks): void {
+  const d = draft.merch.deliveries;
+  if (titlesToSort(draft) === 0) {
+    d.titlesWarned = false;
+    return;
+  }
+  if (d.titlesWarned || !titlesStuck(draft)) return;
+  const blocker = sortBlocker(draft, desked);
+  if (!blocker) return;
+  d.titlesWarned = true;
+  addMessage(draft, 'warning', `Studio titles have waited in the post room for more than ${DELIVERY.stuckDays} days. ${blocker}`, undefined, undefined, 'production');
 }
 
 /** A packed order joins the parcel pile, to be sorted and sent. `money` is what it pays, after the refunds. */
@@ -225,7 +293,7 @@ export function afternoonVan(draft: GameState, result: DayResult, desked?: Desks
 
 /** Which stage holds the goods back, and why: for the tag and the sentence on the tab, or null when the flow runs. */
 export function deliveryProblem(state: GameState, desked: Desks): { stage: 'post' | 'parcels'; text: string } | null {
-  const waiting = unsortedUnits(state) + parcelsToSort(state);
+  const waiting = unsortedUnits(state) + parcelsToSort(state) + titlesToSort(state) * FILM_STUDIOS.titleUnits;
   const blocker = sortBlocker(state, desked);
   if (waiting > 0 && blocker) return { stage: 'post', text: blocker };
   if (pileLeft(state) <= 0) return { stage: 'parcels', text: 'The parcel pile is full: orders wait until the post room has sorted some out.' };

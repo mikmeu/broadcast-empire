@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { DELIVERY, DELIVERY_VAN, MERCH, REQUESTS } from '../config/balance';
+import { DELIVERY, DELIVERY_VAN, FILM_STUDIOS, MERCH, REQUESTS } from '../config/balance';
+import { signStudio, endStudio } from './actions';
+import { libraryUsed, updateLibrary } from './content';
+import { dealBlocker } from './filmStudios';
+import { DUE } from './guide';
+import { unlockAll } from './unlocks';
 import { buyDeliveryVan, sellDeliveryVan, setClerkTask, setDeliveryRuns } from './actions';
 import { clerkTime, postSorted } from './upkeep';
 import { dayCalls, letterRoom } from './calls';
 import type { FurnitureType } from '../config/office';
 import { buyBoxes, deleteItem, deleteShow } from './actions';
 import { toDay } from './calendar';
-import { afternoonVan, deliveriesStuck, deliveryProblem, incomingUnits, morningVan, pileLeft, pileUnits, sortBlocker, sortCapacity, sortGoods, staffFor, unsortedUnits, vanUnits } from './deliveries';
+import { afternoonVan, deliveriesStuck, deliveryProblem, incomingUnits, morningVan, pileLeft, pileUnits, sortBlocker, sortCapacity, sortGoods, staffFor, unsortedUnits, vanUnits, warnAboutStudioTitles } from './deliveries';
 import { merchandiseStuck, roomLeft, sellMerchandise } from './merchandise';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
-import { PLAYER, type DayResult, type Furniture, type GameState, type RentedRoom, type Show } from './state';
+import { PLAYER, type DayResult, type Furniture, type GameState, type RentedRoom, type Show, type TitleLot } from './state';
 
 const piece = (id: string, type: FurnitureType, x = 0, y = 0): Furniture => ({ id, type, x, y, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
 const room = (roomId: string, type: RentedRoom['type'], x: number, w: number, kit: [string, FurnitureType, number?, number?][]): RentedRoom => ({
@@ -134,7 +139,7 @@ describe('deliveries: the post room (#523)', () => {
     expect(sortCapacity(big, employeesWithDesk(big))).toBeLessThan(sortCapacity(small, employeesWithDesk(small)));
     for (let i = 0; i < 40; i++) big.employees.push({ ...structuredClone(base), id: `y${i}`, role: 'sales', salesJob: 'deals' });
     expect(sortCapacity(big, employeesWithDesk(big))).toBe(0);
-    expect(deliveryProblem({ ...big, merch: { ...big.merch, deliveries: { ordered: [], unsorted: [{ item: 'toy', units: 5, paid: 1, arrived: big.day }], parcels: [] } } }, employeesWithDesk(big))?.text).toMatch(/another clerk/);
+    expect(deliveryProblem({ ...big, merch: { ...big.merch, deliveries: { ordered: [], unsorted: [{ item: 'toy', units: 5, paid: 1, arrived: big.day }], parcels: [], titles: [] } } }, employeesWithDesk(big))?.text).toMatch(/another clerk/);
   });
 
   it('sorts the parcels of orders before the goods the vans brought', () => {
@@ -418,5 +423,129 @@ describe('deliveries: clerk tasks and your own van (#611)', () => {
     early.merch.deliveries.parcels = [{ item: 'toy', name: 'Toy', units: 10, money: 100, sorted: true }];
     afternoonVan(early, dayOf(early), employeesWithDesk(early));
     expect(early.merch.deliveries.parcels).toHaveLength(1);
+  });
+});
+
+describe('studio titles by van and post room (#685)', () => {
+  /** The 1995 company with a library of shelving, and a film studio signed for `titles` titles; with `rack`, a server rack too. */
+  function signed(titles = 60, rack = false): GameState {
+    const s = game();
+    s.unlocked = unlockAll(s).unlocked;
+    const kit = Array.from({ length: 120 }, (_, i) => [`sh${i}`, 'shelving' as FurnitureType] as [string, FurnitureType]);
+    if (rack) kit.push(['rack', 'serverRack']);
+    s.rooms.push(room('lib', 'library', 20, 6, kit));
+    const r = signStudio(s, titles > 60 ? 'gmg' : 'miramaxi', titles, 6);
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  }
+  const lots = (s: GameState) => s.merch.deliveries.titles;
+  const count = (list: TitleLot[]) => list.reduce((n, l) => n + l.titles.length, 0);
+
+  it('the titles wait for the next morning’s van, then the post room, then the library', () => {
+    const s = signed(60);
+    expect(s.library).toHaveLength(0);
+    expect(count(lots(s))).toBe(60);
+    morningVan(s, dayOf(s), employeesWithDesk(s));
+    expect(lots(s)[0]!.arrived).toBeUndefined();
+    s.day += 1;
+    const result = dayOf(s);
+    morningVan(s, result, employeesWithDesk(s));
+    expect(lots(s)[0]!.arrived).toBe(s.day);
+    expect(result.deliveries!.arrived).toBe(60 * FILM_STUDIOS.titleUnits);
+    const can = Math.min(60, Math.floor(sortCapacity(s, employeesWithDesk(s)) / FILM_STUDIOS.titleUnits));
+    sortGoods(s, result, employeesWithDesk(s));
+    expect(s.library).toHaveLength(can);
+    expect(s.library.length + count(lots(s))).toBe(60);
+  });
+
+  it('a van carries 1,000 units: 200 titles, and a lot is split', () => {
+    const s = signed(300);
+    s.day += 1;
+    morningVan(s, dayOf(s), employeesWithDesk(s));
+    const vanTitles = vanUnits() / FILM_STUDIOS.titleUnits;
+    expect(count(lots(s).filter((l) => l.arrived !== undefined))).toBe(vanTitles);
+    expect(count(lots(s).filter((l) => l.arrived === undefined))).toBe(300 - vanTitles);
+    expect(libraryUsed(s)).toBe(300);
+  });
+
+  it('the titles come before the goods on the van, and the post room sorts parcels, then titles, then goods', () => {
+    const s = signed(10);
+    s.merch.deliveries.ordered = [{ item: 'toy', units: 2_000, paid: 100, day: s.day }];
+    s.day += 1;
+    const result = dayOf(s);
+    morningVan(s, result, employeesWithDesk(s));
+    expect(s.merch.deliveries.unsorted.reduce((n, l) => n + l.units, 0)).toBe(vanUnits() - 10 * FILM_STUDIOS.titleUnits);
+    s.merch.deliveries.parcels = [{ item: 'toy', name: 'Toy', units: 100, money: 800, sorted: false }];
+    const capacity = sortCapacity(s, employeesWithDesk(s));
+    sortGoods(s, result, employeesWithDesk(s));
+    expect(s.merch.deliveries.parcels.every((p) => p.sorted)).toBe(true);
+    expect(s.library).toHaveLength(10);
+    expect(toy(s).units).toBeCloseTo(capacity - 100 - 10 * FILM_STUDIOS.titleUnits);
+  });
+
+  it('titles the afternoon van brought wait until the next day', () => {
+    const s = signed(10);
+    s.day += 1;
+    afternoonVan(s, dayOf(s), employeesWithDesk(s));
+    expect(lots(s)[0]!.pm).toBe(true);
+    sortGoods(s, dayOf(s), employeesWithDesk(s));
+    expect(s.library).toHaveLength(0);
+    s.day += 1;
+    sortGoods(s, dayOf(s), employeesWithDesk(s));
+    expect(s.library).toHaveLength(10);
+  });
+
+  it('with no clerk the titles stay in the post room, and Production says so once', () => {
+    const s = signed(10);
+    s.employees = s.employees.filter((e) => e.role !== 'clerk');
+    s.day += 1;
+    morningVan(s, dayOf(s), employeesWithDesk(s));
+    for (let i = 0; i < DELIVERY.stuckDays + 3; i++) {
+      s.day += 1;
+      sortGoods(s, dayOf(s), employeesWithDesk(s));
+      warnAboutStudioTitles(s, employeesWithDesk(s));
+    }
+    expect(s.library).toHaveLength(0);
+    expect(deliveriesStuck(s)).toBe(true);
+    expect(deliveryProblem(s, employeesWithDesk(s))?.text).toMatch(/No clerk/);
+    expect(s.messages.filter((m) => /Studio titles have waited/.test(m.text))).toHaveLength(1);
+    expect(DUE['studio-clerk']!(s)).toBe(true);
+  });
+
+  it('with a server rack they arrive at once, and so in a post room’s grace period', () => {
+    const s = signed(10, true);
+    expect(s.library).toHaveLength(10);
+    expect(lots(s)).toHaveLength(0);
+    const g = game();
+    g.unlocked = unlockAll(g).unlocked;
+    g.rooms = g.rooms.filter((r) => r.type !== 'postRoom');
+    g.rooms.push(room('lib', 'library', 20, 6, Array.from({ length: 120 },(_, i) => [`sh${i}`, 'shelving' as FurnitureType] as [string, FurnitureType])));
+    g.grace = { ...g.grace, postRoom: g.day + 100 };
+    const r = signStudio(g, 'miramaxi', 30, 6);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.library).toHaveLength(30);
+  });
+
+  it('titles on their way take their places in the library', () => {
+    const s = signed(60);
+    expect(libraryUsed(s)).toBe(60);
+    expect(dealBlocker(s, 'discovelry', 10, 6)).toBeNull();
+    const full = structuredClone(s);
+    full.rooms.find((r) => r.type === 'library')!.furniture.splice(2);
+    expect(dealBlocker(full, 'discovelry', 10, 6)).toMatch(/no room/);
+  });
+
+  it('ending a contract, or its running out, takes the titles on their way with it', () => {
+    const s = signed(60);
+    const id = s.studioDeals[0]!.id;
+    const ended = endStudio(s, id);
+    if (!ended.ok) throw new Error(ended.error);
+    expect(lots(ended.state)).toHaveLength(0);
+    expect(ended.state.messages.at(-1)!.text).toMatch(/Its 60 titles/);
+    const over = structuredClone(s);
+    over.day = s.studioDeals[0]!.endDay - 1;
+    updateLibrary(over, new Set());
+    expect(lots(over)).toHaveLength(0);
+    expect(libraryUsed(over)).toBe(0);
   });
 });

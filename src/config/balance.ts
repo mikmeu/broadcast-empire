@@ -649,6 +649,8 @@ export const FILM_STUDIOS = {
   endShare: 0.5,
   /** Days before a contract ends that an e-mail says so (0.25.0, #684). */
   warnDays: 30,
+  /** Units of van room and of sorting time one title takes (0.25.0, #685): a van carries 200 titles, a clerk with a full day free sorts about 40. */
+  titleUnits: 5,
   /** Lengths of a contract, in months, and the days they last. */
   months: [3, 6, 12] as readonly number[],
   daysPerMonth: 30.44,

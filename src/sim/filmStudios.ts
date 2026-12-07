@@ -96,5 +96,21 @@ export function warnAboutStudios(draft: GameState): void {
   }
 }
 
+/** The titles of a contract still on their way: on the van or in the post room (0.25.0, #685). */
+export const titlesOfDealOnTheWay = (state: GameState, dealId: Id) =>
+  state.merch.deliveries.titles.filter((l) => l.dealId === dealId).reduce((n, l) => n + l.titles.length, 0);
+
+/** Where the titles of a contract are: in the library, on their way for a van, or in the post room (0.25.0, #685). */
+export function dealWhere(state: GameState, dealId: Id): { library: number; van: number; post: number } {
+  let van = 0;
+  let post = 0;
+  for (const lot of state.merch.deliveries.titles) {
+    if (lot.dealId !== dealId) continue;
+    if (lot.arrived === undefined) van += lot.titles.length;
+    else post += lot.titles.length;
+  }
+  return { library: dealTitles(state, dealId).length, van, post };
+}
+
 /** The titles of a contract in the library. */
 export const dealTitles = (state: GameState, dealId: Id) => state.library.filter((t) => t.dealId === dealId);

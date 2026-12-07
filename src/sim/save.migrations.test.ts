@@ -620,7 +620,7 @@ describe('saves from before the deliveries (#523)', () => {
   it('starts with nothing on its way and leaves the stock where it is', () => {
     const loaded = fromSaveFile({ version: 96, savedAt: 1, state: oldGame(true) as never });
     expect(loaded.version).toBe(SAVE_VERSION);
-    expect(loaded.state.merch.deliveries).toEqual({ ordered: [], unsorted: [], parcels: [] });
+    expect(loaded.state.merch.deliveries).toEqual({ ordered: [], unsorted: [], parcels: [], titles: [] });
     expect(loaded.state.merch.items[0]!.units).toBe(80);
   });
 
@@ -1379,6 +1379,14 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.deliveryVan).toBeNull();
     expect(loaded.state.employees.find((e) => e.id === 'c1')!.clerkTask).toBeNull();
+  });
+
+  it('an older game loads with no studio titles on their way (#685)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    delete (state.merch.deliveries as { titles?: unknown }).titles;
+    const loaded = fromSaveFile({ version: 144, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.merch.deliveries.titles).toEqual([]);
   });
 
   it('an older game loads with no office party held (#615)', () => {
