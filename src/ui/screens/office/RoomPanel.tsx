@@ -32,6 +32,7 @@ import { RoomKinds } from '../../RoomKinds';
 import { useGame, useGameStore } from '../../store';
 import { ROLE_TITLES, jobOf } from './people';
 import { either } from './shared';
+import { visitsToday } from '../../../sim/conduct';
 import { WorkshopCourses, callsText, engineeringText, hotMealsText, meetingsToday, postText, schedulingText, securityText, studioWatch } from './summaries';
 
 /** A room's name, with a pencil to give it another. */
@@ -304,6 +305,7 @@ const WORKPLACE_WORDS: Partial<Record<RoomType, { piece: FurnitureType; one: str
   callCentre: { piece: 'callDesk', one: 'call agent', many: 'call agents' },
   workshop: { piece: 'trainerDesk', one: 'talent manager', many: 'talent managers' },
   securityRoom: { piece: 'securityDesk', one: 'guard', many: 'guards' },
+  psychologistRoom: { piece: 'psychologistChair', one: 'psychologist', many: 'psychologists' },
   weatherStudio: { piece: 'weatherDesk', one: 'meteorologist', many: 'meteorologists' },
   giftShop: { piece: 'till', one: 'salesperson on the till', many: 'salespeople on the till' },
   storageRoom: { piece: 'handTruck', one: 'salesperson on orders', many: 'salespeople on orders' },
@@ -365,7 +367,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
   const tiered = kit.some((f) => furnitureSpec(f.type).line);
 
   return (
-    <Panel title={layout.name} className="room-panel" help={room.type && isStudioType(room.type) ? 'studios' : room.type === 'canteen' || room.type === 'meetingRoom' || room.type === 'postRoom' ? 'morale' : room.type === 'callCentre' ? 'call-centre' : room.type === 'audioRoom' || room.type === 'musicSchedulingOffice' ? 'writers' : room.type === 'library' ? 'content-market' : room.type === 'managementOffice' ? 'managers' : room.type === 'workshop' ? 'staff' : 'office'} actions={close}>
+    <Panel title={layout.name} className="room-panel" help={room.type && isStudioType(room.type) ? 'studios' : room.type === 'canteen' || room.type === 'meetingRoom' || room.type === 'postRoom' ? 'morale' : room.type === 'callCentre' ? 'call-centre' : room.type === 'audioRoom' || room.type === 'musicSchedulingOffice' ? 'writers' : room.type === 'library' ? 'content-market' : room.type === 'managementOffice' ? 'managers' : room.type === 'workshop' || room.type === 'psychologistRoom' ? 'staff' : 'office'} actions={close}>
       <dl className="facts">
         <dt>Rent</dt>
         <dd>{layout.fixed ? 'Comes with the building' : `${formatMoney(rent)} / month`}</dd>
@@ -452,6 +454,12 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
           <>
             <dt>Looks after</dt>
             <dd>{schedulingText(game)}</dd>
+          </>
+        )}
+        {room.type === 'psychologistRoom' && (
+          <>
+            <dt>Sees today</dt>
+            <dd>{visitsToday(game, employeesWithDesk(game)).map((v) => v.visitor.name).join(', ') || 'Nobody'}</dd>
           </>
         )}
       </dl>

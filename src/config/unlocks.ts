@@ -5,7 +5,7 @@
 
 import type { MilestoneId } from './milestones';
 
-export const FEATURES = ['regions', 'sales', 'marketing', 'research', 'events', 'content', 'sportsRights', 'merchandise', 'showSales', 'themeWeeks', 'secondTvLicense', 'brainstorms', 'weather', 'helicopter', 'takeovers', 'transmitters', 'wholeTakeover', 'thirdTvChannel', 'marketingManager', 'salesManager', 'hrManager', 'facilityManager', 'connectStudio'] as const;
+export const FEATURES = ['regions', 'sales', 'marketing', 'research', 'events', 'content', 'sportsRights', 'merchandise', 'showSales', 'themeWeeks', 'secondTvLicense', 'brainstorms', 'weather', 'helicopter', 'takeovers', 'transmitters', 'wholeTakeover', 'thirdTvChannel', 'marketingManager', 'salesManager', 'hrManager', 'facilityManager', 'psychologistRoom', 'connectStudio'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** A window of the game, or one of the sections of the broadcasting window: where news about something is to be found. */
@@ -51,6 +51,8 @@ export const UNLOCKS: Record<Feature, Unlock> = {
   hrManager: { level: 9, name: 'HR managers', plural: true, opens: 'a head of HR, who takes on temps by themselves', window: 'staff' },
   // The head of Facilities (0.25.0, #600): the Office window's desks, upkeep and recommendations, and a monthly mail about the office.
   facilityManager: { level: 5, name: 'Facilities managers', plural: true, opens: 'a head of Facilities, who tells you what the office needs', window: 'staff' },
+  // The psychologist and the room of their own, with a couch, where the bored come to talk (0.25.0, #613).
+  psychologistRoom: { level: 6, name: 'The psychologist’s room', opens: 'a psychologist, who works in a room of their own with a couch: they coach a host, and see someone bored each day', window: 'staff' },
   // The button in the Cables window that draws the cables of one studio (0.24.0, #516).
   connectStudio: { level: 13, name: 'Connecting a studio', opens: 'a button in the Cables window that draws every cable of a studio for you', window: 'cables' },
 };

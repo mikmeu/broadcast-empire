@@ -204,9 +204,10 @@ export const FACILITY_CANDIDATES = 1;
  * years, for the company, one host becomes unsafe (never one who has been coached); the hosts and the production team
  * lose `moralePenalty` morale, and the host's own reality show is sued `suedFactor` times as often. Coaching by a
  * psychologist takes `coachDays` and halves the penalty meanwhile. Not coached, after `reportDays` the press hears of
- * it, once.
+ * it, once. A psychologist who is free (in a room of their own, 0.25.0, #613) sees one bored person a day, the most
+ * bored first, who is then `visitRelief` less bored for `visitDays` and not seen again until those days are over.
  */
-export const PSYCHOLOGY = { injuryCut: 0.5, everyYears: 10, moralePenalty: 12, suedFactor: 2, coachDays: 90, reportDays: 180 };
+export const PSYCHOLOGY = { injuryCut: 0.5, everyYears: 10, moralePenalty: 12, suedFactor: 2, coachDays: 90, reportDays: 180, visitRelief: 0.5, visitDays: 90, visitFrom: 10, visitTo: 11 };
 /**
  * Lawsuits (0.19.0). Each month a show on the air in a genre that can be sued (`lawsuitSource` in config/genres.ts)
  * is sued with chance `chance` of its source, times `tone` for how bold it is. A case is heard `courtDays` after it

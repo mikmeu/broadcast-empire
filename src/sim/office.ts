@@ -469,6 +469,8 @@ const DESKS = [
   { type: 'trainerDesk', room: 'workshop', roles: ['talentManager'] },
   { type: 'securityDesk', room: 'securityRoom', roles: ['guard'] },
   { type: 'weatherDesk', room: 'weatherStudio', roles: ['meteorologist'] },
+  // The psychologist works in a room of their own, in an armchair beside a couch (0.25.0, #613).
+  { type: 'psychologistChair', room: 'psychologistRoom', roles: ['psychologist'] },
   // The till of a gift shop and the hand truck of a storage room are for salespeople on those jobs only (0.21.0): see `deskOf`.
   { type: 'till', room: 'giftShop', roles: [] },
   { type: 'handTruck', room: 'storageRoom', roles: [] },
@@ -511,8 +513,12 @@ export type Desks = ReadonlyMap<Id, Desk>;
 
 /** Everyone who works at a kind of desk, in the order in which they get one when there aren't enough. Whoever is on strike stays at home (0.15.0). */
 function deskWorkers(state: GameState, kind: DeskKind): Employee[] {
+  // A game from before the psychologist had a room gets the usual days of grace: with no room yet, they work at a workstation (0.25.0, #613).
+  const chair = kindOfType('psychologistChair');
+  const roomless = inGrace(state, 'psychologistRoom') && workingDesks(state, chair).length === 0;
+  const kindOf = (e: Employee): DeskKind => (roomless && e.role === 'psychologist' ? kindOfType('workstation') : deskKindOfPerson(e));
   return state.employees
-    .filter((e) => needsDesk(e.role) && deskKindOfPerson(e) === kind && !notWorking(state, e))
+    .filter((e) => needsDesk(e.role) && kindOf(e) === kind && !notWorking(state, e))
     .sort((a, b) => (DESK_PRIORITY[a.role] ?? 3) - (DESK_PRIORITY[b.role] ?? 3) || a.hiredOn - b.hiredOn);
 }
 

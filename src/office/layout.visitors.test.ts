@@ -16,7 +16,9 @@ import { unlockAll } from '../sim/unlocks';
 import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, rentRoom, stockHall } from '../sim/fixtures';
 import { sensibleBot } from '../sim/bots';
 import { createInitialState } from '../sim/newGame';
-import { buildingOf, footprint } from '../sim/office';
+import { buildingOf, employeesWithDesk, footprint } from '../sim/office';
+import { runVisits } from '../sim/conduct';
+import { xpForLevel } from '../config/levels';
 import type { GameState } from '../sim/state';
 import { tick } from '../sim/tick';
 
@@ -672,5 +674,40 @@ describe('meetings in the meeting room (#638)', () => {
     expect(at.find((p) => p.leading)).toBeDefined();
     // They stand only for the hour of the meeting.
     expect(meetingOf(s, 12).length).toBe(0);
+  });
+});
+
+describe('a visit to the psychologist (#613)', () => {
+  /** The station with a psychologist in a furnished room of their own, and a production person who has done the same work for five years. */
+  function withVisit() {
+    let s: GameState = { ...unlockAll(station()), floorsUnlocked: 2, xp: xpForLevel(6) };
+    s = ok(buildRoom(s, { ...proposeRoom(s, 1, 'psychologistRoom')!, type: 'psychologistRoom' }));
+    const room = s.rooms.find((r) => r.type === 'psychologistRoom')!;
+    s = ok(addMissingEquipment(s, room.roomId));
+    s.candidates.push({ id: 'c-psy', name: 'Dr Psy', role: 'psychologist', skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, foundFor: null });
+    s = ok(hire(s, 'c-psy'));
+    const bored = s.employees.find((e) => e.role === 'production')!;
+    bored.sameWorkSince = s.day - 5 * 365;
+    runVisits(s, employeesWithDesk(s));
+    return { s, room, bored };
+  }
+  const at = (s: GameState, id: string, hour: number) => peopleAt(s, beatOfHour(hour)).get(id);
+
+  it('has the person who was seen lie on the couch from 10:00 to 11:00, and the psychologist sit in their chair', () => {
+    const { s, room, bored } = withVisit();
+    expect(bored.visitedOn).toBe(s.day);
+    const psychologist = s.employees.find((e) => e.role === 'psychologist')!;
+    const seen = at(s, bored.id, 10.5)!;
+    expect(seen).toMatchObject({ status: 'meeting', roomId: room.roomId });
+    expect(whereabouts(s, seen)).toMatch(/^In a talk with Dr Psy, in /);
+    expect(at(s, psychologist.id, 10.5)).toMatchObject({ roomId: room.roomId, status: 'post', activity: 'sit' });
+    expect(at(s, bored.id, 9)?.roomId).not.toBe(room.roomId);
+    expect(at(s, bored.id, 11.5)?.roomId).not.toBe(room.roomId);
+  });
+
+  it('has nobody on the couch on a day nobody is seen', () => {
+    const { s, room, bored } = withVisit();
+    bored.visitedOn = undefined;
+    expect(at(s, bored.id, 10.5)?.roomId).not.toBe(room.roomId);
   });
 });

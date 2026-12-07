@@ -28,7 +28,7 @@ import type { Department, Employee, FlexFocus, FlexWorker, GameState, Id, Meetin
 import { Avatar } from '../Avatar';
 import { FEATURES } from '../../config/unlocks';
 import { canHire, isUnlocked } from '../../sim/unlocks';
-import { coachBlocker, isCoached, isUnsafe } from '../../sim/conduct';
+import { coachBlocker, hasVisited, isCoached, isUnsafe, visitsToday } from '../../sim/conduct';
 import { Empty, GroupedTabs, LockNote, Meter, Panel, Tag } from '../components';
 import { formatMoney, formatPercent } from '../format';
 import { CONTROLS_FROM, TEAM_TABS, awayStaff, groupOf, listStaff, needsAttention, openTop, sortsFor, topDots, useStaffList, visiblePoolGroups, visibleStaffGroups, type StaffSort, type StaffTop } from '../staffList';
@@ -88,7 +88,7 @@ const ROLE_HELP: Record<Role, string> = {
   callAgent: `Answer the phone: listeners phoning in to the radio talk shows (free, and the shows are better for it), then viewers paying to vote on game shows, talent shows and reality TV, then, with what is left, more orders for the gift shop. Each answers about ${CALLS.each} calls a day. Each needs a call desk in a call centre.`,
   reporter: `Crew a news van, one each, so that the news shows of its shift draw ${Math.round((NEWS_VAN.lift - 1) * 100)}% more. Each needs a workstation in an office, and a van to go out in.`,
   meteorologist: `Present the weather at a weather desk, one each, so that the news made in the TV news studio or radio talk studio next door draws ${Math.round((WEATHER.lift - 1) * 100)}% more, less for a weak or unhappy one. Sports and talk shows gain nothing. Each needs a weather desk in a weather studio.`,
-  psychologist: `Look after the reality shows: with one at a workstation, a reality show is sued for an injury ${Math.round(PSYCHOLOGY.injuryCut * 100)}% less often (the best one counts). Can coach a host who is unsafe to work with, for ${PSYCHOLOGY.coachDays} days, so that they can stay. Each needs a workstation.`,
+  psychologist: `Look after the reality shows: with one at work, a reality show is sued for an injury ${Math.round(PSYCHOLOGY.injuryCut * 100)}% less often (the best one counts). Can coach a host who is unsafe to work with, for ${PSYCHOLOGY.coachDays} days, so that they can stay. When free, sees one bored person a day, who is ${Math.round(PSYCHOLOGY.visitRelief * 100)}% less bored for ${PSYCHOLOGY.visitDays} days. Each needs a room of their own, with a couch.`,
 };
 
 type TeamTab = (typeof TEAM_TABS)[number];
@@ -909,6 +909,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         <div className="tags">
           {employee.seniority && <Tag tone={nextGrade ? 'warning' : undefined}>{SENIORITY_NAMES[employee.seniority]}{nextGrade ? ` · wants ${nextGrade}` : ''}</Tag>}
           {boredom(game, employee) > 0 && <Tag tone="warning">Bored · same work since {formatDate(employee.sameWorkSince!)}</Tag>}
+          {hasVisited(game, employee) && <Tag>Saw the psychologist on {formatDate(employee.visitedOn!)}, half as bored until {formatDate(employee.visitedOn! + PSYCHOLOGY.visitDays)}</Tag>}
           {employee.quitting && <Tag tone="danger">Leaves on {formatDate(employee.quitting.on)} · bored</Tag>}
           {onStrike(game, employee) && <Tag tone="danger">On strike until {formatDate(game.unrest[teamOf(employee.role)!]!.strikeUntil!)}</Tag>}
           {employee.away && <AwayTag game={game} employee={employee} />}
@@ -1129,7 +1130,9 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
     case 'psychologist': {
       if (!employeesWithDesk(game).has(employee.id)) return null;
       const coached = game.employees.find((e) => isCoached(e) && e.conduct!.coachId === employee.id);
-      return coached ? <Tag>Coaching {coached.name}</Tag> : <Tag>Looks after the reality shows</Tag>;
+      if (coached) return <Tag>Coaching {coached.name}</Tag>;
+      const seeing = visitsToday(game, employeesWithDesk(game)).find((v) => v.psychologist.id === employee.id)?.visitor;
+      return seeing ? <Tag>Seeing {seeing.name} today</Tag> : <Tag>Looks after the reality shows</Tag>;
     }
     case 'callAgent':
       return employeesWithDesk(game).has(employee.id) ? <Tag>Answers the phone</Tag> : null;

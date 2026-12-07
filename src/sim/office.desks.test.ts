@@ -14,6 +14,7 @@ import type { Employee, GameState, Role, Person } from './state';
 import { tick, advance } from './tick';
 import { workplaces } from './upkeep';
 import { GRACE } from '../config/balance';
+import { UNLOCKS } from '../config/unlocks';
 import { channelOffAirReason } from './broadcast';
 import { itemValue } from './tech';
 import { unlockAll } from './unlocks';
@@ -39,6 +40,53 @@ const person = (s: GameState, id: string) => s.employees.find((e) => e.id === id
 const add = (s: GameState, role: Role, n = 1): GameState => ({
   ...s,
   employees: [...s.employees, ...Array.from({ length: n }, (_, i): Employee => ({ id: `x-${role}-${i}`, name: `Extra ${role} ${i}`, role, skill: 50, salary: 1_000, specialties: [], fame: 0, department: null, hiredOn: s.day, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null }))],
+});
+
+describe('the psychologist’s room (#613)', () => {
+  /** The company with a psychologist hired, and the psychologist's own room built beside it. */
+  function withPsychologist(room: 'none' | 'bare' | 'furnished'): { s: GameState; id: string } {
+    let s = add({ ...unlockAll(company().s), xp: xpForLevel(6) }, 'psychologist');
+    const id = 'x-psychologist-0';
+    if (room === 'none') return { s, id };
+    s = ok(buildRoom(s, { ...proposeRoom(s, 1, 'psychologistRoom')!, type: 'psychologistRoom' }));
+    const roomId = s.rooms.find((r) => r.type === 'psychologistRoom')!.roomId;
+    if (room === 'furnished') s = ok(addMissingEquipment(s, roomId));
+    else s = ok(autoPlaceFurniture(s, roomId, 'psychologistChair'));
+    return { s, id };
+  }
+
+  it('is a room of the morale group that needs a chair and a couch, one to a room', () => {
+    expect(STUDIO_REQUIREMENTS.psychologistRoom).toEqual({ psychologistChair: 1, couch: 1 });
+    expect(ONE_DESK_ROOMS.psychologistRoom).toBe('psychologistChair');
+    expect(deskFor('psychologist')).toBe('psychologistChair');
+    expect(deskRoomFor('psychologist')).toBe('psychologistRoom');
+    expect(furnitureSpec('couch').rooms).toContain('psychologistRoom');
+    expect(furnitureSpec('psychologistChair').rooms).toEqual(['psychologistRoom']);
+  });
+
+  it('seats the psychologist only in a furnished room', () => {
+    const none = withPsychologist('none');
+    expect(employeesWithDesk(none.s).has(none.id)).toBe(false);
+    const bare = withPsychologist('bare');
+    expect(employeesWithDesk(bare.s).has(bare.id)).toBe(false);
+    const furnished = withPsychologist('furnished');
+    expect(employeesWithDesk(furnished.s).get(furnished.id)!.roomId).toBe(furnished.s.rooms.find((r) => r.type === 'psychologistRoom')!.roomId);
+  });
+
+  it('stays at a workstation while the days of grace last, and loses it when they are over', () => {
+    const { s, id } = withPsychologist('none');
+    s.grace = { psychologistRoom: s.day + GRACE.days };
+    expect(employeesWithDesk(s).has(id)).toBe(true);
+    s.day += GRACE.days;
+    expect(employeesWithDesk(s).has(id)).toBe(false);
+  });
+
+  it('opens at company level 6', () => {
+    const { s } = company();
+    expect(kindError({ ...s, unlocked: [] }, 'psychologistRoom')).not.toBeNull();
+    expect(kindError({ ...unlockAll(s), xp: xpForLevel(6) }, 'psychologistRoom')).toBeNull();
+    expect(UNLOCKS.psychologistRoom.level).toBe(6);
+  });
 });
 
 describe('who sits where (Phase 13f)', () => {
@@ -314,8 +362,9 @@ describe('version 0.16.0', () => {
   describe('one desk to a room (R132)', () => {
     it('in a management office, an editing room and an audio room', () => {
       // And a workshop with its trainer's desk and a music scheduling office with its scheduling desk, since 0.18.0.
-      expect(ONE_DESK_ROOMS).toEqual({ managementOffice: 'managerDesk', editingRoom: 'editingDesk', audioRoom: 'audioDesk', musicSchedulingOffice: 'schedulingDesk', workshop: 'trainerDesk', weatherStudio: 'weatherDesk' });
-      let s = station();
+      expect(ONE_DESK_ROOMS).toEqual({ managementOffice: 'managerDesk', editingRoom: 'editingDesk', audioRoom: 'audioDesk', musicSchedulingOffice: 'schedulingDesk', workshop: 'trainerDesk', psychologistRoom: 'psychologistChair', weatherStudio: 'weatherDesk' });
+      // The psychologist's room needs a couch, which opens at level 6 (#613).
+      let s: GameState = { ...station(), xp: xpForLevel(6) };
       for (const [type, desk] of Object.entries(ONE_DESK_ROOMS) as [RoomType, FurnitureType][]) {
         const built = room(s, type, ...(STUDIO_REQUIREMENTS[type]?.[desk] ? [] : [desk]));
         s = built;

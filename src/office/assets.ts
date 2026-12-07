@@ -1356,6 +1356,8 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
   },
   couch: {
     parts: [{ model: 'sofa', tones: { carpet: 'glass' }, at: [1, 0, 0.5] }],
+    // The place of someone who comes to see the psychologist (0.25.0, #613). Nobody else uses it: see `canteenChairs` in layout.ts.
+    spots: [{ at: [1, 0.5], turn: 2, activity: 'sit', up: 0.1 }],
   },
   fridge: {
     parts: [{ model: 'fridge', size: 0.85, at: [0.5, 0, 0.4] }],

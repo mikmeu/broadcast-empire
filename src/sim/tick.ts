@@ -40,7 +40,7 @@ import { runCampaigns } from './marketing';
 import { checkMilestones, hasMilestone } from './milestones';
 import { buildingOf, employeesWithDesk, type Desks } from './office';
 import { endBrainstorms, runMeetings, runUnrest } from './morale';
-import { conductEvents } from './conduct';
+import { conductEvents, runVisits } from './conduct';
 import { runBoreOut } from './boredom';
 import { lifeEvents, sendStaffReport, warnUncovered } from './life';
 import { runHostContracts } from './hostContracts';
@@ -145,6 +145,7 @@ export function tick(state: GameState): GameState {
   lifeEvents(draft, digest);
   runBoreOut(draft);
   conductEvents(draft);
+  runVisits(draft, desked);
   resolveRaises(draft);
   findReplacements(draft, desked);
   resolvePoolOffers(draft);

@@ -916,7 +916,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Desks',
         body: [
-          'Production, sales, marketing and research staff, recruiters, lawyers, psychologists and reporters each need a **workstation** in an office. A producer without one leaves their show short ([[shows]]): Staffing, in On air, shows who is where and who has room for another show. Managers need a **manager’s desk** in a management office instead ([[managers]]), writers a **writer’s place** in a writers’ room with a story board, video editors an **editing desk** in an editing room and audio engineers an **audio desk** in an audio room ([[writers]]). A music scheduler needs a **scheduling desk** in a music scheduling office. A cook needs a **stove** in a canteen that has all it needs, and a post room clerk a **sorting case** in a post room ([[morale]]). A call agent needs a **call desk** in a call centre ([[call-centre]]). A talent manager needs a **trainer’s desk** in a workshop that has all it needs. A meteorologist needs a **weather desk** in a weather studio ([[weather-studio]]). Hosts, cleaners, technicians and maintenance staff need no desk. Someone without a working desk does nothing at all, and still gets paid. Newer workstations get more work out of the same person: ' + list(TIERS.officeOutput.slice(1).map((o, i) => `+${percent(o - 1)} at version ${i + 2}`)) + '.',
+          'Production, sales, marketing and research staff, recruiters, lawyers and reporters each need a **workstation** in an office. A producer without one leaves their show short ([[shows]]): Staffing, in On air, shows who is where and who has room for another show. Managers need a **manager’s desk** in a management office instead ([[managers]]), writers a **writer’s place** in a writers’ room with a story board, video editors an **editing desk** in an editing room and audio engineers an **audio desk** in an audio room ([[writers]]). A music scheduler needs a **scheduling desk** in a music scheduling office. A cook needs a **stove** in a canteen that has all it needs, and a post room clerk a **sorting case** in a post room ([[morale]]). A call agent needs a **call desk** in a call centre ([[call-centre]]). A talent manager needs a **trainer’s desk** in a workshop that has all it needs. A meteorologist needs a **weather desk** in a weather studio ([[weather-studio]]). A psychologist needs a **psychologist’s chair** in a psychologist’s room, which also needs a couch ([[staff]]). Hosts, cleaners, technicians and maintenance staff need no desk. Someone without a working desk does nothing at all, and still gets paid. Newer workstations get more work out of the same person: ' + list(TIERS.officeOutput.slice(1).map((o, i) => `+${percent(o - 1)} at version ${i + 2}`)) + '.',
         ],
       },
       {
@@ -986,7 +986,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Psychologists',
         body: [
-          `A psychologist works at a workstation in an office. With one at a desk, a reality show is sued for an injury ${percent(PSYCHOLOGY.injuryCut)} less often; only the best one counts, and a weaker or unhappy one helps less ([[lawsuits]]). A psychologist can also coach a host who is unsafe to work with (see below). They belong to the support staff too.`,
+          `A psychologist works in a psychologist’s room of their own, in an armchair beside a couch: one to a room, from level ${UNLOCKS.psychologistRoom.level}. With one at work, a reality show is sued for an injury ${percent(PSYCHOLOGY.injuryCut)} less often; only the best one counts, and a weaker or unhappy one helps less ([[lawsuits]]). A psychologist can also coach a host who is unsafe to work with (see below). They belong to the support staff too.`,
         ],
       },
       {
@@ -1027,6 +1027,7 @@ export const GAME_ARTICLES = {
           `Producers, writers, editors, audio engineers, salespeople and marketers get bored of doing the same work. ${BOREDOM.after / 365} to ${(BOREDOM.after + BOREDOM.spread) / 365} years after it began (it differs for each person) they start to lose [[morale]], growing to ${BOREDOM.max} points over a year. They say so, and the Staff window tags them "Bored" with the day their work began.`,
           `New work starts the count again: a new person on a show (or a new genre for everyone on it), a different station for an engineer, a different sales job or a new brand, a new campaign or social media account for a marketer, and a promotion to a higher grade. A revamp of a show does not count.`,
           `A TV screen, a flat screen or a radio bought for a canteen less than ${BOREDOM.reliefDays} days ago takes ${percent(BOREDOM.relief)} off boredom, as far as the canteen serves the staff. Only the newest one counts.`,
+          `**The psychologist.** A psychologist who is not coaching a host sees one bored person a day, the most bored first. That person is ${percent(PSYCHOLOGY.visitRelief)} less bored for ${PSYCHOLOGY.visitDays} days, and is not seen again before they are over. It adds to the canteen’s relief. A visit costs no work, and does not take back a notice. The Staff window tags who was seen.`,
           `**Bore-out.** Boredom makes people ill: up to ${BOREOUT.sick} times as often at full boredom, on top of low morale. And someone who has been bored for ${BOREOUT.after} days while their morale is under ${BOREOUT.below} may hand in a ${BOREOUT.noticeDays}-day notice (about ${BOREOUT.perYear} chances a year). The Staff window tags them with the day they leave. New work or a promotion, including one to head of a department, takes the notice back. A raise does not. If you do nothing, they leave and their work needs someone new.`,
         ],
       },
@@ -2704,7 +2705,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Psychologists',
         body: [
-          `A psychologist at a workstation takes ${percent(PSYCHOLOGY.injuryCut)} off the chance that a reality show is sued for an injury, less for a weaker or unhappy one; only the best one counts. A psychologist does not stop libel. See [[staff]] for the host who is unsafe to work with.`,
+          `A psychologist in their room takes ${percent(PSYCHOLOGY.injuryCut)} off the chance that a reality show is sued for an injury, less for a weaker or unhappy one; only the best one counts. A psychologist does not stop libel. See [[staff]] for the host who is unsafe to work with.`,
         ],
       },
     ],

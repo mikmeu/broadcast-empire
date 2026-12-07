@@ -34,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 134;
+export const SAVE_VERSION = 135;
 
 export interface SaveFile {
   version: number;
@@ -1491,6 +1491,19 @@ const MIGRATIONS: Record<number, Migration> = {
     const s = structuredClone(old) as any;
     s.ledger.insurance ??= 0;
     for (const report of s.monthlyReports ?? []) report.insurance ??= 0;
+    return s;
+  },
+  // The psychologist's room (0.25.0, #613): a psychologist works in a room of their own, with a couch, and sees someone bored each day. A company at level 6 or higher has it unlocked;
+  // a game that has a psychologist gets the usual time to build the room, with the psychologist at a workstation meanwhile. Nobody has visited yet: `visitedOn` is missing.
+  134: (old) => {
+    const s = structuredClone(old) as any;
+    s.unlocked ??= [];
+    if (levelOf(s.xp ?? 0) >= UNLOCKS.psychologistRoom.level && !s.unlocked.includes('psychologistRoom')) s.unlocked.push('psychologistRoom');
+    if ((s.employees ?? []).some((e: { role: string }) => e.role === 'psychologist')) {
+      s.grace ??= {};
+      s.grace.psychologistRoom = s.day + GRACE.days;
+      addMessage(s, 'warning', `A psychologist works in a room of their own now, with a couch and an armchair. Build one before ${formatDate(s.grace.psychologistRoom)}, or they stop working.`, undefined, 'staff');
+    }
     return s;
   },
 };
