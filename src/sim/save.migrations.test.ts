@@ -1389,6 +1389,13 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.state.officeParty).toBeNull();
   });
 
+  it('an older game loads with nobody sent on the executive course yet (#647)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 137, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.employees.every((e) => e.executiveOn === undefined)).toBe(true);
+  });
+
   it('say nothing to a game whose studios are all within reach', () => {
     const loaded = fromSaveFile({ version: 130, savedAt: 1, state: structuredClone(old(6)) as never });
     expect(loaded.state.grace.switchBoards).toBeUndefined();

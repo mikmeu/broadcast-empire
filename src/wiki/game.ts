@@ -166,6 +166,7 @@ import {
   TALENT,
   TV_LICENSE_YEARS,
   TRAINING,
+  EXECUTIVE_COURSE,
   WEAR,
   XP,
   STREAMING,
@@ -942,6 +943,7 @@ export const GAME_ARTICLES = {
         heading: 'A course',
         body: [
           `Hosts, writers, video editors and the people in production, sales, marketing and research can be sent on a course, with the Course button beside them in the Staff window. It takes ${TRAINING.days} days and costs ${TRAINING.salaryMonths} months of their salary. They come back ${TRAINING.skillGain.min} to ${TRAINING.skillGain.max} skill points better, and are paid for what they have become.`,
+          `Managers have a course of their own, the executive course, with the same button. It takes ${EXECUTIVE_COURSE.days} days and costs ${EXECUTIVE_COURSE.salaryMonths} month of their salary, and nobody stands in: while a department head is away, what they switch on in the Staff window waits. They come back ${EXECUTIVE_COURSE.skillGain} skill points better. Each manager goes once a year, only under skill ${EXECUTIVE_COURSE.maxSkill}, and one at a time.`,
           {
             list: [
               `A stand-in does their work while they are away, at ${percent(TRAINING.standIn)} of their skill. Shows go on; they are a little weaker for a month.`,
@@ -1242,6 +1244,7 @@ export const GAME_ARTICLES = {
         body: [
           `There can be one manager each for Production, Sales, Marketing and R&D. A manager adds up to ${percent(MANAGER.maxBonus)} to the skill of up to ${MANAGER.teamSize} people in their department; how much depends on the manager’s own skill. With a bigger department, the ${MANAGER.teamSize} best are helped.`,
           'You can also make someone from the department its head (since 0.17.0), with the button by their name on the Staff window: writers, video editors and audio engineers count as Production. They leave their shows, their campaign and their desk, and are paid at least a manager’s salary for their skill. There is no way back down; firing is the way out, as for any manager.',
+          `Any manager can go on the executive course (see [[staff|a course]]): ${EXECUTIVE_COURSE.days} days away, once a year. A head who is away does not take work over meanwhile.`,
         ],
       },
       {

@@ -95,6 +95,17 @@ describe('the managers who take work over (#511)', () => {
       expect(automationWaiting(s, 'sales', employeesWithDesk(s))).toMatch(/no desk/);
     });
 
+    it('waits while the head is on the executive course, with no stand-in, and works again the day they are back (#647)', () => {
+      const s = company('sales', 80);
+      const head = s.employees[0]!;
+      head.trainingUntil = s.day + 7;
+      expect(automatingManager(s, 'sales', employeesWithDesk(s))).toBeUndefined();
+      expect(automationWaiting(s, 'sales')).toMatch(/is on a course until/);
+      head.trainingUntil = null;
+      expect(automatingManager(s, 'sales', employeesWithDesk(s))?.id).toBe('head');
+      expect(automationWaiting(s, 'sales')).toBeNull();
+    });
+
     it('stops while the head is away, unless a stand-in is still good enough: the stand-in’s skill counts', () => {
       const s = company('hr', 80);
       const head = s.employees[0]!;

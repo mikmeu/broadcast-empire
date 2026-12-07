@@ -17,6 +17,7 @@ import { engageTemp, raiseGrade } from './commands/staff';
 import { goingRate, mayLead, nextSeniority, seniorityBlocker } from './grades';
 import { standInFor } from './backup';
 import { logStaff } from './life';
+import { formatDate } from './calendar';
 import { contractsToRenew, renewBlocker, renewHost } from './hostContracts';
 import { monthlyCosts, weeklyCost } from './economy';
 import { onTheWay } from './deliveries';
@@ -42,6 +43,8 @@ export function automatingManager(state: GameState, department: Department, desk
   if (!feature || !isUnlocked(state, feature)) return undefined;
   const manager = managerOf(state, department, desked);
   if (!manager || notWorking(state, manager)) return undefined;
+  // On the executive course (#647) there is no stand-in: the auto-ticks wait for them.
+  if (manager.trainingUntil != null) return undefined;
   return skillAtWork(manager) > AUTOMATION.skillAbove ? manager : undefined;
 }
 
@@ -55,6 +58,7 @@ export function automationWaiting(state: GameState, department: Department, desk
   if (!manager) return `Waiting for ${name}: hire one.`;
   if (isAway(state, manager) && !manager.away?.temp) return `Waiting: ${manager.name} is away.`;
   if (!desked.has(manager.id)) return `Waiting: ${manager.name} has no desk.`;
+  if (manager.trainingUntil != null) return `Waiting: ${manager.name} is on a course until ${formatDate(manager.trainingUntil)}.`;
   if (skillAtWork(manager) <= AUTOMATION.skillAbove) return `Waiting: ${manager.name} needs a skill above ${AUTOMATION.skillAbove}${isAway(state, manager) ? ' (a stand-in does less)' : ''}.`;
   return null;
 }

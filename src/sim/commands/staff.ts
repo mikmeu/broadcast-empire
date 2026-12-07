@@ -1,6 +1,6 @@
 // The staff: hiring, training, meetings, desks, poaching and pay.
 
-import { HOST_CONTRACTS, LEGAL, LIFE, MORALE, POACH, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
+import { EXECUTIVE_COURSE, HOST_CONTRACTS, LEGAL, LIFE, MORALE, POACH, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
 import { beginCommercial, commercialBlocker, freeEngineers } from '../commercials';
 import { coachBlocker, isUnsafe, startCoaching } from '../conduct';
 import { personName } from '../generate';
@@ -19,7 +19,7 @@ import { goingRate, nextSeniority, seniorityBlocker } from '../grades';
 import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
-import { DEPARTMENT_NAMES, brandLimit, heldBlocker, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
+import { DEPARTMENT_NAMES, isExecutive, brandLimit, heldBlocker, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
 import { addHeadline, addMessage, newId, type Automation, type ClerkTask, type Employee, type FlexFocus, type GameState, type Id, type Meeting, type Role, type SalesJob, type TeamId } from '../state';
 import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, meetingRooms, payStrikeBonus } from '../morale';
 import { holdParty, partyBlocker } from '../party';
@@ -266,10 +266,12 @@ export function sendOnTraining(state: GameState, employeeId: Id): ActionResult {
     const cost = trainingCost(draft, employee);
     if (draft.money < cost) return fail(`Not enough money (${formatEuro(cost)} needed).`);
     // In a workshop with a free seat if there is one (0.18.0), outside if not.
-    const workshop = inHouseCourse(draft);
+    // A manager's executive course (0.25.0, #647) is never in a workshop, and is noted for the once a year.
+    const workshop = isExecutive(employee) ? undefined : inHouseCourse(draft);
     spend(draft, cost, 'training');
-    employee.trainingUntil = draft.day + TRAINING.days;
+    employee.trainingUntil = draft.day + (isExecutive(employee) ? EXECUTIVE_COURSE.days : TRAINING.days);
     employee.courseIn = workshop?.room.roomId ?? null;
+    if (isExecutive(employee)) employee.executiveOn = draft.day;
   });
 }
 

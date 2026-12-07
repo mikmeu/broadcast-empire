@@ -243,6 +243,8 @@ export interface Employee extends Person {
   trainingUntil: number | null;
   /** The workshop they sit their course in, by its room id, or null for a course outside or none (0.18.0; see WORKSHOP). */
   courseIn: string | null;
+  /** The day a manager was sent on the executive course, for one a year each (0.25.0, #647; see EXECUTIVE_COURSE); missing if never. */
+  executiveOn?: number;
   /**
    * A host who has signed with a rival and works out their notice: they leave at the start of `on` (see POACH.noticeDays), or null.
    * `found` once a recruiter has found someone in their place (0.17.0; see RECRUITING).
