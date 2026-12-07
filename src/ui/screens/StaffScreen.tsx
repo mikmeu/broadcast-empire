@@ -9,6 +9,7 @@ import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../..
 import { isPoachableManager, poachCooldown, poachTargets } from '../../sim/poaching';
 import { automationWaiting } from '../../sim/automation';
 import { boredom } from '../../sim/boredom';
+import { demandsOf } from '../../sim/demands';
 import { SENIORITY_NAMES, goingRate, nextSeniority, seniorityBlocker } from '../../sim/grades';
 import { TASK_NAMES } from '../../sim/engineers';
 import { engineeredShows, hostSkill, scheduledChannels, showLoad } from '../../sim/broadcast';
@@ -985,6 +986,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
   const noCoach = isUnsafe(employee) ? coachBlocker(game, employee, context.desked) : null;
   // A promotion is due when their skill wants a higher grade (0.24.0, #558); the button only shows then, so a row stays as small as it was.
   const nextGrade = seniorityBlocker(employee) === null ? nextSeniority(employee) : undefined;
+  const wants = demandsOf(game, employee);
 
   return (
     <div className="person">
@@ -995,6 +997,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         <div className="tags">
           {employee.seniority && <Tag tone={nextGrade ? 'warning' : undefined}>{SENIORITY_NAMES[employee.seniority]}{nextGrade ? ` · wants ${nextGrade}` : ''}</Tag>}
           {boredom(game, employee) > 0 && <Tag tone="warning">Bored · same work since {formatDate(employee.sameWorkSince!)}</Tag>}
+          {wants.length > 0 && <Tag tone={wants.some((d) => !d.met) ? 'warning' : undefined}>Wants: {wants.map((d) => `${d.text} ${d.met ? '✓' : '✗'}`).join(' · ')}</Tag>}
           {hasVisited(game, employee) && <Tag>Saw the psychologist on {formatDate(employee.visitedOn!)}, half as bored until {formatDate(employee.visitedOn! + PSYCHOLOGY.visitDays)}</Tag>}
           {employee.quitting && <Tag tone="danger">Leaves on {formatDate(employee.quitting.on)} · bored</Tag>}
           {onStrike(game, employee) && <Tag tone="danger">On strike until {formatDate(game.unrest[teamOf(employee.role)!]!.strikeUntil!)}</Tag>}

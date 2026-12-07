@@ -572,6 +572,15 @@ export const HINTS: readonly Line[] = [
     to: 'staff',
   },
   {
+    id: 'demands',
+    wiki: 'managers',
+    speaker: 'penny',
+    when: 'The first time a manager has a demand you have not met (0.25.0, #671).',
+    title: 'Managers want more',
+    say: 'Your best managers have started asking for things: a bigger office, a higher floor, something nice to look at. Give them what they want, or a rival will. It says what on the Staff screen.',
+    to: 'staff',
+  },
+  {
     id: 'party',
     wiki: 'morale',
     speaker: 'penny',

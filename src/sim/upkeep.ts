@@ -3,7 +3,8 @@
 // Support staff are assigned automatically: every day each of them goes to the
 // room or item in the worst state.
 
-import { BARE, CLEANLINESS, COMFORT, COOKS, GRADES, ISSUES, MORALE, POST, ROBBERY, SECURITY, SPONSOR_TERMS, SUPPORT, TOGETHER, WEAR } from '../config/balance';
+import { unmetDemands } from './demands';
+import { BARE, CLEANLINESS, COMFORT, COOKS, DEMANDS, GRADES, ISSUES, MORALE, POST, ROBBERY, SECURITY, SPONSOR_TERMS, SUPPORT, TOGETHER, WEAR } from '../config/balance';
 import { furnitureSpec, furnitureTypes, STAFF_PER_TABLE, isStudioType, type FurnitureType } from '../config/office';
 import { apartPeople } from './seating';
 import { boredom } from './boredom';
@@ -359,6 +360,8 @@ export interface MoraleParts {
   ambition: number;
   /** Lost to doing the same work for years (0.24.0, #560): up to BOREDOM.max, less with a new TV or radio in the canteen. */
   bored: number;
+  /** Lost to demands not met (0.25.0, #671): DEMANDS.moralePerUnmet for each. */
+  demands: number;
 }
 
 /** The parts of an employee's morale target. `shared` is `sharedMorale`, `guarded` is `guardedHosts` and `apart` is `apartPeople`, worked out once for everyone. */
@@ -388,6 +391,7 @@ export function moraleParts(
     unsafe: unsafePenalty(state, employee),
     ambition: GRADES.ambition * gradesShort(employee),
     bored: boredom(state, employee),
+    demands: DEMANDS.moralePerUnmet * unmetDemands(state, employee),
   };
 }
 
@@ -401,7 +405,7 @@ export function moraleTarget(
   apart: ReadonlySet<Id> = apartPeople(state, desked),
 ): number {
   const p = moraleParts(state, employee, desked, shared, guarded, apart);
-  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + p.party + (p.comfort + p.canteenComfort) - p.dirt - p.bare - p.apart - p.issue - p.fans - p.strings - p.unsafe - p.ambition - p.bored;
+  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + p.party + (p.comfort + p.canteenComfort) - p.dirt - p.bare - p.apart - p.issue - p.fans - p.strings - p.unsafe - p.ambition - p.bored - p.demands;
   return Math.max(0, Math.min(100, target));
 }
 

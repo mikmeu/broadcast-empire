@@ -118,7 +118,8 @@ import { decadeBlocker, nextDecade, outdatedItems, researchBlocker } from './tec
 import { freeLicenses, licensePrice, playerLicenseMonthly, playerLicensePrice } from './licenses';
 import { transmitterBlocker, transmitterGain, transmitterPrice } from './transmitters';
 import { channelRegionRevenue, keptRegions, takeoversForSale, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
-import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findFreeSpot, missingFurniture, needsDesk, wearsOut } from './office';
+import { demandsOf } from './demands';
+import { buildingOf, ownDesk, deskOf, deskRoomOf, employeesWithDesk, findFreeSpot, missingFurniture, needsDesk, wearsOut } from './office';
 import { licensedChannels, masterControlRoom, withEveryCable } from './control';
 import { pcList, rackList } from './servers';
 import { candidatePlans, proposeBeside, proposeRoom, roomError } from './rooms';
@@ -763,7 +764,7 @@ function coverStaff(state: GameState): GameState {
  * holder's advantage) when it has the money.
  */
 function keepHosts(state: GameState): GameState {
-  const covered = coverStaff(state);
+  const covered = furnishManagers(coverStaff(state));
   let s = covered.poachOffers.reduce((x, offer) => attempt(x, (y) => matchPoachOffer(y, offer.id)), covered);
   s = s.awards.raises.reduce((x, request) => attempt(x, (y) => grantRaise(y, request.id)), s);
   // A host who presents a show is renewed for a year; an idle one is let go at the end of the contract (#550).
@@ -1431,6 +1432,36 @@ function promoteOrHire(state: GameState): GameState {
     if (promoted !== state) return seat(promoted);
   }
   return ensureDesks(attempt(state, (x) => hire(x, manager.id)));
+}
+
+/** The pieces a bot hangs or stands in a manager's office to meet their demand for something nice, the dearest first (0.25.0, #671). */
+const OFFICE_PIECES = ['oilPainting', 'aquarium', 'dresser'] as const;
+
+/**
+ * Monthly (0.25.0, #671): a manager who wants something nice to look at gets the dearest piece that fits, while 150k stays in the bank. The bots
+ * don't move rooms or make them bigger, so the size and floor demands stay unmet.
+ */
+function furnishManagers(state: GameState): GameState {
+  if (!isFirstOfMonth(state.day) || state.money < TRAINING_RESERVE) return state;
+  let s = state;
+  for (const e of state.employees) {
+    for (let round = 0; round < OFFICE_PIECES.length; round++) {
+      const worth = demandsOf(s, e).find((d) => d.kind === 'worth');
+      const room = ownDesk(s, e)?.room;
+      if (!worth || worth.met || !room || s.money < TRAINING_RESERVE) break;
+      let next: GameState | null = null;
+      for (const type of OFFICE_PIECES) {
+        const result = autoPlaceFurniture(s, room.roomId, type);
+        if (result.ok) {
+          next = result.state;
+          break;
+        }
+      }
+      if (!next) break;
+      s = next;
+    }
+  }
+  return s;
 }
 
 /** Promotes everyone whose skill is past their grade, one grade each time, while 150k stays in the bank (0.24.0, #558). */

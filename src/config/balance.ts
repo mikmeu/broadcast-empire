@@ -1272,6 +1272,20 @@ export const BOREDOM = {
 };
 
 /**
+ * What managers want (0.25.0, #671, part 1 of #612). A channel manager or head of department of skill above `office.above` wants a management office of
+ * `office.tiles` tiles or more, with pieces worth `office.worth` € in it (catalogue price, the manager's desk left out). Above `floor.above` the office must
+ * also be on the highest floor you have. Each demand not met makes a rival's offer likelier (`poachPerUnmet`: +50% on the monthly chance each), makes a host
+ * refuse to renew (`refusePerUnmet`, a chance each) and costs `moralePerUnmet` morale points. Nothing is saved: it is all worked out from the building.
+ */
+export const DEMANDS = {
+  office: { above: 70, tiles: 20, worth: 2_500 },
+  floor: { above: 80 },
+  poachPerUnmet: 0.5,
+  refusePerUnmet: 0.15,
+  moralePerUnmet: 3,
+};
+
+/**
  * Bore-out (0.24.0, #518, #561). Boredom makes people ill: up to `sick` times as often at full boredom, on top of low morale's factor. Once boredom
  * has lasted `after` days (half a year, Mike's answer) and morale is under `below`, someone hands in notice with a chance of `perYear` a year, drawn
  * daily, and leaves `noticeDays` later unless they get new work or a promotion.
