@@ -1956,6 +1956,22 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       { cylinder: [0.045, 0.02], tone: 'white', tilt: 60, at: [2.4, 1.82, 0.65] },
     ],
   },
+  // The psychologist's place: an armchair facing south like the room's other seats,
+  // with a small round wooden side table at its left and on it a notepad, a pencil and a mug. The
+  // psychologist sits in the armchair.
+  psychologistChair: {
+    parts: [
+      { model: 'armchair', tones: { carpet: 'fabric' }, size: 0.7, at: [0.64, 0, 0.5] },
+      // The side table: a thin stem on a round foot, a round top, and the notepad with a pencil on it.
+      { cylinder: [0.1, 0.02], tone: 'woodDark', at: [0.15, 0, 0.5] },
+      { cylinder: [0.02, 0.5], tone: 'woodDark', at: [0.15, 0.02, 0.5] },
+      { cylinder: [0.13, 0.03], tone: 'wood', at: [0.15, 0.52, 0.5] },
+      { box: [0.12, 0.012, 0.16], tone: 'white', at: [0.15, 0.55, 0.5], turn: 0.2 },
+      { box: [0.12, 0.004, 0.02], tone: 'lamp', at: [0.15, 0.562, 0.46], turn: 0.2 },
+      { cylinder: [0.01, 0.1], tone: 'lamp', roll: 90, at: [0.2, 0.566, 0.56] },
+    ],
+    spots: [{ at: [0.64, 0.5], turn: 2, activity: 'sit' }],
+  },
   // A desk for a meteorologist: a white top on two panels, a flat monitor on a stand that shows a map (blue
   // sea, green land, a white cloud, a red mark and a yellow one), a keyboard, and a chair in front. One look
   // for all the years. The meteorologist sits facing the monitor.
