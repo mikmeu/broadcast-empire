@@ -1522,6 +1522,15 @@ function rotateStaff(state: GameState): GameState {
  * let go, with severance, once nobody needs them: a host turns unsafe about once a decade (#455).
  */
 function coachUnsafeHost(state: GameState): GameState {
+  /** The psychologist works in a room of their own (0.25.0, #613): built, with its chair and couch, when there is none. */
+  const psychologistRoom = (s: GameState): GameState => {
+    if (s.rooms.some((r) => r.type === 'psychologistRoom') || !placeFor(s, 'psychologistRoom')) return s;
+    try {
+      return setUpStudio(s, 'psychologistRoom');
+    } catch {
+      return s;
+    }
+  };
   if (leftOut('coaching')) return letUnsafeHostGo(state);
   const unsafe = unsafeHost(state);
   if (!unsafe) {
@@ -1532,7 +1541,7 @@ function coachUnsafeHost(state: GameState): GameState {
   const coach = (s: GameState) => attempt(s, (x) => coachHost(x, unsafe.id));
   // A psychologist the bot has: at a desk already, or given one now.
   if (state.employees.some((e) => e.role === 'psychologist')) {
-    const seated = seat(state);
+    const seated = psychologistRoom(seat(state));
     const coached = coach(seated);
     return coached !== seated ? coached : letUnsafeHostGo(state);
   }
@@ -1540,7 +1549,7 @@ function coachUnsafeHost(state: GameState): GameState {
   if (!state.employees.some((e) => e.role === 'psychologist') && pick && state.money >= COACHING_MONEY) {
     const hired = attempt(state, (x) => hire(x, pick.id));
     if (hired !== state) {
-      const started = coach(seat(hired));
+      const started = coach(psychologistRoom(seat(hired)));
       if (started !== hired) return started;
     }
   }

@@ -243,6 +243,8 @@ export interface Employee extends Person {
   leaving: { on: number; rivalId: Id; found?: true } | null;
   /** Someone bored who has handed in their notice (0.24.0, #561; see BOREOUT): they leave at the start of `on`, unless new work or a promotion takes it back. Missing or null when not. */
   quitting?: { on: number } | null;
+  /** The day this person last saw the psychologist (0.25.0, #613; see PSYCHOLOGY): they are less bored for PSYCHOLOGY.visitDays. Missing when never. */
+  visitedOn?: number;
   /** The day you last matched a rival's offer for this host (0.23.0, #413): rivals leave them alone for POACH.restDays. Missing or null when never. */
   courtedOn?: number | null;
   /** A host in the talent programme until this day, presenting nothing meanwhile (see TALENT), or null. */
@@ -1602,7 +1604,7 @@ export interface OffAir {
  * The rules a game from before 0.16.0 got time for: a master control room for a second channel, a CEO's office and a
  * reception desk, and a control room for every TV studio; and from before 0.17.0, a post room before buying titles.
  */
-export type GraceRule = 'masterControl' | 'headquarters' | 'controlRooms' | 'postRoom' | 'ceilingMics' | 'securityCameras' | 'switchBoards' | 'servers';
+export type GraceRule = 'masterControl' | 'headquarters' | 'controlRooms' | 'postRoom' | 'ceilingMics' | 'securityCameras' | 'switchBoards' | 'servers' | 'psychologistRoom';
 
 export const emptyLedger = (): Ledger => ({
   revenue: 0,

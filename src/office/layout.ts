@@ -1,7 +1,8 @@
 // Where everyone is in the 3D office. Pure: it only reads the game state and
 // the asset registry, so the view just draws what this returns.
 
-import { BRAINSTORM, EVENT_NEEDS, MEETINGS, MERCH, isRecorded } from '../config/balance';
+import { BRAINSTORM, EVENT_NEEDS, MEETINGS, MERCH, PSYCHOLOGY, isRecorded } from '../config/balance';
+import { visitsToday } from '../sim/conduct';
 import { onTill } from '../sim/staff';
 import { furnitureSpec, mountOf, AUDIENCE_PER_SEATING, BUILDINGS, CORE, FLOOR, RECEPTION, ROOM_TYPE_NAMES, coreFrame, coreOf, inText, largestPart, partsOf, serviceRoomsOf, type Building, type FurnitureType, type RoomLayout, type RoomShape } from '../config/office';
 import { OFFICE_DAY, SLOTS, SLOT_HOURS } from '../config/world';
@@ -275,7 +276,8 @@ const PASSING_BEATS = 2;
 /** Every seat in every canteen, in the order of the building: the seats of the meal plan (day.ts). */
 function canteenChairs(state: GameState): Place[] {
   return inOrder(state.rooms.filter((r) => r.type === 'canteen')).flatMap((room) =>
-    room.furniture.flatMap((item) => spotsOn(room, item)).map((spot): Place => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'lunch' })),
+    // A couch is for lying on in the psychologist's room (#613), not a place for lunch.
+    room.furniture.filter((item) => item.type !== 'couch').flatMap((item) => spotsOn(room, item)).map((spot): Place => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'lunch' })),
   );
 }
 
@@ -510,6 +512,16 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
     return null;
   };
 
+  /** Whoever sees a psychologist now (0.25.0, #613) lies on the couch of their room, from PSYCHOLOGY.visitFrom to visitTo. */
+  const visits = routine && hour >= PSYCHOLOGY.visitFrom && hour < PSYCHOLOGY.visitTo ? visitsToday(state, employeesWithDesk(state)) : [];
+  const toPsychologist = (e: Employee): Place | null => {
+    const visit = visits.find((v) => v.visitor.id === e.id);
+    const room = visit && rooms.get(employeesWithDesk(state).get(visit.psychologist.id)?.roomId ?? '');
+    const couch = room?.furniture.find((f) => f.type === 'couch');
+    const spot = room && couch && spotsOn(room, couch)[0];
+    return room && spot ? { ...spot, roomId: room.roomId, floor: room.floor, status: 'meeting', meeting: `a talk with ${visit.psychologist.name}` } : null;
+  };
+
   /** Where an employee is, before anyone leaves for a moment. */
   const placeOf =(e: Employee): Place => {
     if (needsDesk(e.role)) {
@@ -519,6 +531,8 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
       if (controls && atDesk) return { ...atDesk, roomId: controlRoom.roomId, floor: controlRoom.floor, status: 'onAir', show: controls.show.name, ...shoot(controls.show) };
       const brainstorming = toBrainstorm(e);
       if (brainstorming) return brainstorming;
+      const talking = toPsychologist(e);
+      if (talking) return talking;
       const meeting = toMeeting(e);
       if (meeting) return meeting;
       const meal = eating.get(e.id);

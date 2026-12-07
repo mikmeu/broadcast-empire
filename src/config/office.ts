@@ -31,6 +31,7 @@ export type RoomType =
   | 'callCentre'
   | 'workshop'
   | 'securityRoom'
+  | 'psychologistRoom'
   | 'controlRoom'
   | 'masterControl'
   | 'switchRoom'
@@ -66,6 +67,7 @@ export const ROOM_TYPE_NAMES: Record<RoomType, string> = {
   callCentre: 'Call centre',
   workshop: 'Workshop',
   securityRoom: 'Security room',
+  psychologistRoom: 'Psychologist’s room',
   controlRoom: 'Control room',
   masterControl: 'Master control room',
   switchRoom: 'Switch room',
@@ -114,6 +116,7 @@ export const ROOM_GROUP: Record<RoomType, RoomGroup> = {
   audioRoom: 'production',
   workshop: 'production',
   securityRoom: 'morale',
+  psychologistRoom: 'morale',
   controlRoom: 'production',
   masterControl: 'production',
   switchRoom: 'production',
@@ -153,6 +156,7 @@ export const ROOM_TYPE_NOTES: Record<RoomType, string> = {
   postRoom: 'Where the letters come in and are sorted, by a clerk at a sorting case. Post lifts everyone’s morale, and fan mail makes the hosts famous faster. With the time the letters leave over, the clerks sort the goods of the gift shop: the boxes the delivery van brings, and the parcels of orders.',
   callCentre: 'Where call agents take the phone calls, each at a call desk: listeners phoning in to the radio talk shows, and viewers paying to vote on game shows, talent shows and reality TV. Every call answered is a better show or money in the bank.',
   securityRoom: 'Where a guard watches the building on a bank of small monitors, at a security desk. A famous host with a guard is safe from fans; one without is on edge, and now and then a fan gets in. A guard looks after four hosts, the most famous first, and needs cameras to do it: a guard watches up to four, wired to the security room, on a wall of camera monitors that shows four.',
+  psychologistRoom: 'Where the psychologist works, in an armchair beside a couch: one to a room. When they are not coaching a host, someone who is bored of their work comes in for a talk each day, and minds it less for a while. From level 6.',
   workshop: 'Where your staff go on a course in the house, taught by a talent manager at a trainer’s desk. It costs less than a course outside, and as many go at once as there are training seats. The talent manager runs the talent programme as well.',
   controlRoom: 'A room beside a studio. Every TV studio needs one of its own, with a control desk and an audio mixer, where a technician runs the show. A radio studio can have an audio mixer here instead of a mixing desk inside, and works a little better for it.',
   masterControl: 'Where all your channels go out from, at a wall of monitors, on their way to the antenna and the dish. Nothing goes on the air without one, and a technician works it.',
@@ -208,6 +212,7 @@ export type BuiltInFurniture =
   | 'callDesk'
   | 'trainerDesk'
   | 'securityDesk'
+  | 'psychologistChair'
   | 'greenScreen'
   | 'weatherDesk'
   | 'stage'
@@ -264,9 +269,9 @@ export type FurnitureType = BuiltInFurniture | `mod:${string}`;
 const TV_STUDIOS: readonly RoomType[] = ['tvTalkStudio', 'tvGameStudio', 'tvSoapStudio', 'tvNewsStudio', 'tvSitcomStudio', 'tvKidsStudio', 'tvRealityStudio', 'eventHall'];
 /** The studios a show is staged in, where an audience can come and watch. */
 const STAGES: readonly RoomType[] = ['tvTalkStudio', 'tvGameStudio', 'tvSoapStudio', 'tvSitcomStudio', 'tvKidsStudio', 'eventHall'];
-const EVERY_ROOM: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'radioStudio', 'radioTalkStudio', ...TV_STUDIOS, 'writersRoom', 'editingRoom', 'dressingRoom', 'audioRoom', 'musicSchedulingOffice', 'meetingRoom', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'weatherStudio', 'controlRoom', 'masterControl', 'switchRoom', 'library', 'canteen', 'toilets', 'giftShop', 'storageRoom', 'reception'];
+const EVERY_ROOM: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'radioStudio', 'radioTalkStudio', ...TV_STUDIOS, 'writersRoom', 'editingRoom', 'dressingRoom', 'audioRoom', 'musicSchedulingOffice', 'meetingRoom', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'psychologistRoom', 'weatherStudio', 'controlRoom', 'masterControl', 'switchRoom', 'library', 'canteen', 'toilets', 'giftShop', 'storageRoom', 'reception'];
 /** The rooms people sit and work in at a desk, where the pieces for an office stand (0.16.0). */
-const DESK_ROOMS: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'writersRoom', 'editingRoom', 'audioRoom', 'musicSchedulingOffice', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'masterControl'];
+const DESK_ROOMS: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'writersRoom', 'editingRoom', 'audioRoom', 'musicSchedulingOffice', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'psychologistRoom', 'masterControl'];
 
 /** Licensed titles one shelving unit holds. */
 export const TITLES_PER_SHELF = 20;
@@ -381,7 +386,7 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   planter: { name: 'Planter', about: 'A plant in a pot. It does nothing but make a room nicer.', cost: 150, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, comfort: true },
   tvScreen: { name: 'TV screen', about: 'A television for the canteen, tuned to your own channel, one hopes.', note: 'A new one eases boredom for a while', cost: 900, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
   radio: { name: 'Radio', about: 'A radio for the canteen.', note: 'A new one eases boredom for a while', cost: 200, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
-  couch: { name: 'Couch', about: 'Somewhere soft to sit: in the canteen, for visitors at reception, in a manager’s room or in the dressing room.', cost: 600, w: 2, h: 1, rooms: ['canteen', 'reception', 'managementOffice', 'ceoOffice', 'dressingRoom'], durable: true, comfort: true, level: 6 },
+  couch: { name: 'Couch', about: 'Somewhere soft to sit: in the canteen, for visitors at reception, in a manager’s room or in the dressing room. A psychologist’s room needs one, to lie on.', cost: 600, w: 2, h: 1, rooms: ['canteen', 'reception', 'managementOffice', 'ceoOffice', 'dressingRoom', 'psychologistRoom'], durable: true, comfort: true, level: 6 },
   fridge: { name: 'Fridge', about: 'Keeps lunch cold. A canteen needs one.', cost: 700, w: 1, h: 1, rooms: ['canteen'], durable: true },
   counter: { name: 'Counter', about: 'A kitchen counter. A canteen needs one.', cost: 300, w: 1, h: 1, rooms: ['canteen'], durable: true },
   soapSet: { name: 'Soap opera decor', about: 'A pub of dark wood: the bar with its stools, a table by the window and a red curtain, where everybody meets every day. Soap operas are made on it.', note: 'The set of a soap opera studio', unlock: 'soapOperaFormat', cost: 12_000, w: 3, h: 2, rooms: ['tvSoapStudio'] },
@@ -399,6 +404,7 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   sortingCase: { name: 'Sorting case', about: 'A table with pigeonholes above it, where a clerk sorts the letters for everyone in the building. One clerk works here.', note: 'A place for one clerk', cost: 900, w: 2, h: 2, rooms: ['postRoom'], durable: true },
   callDesk: { name: 'Call desk', about: 'A desk with a phone, a headset and a screen to the side, where a call agent takes the calls of listeners and viewers. One call agent works here.', note: 'A place for one call agent', unlock: 'phoneIns', cost: 1_500, w: 2, h: 2, rooms: ['callCentre'], durable: true },
   trainerDesk: { name: 'Trainer’s desk', about: 'A lectern beside a small desk, where a talent manager teaches the staff on a course and plans the talent programme. One talent manager works here.', note: 'A place for one talent manager', cost: 1_500, w: 2, h: 1, rooms: ['workshop'], durable: true },
+  psychologistChair: { name: 'Psychologist’s chair', about: 'An armchair with a side table and a notepad on it, beside the couch. One psychologist works here.', note: 'A place for one psychologist', cost: 800, w: 1, h: 1, rooms: ['psychologistRoom'], durable: true },
   securityDesk: { name: 'Security desk', about: 'A steel desk with a row of small monitors above it, each showing a camera in grey, and a chair for the guard. One guard works here. The guard watches the security cameras hung anywhere in the building.', note: 'A place for one guard', cost: 2_000, w: 2, h: 2, rooms: ['securityRoom'], durable: true },
   greenScreen: { name: 'Green screen', about: 'A wall of green cloth on a frame. The weather map is put in behind the meteorologist where the green is. A weather studio needs one.', note: 'The backdrop of a weather studio', cost: 3_000, w: 3, h: 1, rooms: ['weatherStudio'], durable: true },
   weatherDesk: { name: 'Weather desk', about: 'A desk with a monitor that shows the map, beside the green screen. One meteorologist works here.', note: 'A place for one meteorologist', cost: 5_000, w: 2, h: 2, rooms: ['weatherStudio'], durable: true },
@@ -499,6 +505,7 @@ export const STUDIO_REQUIREMENTS: Partial<Record<RoomType, Partial<Record<Furnit
   callCentre: { callDesk: 1 },
   workshop: { trainerDesk: 1, trainingSeat: 2, whiteboard: 1 },
   securityRoom: { securityDesk: 1 },
+  psychologistRoom: { psychologistChair: 1, couch: 1 },
   // A weather studio is no TV studio: it has no control room, and no show is made in it (0.22.0).
   weatherStudio: { greenScreen: 1, weatherDesk: 1, camera: 1, studioLights: 1 },
   // The event hall is a TV studio that no show is made in (0.22.0, #404): it has a control room, and events are held on its stage.
@@ -539,7 +546,7 @@ export const CONTROL_ROOM_KIT: readonly FurnitureType[] = ['controlDesk', 'audio
  * The rooms that hold one desk (0.16.0): every manager, video editor and audio
  * engineer has a room of their own, and so has a talent manager (0.18.0), in a workshop.
  */
-export const ONE_DESK_ROOMS: Partial<Record<RoomType, FurnitureType>> = { managementOffice: 'managerDesk', editingRoom: 'editingDesk', audioRoom: 'audioDesk', musicSchedulingOffice: 'schedulingDesk', workshop: 'trainerDesk', weatherStudio: 'weatherDesk' };
+export const ONE_DESK_ROOMS: Partial<Record<RoomType, FurnitureType>> = { managementOffice: 'managerDesk', editingRoom: 'editingDesk', audioRoom: 'audioDesk', musicSchedulingOffice: 'schedulingDesk', workshop: 'trainerDesk', psychologistRoom: 'psychologistChair', weatherStudio: 'weatherDesk' };
 
 const STUDIO_TYPES: readonly RoomType[] = ['radioStudio', 'radioTalkStudio', ...TV_STUDIOS];
 
@@ -1255,6 +1262,7 @@ export const ROOM_SIZES: Record<RoomType, { w: number; h: number }> = {
   callCentre: { w: 3, h: 5 },
   workshop: { w: 4, h: 5 },
   securityRoom: { w: 3, h: 5 },
+  psychologistRoom: { w: 3, h: 4 },
   controlRoom: { w: 3, h: 5 },
   masterControl: { w: 3, h: 5 },
   switchRoom: { w: 1, h: 2 },

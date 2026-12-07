@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { LEGAL, PSYCHOLOGY, PSYCHOLOGIST_CANDIDATES, SALARY } from '../config/balance';
+import { BOREDOM, LEGAL, PSYCHOLOGY, PSYCHOLOGIST_CANDIDATES, SALARY } from '../config/balance';
+import { xpForLevel } from '../config/levels';
 import { buildRoom, coachHost, fire, hire, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
-import { conductEvents, isUnsafe, unsafeHost } from './conduct';
-import { autoPlaceFurniture } from './fixtures';
+import { boredom, canGetBored } from './boredom';
+import { coachBlocker, conductEvents, hasVisited, isUnsafe, runVisits, unsafeHost, visitsToday } from './conduct';
+import { addMissingEquipment } from './fixtures';
 import { suedChance } from './legal';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
@@ -21,16 +23,18 @@ function ok(result: ActionResult): GameState & { lastId?: string } {
   return Object.assign(result.state, { lastId: result.id });
 }
 
-/** A company a month in, with money, a host or two, and `count` psychologists at workstations. */
+/** A company a month in, with money, a host or two, and `count` psychologists, each in a room of their own with a couch (0.25.0, #613). */
 function company(count: number): GameState {
   let s: GameState & { lastId?: string } = structuredClone(unlockAll(advance(sensibleBot(createInitialState(1)), 30)));
   s.money = 5_000_000;
   s.floorsUnlocked = 2;
+  s.xp = xpForLevel(6);
   if (count > 0) {
-    const floor = [1, 2].find((f) => proposeRoom(s, f, 'office'))!;
-    s = ok(buildRoom(s, { ...proposeRoom(s, floor, 'office')!, type: 'office' }));
-    const office = s.lastId!;
-    for (let i = 0; i < count + 1; i++) s = ok(autoPlaceFurniture(s, office, 'workstation'));
+    for (let i = 0; i < count; i++) {
+      const floor = [1, 2].find((f) => proposeRoom(s, f, 'psychologistRoom'))!;
+      s = ok(buildRoom(s, { ...proposeRoom(s, floor, 'psychologistRoom')!, type: 'psychologistRoom' }));
+      s = ok(addMissingEquipment(s, s.lastId!));
+    }
     for (let i = 0; i < count; i++) {
       const id = `psy-${i}`;
       s.candidates.push({ id, name: `Psychologist ${i}`, role: 'psychologist', skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, foundFor: null });
@@ -201,6 +205,112 @@ describe('the host who is unsafe to work with', () => {
     const normal = suedChance(show, s, employeesWithDesk(s));
     turn(host, s.day);
     expect(suedChance(show, s, employeesWithDesk(s))).toBeCloseTo(normal * PSYCHOLOGY.suedFactor, 9);
+  });
+});
+
+/** `count` of the company's production people, who have done the same work for `years` years. */
+function boredPeople(s: GameState, years: number[]): Employee[] {
+  const people = s.employees.filter((e) => canGetBored(e)).slice(0, years.length);
+  people.forEach((e, i) => {
+    e.sameWorkSince = s.day - Math.round(years[i]! * 365);
+  });
+  return people;
+}
+
+describe('visits to the psychologist (#613)', () => {
+  it('sees the most bored person each day, one for every free psychologist', () => {
+    const s = company(1);
+    const [a, b, c] = boredPeople(s, [3.5, 5, 4]);
+    runVisits(s, employeesWithDesk(s));
+    expect(a!.visitedOn).toBeUndefined();
+    expect(b!.visitedOn).toBe(s.day);
+    expect(c!.visitedOn).toBeUndefined();
+    expect(visitsToday(s, employeesWithDesk(s)).map((v) => v.visitor.id)).toEqual([b!.id]);
+    // The next day, the next one; nobody is seen twice within PSYCHOLOGY.visitDays.
+    s.day += 1;
+    runVisits(s, employeesWithDesk(s));
+    expect(c!.visitedOn).toBe(s.day);
+    s.day += 1;
+    runVisits(s, employeesWithDesk(s));
+    expect(a!.visitedOn).toBe(s.day);
+    s.day += 1;
+    runVisits(s, employeesWithDesk(s));
+    expect(visitsToday(s, employeesWithDesk(s))).toEqual([]);
+  });
+
+  it('sees one person for every psychologist who is free', () => {
+    const s = company(2);
+    const people = boredPeople(s, [5, 4.5, 4]);
+    runVisits(s, employeesWithDesk(s));
+    expect(people.filter((e) => e.visitedOn === s.day)).toHaveLength(2);
+  });
+
+  it('halves their boredom for PSYCHOLOGY.visitDays, then it is back', () => {
+    const s = company(1);
+    const [e] = boredPeople(s, [5]);
+    const before = boredom(s, e!);
+    expect(before).toBeCloseTo(BOREDOM.max, 9);
+    runVisits(s, employeesWithDesk(s));
+    expect(boredom(s, e!)).toBeCloseTo(before * (1 - PSYCHOLOGY.visitRelief), 9);
+    s.day += PSYCHOLOGY.visitDays - 1;
+    expect(hasVisited(s, e!)).toBe(true);
+    expect(boredom(s, e!)).toBeCloseTo(before / 2, 9);
+    s.day += 1;
+    expect(hasVisited(s, e!)).toBe(false);
+    expect(boredom(s, e!)).toBeCloseTo(before, 9);
+    // And they are seen again.
+    runVisits(s, employeesWithDesk(s));
+    expect(e!.visitedOn).toBe(s.day);
+  });
+
+  it('skips those who are not bored, cannot get bored or are away', () => {
+    const s = company(1);
+    const [fresh, gone] = boredPeople(s, [0.5, 5]);
+    gone!.away = { reason: 'leave', from: s.day - 1, until: s.day + 20, temp: null };
+    const host = hostsOf(s)[0]!;
+    host.sameWorkSince = s.day - 5 * 365;
+    runVisits(s, employeesWithDesk(s));
+    expect([fresh, gone, host].map((e) => e!.visitedOn)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('does not take back a notice', () => {
+    const s = company(1);
+    const [e] = boredPeople(s, [5]);
+    e!.quitting = { on: s.day + 20 };
+    runVisits(s, employeesWithDesk(s));
+    expect(e!.visitedOn).toBe(s.day);
+    expect(e!.quitting).toEqual({ on: s.day + 20 });
+  });
+
+  it('has no visits while the psychologist coaches a host, or without a room', () => {
+    const s = company(1);
+    const [e] = boredPeople(s, [5]);
+    const host = hostsOf(s)[0]!;
+    turn(host, s.day);
+    const coached = ok(coachHost(s, host.id));
+    runVisits(coached, employeesWithDesk(coached));
+    expect(coached.employees.find((x) => x.id === e!.id)!.visitedOn).toBeUndefined();
+
+    const roomless = company(1);
+    roomless.rooms = roomless.rooms.filter((r) => r.type !== 'psychologistRoom');
+    const [f] = boredPeople(roomless, [5]);
+    runVisits(roomless, employeesWithDesk(roomless));
+    expect(f!.visitedOn).toBeUndefined();
+  });
+
+  it('is told in the reason a host cannot be coached without a room', () => {
+    const s = company(1);
+    s.rooms = s.rooms.filter((r) => r.type !== 'psychologistRoom');
+    const host = hostsOf(s)[0]!;
+    turn(host, s.day);
+    expect(coachBlocker(s, host, employeesWithDesk(s))).toBe('Your psychologist has no room of their own, or is coaching someone else.');
+  });
+
+  it('runs on the daily tick', () => {
+    const s = company(1);
+    const [e] = boredPeople(s, [5]);
+    const after = advance(s, 1);
+    expect(after.employees.find((x) => x.id === e!.id)!.visitedOn).toBe(after.day);
   });
 });
 

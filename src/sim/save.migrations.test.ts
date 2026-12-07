@@ -1242,6 +1242,40 @@ describe('saves from before robberies (#609)', () => {
   });
 });
 
+// Version 134 (0.25.0, #613).
+describe('saves from before the psychologist’s room (#613)', () => {
+  const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+  const withPsychologist = (s: GameState) => {
+    s.employees.push({ id: 'p-psy', name: 'Dr Psy', role: 'psychologist', skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, hiredOn: 0, xp: 0, level: 1, morale: MORALE.neutral, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null });
+  };
+
+  it('give a game with a psychologist the usual time to build their room, and one warning', () => {
+    const s = base();
+    withPsychologist(s);
+    const loaded = fromSaveFile({ version: 134, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.psychologistRoom).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /A psychologist works in a room of their own/.test(m.text))).toHaveLength(1);
+  });
+
+  it('say nothing to a game without a psychologist', () => {
+    const loaded = fromSaveFile({ version: 134, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.psychologistRoom).toBeUndefined();
+    expect(loaded.state.messages.filter((m) => /A psychologist works in a room of their own/.test(m.text))).toHaveLength(0);
+  });
+
+  it('open the room for a company at level 6, and not before', () => {
+    const early = base();
+    early.xp = 0;
+    early.unlocked = early.unlocked.filter((f) => f !== 'psychologistRoom');
+    expect(fromSaveFile({ version: 134, savedAt: 1, state: structuredClone(early) as never }).state.unlocked).not.toContain('psychologistRoom');
+    const late = base();
+    late.xp = xpForLevel(6);
+    late.unlocked = late.unlocked.filter((f) => f !== 'psychologistRoom');
+    expect(fromSaveFile({ version: 134, savedAt: 1, state: structuredClone(late) as never }).state.unlocked).toContain('psychologistRoom');
+  });
+});
+
 // Version 132 (0.25.0, #634).
 describe('saves from before servers (#634)', () => {
   const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;

@@ -284,6 +284,8 @@ export function kindError(state: GameState, type: RoomType, roomId?: string, flo
   }
   // A weather studio opens with its level (0.22.0).
   if (type === 'weatherStudio' && !isUnlocked(state, 'weather')) return lockedReason('weather');
+  // A psychologist's room opens with its level (0.25.0, #613).
+  if (type === 'psychologistRoom' && !isUnlocked(state, 'psychologistRoom')) return lockedReason('psychologistRoom');
   // An event hall opens with events of your own (0.22.0, #404).
   if (type === 'eventHall' && !isUnlocked(state, 'events')) return lockedReason('events');
   const other = type === 'ceoOffice' ? state.rooms.find((r) => r.type === 'ceoOffice' && r.roomId !== roomId) : undefined;

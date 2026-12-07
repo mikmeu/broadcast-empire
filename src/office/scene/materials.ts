@@ -61,6 +61,7 @@ const SURFACE_TOKENS = {
   postRoom: '--fp-library',
   callCentre: '--fp-office',
   workshop: '--fp-management',
+  psychologistRoom: '--fp-writers',
   securityRoom: '--fp-control',
   controlRoom: '--fp-control',
   masterControl: '--fp-control',
