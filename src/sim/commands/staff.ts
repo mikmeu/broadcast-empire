@@ -20,8 +20,8 @@ import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
 import { DEPARTMENT_NAMES, brandLimit, heldBlocker, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
-import { addHeadline, addMessage, newId, type Automation, type Employee, type FlexFocus, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
-import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, payStrikeBonus } from '../morale';
+import { addHeadline, addMessage, newId, type Automation, type Employee, type FlexFocus, type GameState, type Id, type Meeting, type Role, type SalesJob, type TeamId } from '../state';
+import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, meetingRooms, payStrikeBonus } from '../morale';
 import { TEAMS } from '../teams';
 import { type ActionResult, act, fail, formatEuro } from './core';
 
@@ -379,16 +379,46 @@ export function callMeeting(state: GameState, team: TeamId): ActionResult {
 export function setMonthlyMeeting(state: GameState, team: TeamId, monthly: boolean): ActionResult {
   return act(state, (draft) => {
     if (TEAMS[team].ledBy === null) return fail(`There are no meetings for ${TEAMS[team].inText}.`);
-    draft.meetings[team] = { on: draft.meetings[team]?.on ?? null, lift: draft.meetings[team]?.lift ?? 0, monthly, minutes: draft.meetings[team]?.minutes ?? true };
+    draft.meetings[team] = { ...(draft.meetings[team] ?? NO_MEETING), monthly };
   });
+}
+
+/** A meeting that has not been held, with what a team may choose before it is. */
+const NO_MEETING: Meeting = { on: null, lift: 0, monthly: false, minutes: true };
+
+/** Chooses the meeting room a team meets in, or null for the largest free one (#602). A choice that is taken the day they meet falls back to the largest free room. */
+export function setMeetingRoom(state: GameState, team: TeamId, roomId: Id | null): ActionResult {
+  return act(state, (draft) => {
+    if (TEAMS[team].ledBy === null) return fail(`There are no meetings for ${TEAMS[team].inText}.`);
+    const wrong = roomChoiceBlocker(draft, roomId);
+    if (wrong) return fail(wrong);
+    draft.meetings[team] = withRoomChoice(draft.meetings[team] ?? NO_MEETING, roomId);
+  });
+}
+
+/** As `setMeetingRoom`, for a channel's production team. */
+export function setChannelMeetingRoom(state: GameState, channelId: Id, roomId: Id | null): ActionResult {
+  return act(state, (draft) => {
+    if (!draft.channels.some((c) => c.id === channelId)) return fail('That channel doesn’t exist.');
+    const wrong = roomChoiceBlocker(draft, roomId);
+    if (wrong) return fail(wrong);
+    draft.channelMeetings[channelId] = withRoomChoice(draft.channelMeetings[channelId] ?? NO_MEETING, roomId);
+  });
+}
+
+const roomChoiceBlocker = (state: GameState, roomId: Id | null): string | null =>
+  roomId === null || meetingRooms(state).some((r) => r.roomId === roomId) ? null : 'That is not a meeting room with a table.';
+
+function withRoomChoice(meeting: Meeting, roomId: Id | null): Meeting {
+  const { roomChoice: _before, ...rest } = meeting;
+  return roomId === null ? rest : { ...rest, roomChoice: roomId };
 }
 
 /** Has the leader of a team send the minutes of its meetings, or stops it (0.20.0, #151). */
 export function setMeetingMinutes(state: GameState, team: TeamId, minutes: boolean): ActionResult {
   return act(state, (draft) => {
     if (TEAMS[team].ledBy === null) return fail(`There are no meetings for ${TEAMS[team].inText}.`);
-    const meeting = draft.meetings[team];
-    draft.meetings[team] = { on: meeting?.on ?? null, lift: meeting?.lift ?? 0, monthly: meeting?.monthly ?? false, minutes };
+    draft.meetings[team] = { ...(draft.meetings[team] ?? NO_MEETING), minutes };
   });
 }
 
@@ -405,8 +435,7 @@ export function callChannelMeeting(state: GameState, channelId: Id): ActionResul
 export function setMonthlyChannelMeeting(state: GameState, channelId: Id, monthly: boolean): ActionResult {
   return act(state, (draft) => {
     if (!draft.channels.some((c) => c.id === channelId)) return fail('That channel doesn’t exist.');
-    const meeting = draft.channelMeetings[channelId];
-    draft.channelMeetings[channelId] = { on: meeting?.on ?? null, lift: meeting?.lift ?? 0, monthly, minutes: meeting?.minutes ?? true };
+    draft.channelMeetings[channelId] = { ...(draft.channelMeetings[channelId] ?? NO_MEETING), monthly };
   });
 }
 
@@ -414,8 +443,7 @@ export function setMonthlyChannelMeeting(state: GameState, channelId: Id, monthl
 export function setChannelMeetingMinutes(state: GameState, channelId: Id, minutes: boolean): ActionResult {
   return act(state, (draft) => {
     if (!draft.channels.some((c) => c.id === channelId)) return fail('That channel doesn’t exist.');
-    const meeting = draft.channelMeetings[channelId];
-    draft.channelMeetings[channelId] = { on: meeting?.on ?? null, lift: meeting?.lift ?? 0, monthly: meeting?.monthly ?? false, minutes };
+    draft.channelMeetings[channelId] = { ...(draft.channelMeetings[channelId] ?? NO_MEETING), minutes };
   });
 }
 

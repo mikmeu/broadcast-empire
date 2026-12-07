@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { AUTOMATION, AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setAutomation } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
@@ -16,7 +16,7 @@ import { SHIFT_NAMES, vanCrews } from '../../sim/newsVans';
 import { studioServed } from '../../sim/weather';
 import { noDesk } from '../../sim/staffing';
 import { SUPPORT_ROLES, employeesWithDesk, needsDesk, ownDesk, roomName } from '../../sim/office';
-import { channelMeetingBlocker, channelMeetingLiftToday, meetingBlocker, meetingLiftToday, strikeBonus, strikeDay, teamMorale } from '../../sim/morale';
+import { channelMeetingBlocker, channelPlan, meetingBlocker, meetingRooms, meetingSeats, teamPlan, type MeetingPlan, strikeBonus, strikeDay, teamMorale } from '../../sim/morale';
 import { TEAMS, TEAM_IDS, channelMembers, departmentMembers, isAway, isStriking, liftOf, notWorking, onStrike, teamMembers, teamOf } from '../../sim/teams';
 import { moraleParts, sharedMorale, technicianTitle } from '../../sim/upkeep';
 import { TALLY_NAMES, describeMorale, thoughtContext, thoughtTally, thoughtsOf, type Thought, type ThoughtContext } from '../../sim/thoughts';
@@ -24,7 +24,7 @@ import { FURNITURE } from '../../config/office';
 import { packingBlocker } from '../../sim/merchandise';
 import { DEPARTMENT_NAMES, hasCourses, inHouseCourse, onAirtime, onDeals, onOrders, onTill, promotionBlocker, promotionDepartment, talentBlocker, talentCost, trainingBlocker, trainingCost, workshops, xpForNextLevel } from '../../sim/staff';
 import { salaryFor } from '../../sim/economy';
-import type { Department, Employee, FlexFocus, FlexWorker, GameState, Meeting, Person, Role, TeamId } from '../../sim/state';
+import type { Department, Employee, FlexFocus, FlexWorker, GameState, Id, Meeting, Person, RentedRoom, Role, TeamId } from '../../sim/state';
 import { Avatar } from '../Avatar';
 import { FEATURES } from '../../config/unlocks';
 import { canHire, isUnlocked } from '../../sim/unlocks';
@@ -427,6 +427,7 @@ function Unrest({ game, onTeams }: { game: GameState; onTeams: () => void }) {
 function Teams({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const desked = employeesWithDesk(game);
+  const rooms = meetingRooms(game);
   const shared = sharedMorale(game, desked);
   const teams = TEAM_IDS.filter((team) => teamMembers(game, team).length > 0);
   if (teams.length === 0) return <Empty>No teams yet: they form as you hire people.</Empty>;
@@ -464,7 +465,11 @@ function Teams({ game }: { game: GameState }) {
                 {ledBy && (
                   <MeetingControls
                     blocked={blocked}
-                    lift={() => meetingLiftToday(game, team)}
+                    plan={() => teamPlan(game, team)}
+                    people={departmentMembers(game, team).length}
+                    rooms={rooms}
+                    choice={meeting?.roomChoice ?? null}
+                    onRoom={(roomId) => run((s) => setMeetingRoom(s, team, roomId))}
                     monthly={meeting?.monthly ?? false}
                     minutes={meeting?.minutes ?? true}
                     onCall={() => run((s) => callMeeting(s, team))}
@@ -494,7 +499,11 @@ function Teams({ game }: { game: GameState }) {
                     </span>
                     <MeetingControls
                       blocked={channelMeetingBlocker(game, channel.id, desked)}
-                      lift={() => channelMeetingLiftToday(game, channel.id)}
+                      plan={() => channelPlan(game, channel.id)}
+                      people={crew.length}
+                      rooms={rooms}
+                      choice={channelMeeting?.roomChoice ?? null}
+                      onRoom={(roomId) => run((s) => setChannelMeetingRoom(s, channel.id, roomId))}
                       monthly={channelMeeting?.monthly ?? false}
                       minutes={channelMeeting?.minutes ?? true}
                       onCall={() => run((s) => callChannelMeeting(s, channel.id))}
@@ -528,12 +537,29 @@ function LiftTag({ game, meeting }: { game: GameState; meeting: Meeting | undefi
 }
 
 /** The Meeting button and “Every month” of a team, or of a channel's production team. */
-function MeetingControls({ blocked, lift, monthly, minutes, onCall, onMonthly, onMinutes }: { blocked: string | null; lift: () => number; monthly: boolean; minutes: boolean; onCall: () => void; onMonthly: (monthly: boolean) => void; onMinutes: (minutes: boolean) => void }) {
+function MeetingControls({ blocked, plan, people, rooms, choice, onRoom, monthly, minutes, onCall, onMonthly, onMinutes }: { blocked: string | null; plan: () => MeetingPlan | null; people: number; rooms: RentedRoom[]; choice: Id | null; onRoom: (roomId: Id | null) => void; monthly: boolean; minutes: boolean; onCall: () => void; onMonthly: (monthly: boolean) => void; onMinutes: (minutes: boolean) => void }) {
+  const next = plan();
+  const crowded = next !== null && next.standing > 0;
+  const title = next ? `${next.room.name}: ${next.seats} seats for ${people}. +${next.lift} morale for ${MEETINGS.lasts} days; today they get ${Math.round(next.work * 100)}% of their work done.` : '';
   return (
     <span className="team-meeting">
-      <button disabled={blocked !== null} title={blocked ?? `+${lift()} morale for ${MEETINGS.lasts} days; today they get ${Math.round(MEETINGS.workOnTheDay * 100)}% of their work done.`} onClick={onCall}>
+      <button disabled={blocked !== null} title={blocked ?? title} onClick={onCall}>
         Meeting
       </button>
+      {rooms.length > 0 && (
+        <label className="small" title="The meeting room they meet in. If it is taken that day, they get the largest free one">
+          Room{' '}
+          <select value={rooms.some((r) => r.roomId === choice) ? choice! : ''} onChange={(e) => onRoom(e.target.value || null)}>
+            <option value="">Any free room</option>
+            {rooms.map((r) => (
+              <option key={r.roomId} value={r.roomId}>
+                {r.name} ({meetingSeats(r)} seats)
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {crowded && <Tag tone="warning">Crowded: {next.seats} seats for {people}</Tag>}
       <label className="small" title="They meet by themselves as soon as they may, when a meeting room is free">
         <input type="checkbox" checked={monthly} onChange={(e) => onMonthly(e.target.checked)} /> Every month
       </label>

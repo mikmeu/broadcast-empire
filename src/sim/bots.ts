@@ -3,7 +3,7 @@
 
 import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
-import { RECEPTION, ROOM_SIZES, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
+import { RECEPTION, ROOM_SIZES, SEATS_PER_MEETING_TABLE, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
 import {
   acceptOffer,
@@ -127,7 +127,7 @@ import { fairPrice, onDemandTitles, roundPrice, serverRacks } from './streaming'
 import { PLAYER, type Employee, type GameState, type Id, type MerchItem, type Person, type Role, type Show } from './state';
 import { canteenCoverage, targets, upkeepLoad } from './upkeep';
 
-import { TEAMS, TEAM_IDS, isAway } from './teams';
+import { TEAMS, TEAM_IDS, channelMembers, departmentMembers, isAway } from './teams';
 import { population } from './world';
 import { regionCostFactor } from './difficulty';
 
@@ -677,6 +677,13 @@ function lookAfterStaff(state: GameState, budget: number): GameState {
   if (s.helicopter && s.money < HELICOPTER_SELL_BELOW) s = attempt(s, sellHelicopter);
   else if (!leftOut('helicopter') && helicopterBlocker(s) === null && hasRushNews(s) && s.money >= budget + HELICOPTER.price + HELICOPTER_RESERVE) s = attempt(s, buyHelicopter);
   if (!room('meetingRoom') && placeFor(s, 'meetingRoom')) s = setUpStudio(s, 'meetingRoom');
+  // A table for every 8 people of the largest team, as far as they fit (#602): people who stand cost morale and work.
+  const meeting = room('meetingRoom');
+  if (meeting) {
+    const biggest = Math.max(0, ...TEAM_IDS.filter((team) => TEAMS[team].ledBy).map((team) => departmentMembers(s, team).length), ...s.channels.map((c) => channelMembers(s, c.id).length));
+    const tables = () => room('meetingRoom')!.furniture.filter((f) => f.type === 'meetingTable').length;
+    while (tables() * SEATS_PER_MEETING_TABLE < biggest && findFreeSpot(s, room('meetingRoom')!, 'meetingTable')) s = must(autoPlaceFurniture(s, meeting.roomId, 'meetingTable'));
+  }
   for (const team of TEAM_IDS) {
     if (TEAMS[team].ledBy && !s.meetings[team]?.monthly) s = attempt(s, (x) => setMonthlyMeeting(x, team, true));
   }

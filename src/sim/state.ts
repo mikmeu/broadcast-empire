@@ -126,6 +126,10 @@ export interface Meeting {
   minutes: boolean;
   /** The meeting room the last meeting sat in (0.25.0, #638): the office shows the team there on the day. Missing in a meeting held before. */
   room?: Id;
+  /** The share of a day's work the team got done on the day of the meeting: less when people stood for want of seats (0.25.0, #602). Missing: MEETINGS.workOnTheDay. */
+  work?: number;
+  /** The meeting room you chose for its meetings (0.25.0, #602); missing: the largest free one. If it is taken the day they meet, they get the largest free one. */
+  roomChoice?: Id;
 }
 
 /** A team whose morale is too low (0.15.0; see STRIKES in balance.ts). */

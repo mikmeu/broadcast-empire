@@ -167,7 +167,13 @@ export function inMeeting(state: GameState, employee: Pick<Employee, 'id' | 'rol
 }
 
 /** What someone gets done today against a normal day: less on the day of their meeting. */
-export const meetingFactor = (state: GameState, employee: Pick<Employee, 'id' | 'role'>) => (inMeeting(state, employee) ? MEETINGS.workOnTheDay : 1);
+export function meetingFactor(state: GameState, employee: Pick<Employee, 'id' | 'role'>): number {
+  if (!inMeeting(state, employee)) return 1;
+  const team = teamOf(employee.role);
+  const meeting = team === null ? undefined : meetingOf(state, employee, team);
+  // A brainstorm has no record of its own: the production team gets the usual share. A meeting held in a room too small gets less (#602).
+  return meeting?.on === state.day ? meeting.work ?? MEETINGS.workOnTheDay : MEETINGS.workOnTheDay;
+}
 
 /** The morale a meeting lifts by on a day: its lift, while it lasts. */
 export const liftOf = (meeting: Meeting | undefined, day: number): number => (meeting?.on != null && day - meeting.on < MEETINGS.lasts ? meeting.lift : 0);
