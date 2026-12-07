@@ -335,6 +335,20 @@ export interface StaffLogEntry {
   by?: string;
 }
 
+/** One piece of sales news kept for the head of Sales's report (0.25.0, #603). `text` is the line as it would have been mailed; `amount` is what restocking cost. */
+export interface SalesLogEntry {
+  day: number;
+  kind: 'bought' | 'signed' | 'level' | 'contractEnded' | 'airtimeGiven' | 'dealEnded' | 'merchSelling';
+  text: string;
+  amount?: number;
+}
+
+/** The sales news of a month and the units each item sold in it (0.25.0, #603); cleared by the report on the 1st. */
+export interface SalesLog {
+  entries: SalesLogEntry[];
+  units: Record<Id, number>;
+}
+
 /** A person on the payroll who stands in for whoever is away (0.20.2, #265; see LIFE.flex). Not an employee: no desk, no morale, never ill. */
 export interface FlexWorker {
   id: Id;
@@ -1572,6 +1586,8 @@ export interface GameState {
   flexWorkers: FlexWorker[];
   /** This month's staff news, kept for the head of HR's report on the 1st (0.25.0, #599): written only while a head of HR works for you. See sim/life.ts. */
   staffLog: StaffLogEntry[];
+  /** This month's sales news and each item's units sold, kept for the head of Sales's report on the 1st (0.25.0, #603). See sim/salesReport.ts. */
+  salesLog: SalesLog;
   /**
    * The numbers and parts of every mod piece the game uses (0.21.0, #275), by the piece's id without `mod:`: bought pieces
    * keep working, and can be sold, when the mod is gone. A piece with a model of its own is a box without it (the model is not kept).
@@ -1714,6 +1730,11 @@ export function waitingFor(state: GameState): MessageAbout[] {
     ...(state.poachOffers.length > 0 || state.awards.raises.length > 0 ? (['staff'] as const) : []),
     ...(state.auctions.some((auction) => auction.holder?.ownerId === PLAYER) ? (['licenses'] as const) : []),
   ];
+}
+
+/** With a head of Sales at work, a piece of sales news goes into the month's log for his report instead of its own e-mail (0.25.0, #603). */
+export function logSale(draft: GameState, kind: SalesLogEntry['kind'], text: string, amount?: number): void {
+  draft.salesLog.entries.push({ day: draft.day, kind, text, ...(amount !== undefined && { amount }) });
 }
 
 /**

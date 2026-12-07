@@ -12,7 +12,7 @@ import { employeesWithDesk, findRoom, isTvStudio, monthlyRent } from './office';
 import type { Rng } from './rng';
 import { onDeals } from './staff';
 import { isUnlocked, lockedReason } from './unlocks';
-import { addMessage, type DayResult, type GameState, type Id, type RentedRoom, type Rival, type RivalChannel, type Show, type ShowSale, type StudioLet } from './state';
+import { addMessage, logSale, type DayResult, type GameState, type Id, type RentedRoom, type Rival, type RivalChannel, type Show, type ShowSale, type StudioLet } from './state';
 
 const DAYS_PER_MONTH = DAYS_PER_YEAR / 12;
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
@@ -162,7 +162,7 @@ export function buyOutCost(state: GameState, deal: ShowSale | StudioLet): number
 }
 
 /** Takes a sale away and puts a new show of the buyer's own in its slot, as the seasons do (see rivals.ts). */
-export function endSale(draft: GameState, sale: ShowSale, rng: Rng, text: string): void {
+export function endSale(draft: GameState, sale: ShowSale, rng: Rng, text: string, digest = false): void {
   draft.showSales = draft.showSales.filter((s) => s !== sale);
   const rival = draft.rivals.find((r) => r.id === sale.rivalId);
   const channel = rival?.channels.find((c) => c.id === sale.channelId);
@@ -170,16 +170,19 @@ export function endSale(draft: GameState, sale: ShowSale, rng: Rng, text: string
   if (rival && channel && old) {
     channel.schedule[sale.slot] = generateRivalShow(rng, rival.personality, old.genre, channel.schedule.map((s) => s.name), rivalStrength(draft));
   }
-  addMessage(draft, 'info', text, undefined, undefined, 'sales', 'salesReports');
+  // With a head of Sales at work the end of a deal goes into his monthly report (0.25.0, #603).
+  if (digest) logSale(draft, 'dealEnded', text);
+  else addMessage(draft, 'info', text, undefined, undefined, 'sales', 'salesReports');
 }
 
-export function endLet(draft: GameState, deal: StudioLet, text: string): void {
+export function endLet(draft: GameState, deal: StudioLet, text: string, digest = false): void {
   draft.studioLets = draft.studioLets.filter((l) => l !== deal);
-  addMessage(draft, 'info', text, undefined, undefined, 'sales', 'salesReports');
+  if (digest) logSale(draft, 'dealEnded', text);
+  else addMessage(draft, 'info', text, undefined, undefined, 'sales', 'salesReports');
 }
 
 /** Daily: the sales pay what they earned today, the tenants their rent; a deal that runs out ends. */
-export function runDeals(draft: GameState, result: DayResult, rng: Rng): void {
+export function runDeals(draft: GameState, result: DayResult, rng: Rng, digest = false): void {
   const pay = (amount: number, line: 'showSales' | 'studioLets', deal: ShowSale | StudioLet) => {
     draft.money += amount;
     draft.ledger.revenue += amount;
@@ -191,13 +194,13 @@ export function runDeals(draft: GameState, result: DayResult, rng: Rng): void {
     pay(today, 'showSales', sale);
     if (draft.day + 1 >= sale.endDay) {
       const show = draft.shows.find((s) => s.id === sale.showId);
-      endSale(draft, sale, rng, `The year is up: “${show?.name ?? 'your show'}” has left ${channelName(draft, sale)}. It brought in ${formatEuro(sale.earned)}. It is yours again, off the air until you schedule it.`);
+      endSale(draft, sale, rng, `The year is up: “${show?.name ?? 'your show'}” has left ${channelName(draft, sale)}. It brought in ${formatEuro(sale.earned)}. It is yours again, off the air until you schedule it.`, digest);
     }
   }
   for (const deal of [...draft.studioLets]) {
     pay((deal.monthly * 12) / DAYS_PER_YEAR, 'studioLets', deal);
     if (draft.day + 1 >= deal.endDay) {
-      endLet(draft, deal, `The year is up: ${deal.tenant} has left ${findRoom(draft, deal.roomId)?.name ?? 'the studio'}. It paid ${formatEuro(deal.earned)}. The studio is yours again.`);
+      endLet(draft, deal, `The year is up: ${deal.tenant} has left ${findRoom(draft, deal.roomId)?.name ?? 'the studio'}. It paid ${formatEuro(deal.earned)}. The studio is yours again.`, digest);
     }
   }
 }

@@ -1479,6 +1479,12 @@ export const FRESHNESS_MIN = 0.4;
 /** The monthly advice of a channel manager (0.25.0, #598): a show is called stale below `staleBelow` freshness, and a list names at most `maxListed` shows or people. */
 export const CHANNEL_ADVICE = { staleBelow: 0.75, maxListed: 5 };
 
+/**
+ * The monthly report and advice of a head of Sales (0.25.0, #603): ad minutes are worth a word when more than `unsoldAbove` of them went unsold,
+ * a list names at most `maxListed` items or people, and the report names the `bestSellers` best-selling items of the month.
+ */
+export const SALES_ADVICE = { unsoldAbove: 0.2, maxListed: 5, bestSellers: 3 };
+
 /** What a channel manager airs in an empty slot. */
 export const RERUN = { quality: 0.2, fit: 0.5 };
 

@@ -144,6 +144,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     complaints: [],
     flexWorkers: [],
     staffLog: [],
+    salesLog: { entries: [], units: {} },
     automation: { sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget },
     modFurniture: {},
     // The game's own copy: nothing that happens to the map in the folder (or to the list the form holds) reaches it.

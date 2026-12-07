@@ -27,7 +27,7 @@ import { showListeners, showsForOffer } from './sales';
 import { managerOf, skillAtWork } from './staff';
 import { isAway, notWorking } from './teams';
 import { isUnlocked, lockedReason } from './unlocks';
-import { addMessage, newId, type Department, type Employee, type GameState, type Id, type MerchItem, type SponsorOffer } from './state';
+import { addMessage, logSale, newId, type Department, type Employee, type GameState, type Id, type MerchItem, type SponsorOffer } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -82,32 +82,28 @@ export function restockBlocker(state: GameState, item: MerchItem): string | null
 /** Whether an item is under the level the Sales manager buys at: what is in the house and what is on its way together. */
 export const needsRestock = (state: GameState, item: MerchItem) => !!item.restock && item.units + onTheWay(state, item.id) < item.restock.under;
 
-/** The Sales manager buys boxes of the items that are running low. Returns what they did, for the day's mail. */
-function restockItems(draft: GameState): string[] {
-  if (!isUnlocked(draft, 'merchandise')) return [];
-  const done: string[] = [];
+/** The Sales manager buys boxes of the items that are running low. What they bought goes into the month's sales log, with its cost, for his report on the 1st (#603). */
+function restockItems(draft: GameState): void {
+  if (!isUnlocked(draft, 'merchandise')) return;
   for (const item of draft.merch.items) {
     if (!needsRestock(draft, item) || restockBlocker(draft, item) !== null) continue;
     const boxes = item.restock!.boxes;
     const cost = boxPrice(draft, item)! * boxes;
-    if (orderBoxes(draft, item.id, boxes) === null) done.push(`${boxes} box${boxes === 1 ? '' : 'es'} of “${item.name}” for ${formatEuro(cost)}`);
+    if (orderBoxes(draft, item.id, boxes) === null) logSale(draft, 'bought', `${boxes} box${boxes === 1 ? '' : 'es'} of “${item.name}” for ${formatEuro(cost)}`, cost);
   }
-  return done;
 }
 
 /** The Sales manager signs sponsor offers: the best rate first, each to the show with the most listeners yesterday that can take it, if it had at least the offer's minimum. */
-function signOffers(draft: GameState): string[] {
-  if (!draft.lastDay) return [];
-  const done: string[] = [];
+function signOffers(draft: GameState): void {
+  if (!draft.lastDay) return;
   const listeners = showListeners(draft.lastDay);
   const best = [...draft.offers].sort((a: SponsorOffer, b: SponsorOffer) => b.cpmMultiplier - a.cpmMultiplier || a.id.localeCompare(b.id));
   for (const offer of best) {
     const show = showsForOffer(draft, offer)[0];
     if (!show || (listeners.get(show.id) ?? 0) < offer.minListeners) continue;
     const terms = [offer.exclusive ? 'exclusive' : '', offer.strings ? `strings: ${offer.strings}` : ''].filter(Boolean).join(', ');
-    if (signOffer(draft, offer.id, show.id) === null) done.push(`${offer.sponsor} with “${show.name}”${terms ? ` (${terms})` : ''}`);
+    if (signOffer(draft, offer.id, show.id) === null) logSale(draft, 'signed', `${offer.sponsor} with “${show.name}”${terms ? ` (${terms})` : ''}`);
   }
-  return done;
 }
 
 /** The HR manager takes on an agency temp for everyone who is away with nobody in their place: not for one whose temp you sent away, nor a host whose back-up stands in. */
@@ -229,16 +225,15 @@ function proposeCampaigns(draft: GameState): string[] {
   return done;
 }
 
-/** Daily, once the day has turned and the offers are in: each manager who automates does their work, and the Sales and HR managers send one mail of it. */
+/** Daily, once the day has turned and the offers are in: each manager who automates does their work. The Sales manager's work goes into the sales log (his report on the 1st, #603); the HR manager sends one mail of it. */
 export function runAutomation(draft: GameState): void {
   // The desks are worked out again: people may have left, retired or fallen ill today.
   const desked = employeesWithDesk(draft);
   const sales = automatingManager(draft, 'sales', desked);
+  // What the head of Sales buys and signs goes into the month's sales log, for his report on the 1st (0.25.0, #603): no mail a day.
   if (sales) {
-    const bought = restockItems(draft);
-    const signed = draft.automation.sponsors ? signOffers(draft) : [];
-    const lines = [bought.length > 0 ? `Bought ${bought.join('; ')}.` : '', signed.length > 0 ? `Signed ${signed.join('; ')}.` : ''].filter(Boolean);
-    if (lines.length > 0) addMessage(draft, 'info', `${sales.name}, head of Sales: ${lines.join(' ')}`, 'routine', 'sales', undefined, 'salesReports');
+    restockItems(draft);
+    if (draft.automation.sponsors) signOffers(draft);
   }
   const marketing = draft.automation.campaigns ? automatingManager(draft, 'marketing', desked) : undefined;
   if (marketing) {
