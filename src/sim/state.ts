@@ -1283,6 +1283,8 @@ export interface Ledger {
   gifts: number;
   /** What hosts paid you for leaving for a rival within their contract (0.24.0, #551): money in, but not revenue. */
   contractFines: number;
+  /** What the insurer paid for pieces stolen from a studio (0.25.0, #609): money in, but not revenue. */
+  insurance: number;
 }
 
 export interface MonthlyReport extends Ledger {
@@ -1633,6 +1635,7 @@ export const emptyLedger = (): Ledger => ({
   dividends: 0,
   gifts: 0,
   contractFines: 0,
+  insurance: 0,
 });
 
 /** Returns a fresh id and advances the counter. Only call on a draft state. */

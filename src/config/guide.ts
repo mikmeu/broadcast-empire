@@ -770,6 +770,14 @@ export const HINTS: readonly Line[] = [
     say: 'One of your hosts is famous now, and fame brings fans to the door. Not all of them are friendly. Build a security room, put a desk in it, hire a guard, hang cameras and wire them to a wall of monitors.',
   },
   {
+    id: 'robbery',
+    wiki: 'hosts',
+    speaker: 'penny',
+    when: 'The first time the insurer has paid for a piece stolen from a studio (0.25.0, #609).',
+    title: 'Light fingers',
+    say: 'Someone in the audience walked off with a piece of your set. Insurance pays half, never all. A camera in the studio that a guard is watching would have caught them. Mind the seating.',
+  },
+  {
     id: 'calls',
     wiki: 'call-centre',
     speaker: 'penny',

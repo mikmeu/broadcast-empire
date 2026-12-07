@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GUARD_CANDIDATES, SECURITY } from '../config/balance';
+import { GUARD_CANDIDATES, ROBBERY, SECURITY } from '../config/balance';
 import { HINTS } from '../config/guide';
 import { FURNITURE, ROOM_TYPE_NAMES } from '../config/office';
 import { TO_RECORD } from '../config/voiceOver';
@@ -13,7 +13,8 @@ import { employeesWithDesk } from './office';
 import { Rng } from './rng';
 import { proposeRoom } from './rooms';
 import { advance } from './tick';
-import { camerasCover, guardCapacity, guardedHosts, moraleTarget, runFans, shownCameras, targets } from './upkeep';
+import { camerasCover, guardCapacity, guardedHosts, moraleTarget, runFans, runRobberies, shownCameras, targets, watchedCameras } from './upkeep';
+import { DUE } from './guide';
 import type { Employee, GameState } from './state';
 import { unlockAll } from './unlocks';
 
@@ -266,5 +267,85 @@ describe('wired cameras and walls of monitors (#633)', () => {
     expect(FURNITURE.securityMonitors.rooms).toEqual(['securityRoom']);
     expect(FURNITURE.securityMonitors.mount).toBe('wall');
     expect(FURNITURE.securityMonitors.w).toBe(2);
+  });
+});
+
+describe('robberies in the audience (#609)', () => {
+  const desked = (s: GameState) => employeesWithDesk(s);
+  const cameras = (s: GameState, roomId: string) => s.rooms.find((r) => r.roomId === roomId)!.furniture.filter((f) => f.type === 'camera').length;
+
+  /** A sitcom studio with `blocks` of audience seating and a TV camera, and a show shot in it; `watch` hangs a security camera in it, wired and with a guard to watch it. */
+  function withStudio(blocks: number, watch = false): { s: GameState; studioId: string } {
+    const base = station();
+    const floor = Array.from({ length: base.floorsUnlocked }, (_, i) => i + 1).find((f) => proposeRoom(base, f, 'tvSitcomStudio'))!;
+    const built = ok(buildRoom(base, { ...proposeRoom(base, floor, 'tvSitcomStudio')!, type: 'tvSitcomStudio' }));
+    const studioId = built.lastId!;
+    let s: GameState = ok(autoPlaceFurniture(built, studioId, 'camera'));
+    for (let i = 0; i < blocks; i++) s = ok(autoPlaceFurniture(s, studioId, 'audienceSeating'));
+    if (watch) s = ok(autoPlaceFurniture(s, studioId, 'securityCamera'));
+    s = structuredClone(watch ? withGuard(wired(s), 50, 0) : s);
+    s.shows.push({ ...structuredClone(s.shows[0]!), id: 'robbed-show', studioId });
+    return { s, studioId };
+  }
+
+  /** Runs the day's robberies with one seed after another until the studio has lost a camera, or the seeds run out. */
+  function rob(s: GameState, studioId: string, seeds = 4_000): GameState {
+    const draft = structuredClone(s);
+    const had = cameras(draft, studioId);
+    for (let seed = 0; seed < seeds && cameras(draft, studioId) === had && !draft.messages.some((m) => /caught a visitor/.test(m.text)); seed++) runRobberies(draft, new Rng(seed), desked(draft));
+    return draft;
+  }
+
+  it('takes the dearest stealable piece, and the insurer pays half of its price', () => {
+    const { s, studioId } = withStudio(2);
+    const draft = rob(s, studioId);
+    expect(cameras(draft, studioId)).toBe(0);
+    expect(draft.money - s.money).toBe(FURNITURE.camera.cost * ROBBERY.insured);
+    expect(draft.ledger.insurance).toBe(FURNITURE.camera.cost * ROBBERY.insured);
+    expect(draft.messages.some((m) => /walked off with the tv camera in .*SafeSure Insurance pays €6,000 of its €12,000/.test(m.text))).toBe(true);
+  });
+
+  it('catches the thief when a guard watches a camera in the studio, and loses nothing', () => {
+    const { s, studioId } = withStudio(2, true);
+    const draft = rob(s, studioId);
+    expect(cameras(draft, studioId)).toBe(1);
+    expect(draft.money).toBe(s.money);
+    expect(draft.ledger.insurance).toBe(0);
+    expect(draft.messages.some((m) => /caught a visitor in .* taking the tv camera. Nothing was lost./.test(m.text))).toBe(true);
+  });
+
+  it('has no robbery in a studio without audience seating', () => {
+    const { s, studioId } = withStudio(0);
+    expect(cameras(rob(s, studioId), studioId)).toBe(1);
+  });
+
+  it('has no robbery while the grace for cameras runs', () => {
+    const { s, studioId } = withStudio(2);
+    s.grace = { securityCameras: s.day + 10 };
+    expect(cameras(rob(s, studioId), studioId)).toBe(1);
+  });
+
+  it('draws nothing from the main stream, so a game without seating goes as it did', () => {
+    const { s } = withStudio(0);
+    const a = structuredClone(s);
+    const rng = new Rng(5);
+    runRobberies(a, rng, desked(a));
+    expect(rng.state).toBe(new Rng(5).state);
+    expect(a.messages).toEqual(s.messages);
+  });
+
+  it('counts the watched cameras as before: as many as the guard allows, and the hosts they keep safe', () => {
+    const s = withGuard(withHosts([90, 80, 70]), 50, 6);
+    expect(watchedCameras(s, desked(s))).toHaveLength(SECURITY.camerasEach);
+    expect(camerasCover(s, desked(s))).toBe(SECURITY.camerasEach);
+  });
+
+  it('has Penny tell of it once the insurer has paid, and records it', () => {
+    const { s } = withStudio(0);
+    expect(HINTS.find((h) => h.id === 'robbery')!.say).toContain('Insurance pays half');
+    expect(TO_RECORD.robbery).toBe('new');
+    expect(DUE.robbery!(s)).toBe(false);
+    s.ledger.insurance = 6_000;
+    expect(DUE.robbery!(s)).toBe(true);
   });
 });

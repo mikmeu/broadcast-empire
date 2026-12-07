@@ -1228,6 +1228,20 @@ describe('saves from before security cameras (#627)', () => {
   });
 });
 
+// Version 133 (0.25.0, #609).
+describe('saves from before robberies (#609)', () => {
+  it('give the books an insurance line, in the ledger and in every monthly report', () => {
+    const s = structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as any;
+    delete s.ledger.insurance;
+    s.monthlyReports = [{ ...s.ledger, year: 1970, month: 1, net: 0, balance: 0 }];
+    delete s.monthlyReports[0].insurance;
+    const loaded = fromSaveFile({ version: 133, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ledger.insurance).toBe(0);
+    expect(loaded.state.monthlyReports[0]!.insurance).toBe(0);
+  });
+});
+
 // Version 132 (0.25.0, #634).
 describe('saves from before servers (#634)', () => {
   const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;

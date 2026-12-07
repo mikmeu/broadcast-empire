@@ -34,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 133;
+export const SAVE_VERSION = 134;
 
 export interface SaveFile {
   version: number;
@@ -1485,6 +1485,13 @@ const MIGRATIONS: Record<number, Migration> = {
       addMessage(s, 'warning', serversWarning(s.grace.servers));
     }
     return s as unknown as Record<string, unknown>;
+  },
+  // Robberies (0.25.0, #609): the insurer's payments get a line of their own in the books.
+  133: (old) => {
+    const s = structuredClone(old) as any;
+    s.ledger.insurance ??= 0;
+    for (const report of s.monthlyReports ?? []) report.insurance ??= 0;
+    return s;
   },
 };
 

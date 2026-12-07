@@ -32,7 +32,7 @@ import { RoomKinds } from '../../RoomKinds';
 import { useGame, useGameStore } from '../../store';
 import { ROLE_TITLES, jobOf } from './people';
 import { either } from './shared';
-import { WorkshopCourses, callsText, engineeringText, hotMealsText, meetingsToday, postText, schedulingText, securityText } from './summaries';
+import { WorkshopCourses, callsText, engineeringText, hotMealsText, meetingsToday, postText, schedulingText, securityText, studioWatch } from './summaries';
 
 /** A room's name, with a pencil to give it another. */
 function RoomName({ roomId, name }: { roomId: string; name: string }) {
@@ -428,6 +428,12 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
           <>
             <dt>Guarded</dt>
             <dd>{securityText(game)}</dd>
+          </>
+        )}
+        {studioWatch(game, room) && (
+          <>
+            <dt>Thieves</dt>
+            <dd>{studioWatch(game, room)}</dd>
           </>
         )}
         {room.type === 'workshop' && (

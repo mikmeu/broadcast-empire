@@ -3,7 +3,7 @@
 
 import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, COOKS, DAYS_PER_YEAR, EVENTS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
-import { RECEPTION, ROOM_SIZES, TITLES_PER_SHELF, type RoomType } from '../config/office';
+import { RECEPTION, ROOM_SIZES, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
 import {
   acceptOffer,
@@ -116,7 +116,7 @@ import { decadeBlocker, nextDecade, outdatedItems, researchBlocker } from './tec
 import { freeLicenses, licensePrice, playerLicenseMonthly, playerLicensePrice } from './licenses';
 import { transmitterBlocker, transmitterGain, transmitterPrice } from './transmitters';
 import { channelRegionRevenue, keptRegions, takeoversForSale, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
-import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findFreeSpot, needsDesk, wearsOut } from './office';
+import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findFreeSpot, missingFurniture, needsDesk, wearsOut } from './office';
 import { licensedChannels, masterControlRoom, withEveryCable } from './control';
 import { pcList, rackList } from './servers';
 import { candidatePlans, proposeBeside, proposeRoom, roomError } from './rooms';
@@ -2301,11 +2301,29 @@ function keepServers(state: GameState): GameState {
   return rackList(state).length >= wanted ? state : addRacks(state, wanted);
 }
 
+/**
+ * Robberies (0.25.0, #609): a piece a thief took from a studio with audience seating is bought again at once, so a stolen TV camera
+ * does not keep the show off the air. Only a piece the studio's checklist asks for and the insurer paid for is bought; the bots'
+ * own plans are left as they are.
+ */
+function buyStolenBack(state: GameState): GameState {
+  if (state.ledger.insurance <= 0 && state.monthlyReports.every((r) => !(r.insurance > 0))) return state;
+  let s = state;
+  for (const room of state.rooms) {
+    if (!room.furniture.some((f) => f.type === 'audienceSeating')) continue;
+    for (const [type, n] of missingFurniture(s, room)) {
+      if (!furnitureSpec(type).stealable) continue;
+      for (let i = 0; i < n; i++) s = attempt(s, (x) => autoPlaceFurniture(x, room.roomId, type));
+    }
+  }
+  return s;
+}
+
 /** What a bot hands back to the game: the state it played, without the id of what it built last, which is the bot's own business. */
 function played(state: GameState): GameState {
   // The test players draw every cable the building needs, as soon as there is one to draw (0.24.0, #516).
   // A studio out of reach of master control gets a switch room near it first (0.25.0, #631).
-  const wired = withEveryCable(withSwitchRooms(keepServers(state)));
+  const wired = withEveryCable(withSwitchRooms(keepServers(buyStolenBack(state))));
   if (!('lastId' in wired)) return wired;
   const { lastId: _, ...game } = wired as GameState & { lastId?: Id };
   return game;
