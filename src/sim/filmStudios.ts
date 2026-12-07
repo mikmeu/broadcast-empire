@@ -4,11 +4,12 @@
 import { FILM_STUDIOS } from '../config/balance';
 import { FILM_STUDIO_LIST, type FilmStudio, type StudioGenre, getFilmStudio } from '../config/filmStudios';
 import { formatEuro } from './commands/core';
+import { formatDate } from './calendar';
 import { libraryCapacity, libraryUsed, postRoomNeeded } from './content';
 import { costFactor } from './difficulty';
 import { genreAvailable, techMultiplier } from './tech';
 import { isUnlocked, lockedReason } from './unlocks';
-import { PLAYER, type GameState, type Id, type StudioDeal } from './state';
+import { PLAYER, addMessage, type GameState, type Id, type StudioDeal } from './state';
 
 export interface DealTerms {
   /** Each airing, at the contract price. */
@@ -78,6 +79,22 @@ export function endPenalty(state: GameState, deal: StudioDeal): number {
 
 /** The player's contracts. */
 export const playerDeals = (state: GameState) => state.studioDeals.filter((d) => d.ownerId === PLAYER);
+
+/** Daily: an e-mail 30 days before a contract ends (0.25.0, #684). */
+export function warnAboutStudios(draft: GameState): void {
+  for (const deal of playerDeals(draft)) {
+    if (daysLeft(draft, deal) !== FILM_STUDIOS.warnDays) continue;
+    const studio = getFilmStudio(deal.studioId);
+    addMessage(
+      draft,
+      'warning',
+      `Your contract with ${studio.name} ends on ${formatDate(deal.endDay)}. Its ${deal.titles} titles then leave the library. Once it has ended you can sign it again.`,
+      undefined,
+      undefined,
+      'production',
+    );
+  }
+}
 
 /** The titles of a contract in the library. */
 export const dealTitles = (state: GameState, dealId: Id) => state.library.filter((t) => t.dealId === dealId);

@@ -14,7 +14,8 @@ import { unsafeHost } from './conduct';
 import { contractsToRenew } from './hostContracts';
 import { demandsOf, unmetDemands } from './demands';
 import { hasRushNews, helicopterBlocker } from './helicopter';
-import { ACTIVE_REGIONS, MAX_PLAYER_CHANNELS, NEWS_VAN, PARTY, RECORDS, RIVALRY, WEATHER } from '../config/balance';
+import { daysLeft, playerDeals } from './filmStudios';
+import { ACTIVE_REGIONS, FILM_STUDIOS, MAX_PLAYER_CHANNELS, NEWS_VAN, PARTY, RECORDS, RIVALRY, WEATHER } from '../config/balance';
 import { HINTS, OFFER, STEPS, TV_STEPS, WELCOME, type Line } from '../config/guide';
 import { SLOTS } from '../config/world';
 import { AD_LAW_NEWS_DAY } from './adMinutes';
@@ -181,7 +182,7 @@ const TALK_START = 40_000;
 /** Days between two hints, so a company that qualifies for several hears them one at a time. */
 export const HINT_PAUSE = 7;
 /** Hints about something with a deadline, or that is costing money now: these don't wait their turn. */
-const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'bore-out', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law'];
+const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'bore-out', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law', 'studio-ending'];
 /**
  * Urgent hints that the TV channel itself sets off: a license or rights auction for the new medium, and titles
  * running low while she says to keep the library stocked. These wait until the chapter on television is done.
@@ -197,6 +198,7 @@ export const HINT_NEEDS: Record<string, Feature> = {
   research: 'research',
   auction: 'regions',
   rights: 'content',
+  'studio-ending': 'content',
   'sports-rights': 'content',
   'own-event': 'events',
   'event-hall': 'events',
@@ -212,6 +214,8 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   'canned-low': (s) => canSupply(s).some((x) => x.airsPerWeek > 0 && x.days <= CAN_LOW_DAYS),
   'stale-titles': (s) =>
     (s.lastDay?.channels ?? []).some((c) => c.isPlayer && c.slots.some((slot) => (s.library.find((t) => t.id === slot.titleId)?.freshness ?? 1) < 0.5)),
+  // A contract with a film studio has a month or less to run (0.25.0, #684).
+  'studio-ending': (s) => playerDeals(s).some((d) => daysLeft(s, d) <= FILM_STUDIOS.warnDays),
   audiences: (s) => guideFinished(s) && s.monthlyReports.length >= 4 && earning(s),
   'second-region': (s) => {
     const price = nextRegion(s);

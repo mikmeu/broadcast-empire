@@ -22,6 +22,7 @@ import {
   TOGETHER,
   COMFORT,
   CONTENT,
+  FILM_STUDIOS,
   CONTROL_ROOM,
   DECOR,
   GRACE,
@@ -187,6 +188,7 @@ import { formatPrice } from '../sim/streaming';
 import { ELECTIONS, RECESSIONS, SPORTS_EVENTS } from '../config/events';
 import { ACTS, FORMATS, GENRES, getGenre, type Genre } from '../config/genres';
 import { STEPS } from '../config/guide';
+import { FILM_STUDIO_LIST } from '../config/filmStudios';
 import { MILESTONE_CATEGORIES, MILESTONE_LIST } from '../config/milestones';
 import { EVENT_SIZE, HALL_SEATING, VENUES } from '../config/venues';
 import { furnitureTypes, furnitureSpec, BUILDINGS, FURNITURE, JOIN_MIN_WALL, ROOM_MIN_LONG, ROOM_MIN_SHORT, roomMin, ROOM_TYPE_NAMES, ROOM_TYPE_NOTES, SEATS_PER_MEETING_TABLE, STAFF_PER_TABLE, STUDIO_REQUIREMENTS, TITLES_PER_RACK, TITLES_PER_SHELF, type FurnitureType, type RoomType } from '../config/office';
@@ -1570,7 +1572,7 @@ export const GAME_ARTICLES = {
         body: [
           {
             list: [
-              `**Films for adults** air only in the late-night slot. About ${percent(REGULATOR.adultShare)} of the films on the [[content-market]] are for adults, and are marked **18**. Your library puts one in the earlier slots only when it has nothing else of that genre, and the [[schedule]] warns you. Radio has nothing for adults.`,
+              `**Films for adults** air only in the late-night slot. About ${percent(REGULATOR.adultShare)} of the films from the [[film-studios]] are for adults, and are marked **18**. Your library puts one in the earlier slots only when it has nothing else of that genre, and the [[schedule]] warns you. Radio has nothing for adults.`,
               `**Teleshopping**: at most ${REGULATOR.teleshoppingSlots} slot a day on a channel.`,
               `**Ad breaks**: at most ${ADS.limit} minutes an hour, and ${ADS.lawLimit} from 1 January ${ADS.lawYear} ([[ad-minutes]]).`,
             ],
@@ -2033,7 +2035,7 @@ export const GAME_ARTICLES = {
       },
       {
         heading: 'Bought programs',
-        body: ['Movies, series and documentaries are bought, not made: see [[content-market]]. They need a library, no host and no studio, which makes them the cheap way to fill a TV day.'],
+        body: ['Movies, series and documentaries are bought, not made: series on the [[content-market]], movies and documentaries from the [[film-studios]]. They need a library, no host and no studio, which makes them the cheap way to fill a TV day.'],
       },
     ],
     seeAlso: ['licenses', 'studios', 'content-market', 'sports-rights', 'streaming', 'genres'],
@@ -2042,16 +2044,16 @@ export const GAME_ARTICLES = {
   'content-market': {
     title: 'The content market',
     category: 'air',
-    summary: 'Buying movies, series and other titles, and the library that holds them.',
+    summary: 'Buying series and other titles, and the library that holds them. Movies and documentaries come from the film studios.',
     sections: [
       {
         body: [
           lockLine('content'),
-          `On the 1st of every month new titles come on the market, on the Content page of the On air window. What you don’t buy goes to other broadcasters. A title has a genre, a quality, and a number of **airings**: how often it can be shown before it is used up. As the years go by, better titles come on the market: the weakest new title improves from the 1970s on, and by 2020 none is below ${percent(CONTENT.era.maxMin)} quality. The price does not rise with it.`,
+          `Since 0.25.0 movies and documentaries no longer come on the market: they come from the [[film-studios]], on contract. Titles of them bought before keep their airings until they are used up. On the 1st of every month new titles of the other genres come on the market, on the Content page of the On air window. What you don’t buy goes to other broadcasters. A title has a genre, a quality, and a number of **airings**: how often it can be shown before it is used up. As the years go by, better titles come on the market: the weakest new title improves from the 1970s on, and by 2020 none is below ${percent(CONTENT.era.maxMin)} quality. The price does not rise with it.`,
           {
             table: {
               head: ['Genre', 'New a month', 'Airings', 'Price per airing, for the best'],
-              rows: (Object.keys(CONTENT.titlesPerMonth) as Genre['id'][]).map((id) => [
+              rows: (Object.keys(CONTENT.titlesPerMonth) as Genre['id'][]).filter((id) => !CONTENT.studioGenres.includes(id)).map((id) => [
                 getGenre(id).name,
                 String(CONTENT.titlesPerMonth[id]),
                 `${CONTENT.airings[id]![0]}–${CONTENT.airings[id]![1]}`,
@@ -2079,7 +2081,55 @@ export const GAME_ARTICLES = {
         ],
       },
     ],
-    seeAlso: ['television', 'freshness', 'genres', 'research'],
+    seeAlso: ['film-studios', 'television', 'freshness', 'genres', 'research'],
+  },
+
+  'film-studios': {
+    title: 'Film studios',
+    category: 'air',
+    summary: 'Exclusive contracts for movies and documentaries, with nine studios (since 0.25.0).',
+    sections: [
+      {
+        body: [
+          lockLine('content'),
+          'Movies and documentaries come from a **film studio**, not from the [[content-market]]. The Film studios panel on the Content page of the On air window has a card for each of the nine. Sign one and its titles go into your library for as long as the contract runs; when it ends they leave. A studio that makes a genre you can’t air yet can’t be signed. (A film studio is not a [[studios|studio]], the room where shows are made.)',
+          {
+            table: {
+              head: ['Studio', 'Size', 'Makes', 'Titles', 'Price per airing'],
+              rows: FILM_STUDIO_LIST.map((s) => [
+                s.name,
+                s.tier === 'big' ? 'Big' : s.tier === 'medium' ? 'Medium' : 'Small',
+                s.genres.map((g) => (g === 'movies' ? 'films' : 'documentaries')).join(' and '),
+                `${FILM_STUDIOS.titles.min[s.tier]}–${s.catalogue}`,
+                euro(FILM_STUDIOS.pricePerAiring[s.tier]),
+              ]),
+            },
+          },
+          'The prices are those of normal, for the fewest titles; the [[saving|difficulty]] and technology move them. A bigger studio has more titles and better ones, and costs more.',
+        ],
+      },
+      {
+        heading: 'The deal',
+        body: [
+          `A contract has three dials. **Titles:** how many the studio puts in your library, in tens. **Length:** ${list(FILM_STUDIOS.months.map(String))} months. **Price:** the studio proposes it, and you can’t haggle. More titles make each airing cheaper: ${percent(FILM_STUDIOS.discount.perStep)} off for every ${FILM_STUDIOS.discount.step} titles above ${FILM_STUDIOS.discount.from}, up to ${percent(FILM_STUDIOS.discount.max)} off.`,
+          'The number of titles is also how long they stay fresh. A programme that airs a title a day wears each one down, and comes back to it only after all the others: with too few titles it airs them stale ([[freshness]]). The form shows how fresh the titles stay at one airing a day.',
+        ],
+      },
+      {
+        heading: 'Paying',
+        body: [
+          `${percent(FILM_STUDIOS.upfrontShare)} of the contract, counted as every title airing once, is paid when you sign. The rest is paid by the airing, on the days a title is on the air, at the price of the contract, as with any bought title ([[content-market]]). The company must not be in the red to sign.`,
+          `You can end a contract early. It costs ${percent(FILM_STUDIOS.endShare)} of what is left of it, and its titles leave the library at once. The card says the price before you confirm.`,
+        ],
+      },
+      {
+        heading: 'Exclusive',
+        body: [
+          `A studio has one contract at a time: while you hold it, nobody else can sign it. Its titles come in with the signing, and take their places on your shelves, so the library needs the room first. When the contract ends its titles leave, and the slot they filled shows reruns. ${FILM_STUDIOS.warnDays} days before the end an e-mail says so. Once it has ended you can sign the studio again, or another.`,
+        ],
+      },
+    ],
+    seeAlso: ['content-market', 'television', 'freshness'],
   },
 
   'sports-rights': {
