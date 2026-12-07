@@ -5,11 +5,12 @@ import { CLEANLINESS, FURNITURE_WORTH, GROUP_NAMES, MERCH_GROUPS, MERCH_KINDS } 
 import { groupHolds, groupOnShow, ordersBlocker, shelfPieces, storageNextToShop } from '../../../sim/merchandise';
 import { furnitureSpec, CONTROL_ROOM_KIT, REMOTE_DESKS, ROOM_TYPE_NAMES, inText, isStudioType, type FurnitureType, type RoomType } from '../../../config/office';
 import { NAME_LENGTH } from '../../../sim/newGame';
-import { BARE, COMFORT, CONTROL_ROOM, EVENT_NEEDS, SERVERS, WEATHER } from '../../../config/balance';
+import { BARE, COMFORT, CONTROL_ROOM, EVENT_NEEDS, LIVE_ROOM, SERVERS, WEATHER } from '../../../config/balance';
 import { fedRacks, pcList, rackList, serversRequired, unservedPcs } from '../../../sim/servers';
 import { reviewOf } from '../../../sim/eventReview';
 import { ReviewLine } from '../../EventNeeds';
 import { studioServed, weatherRate, weatherStudioOf } from '../../../sim/weather';
+import { liveRoomOf, liveStudioServed } from '../../../sim/liveRoom';
 import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
 import { joinPlan } from '../../../sim/rooms';
 import { buyOutCost, letBlocker, letFee, letOf, tenantFor } from '../../../sim/deals';
@@ -617,6 +618,22 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
       )}
       {weatherStudioOf(game, roomId) && (
         <p className="muted small">{weatherStudioOf(game, roomId)!.name} next door is its weather studio: its news shows draw more with a meteorologist at work there.</p>
+      )}
+
+      {room.type === 'liveRoom' && (
+        <div className="requirements">
+          <h3>Serves</h3>
+          {(() => {
+            const studio = liveStudioServed(game, roomId);
+            if (!studio) return <p className="muted small">Build it wall to wall with a radio studio{isFurnished(room) ? '' : ', and fill everything on its checklist'}.{nextDoor.length > 0 ? ` Next door now: ${nextDoor.join(' and ')}.` : ''}</p>;
+            const station = game.channels.find((c) => c.schedule.some((id) => game.shows.find((s) => s.id === id)?.studioId === studio.roomId));
+            const working = !!station?.engineerId && employeesWithDesk(game).has(station.engineerId);
+            return <p className="small">The live room of {studio.name}: its music shows draw more while the band plays, up to {Math.round((LIVE_ROOM.lift - 1) * 100)}% for an average audio engineer{working ? '.' : ', once the station has one at work.'}</p>;
+          })()}
+        </div>
+      )}
+      {liveRoomOf(game, roomId) && (
+        <p className="muted small">{liveRoomOf(game, roomId)!.name} next door is its live room: its music shows draw more, the more so with a good audio engineer on the station.</p>
       )}
 
       {room.type === 'masterControl' && (

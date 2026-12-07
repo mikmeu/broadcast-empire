@@ -11,7 +11,7 @@ import { TEAMS, channelMembers, departmentMembers } from '../sim/teams';
 import { channelMeetingBlocker, channelMeetingLeader, meetingLeader, meetingRoomsToday } from '../sim/morale';
 import { SEATS_PER_MEETING_TABLE } from '../config/office';
 import { eventHosts } from '../sim/ownEvents';
-import { proposeRoom } from '../sim/rooms';
+import { proposeBeside, proposeRoom } from '../sim/rooms';
 import { unlockAll } from '../sim/unlocks';
 import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, rentRoom, stockHall } from '../sim/fixtures';
 import { sensibleBot } from '../sim/bots';
@@ -64,6 +64,39 @@ describe('who is in the office besides the staff', () => {
     expect(whereabouts(withDesk, receptionist[0]!)).toBe('The receptionist, at the reception desk.');
     // Inside the hall, which lies west of the corridor.
     expect(receptionist[0]!.x).toBeLessThan(0);
+  });
+
+  it('a band plays in the live room next to a radio studio while a music show is on (#614)', () => {
+    let s = structuredClone(station());
+    const show = s.shows.find((x) => x.studioId && s.channels[0]!.schedule.includes(x.id))!;
+    show.genre = 'rock';
+    const slot = s.channels[0]!.schedule.indexOf(show.id);
+    s.channels[0]!.schedule = s.channels[0]!.schedule.map((id) => (id === show.id ? id : null));
+    // A radio studio of its own for the show, with room beside it.
+    s.floorsUnlocked = 2;
+    s.techs = [...s.techs, 'multitrack'];
+    const made = buildRoom(s, { ...proposeRoom(s, 2, 'radioStudio')!, type: 'radioStudio' });
+    if (!made.ok) throw new Error(made.error);
+    const studio = made.id!;
+    s = ok(addMissingEquipment(made.state, studio));
+    s.shows.find((x) => x.id === show.id)!.studioId = studio;
+    const plan = proposeBeside(s, studio, 'liveRoom')!;
+    const built = ok(buildRoom(s, { ...plan, type: 'liveRoom' }));
+    const live = built.rooms.find((r) => r.type === 'liveRoom')!;
+    const furnished = ok(addMissingEquipment(built, live.roomId));
+    const band = (state: GameState, at: number) => everyone(state, at).filter((p) => p.id.startsWith('visitor-band-'));
+    const during = beatOfHour(SLOT_HOURS[SLOTS[slot]!][0] + 0.25);
+    const players = band(furnished, during);
+    expect(players).toHaveLength(3);
+    for (const p of players) expect(p).toMatchObject({ role: 'visitor', roomId: live.roomId, show: show.name });
+    expect(new Set(players.map((p) => p.name)).size).toBe(3);
+    expect(whereabouts(furnished, players[0]!)).toBe(`Playing live in ${live.name}, for “${show.name}”.`);
+    // Not when the show is off the air, nor before there is a live room with its instruments, nor for a talk show.
+    expect(band(furnished, beatOfHour(SLOT_HOURS[SLOTS[(slot + 2) % SLOTS.length]!][0] + 0.25))).toHaveLength(0);
+    expect(band(s, during)).toHaveLength(0);
+    expect(band(built, during)).toHaveLength(0);
+    const talking = { ...furnished, shows: furnished.shows.map((x) => (x.id === show.id ? { ...x, genre: 'talkShow' as const } : x)) };
+    expect(band(talking, during)).toHaveLength(0);
   });
 
   it('an audience of ten fills a block of seating from before a show in that studio until after it', () => {

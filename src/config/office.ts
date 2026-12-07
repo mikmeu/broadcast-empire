@@ -20,6 +20,7 @@ export type RoomType =
   | 'tvKidsStudio'
   | 'tvRealityStudio'
   | 'weatherStudio'
+  | 'liveRoom'
   | 'eventHall'
   | 'writersRoom'
   | 'editingRoom'
@@ -56,6 +57,7 @@ export const ROOM_TYPE_NAMES: Record<RoomType, string> = {
   tvKidsStudio: 'TV kids’ studio',
   tvRealityStudio: 'TV reality studio',
   weatherStudio: 'Weather studio',
+  liveRoom: 'Live room',
   eventHall: 'Event hall',
   writersRoom: 'Writers’ room',
   editingRoom: 'Editing room',
@@ -109,6 +111,7 @@ export const ROOM_GROUP: Record<RoomType, RoomGroup> = {
   tvKidsStudio: 'studios',
   tvRealityStudio: 'studios',
   weatherStudio: 'studios',
+  liveRoom: 'studios',
   eventHall: 'studios',
   writersRoom: 'production',
   editingRoom: 'production',
@@ -145,6 +148,7 @@ export const ROOM_TYPE_NOTES: Record<RoomType, string> = {
   tvSitcomStudio: 'A TV studio around the sitcom decor, the coffee house where the friends meet. A sitcom has no host: its cast plays it and its writers make it.',
   tvKidsStudio: 'A TV studio around the kids’ show decor: a playroom in every color, for a presenter and the children.',
   tvRealityStudio: 'A TV studio around the reality decor, a house to live in, with a confession booth beside it. Reality TV has no host: its writers make it.',
+  liveRoom: 'A small room with a microphone stand, a keyboard, a guitar and an audio mixer, where a band plays live. Build it wall to wall with a radio studio, and the music shows made there are more appealing while the band plays, the more so with a good audio engineer on the station. After Multitrack recording.',
   weatherStudio: 'A green screen and a weather desk, where a meteorologist presents the weather. Build it wall to wall with a TV news studio or a radio talk studio, and the news made there draws more viewers and listeners. Sports and talk shows gain nothing. From level 9.',
   eventHall: 'A stage with a screen and a truss of lights above, cameras, rows of audience seating and a control room next door. Hold your concerts, galas and other events at home instead of paying for a venue: you save the rent and pay only the catering, the host’s month of salary and a technician on the staff. The more seating, the bigger the events it takes. From level 5.',
   writersRoom: 'Where the writers work, each at a place at the writers’ table, around a story board. They write the sitcoms, soaps and reality TV, and make kids’ shows and radio drama better.',
@@ -215,6 +219,9 @@ export type BuiltInFurniture =
   | 'psychologistChair'
   | 'greenScreen'
   | 'weatherDesk'
+  | 'micStand'
+  | 'keyboard'
+  | 'guitar'
   | 'stage'
   | 'juryTable'
   | 'trainingSeat'
@@ -269,7 +276,7 @@ export type FurnitureType = BuiltInFurniture | `mod:${string}`;
 const TV_STUDIOS: readonly RoomType[] = ['tvTalkStudio', 'tvGameStudio', 'tvSoapStudio', 'tvNewsStudio', 'tvSitcomStudio', 'tvKidsStudio', 'tvRealityStudio', 'eventHall'];
 /** The studios a show is staged in, where an audience can come and watch. */
 const STAGES: readonly RoomType[] = ['tvTalkStudio', 'tvGameStudio', 'tvSoapStudio', 'tvSitcomStudio', 'tvKidsStudio', 'eventHall'];
-const EVERY_ROOM: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'radioStudio', 'radioTalkStudio', ...TV_STUDIOS, 'writersRoom', 'editingRoom', 'dressingRoom', 'audioRoom', 'musicSchedulingOffice', 'meetingRoom', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'psychologistRoom', 'weatherStudio', 'controlRoom', 'masterControl', 'switchRoom', 'library', 'canteen', 'toilets', 'giftShop', 'storageRoom', 'reception'];
+const EVERY_ROOM: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'radioStudio', 'radioTalkStudio', ...TV_STUDIOS, 'writersRoom', 'editingRoom', 'dressingRoom', 'audioRoom', 'musicSchedulingOffice', 'meetingRoom', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'psychologistRoom', 'weatherStudio', 'liveRoom', 'controlRoom', 'masterControl', 'switchRoom', 'library', 'canteen', 'toilets', 'giftShop', 'storageRoom', 'reception'];
 /** The rooms people sit and work in at a desk, where the pieces for an office stand (0.16.0). */
 const DESK_ROOMS: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'writersRoom', 'editingRoom', 'audioRoom', 'musicSchedulingOffice', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'psychologistRoom', 'masterControl'];
 
@@ -407,6 +414,9 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   psychologistChair: { name: 'Psychologist’s chair', about: 'An armchair with a side table and a notepad on it, beside the couch. One psychologist works here.', note: 'A place for one psychologist', cost: 800, w: 1, h: 1, rooms: ['psychologistRoom'], durable: true },
   securityDesk: { name: 'Security desk', about: 'A steel desk with a row of small monitors above it, each showing a camera in grey, and a chair for the guard. One guard works here. The guard watches the security cameras hung anywhere in the building.', note: 'A place for one guard', cost: 2_000, w: 2, h: 2, rooms: ['securityRoom'], durable: true },
   greenScreen: { name: 'Green screen', about: 'A wall of green cloth on a frame. The weather map is put in behind the meteorologist where the green is. A weather studio needs one.', note: 'The backdrop of a weather studio', cost: 3_000, w: 3, h: 1, rooms: ['weatherStudio'], durable: true },
+  micStand: { name: 'Microphone stand', about: 'A microphone on a stand, with a pop shield, for the singer of the band. A live room needs one.', note: 'Where the singer stands', unlock: 'multitrack', cost: 800, w: 1, h: 1, rooms: ['liveRoom'], durable: true },
+  keyboard: { name: 'Keyboard', about: 'An electric keyboard on a stand, for the player of the band. A live room needs one.', note: 'Where the keyboard player sits', unlock: 'multitrack', cost: 3_000, w: 2, h: 1, rooms: ['liveRoom'], durable: true },
+  guitar: { name: 'Guitar', about: 'An electric guitar on a stand, with a small amplifier beside it. A live room needs one.', note: 'Where the guitarist stands', unlock: 'multitrack', cost: 1_500, w: 1, h: 1, rooms: ['liveRoom'], durable: true },
   weatherDesk: { name: 'Weather desk', about: 'A desk with a monitor that shows the map, beside the green screen. One meteorologist works here.', note: 'A place for one meteorologist', cost: 5_000, w: 2, h: 2, rooms: ['weatherStudio'], durable: true },
   stage: { name: 'Stage', about: 'A raised black platform with a catwalk out to the front, a big screen behind it and a truss of lights above. Concerts, galas and other events are held on it. An event hall needs one.', note: 'The stage of an event hall', cost: 25_000, w: 4, h: 3, rooms: ['eventHall'], durable: true },
   juryTable: { name: 'Jury table', about: 'A long, dark table with three seats facing the stage, a lamp and a microphone at each. Three of your hosts judge at it while a talent show is on.', note: 'The jury of a talent show', unlock: 'talentShowFormat', cost: 6_000, w: 3, h: 1, rooms: ['eventHall'], durable: true },
@@ -422,7 +432,7 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   sink: { name: 'Sink', about: 'For washing hands. Toilets need two.', cost: 300, w: 1, h: 1, rooms: ['toilets'] },
   toilet: { name: 'Toilet', about: 'A toilet in its own stall. Toilets need two.', cost: 400, w: 1, h: 1, rooms: ['toilets'] },
   receptionDesk: { name: 'Reception desk', about: 'Where visitors report. The reception needs one, and nothing goes on the air without it.', cost: 2_500, w: 3, h: 1, rooms: ['reception'], durable: true },
-  audioMixer: { name: 'Audio mixer', about: 'A wide console of lit buttons and faders, for the sound of a TV show: the microphones on the set, the music and the applause. It stands in the control room beside a TV studio, with the control desk, and a technician works it. A control room beside a radio studio holds one too, in place of the studio’s mixing desk.', note: 'Microphones, music and applause', line: 'tv', cost: 9_000, w: 2, h: 1, rooms: ['controlRoom'] },
+  audioMixer: { name: 'Audio mixer', about: 'A wide console of lit buttons and faders, for the sound of a TV show: the microphones on the set, the music and the applause. It stands in the control room beside a TV studio, with the control desk, and a technician works it. A control room beside a radio studio holds one too, in place of the studio’s mixing desk.', note: 'Microphones, music and applause', line: 'tv', cost: 9_000, w: 2, h: 1, rooms: ['controlRoom', 'liveRoom'] },
   mcrDesk: { name: 'Master control desk', about: 'A long desk of buttons, faders and monitors, where a technician sees every channel out to the antenna and the dish. From the second version it has keyboards and flat screens. A master control room needs one.', note: 'Every channel goes out from here', versions: ['personalComputer'], cost: 5_000, w: 3, h: 2, rooms: ['masterControl'] },
   switchBoard: { name: 'Switch board', about: 'A tall rack of patch panels and blinking ports, with cables looped down its front. The mixers and radio studios within 15 tiles on the same floor are wired to it, and one line runs on to master control. Security cameras within 15 tiles are wired to it too, and one line runs on to the security room. It wears, and a broken board carries nothing.', note: 'Gathers the cables of a floor', cost: 4_000, w: 1, h: 1, rooms: ['switchRoom'] },
   monitorWall: { name: 'Wall of monitors', about: 'Monitors from floor to ceiling, one for every channel on the air and for the rivals. A master control room needs one.', cost: 3_000, w: 3, h: 1, rooms: ['masterControl'] },
@@ -508,6 +518,8 @@ export const STUDIO_REQUIREMENTS: Partial<Record<RoomType, Partial<Record<Furnit
   psychologistRoom: { psychologistChair: 1, couch: 1 },
   // A weather studio is no TV studio: it has no control room, and no show is made in it (0.22.0).
   weatherStudio: { greenScreen: 1, weatherDesk: 1, camera: 1, studioLights: 1 },
+  // A live room is no studio: it has no control room, and no show is made in it (0.25.0, #614). A band plays there while a music show is on next door.
+  liveRoom: { micStand: 1, keyboard: 1, guitar: 1, audioMixer: 1 },
   // The event hall is a TV studio that no show is made in (0.22.0, #404): it has a control room, and events are held on its stage.
   eventHall: { camera: 2, studioLights: 2, ceilingMic: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 },
   masterControl: { mcrDesk: 1, monitorWall: 1 },
@@ -1251,6 +1263,7 @@ export const ROOM_SIZES: Record<RoomType, { w: number; h: number }> = {
   tvKidsStudio: { w: 6, h: 5 },
   tvRealityStudio: { w: 8, h: 5 },
   weatherStudio: { w: 3, h: 5 },
+  liveRoom: { w: 3, h: 4 },
   eventHall: { w: 12, h: 5 },
   writersRoom: { w: 6, h: 5 },
   editingRoom: { w: 3, h: 5 },

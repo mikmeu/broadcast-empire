@@ -51,6 +51,7 @@ const SURFACE_TOKENS = {
   tvKidsStudio: '--fp-tv',
   tvRealityStudio: '--fp-tv',
   weatherStudio: '--fp-tv',
+  liveRoom: '--fp-radio',
   eventHall: '--fp-tv',
   writersRoom: '--fp-writers',
   editingRoom: '--fp-control',

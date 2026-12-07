@@ -25,7 +25,7 @@ import { electionOn, recessionIn, sportsEventOn } from './events';
 import { freeLicenses, licensePrice, playerLicensePrice } from './licenses';
 import { buildingOf, employeesWithDesk, isFurnished, isManager, isStudioReady, needsDesk, wearsOut } from './office';
 import { getGenre, hasFormat } from '../config/genres';
-import { channelOffAirReason, channelRegions, talksOnly } from './broadcast';
+import { channelOffAirReason, channelRegions, isMusicStation, talksOnly } from './broadcast';
 import { eventHosts, firstEventDay, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
 import { titleSupply, TITLES_LOW_DAYS } from './insight';
 import { canSupply, CAN_LOW_DAYS } from './recording';
@@ -265,6 +265,8 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   'theme-week': (s) => s.monthlyReports.length >= 12 && s.channels.some((c) => c.medium === 'radio' && channelOffAirReason(s, c) === null) && !s.themeWeeks.some((w) => w.startDay + 7 > s.day),
   'news-van': (s) => s.vans.length === 0 && vanBlocker(s) === null && s.candidates.some((c) => c.role === 'reporter') && s.channels.some((c) => c.schedule.some((id) => (NEWS_VAN.newsGenres as readonly string[]).includes(s.shows.find((x) => x.id === id)?.genre ?? ''))),
   'weather-studio': (s) => isUnlocked(s, 'weather') && !s.rooms.some((r) => r.type === 'weatherStudio') && s.channels.some((c) => c.schedule.some((id) => (WEATHER.newsGenres as readonly string[]).includes(s.shows.find((x) => x.id === id)?.genre ?? ''))),
+  // A music station has an audio engineer and the company has no live room (0.25.0, #614).
+  'live-room': (s) => !s.rooms.some((r) => r.type === 'liveRoom') && s.channels.some((c) => isMusicStation(s, c) && !!c.engineerId && s.employees.some((e) => e.id === c.engineerId && e.role === 'engineer')),
   'traffic-helicopter': (s) => helicopterBlocker(s) === null && hasRushNews(s),
   breaking: (s) => s.channels.length > 0 && storiesRunning(s).length > 0,
   awards: (s) => s.awards.nominations?.some((n) => n.ownerId === PLAYER) ?? false,

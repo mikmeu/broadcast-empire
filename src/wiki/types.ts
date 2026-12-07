@@ -58,6 +58,7 @@ export const ARTICLE_IDS = [
   'theme-weeks',
   'news-van',
   'weather-studio',
+  'live-room',
   'helicopter',
   'transmitters',
   'breaking-news',
