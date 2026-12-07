@@ -1,7 +1,8 @@
 // Where everyone is in the 3D office. Pure: it only reads the game state and
 // the asset registry, so the view just draws what this returns.
 
-import { BRAINSTORM, EVENT_NEEDS, MEETINGS, MERCH, PSYCHOLOGY, isRecorded } from '../config/balance';
+import { BRAINSTORM, EVENT_NEEDS, LIVE_ROOM, MEETINGS, MERCH, PSYCHOLOGY, isRecorded } from '../config/balance';
+import { isLiveShow, livePairs } from '../sim/liveRoom';
 import { visitsToday } from '../sim/conduct';
 import { onTill } from '../sim/staff';
 import { furnitureSpec, mountOf, AUDIENCE_PER_SEATING, BUILDINGS, CORE, FLOOR, RECEPTION, ROOM_TYPE_NAMES, coreFrame, coreOf, inText, largestPart, partsOf, serviceRoomsOf, type Building, type FurnitureType, type RoomLayout, type RoomShape } from '../config/office';
@@ -724,6 +725,9 @@ export function talkGuests(state: GameState): string[] {
   return state.rooms.filter((room) => room.type === 'radioTalkStudio' && guestSeats(room).length > 1).map((room) => room.roomId);
 }
 
+/** The pieces a band plays at in a live room, in the order of its members (0.25.0, #614). */
+const LIVE_BAND: readonly FurnitureType[] = ['micStand', 'keyboard', 'guitar'];
+
 /** The free tiles of a room, for those who stand about in it (the shoppers of a gift shop, the audience of an event in a break): no piece stands on them, no door opens onto them and nobody has taken them yet. */
 class RoomTiles {
   private covered: Set<string>;
@@ -807,6 +811,17 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
     const places = [...spotsOn(room, set), ...(booth ? spotsOn(room, booth) : [])];
     places.forEach((place, i) => {
       guests.push(visitor(`visitor-cast-${room.roomId}-${i}`, castName(show.id, i), { ...place, roomId: room.roomId, floor: room.floor, status: 'visiting', show: show.name, ...shoot(show) }));
+    });
+  }
+
+  // A band plays in the live room next door while a music show is on: a singer, a keyboard player and a guitarist, for looking at only (0.25.0, #614).
+  const pairs = livePairs(state);
+  for (const show of live.filter((s) => s.studioId && pairs.has(s.studioId) && isLiveShow(s))) {
+    const room = pairs.get(show.studioId!)!;
+    LIVE_BAND.slice(0, LIVE_ROOM.members).forEach((type, i) => {
+      const piece = room.furniture.find((f) => f.type === type);
+      const spot = piece && spotOn(room, piece, 0);
+      if (spot) guests.push(visitor(`visitor-band-${room.roomId}-${i}`, castName(show.id, 100 + i), { ...spot, roomId: room.roomId, floor: room.floor, status: 'visiting', show: show.name }));
     });
   }
 
@@ -980,6 +995,7 @@ export function whereabouts(state: GameState, person: Person): string {
   if (person.status === 'meeting' && person.meeting) return person.leading ? `Leading ${person.meeting}, in ${room}.` : `In ${person.meeting}, in ${room}.`;
   if (person.status === 'meeting') return `In a brainstorm for ${person.show}, in ${room}.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-guest-')) return `A guest on “${person.show}”, in ${room}.`;
+  if (person.role === 'visitor' && person.id.startsWith('visitor-band-')) return `Playing live in ${room}, for “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-contestant-')) return `A contestant on “${person.show}”, in ${room}.`;
   if (person.role === 'visitor') return person.show ? `Here for “${person.show}”.` : 'The receptionist, at the reception desk.';
   if (person.role === 'ceo') return person.activity === 'sit' ? 'At your desk in your own office.' : 'In the reception. Build a CEO’s office and put a CEO’s desk in it: that is where you would work.';

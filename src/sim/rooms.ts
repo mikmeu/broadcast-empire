@@ -9,6 +9,7 @@ import { buildingOf, controlRoomOf, doorOnEdge, doorTiles, findRoom, footprint, 
 import { saleBlocker } from './tech';
 import { isUnlocked, lockedReason } from './unlocks';
 import { WEATHER_STUDIOS, weatherStudioOf } from './weather';
+import { liveRoomOf } from './liveRoom';
 
 export { doorTiles };
 import type { GameState, RentedRoom } from './state';
@@ -173,6 +174,13 @@ export function proposeRoom(state: GameState, floor: number, type: RoomType): (R
   if (type === 'weatherStudio') {
     const waiting = state.rooms.filter((r) => r.floor === floor && (WEATHER_STUDIOS as readonly (RoomType | null)[]).includes(r.type) && !weatherStudioOf(state, r.roomId));
     for (const studio of [...waiting.filter((r) => r.type === 'tvNewsStudio'), ...waiting.filter((r) => r.type !== 'tvNewsStudio')]) {
+      const plan = proposeBeside(state, studio.roomId, type);
+      if (plan) return plan;
+    }
+  }
+  // A live room goes wall to wall with a radio studio on the floor that has none yet (0.25.0, #614).
+  if (type === 'liveRoom') {
+    for (const studio of state.rooms.filter((r) => r.floor === floor && r.type === 'radioStudio' && !liveRoomOf(state, r.roomId))) {
       const plan = proposeBeside(state, studio.roomId, type);
       if (plan) return plan;
     }

@@ -30,6 +30,8 @@ import {
 } from '../../sim/actions';
 import { channelOffAirReason, channelSpecialization, scheduledChannels } from '../../sim/broadcast';
 import { employeesWithDesk } from '../../sim/office';
+import { effectiveSkill } from '../../sim/staff';
+import { isLiveShow, liveAppeal, livePairs } from '../../sim/liveRoom';
 import { promosPromotion } from '../../sim/marketing';
 import { jingleBlocker, jingleDays, jingleLift, jingleTask } from '../../sim/jingles';
 import { commercialTask } from '../../sim/commercials';
@@ -356,6 +358,11 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
   const managers = game.employees.filter((e) => e.role === 'channelManager');
   const engineers = game.employees.filter((e) => e.role === 'engineer');
   const desked = employeesWithDesk(game);
+  // A live room next to a radio studio of a music show on this station (0.25.0, #614).
+  const livePaired = livePairs(game);
+  const liveShow = channel.medium === 'radio' ? game.shows.find((s) => channel.schedule.includes(s.id) && s.studioId && livePaired.has(s.studioId) && isLiveShow(s)) : undefined;
+  const liveEngineer = channel.engineerId && desked.has(channel.engineerId) ? engineers.find((e) => e.id === channel.engineerId) : undefined;
+  const liveLift = liveShow ? liveAppeal(liveShow, liveEngineer ? effectiveSkill(game, liveEngineer, desked) : 0, false, livePaired) - 1 : 0;
   const filled = channel.schedule.filter(Boolean).length;
   const nextWeek = nextThemeWeek(game, channel.id);
 
@@ -461,6 +468,15 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
             <dd>
               {formatPercent(channel.promos ?? 0)} · +{Math.round(promosPromotion(game, channel.id) * 100)}% appeal
               {!(channel.engineerId && desked.has(channel.engineerId)) && <span className="muted small"> · fading, no audio engineer at work</span>}
+            </dd>
+          </>
+        )}
+        {liveShow && (
+          <>
+            <dt>Live room</dt>
+            <dd>
+              <Tag tone={liveLift > 0 ? 'good' : undefined}>+{Math.round(liveLift * 100)}% appeal on music shows</Tag>
+              {!liveEngineer && <span className="muted small"> · needs an audio engineer at work</span>}
             </dd>
           </>
         )}

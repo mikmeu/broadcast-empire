@@ -133,6 +133,7 @@ import {
   PSYCHOLOGIST_CANDIDATES,
   PSYCHOLOGY,
   WEATHER,
+  LIVE_ROOM,
   NEWS_VAN,
   HELICOPTER,
   LICENSE_BASE_POPULATION,
@@ -1204,6 +1205,7 @@ export const GAME_ARTICLES = {
           `An **audio engineer** looks after the sound of the radio station you put them on, so that listeners tire of its shows more slowly: a produced show an engineer looks after loses up to ${percent(ENGINEERS.slower)} less of its [[freshness]] each day it airs, by how good the engineer is. Engineers work in an **audio room**, one to a room, at an audio desk, which comes in the versions of the radio equipment: a newer one gets more done. With a **recording booth** (${euro(FURNITURE.recordingBooth.cost)}) beside the desk, the engineer records jingles as well, and the shows they look after are ${percent(DECOR.recordingBooth)} better.`,
           `You can hire audio engineers, and build an audio room, once you have researched **${getTech('multitrack').name}** (${getTech('multitrack').year}).`,
           `You put an engineer on a radio station, in its channel screen, as you do a channel manager (since 0.24.0). Every produced show on that station gets the engineer’s work. One engineer works for one station, and a station has one engineer; an engineer on no station does nothing. A show on two stations gets the better of the two engineers. Moving an engineer costs nothing and counts at once. Closing a station frees its engineer. The audio room’s panel says how many of your radio stations have a working engineer.`,
+          `A **live room** beside a radio studio (since 0.25.0) makes the music shows made there more appealing, the more so the better the engineer of the station is ([[live-room]]).`,
           `An engineer has **tasks** (since 0.25.0). A task takes ${ENGINEER_TASKS.days.promos} day at skill ${ENGINEER_TASKS.baseSkill}, half as long at skill 100 and twice as long at skill ${ENGINEER_TASKS.slowestSkill} or less, never under one day. With no task an engineer makes **promos and moods** for their station, a day’s work that builds up a value for the station, towards the engineer’s skill, over a few weeks. The value makes the station more appealing, up to ${percent(PROMOS.maxPromotion)}, for every audience alike ([[marketing]]). It fades, ${percent(PROMOS.fadeRate)} a day, when the station has no engineer at work, because they are away, on strike, without a desk or on another station. The engineer’s bump to freshness goes on during a task.`,
           `A **jingle pack** is a task for a whole station (since 0.25.0): press “Make a jingle pack” under the audio engineer in the channel screen. It takes ${jingleDays(100)} working days at skill 100 and ${jingleDays(ENGINEER_TASKS.baseSkill)} at skill ${ENGINEER_TASKS.baseSkill}, up to ${jingleDays(ENGINEER_TASKS.slowestSkill)} at skill ${ENGINEER_TASKS.slowestSkill} or less, and costs no money. Only days the engineer sits at their audio desk count. If they are taken off the station, leave or the station closes, the work is lost. A finished pack makes every programme on the station, bought titles too, ${percent(JINGLES.lift)} fresher, fading in a straight line to nothing over ${JINGLES.fade} days ([[freshness]]). A new pack can be made ${JINGLES.every} days after the last one was finished.`,
           `A **TV jingle** is a task for one TV show you make (since 0.25.0): press “Make a jingle” on the show’s card and choose any audio engineer at an audio desk, with or without a radio station. It takes ${taskDays('tvJingle', 100)} working days at skill 100 and ${taskDays('tvJingle', ENGINEER_TASKS.baseSkill)} at skill ${ENGINEER_TASKS.baseSkill}, up to ${taskDays('tvJingle', ENGINEER_TASKS.slowestSkill)} at skill ${ENGINEER_TASKS.slowestSkill} or less, and costs no money. A finished jingle makes the show ${percent(TV_JINGLES.lift)} fresher, fading in a straight line to nothing over ${TV_JINGLES.fade / 365} years, and a new one can be made when those years are over. Bought titles and shows sold to a rival get none. If the show is cancelled or sold, the engineer leaves or the TV channel closes, the work is lost. An engineer on a station has no time for promos and moods meanwhile.`,
@@ -2203,6 +2205,44 @@ export const GAME_ARTICLES = {
       },
     ],
     seeAlso: ['news-van', 'staff', 'television', 'ratings'],
+  },
+
+  'live-room': {
+    title: 'The live room',
+    category: 'air',
+    summary: 'A room with a microphone stand, a keyboard, a guitar and an audio mixer next to a radio studio: the music shows made there draw more, and a band plays while they are on (since 0.25.0).',
+    facts: [
+      ['Opens with', `${getTech('multitrack').name} (${getTech('multitrack').year})`],
+      ['Lift', `${percent(LIVE_ROOM.lift - 1)} for an audio engineer of average skill`],
+      ['Microphone stand', euro(FURNITURE.micStand.cost)],
+      ['Keyboard', euro(FURNITURE.keyboard.cost)],
+      ['Guitar', euro(FURNITURE.guitar.cost)],
+      ['Audio mixer', euro(FURNITURE.audioMixer.cost)],
+    ],
+    sections: [
+      {
+        body: [
+          `A **live room** is a room of its own with a **microphone stand** (${euro(FURNITURE.micStand.cost)}), a **keyboard** (${euro(FURNITURE.keyboard.cost)}), a **guitar** (${euro(FURNITURE.guitar.cost)}) and an **audio mixer** (${euro(FURNITURE.audioMixer.cost)}). It opens with **${getTech('multitrack').name}**, the research that brings the audio engineers ([[staff]]).`,
+          'It needs no control room, no staff of its own and no cables, and no show is made in it. It works through the radio studio next to it.',
+        ],
+      },
+      {
+        heading: 'Where it goes',
+        body: [
+          'Build it **wall to wall** with a radio studio. The game proposes the place beside a studio that has no live room yet. One live room serves one studio, and a live room that is not furnished serves nothing.',
+        ],
+      },
+      {
+        heading: 'What it lifts',
+        body: [
+          `Every music show made in the studio it serves (Top 40, hit list, rock and classical) is ${percent(LIVE_ROOM.lift - 1)} more appealing with an audio engineer of average skill on the station, and a very good one gives a little more (at most ${percent((LIVE_ROOM.lift - 1) * LIVE_ROOM.maxCrew)}). With no audio engineer at a desk there is no lift.`,
+          'Talk shows and titles you have bought gain nothing. The lift stacks with that of a music scheduler and of a station that specialises in music ([[genres]]).',
+          `While such a show is on, a band of ${LIVE_ROOM.members} plays in the room, for you to look at.`,
+          { tip: 'The Office window shows which radio studio a live room serves, and the Channels window what it adds to a station.' },
+        ],
+      },
+    ],
+    seeAlso: ['staff', 'genres', 'ratings'],
   },
 
   helicopter: {

@@ -56,6 +56,7 @@ import { breakInLift, breakInOn } from './breakingNews';
 import { eventBroadcastLift } from './eventBroadcast';
 import { crewRates, shiftOf, vanAppeal } from './newsVans';
 import { weatherAppeal, weatherPairs } from './weather';
+import { liveAppeal, livePairs } from './liveRoom';
 import { helicopterAppeal } from './helicopter';
 import { callCapacity, callInAppeal, callInShare, dayCalls, letterRoom, requestAppeal, requestShare, takesCallIns, takesVotes, votesWanted, votingOpen } from './calls';
 import { rivalStrength } from './generate';
@@ -651,6 +652,10 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
   const vans = crewRates(state, desked);
   // A weather studio next to a news studio, with a meteorologist at its desk, lifts the news made there (0.22.0; see sim/weather.ts).
   const weather = weatherPairs(state);
+  // A live room next to a radio studio lifts the music made there, more with a good audio engineer on the station (0.25.0, #614; see sim/liveRoom.ts).
+  const live = livePairs(state);
+  const engineer = channel.engineerId && desked.has(channel.engineerId) ? state.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer') : undefined;
+  const engineerSkill = engineer ? effectiveSkill(state, engineer, desked) : 0;
   // The channel's ad breaks (0.21.0, #358): more minutes put listeners off, and sell more ads, as many as advertisers want
   // (see simulateDay, #363). The appeal is 1 at 5 minutes.
   const adLiking = adAppeal(channel.adMinutes);
@@ -712,7 +717,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         // The station's jingle pack makes everything on it sound fresher, bought titles too (0.25.0, #581).
         // The jingles made for the show itself come on top (0.25.0, #582), and a TV show's jingle (#583).
         freshness: Math.min(1, (title ? title.freshness : show.freshness) + jingleLift(state, channel) + showJingleLift(state, show, channel) + tvJingleLift(state, show)),
-        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * (show.genre === 'hitList' ? requests : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
+        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * (show.genre === 'hitList' ? requests : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * liveAppeal(show, engineerSkill, !!title, live) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
         promotedIds: [channel.id, show.id],
         cpmMultiplier: contract?.cpmMultiplier ?? 1,
         ...(contract?.length === 'long' && { premiumCap: contract.minListeners * SPONSOR_TERMS.length.premiumCap }),

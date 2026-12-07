@@ -962,6 +962,14 @@ export const WEATHER = {
 };
 
 /**
+ * The live room (0.25.0, #614). A live room that shares a wall with a radio studio makes the music shows made in that
+ * studio `lift` times as appealing, scaled by the skill of the audio engineer of the station (at most `maxCrew`; none
+ * without an engineer at a desk). Talk shows and bought titles never gain. It stacks with the music scheduler. While
+ * such a show is on, a band plays in the room (for looking at only): `members` of them.
+ */
+export const LIVE_ROOM = { lift: 1.06, maxCrew: 1.25, members: 3 };
+
+/**
  * The traffic helicopter (0.22.0). Bought at level 10 for `price` and needing no crew. On a day when one of the
  * company's own radio or TV news shows is on the air in a rush slot (`slots`: the morning and the evening) it flies,
  * costs `flight` for the day, and makes the news shows of those slots `lift` times as appealing. Sports shows never

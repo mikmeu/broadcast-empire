@@ -2001,6 +2001,74 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
     ],
     spots: [{ at: [1, 1.35], turn: 0, activity: 'sit' }],
   },
+  // The singer's place in a live room: a microphone on a stand, a round iron foot, a thin black pole, a
+  // clip and the microphone with a round pop shield in front of it. The singer stands behind it and faces
+  // the front, like the room's other seats. One look for all the years.
+  micStand: {
+    parts: [
+      { cylinder: [0.17, 0.03], tone: 'metalDark', at: [0.5, 0, 0.7] },
+      { cylinder: [0.025, 1.2], tone: 'metalMid', at: [0.5, 0.03, 0.7] },
+      { cylinder: [0.04, 0.05], tone: 'metalDark', at: [0.5, 0.78, 0.7] },
+      { cylinder: [0.02, 0.2], tone: 'metalMid', tilt: 70, at: [0.5, 1.2, 0.7] },
+      // The microphone: a body leaning towards the singer, a round head, and the pop shield across it.
+      { cylinder: [0.035, 0.16], tone: 'metalDark', tilt: 70, at: [0.5, 1.26, 0.74] },
+      { cylinder: [0.05, 0.07], tone: 'metal', tilt: 70, at: [0.5, 1.3, 0.8] },
+      { cylinder: [0.1, 0.01], tone: 'metalDark', tilt: 90, at: [0.5, 1.32, 0.86] },
+    ],
+    spots: [{ at: [0.5, 0.3], turn: 2, activity: 'idle' }],
+  },
+  // An electric keyboard on an X-stand, two tiles wide: a black body with a row of white keys and black
+  // keys along its front edge, a panel with a few lit buttons and knobs behind them, and a stand of two
+  // crossed legs. The player sits on a round stool behind it, facing the front.
+  keyboard: {
+    parts: [
+      // The body and the key bed, with the panel behind the keys.
+      { box: [1.8, 0.1, 0.42], tone: 'metalDark', at: [1, 0.78, 0.72] },
+      { box: [1.7, 0.03, 0.2], tone: 'metalMid', at: [1, 0.88, 0.62] },
+      { box: [1.7, 0.03, 0.2], tone: 'white', at: [1, 0.88, 0.82] },
+      // The white keys as a row of thin boxes with a dark gap between, the black keys on top.
+      ...Array.from({ length: 14 }, (_, i): Part => ({ box: [0.1, 0.03, 0.19], tone: 'white', at: [0.27 + i * 0.1, 0.9, 0.84] })),
+      ...[0, 1, 3, 4, 5, 7, 8, 10, 11, 12].map((i): Part => ({ box: [0.06, 0.03, 0.11], tone: 'metalDark', at: [0.32 + i * 0.1, 0.93, 0.79] })),
+      ...[0.35, 0.5, 0.65].map((x): Part => ({ box: [0.06, 0.02, 0.05], tone: 'lamp', at: [x, 0.89, 0.62] })),
+      ...[1.2, 1.35, 1.5].map((x): Part => ({ cylinder: [0.025, 0.02], tone: 'white', at: [x, 0.89, 0.62] })),
+      { box: [0.2, 0.01, 0.1], tone: 'glass', at: [1.7, 0.89, 0.62] },
+      // The X-stand: two crossed legs with a bar on each side, seen from the front as an X.
+      ...[0.3, 1.7].flatMap((x): Part[] => [
+        { box: [0.04, 0.84, 0.04], tone: 'metalMid', roll: 14, at: [x, 0, 0.72] },
+        { box: [0.04, 0.84, 0.04], tone: 'metalMid', roll: -14, at: [x, 0, 0.72] },
+        { box: [0.06, 0.03, 0.4], tone: 'metalDark', at: [x, 0, 0.72] },
+      ]),
+      // The stool: a round seat on a stem and a round foot.
+      { cylinder: [0.17, 0.03], tone: 'metalDark', at: [1, 0, 0.1] },
+      { cylinder: [0.025, 0.44], tone: 'metalMid', at: [1, 0.03, 0.1] },
+      { cylinder: [0.17, 0.06], tone: 'fabricDark', at: [1, 0.47, 0.1] },
+    ],
+    spots: [{ at: [1, 0.1], turn: 2, activity: 'sit', up: 0.03 }],
+  },
+  // A guitar for a band: an electric guitar in red with a white pick-guard, on a black stand, and a small
+  // amplifier with a grille and two knobs beside it. The guitarist stands next to the guitar, facing the
+  // front. One look for all the years.
+  guitar: {
+    parts: [
+      // The stand: a tripod foot and an upright with a rest.
+      { box: [0.4, 0.03, 0.04], tone: 'metalDark', at: [0.62, 0, 0.5] },
+      { box: [0.04, 0.03, 0.34], tone: 'metalDark', at: [0.62, 0, 0.5] },
+      { box: [0.03, 0.5, 0.03], tone: 'metalDark', at: [0.62, 0.03, 0.5] },
+      // The guitar: a body, a pick-guard, a neck leaning up and a head with tuning pegs.
+      { box: [0.3, 0.38, 0.06], tone: 'onAir', at: [0.62, 0.2, 0.5] },
+      { box: [0.2, 0.2, 0.065], tone: 'white', at: [0.66, 0.26, 0.5] },
+      { box: [0.07, 0.3, 0.05], tone: 'metalDark', at: [0.62, 0.55, 0.5] },
+      { box: [0.025, 0.28, 0.055], tone: 'wood', at: [0.62, 0.56, 0.5] },
+      { box: [0.09, 0.12, 0.04], tone: 'woodDark', at: [0.62, 0.84, 0.5] },
+      // The amplifier beside it: a dark box with a lighter grille, two knobs and a lamp.
+      { box: [0.34, 0.34, 0.24], tone: 'metalDark', at: [0.2, 0, 0.5] },
+      { box: [0.28, 0.2, 0.02], tone: 'fabricDark', at: [0.2, 0.06, 0.63] },
+      { box: [0.28, 0.06, 0.02], tone: 'metalMid', at: [0.2, 0.27, 0.63] },
+      ...[0.12, 0.2].map((x): Part => ({ cylinder: [0.02, 0.02], tone: 'white', tilt: 90, at: [x, 0.3, 0.64] })),
+      { box: [0.03, 0.03, 0.02], tone: 'onAir', at: [0.3, 0.3, 0.63] },
+    ],
+    spots: [{ at: [0.85, 0.5], turn: 2, activity: 'idle' }],
+  },
   // A desk for a call agent, laid out like a workstation: the desk is at the front and the agent sits
   // behind it, facing the viewer. Low fabric dividers stand at both ends, a screen at the right end
   // and a headset lies on the desk beside the phone: a dial phone in the first years, a push-button

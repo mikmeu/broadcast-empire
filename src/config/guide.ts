@@ -735,6 +735,15 @@ export const HINTS: readonly Line[] = [
     to: 'staff',
   },
   {
+    id: 'live-room',
+    wiki: 'live-room',
+    speaker: 'penny',
+    when: 'Once a music station has an audio engineer and the company has no live room.',
+    title: 'A live room',
+    say: 'A live room beside your radio studio lets bands play on your music shows. Put an audio engineer on the station and they sound better still.',
+    to: 'floor',
+  },
+  {
     id: 'traffic-helicopter',
     wiki: 'helicopter',
     speaker: 'penny',
