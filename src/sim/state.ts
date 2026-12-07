@@ -622,6 +622,25 @@ export interface Title {
   perAiring: number;
   /** A film for adults (0.19.0): the broadcasting authority lets it air only in the late-night slot. */
   adult?: boolean;
+  /** The studio contract this title comes with (0.25.0, #683): it has no airings cap, and leaves the library when the contract ends. */
+  dealId?: Id;
+}
+
+/** An exclusive contract with a film studio (0.25.0, #683). */
+export interface StudioDeal {
+  id: Id;
+  studioId: string;
+  /** Who holds the contract: PLAYER, or a rival (#686). */
+  ownerId: Id;
+  /** Titles in the contract. */
+  titles: number;
+  /** What each airing costs: the price the studio proposed when it was signed. */
+  perAiring: number;
+  /** What was paid when it was signed. */
+  upfront: number;
+  startDay: number;
+  endDay: number;
+  months: number;
 }
 
 export interface TitleOffer {
@@ -1519,6 +1538,8 @@ export interface GameState {
   /** This month's content market. */
   market: { titles: TitleOffer[]; rights: RightsOffer[] };
   sportsRights: SportsRights[];
+  /** The exclusive contracts with film studios (0.25.0, #683). */
+  studioDeals: StudioDeal[];
   rightsAuctions: RightsAuction[];
   eventRights: EventRights[];
   /** Theme weeks the player booked on radio channels: those of this and last calendar year are kept, for the count of two a year (0.20.0). */

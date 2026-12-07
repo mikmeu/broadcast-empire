@@ -145,7 +145,9 @@ export function buyRecords(state: GameState, genre: GenreId): ActionResult {
 /** Throws a title out of the library. Its airings were paid as they aired, so the ones left cost nothing. */
 export function discardTitle(state: GameState, titleId: Id): ActionResult {
   return act(state, (draft) => {
-    if (!draft.library.some((t) => t.id === titleId)) return fail('That title isn’t in your library.');
+    const title = draft.library.find((t) => t.id === titleId);
+    if (!title) return fail('That title isn’t in your library.');
+    if (title.dealId !== undefined) return fail('That title belongs to a studio contract: it leaves when the contract ends.');
     draft.library = draft.library.filter((t) => t.id !== titleId);
   });
 }

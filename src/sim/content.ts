@@ -2,10 +2,11 @@
 // Titles live in the library; a licensed program airs the best available title
 // of its genre each day.
 
-import { CONTENT, RECORDS, REGULATOR, ROYALTIES, SPORTS_RIGHTS, START_YEAR } from '../config/balance';
+import { CONTENT, RECORDS, ROYALTIES, SPORTS_RIGHTS, START_YEAR } from '../config/balance';
 import { toCalendarDate } from './calendar';
 import { GENRES, getGenre, type GenreId } from '../config/genres';
 import { TITLES_PER_RACK, TITLES_PER_SHELF } from '../config/office';
+import { getFilmStudio } from '../config/filmStudios';
 import { SPORTS_LEAGUES, TITLE_NAMES } from '../config/names';
 import { SLOTS, TUNED_IN } from '../config/world';
 import { Rng } from './rng';
@@ -71,7 +72,7 @@ export function titlePrice(genre: GenreId, quality: number, airings: number): nu
   return Math.round((perAiring * airings * quality ** 1.5) / 500) * 500;
 }
 
-function titleName(rng: Rng, genre: GenreId, taken: Set<string>): string {
+export function titleName(rng: Rng, genre: GenreId, taken: Set<string>): string {
   const pool = TITLE_NAMES[genre];
   if (!pool) return getGenre(genre).name;
   for (let i = 0; i < 20; i++) {
@@ -83,8 +84,8 @@ function titleName(rng: Rng, genre: GenreId, taken: Set<string>): string {
 
 /** Mixed into the state of the game's chance to start the stream of the cartoons on the market. */
 const CARTOON_STREAM = 0x5eed_0016;
-/** The same for the films for adults (0.19.0). */
-const ADULT_STREAM = 0x5eed_0019;
+/** The same for the films for adults (0.19.0): the studios' films draw them from it (0.25.0, #683). */
+export const ADULT_STREAM = 0x5eed_0019;
 
 /** Monthly: a fresh selection of titles and sports rights. Unsold offers are gone. */
 export function refreshMarket(draft: GameState, main: Rng): void {
@@ -92,8 +93,6 @@ export function refreshMarket(draft: GameState, main: Rng): void {
   const titles: TitleOffer[] = [];
   // Cartoons (0.16.0) come from a stream of chance of their own, so the rest of the market is what it was.
   const side = new Rng((main.state ^ CARTOON_STREAM) >>> 0);
-  // Which films are for adults (0.19.0): the same, from a stream of its own.
-  const adults = new Rng((main.state ^ ADULT_STREAM) >>> 0);
   const floor = marketQualityFloor(toCalendarDate(draft.day).year);
   for (const genre of GENRES.filter((g) => g.kind === 'licensed' && genreAvailable(draft, g.id))) {
     const count = CONTENT.titlesPerMonth[genre.id] ?? 0;
@@ -108,17 +107,18 @@ export function refreshMarket(draft: GameState, main: Rng): void {
       const airings = rng.int(minAirings, maxAirings);
       const name = titleName(rng, genre.id, taken);
       taken.add(name);
-      const adult = genre.id === 'movies' && adults.next() < REGULATOR.adultShare;
+      // Films and documentaries come from the film studios' contracts (0.25.0, #683), no longer from the market. They are still drawn (and take an id) and thrown away, so that the rest of a seeded game is what it was.
+      const id = newId(draft, 't');
+      if (CONTENT.studioGenres.includes(genre.id)) continue;
       const { min, max } = CONTENT.teleshopping.feePerAiring;
       titles.push({
-        id: newId(draft, 't'),
+        id,
         name,
         genre: genre.id,
         quality: Math.round(lifted * 100) / 100,
         airings,
         price: titlePrice(genre.id, quality, airings),
         fee: isTeleshopping ? Math.round(rng.int(min, max) / 50) * 50 : 0,
-        ...(adult && { adult: true }),
       });
     }
   }
@@ -151,6 +151,9 @@ export const ADULT_FROM = SLOTS.indexOf('lateNight');
 /** Whether a title may air in a slot: a film for adults, not before late night. */
 export const mayAir = (title: Pick<Title, 'adult'>, slot: number) => !title.adult || slot >= ADULT_FROM;
 
+/** Whether a title can air: one under a studio contract always can (0.25.0, #683), any other while it has airings left. */
+export const canAir = (title: Pick<Title, 'airingsLeft' | 'dealId'>) => title.dealId !== undefined || title.airingsLeft > 0;
+
 /** Slot indexes from most to fewest TV viewers, so the best titles go to the biggest slots. */
 const SLOTS_BY_VIEWERS = SLOTS.map((_, i) => i).sort(
   (a, b) =>
@@ -172,7 +175,7 @@ export function pickTitles(state: GameState): Map<string, Title> {
     for (const channel of state.channels) {
       const show = state.shows.find((s) => s.id === channel.schedule[slot]);
       if (!show || !isLicensed(show.genre)) continue;
-      const fits = state.library.filter((t) => t.genre === show.genre && t.airingsLeft > 0 && !used.has(t.id));
+      const fits = state.library.filter((t) => t.genre === show.genre && canAir(t) && !used.has(t.id));
       // A film for adults stays out of the slots before late night; only when nothing else is left does it air anyway, and the authority hears of it (0.19.0).
       const title = (fits.some((t) => mayAir(t, slot)) ? fits.filter((t) => mayAir(t, slot)) : fits).sort((a, b) => score(b) - score(a))[0];
       if (!title) continue;
@@ -187,19 +190,29 @@ export function pickTitles(state: GameState): Map<string, Title> {
 export function updateLibrary(draft: GameState, airedTitleIds: Set<Id>): void {
   for (const title of draft.library) {
     if (airedTitleIds.has(title.id)) {
-      title.airingsLeft -= 1;
+      if (title.dealId === undefined) title.airingsLeft -= 1;
       title.freshness = Math.max(CONTENT.minFreshness, title.freshness * CONTENT.freshnessPerAiring);
     } else {
       title.freshness = Math.min(1, title.freshness + CONTENT.freshnessRecovery);
     }
   }
-  const finished = draft.library.filter((t) => t.airingsLeft <= 0);
+  // A studio contract that has ended takes its titles with it (0.25.0, #683), as sports rights run out.
+  for (const deal of draft.studioDeals.filter((d) => d.endDay <= draft.day + 1)) {
+    const studio = getFilmStudio(deal.studioId);
+    addMessage(draft, 'warning', `Your contract with ${studio.name} has ended: its ${deal.titles} titles leave the library.`, undefined, undefined, 'production');
+  }
+  const ended = new Set(draft.studioDeals.filter((d) => d.endDay <= draft.day + 1).map((d) => d.id));
+  if (ended.size > 0) {
+    draft.library = draft.library.filter((t) => t.dealId === undefined || !ended.has(t.dealId));
+    draft.studioDeals = draft.studioDeals.filter((d) => !ended.has(d.id));
+  }
+  const finished = draft.library.filter((t) => t.dealId === undefined && t.airingsLeft <= 0);
   if (finished.length > 0) {
     const names = finished.map((t) => `“${t.name}”`);
     const list = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
     addMessage(draft, 'info', `${list} ${names.length === 1 ? 'has' : 'have'} used up ${names.length === 1 ? 'its' : 'their'} airings and ${names.length === 1 ? 'leaves' : 'leave'} the library.`, undefined, undefined, 'production');
   }
-  draft.library = draft.library.filter((t) => t.airingsLeft > 0);
+  draft.library = draft.library.filter(canAir);
 
   const expired = draft.sportsRights.filter((r) => r.endDay <= draft.day + 1);
   for (const rights of expired) addMessage(draft, 'warning', `Your ${rights.name} broadcast rights have run out.`, undefined, undefined, 'production');
