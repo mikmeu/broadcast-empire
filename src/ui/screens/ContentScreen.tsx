@@ -3,7 +3,9 @@ import { GENRES, getGenre, type GenreId } from '../../config/genres';
 import { EVENTS, FILM_STUDIOS, RECORDS, SPORTS_RIGHTS } from '../../config/balance';
 import { FILM_STUDIO_LIST, getFilmStudio, type FilmStudio } from '../../config/filmStudios';
 import { airingPrice, buyRecords, buyRights, buyTitle, endStudio, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid } from '../../sim/actions';
-import { dealBlocker, daysLeft, endPenalty, playerDeals, proposeDeal, titleOptions } from '../../sim/filmStudios';
+import { sortBlocker } from '../../sim/deliveries';
+import { employeesWithDesk } from '../../sim/office';
+import { dealBlocker, dealWhere, daysLeft, endPenalty, playerDeals, proposeDeal, titleOptions } from '../../sim/filmStudios';
 import { settledFreshness } from '../../sim/insight';
 import { formatDate } from '../../sim/calendar';
 import { hasRecords, libraryCapacity, libraryUsed, playsRecords, postRoomNeeded, recordsBlocker } from '../../sim/content';
@@ -64,20 +66,29 @@ function FilmStudiosPanel({ game }: { game: GameState }) {
           {mine.map((deal) => {
             const studio = getFilmStudio(deal.studioId);
             const penalty = endPenalty(game, deal);
+            const where = dealWhere(game, deal.id);
+            const way = where.van + where.post;
+            const stuck = where.post > 0 ? sortBlocker(game, employeesWithDesk(game)) : null;
             return (
-              <div key={deal.id} className="row">
-                <strong>{studio.name}</strong>
-                <span className="muted small">
-                  {deal.titles} titles · {formatMoney(deal.perAiring)} an airing · {daysLeft(game, deal)} days left, until {formatDate(deal.endDay)}
-                </span>
-                <button
-                  className="link danger"
-                  onClick={() =>
-                    window.confirm(`Ending it now costs ${formatMoney(penalty)}, half of what is left of it. Its titles leave the library.`) && run((s) => endStudio(s, deal.id))
-                  }
-                >
-                  End early
-                </button>
+              <div key={deal.id}>
+                <div className="row">
+                  <strong>{studio.name}</strong>
+                  <span className="muted small">
+                    {deal.titles} titles · {formatMoney(deal.perAiring)} an airing · {daysLeft(game, deal)} days left, until {formatDate(deal.endDay)}
+                  </span>
+                  <button
+                    className="link danger"
+                    onClick={() =>
+                      window.confirm(`Ending it now costs ${formatMoney(penalty)}, half of what is left of it. Its titles leave the library.`) && run((s) => endStudio(s, deal.id))
+                    }
+                  >
+                    End early
+                  </button>
+                </div>
+                <div className="muted small deal-where">
+                  {where.library} in the library{where.van > 0 && ` · ${where.van} on the van`}{where.post > 0 && ` · ${where.post} in the post room`}
+                  {way > 0 && stuck && <> · {stuck}</>}
+                </div>
               </div>
             );
           })}

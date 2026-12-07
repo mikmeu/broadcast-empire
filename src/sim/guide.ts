@@ -25,6 +25,7 @@ import { dividendDue, dividendReserve, runningResult } from './economy';
 import { storiesRunning } from './breakingNews';
 import { electionOn, recessionIn, sportsEventOn } from './events';
 import { freeLicenses, licensePrice, playerLicensePrice } from './licenses';
+import { sortBlocker, titlesToSort } from './deliveries';
 import { buildingOf, employeesWithDesk, isFurnished, isManager, isStudioReady, needsDesk, wearsOut } from './office';
 import { getGenre, hasFormat } from '../config/genres';
 import { channelOffAirReason, channelRegions, isMusicStation, talksOnly } from './broadcast';
@@ -182,7 +183,7 @@ const TALK_START = 40_000;
 /** Days between two hints, so a company that qualifies for several hears them one at a time. */
 export const HINT_PAUSE = 7;
 /** Hints about something with a deadline, or that is costing money now: these don't wait their turn. */
-const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'bore-out', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law', 'studio-ending'];
+const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'bore-out', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law', 'studio-ending', 'studio-clerk'];
 /**
  * Urgent hints that the TV channel itself sets off: a license or rights auction for the new medium, and titles
  * running low while she says to keep the library stocked. These wait until the chapter on television is done.
@@ -199,6 +200,7 @@ export const HINT_NEEDS: Record<string, Feature> = {
   auction: 'regions',
   rights: 'content',
   'studio-ending': 'content',
+  'studio-clerk': 'content',
   'sports-rights': 'content',
   'own-event': 'events',
   'event-hall': 'events',
@@ -216,6 +218,8 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
     (s.lastDay?.channels ?? []).some((c) => c.isPlayer && c.slots.some((slot) => (s.library.find((t) => t.id === slot.titleId)?.freshness ?? 1) < 0.5)),
   // A contract with a film studio has a month or less to run (0.25.0, #684).
   'studio-ending': (s) => playerDeals(s).some((d) => daysLeft(s, d) <= FILM_STUDIOS.warnDays),
+  // Titles of a film studio wait in the post room and nobody sorts them (0.25.0, #685).
+  'studio-clerk': (s) => titlesToSort(s) > 0 && sortBlocker(s, employeesWithDesk(s)) !== null,
   audiences: (s) => guideFinished(s) && s.monthlyReports.length >= 4 && earning(s),
   'second-region': (s) => {
     const price = nextRegion(s);
