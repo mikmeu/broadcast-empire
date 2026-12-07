@@ -581,6 +581,15 @@ export const HINTS: readonly Line[] = [
     to: 'staff',
   },
   {
+    id: 'dressing-room',
+    wiki: 'hosts',
+    speaker: 'penny',
+    when: 'The first time a host wants a dressing room of their own and has none (0.25.0, #672).',
+    title: 'A room of their own',
+    say: 'Your most famous host wants a dressing room of their own. Build one, and in its panel set it for them. Fans find it harder to get to a host behind their own door.',
+    to: 'floor',
+  },
+  {
     id: 'party',
     wiki: 'morale',
     speaker: 'penny',

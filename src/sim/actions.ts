@@ -3,7 +3,7 @@
 
 export { type ActionResult } from './commands/core';
 export { renameCompany, setLook, readMessage, unreadMessage, readAllMessages, setMailGroup, addTodo, setTodoDone, removeTodo, clearDoneTodos, research, openDecade, setResearchTask } from './commands/company';
-export { buildRoom, reshapeRoom, joinRooms, releaseRoom, setRoomType, renameRoom, placeFurniture, rotateFurniture, moveFurniture, sellFurniture, storeFurniture, placeStored, sellStored, upgradeEquipment, upgradeCost } from './commands/office';
+export { buildRoom, reshapeRoom, joinRooms, releaseRoom, setRoomType, setRoomHost, renameRoom, placeFurniture, rotateFurniture, moveFurniture, sellFurniture, storeFurniture, placeStored, sellStored, upgradeEquipment, upgradeCost } from './commands/office';
 export { drawCable, removeCable, connectStudio } from './commands/cables';
 export { buyBoxes, createItem, renameItem, deleteItem, placeItem, clearShelf, setItemPrice, setRestock } from './commands/merch';
 export { hire, renewContract, endContract, sendOnTraining, sendToTalentProgramme, promote, promoteGrade, fire, callMeeting, throwParty, setMonthlyMeeting, setMeetingMinutes, callChannelMeeting, setMonthlyChannelMeeting, setChannelMeetingMinutes, setMeetingRoom, setChannelMeetingRoom, endStrike, assignDesk, seatGroup, seatTeams, matchPoachOffer, declinePoachOffer, grantRaise, declineRaise, poachHost, agreeRivalHost, hireTemp, setAutomation, endTemp, coachHost, setBackupHost, setSalesJob, setBrands, setCommercials, acceptCommercial, hireFlexWorker, letFlexWorkerGo, placeFlexWorker, setFlexFocus } from './commands/staff';

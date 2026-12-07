@@ -1404,6 +1404,17 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.state.salesLog).toEqual({ entries: [], units: {} });
   });
 
+  it('an older game loads with every dressing room for everyone (#672)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    state.rooms.push({ roomId: 'dr', name: 'Dressing room', floor: 1, x: 0, y: 0, w: 4, h: 5, door: { side: 'south', offset: 1 }, type: 'dressingRoom', furniture: [], cleanliness: 100, issue: null } as never);
+    const loaded = fromSaveFile({ version: 140, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.rooms.every((r) => r.hostId === undefined)).toBe(true);
+    // A room set for a host survives a save and a load.
+    loaded.state.rooms.find((r) => r.roomId === 'dr')!.hostId = 'someone';
+    expect(fromSaveFile(toSaveFile(loaded.state, 1)).state.rooms.find((r) => r.roomId === 'dr')!.hostId).toBe('someone');
+  });
+
   it('an older game loads with its researchers on points and no market research done (#666)', () => {
     const state = structuredClone(createInitialState(1)) as unknown as GameState;
     const researcher = { ...structuredClone(state.employees[0]!), id: 'r1', role: 'researcher' as const };

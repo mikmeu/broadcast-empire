@@ -138,6 +138,29 @@ describe('Security room and guards (0.18.0, #41)', () => {
     expect(ra.state).toBe(new Rng(42).state);
   });
 
+  it('corners a host with a dressing room of their own half as often (#672)', () => {
+    const s = withHosts([90, 90]);
+    const built = ok(buildRoom(s, { ...proposeRoom(s, 1, 'dressingRoom')!, type: 'dressingRoom' }));
+    const equipped = ok(addMissingEquipment(built, built.lastId!));
+    const draft = structuredClone(equipped);
+    draft.rooms.find((r) => r.roomId === built.lastId)!.hostId = 'host-0';
+    const desked = employeesWithDesk(draft);
+    const hurt = { 'host-0': 0, 'host-1': 0 };
+    for (let seed = 0; seed < 30_000; seed++) {
+      for (const e of draft.employees) e.morale = 70;
+      draft.messages.length = 0;
+      runFans(draft, new Rng(seed), desked);
+      for (const id of ['host-0', 'host-1'] as const) if (host(draft, id).morale < 70) hurt[id]++;
+    }
+    expect(hurt['host-1']).toBeGreaterThan(200);
+    expect(hurt['host-0'] / hurt['host-1']).toBeGreaterThan(0.35);
+    expect(hurt['host-0'] / hurt['host-1']).toBeLessThan(0.65);
+    // The same draws are made, and the main random numbers are not moved.
+    const main = new Rng(9);
+    runFans(draft, main, desked);
+    expect(main.state).toBe(new Rng(9).state);
+  });
+
   it('draws the guards last in the hiring pool, before the lawyers of 0.19.0', () => {
     const s = station();
     const pool = generateCandidates(s, new Rng(7), 1972);

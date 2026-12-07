@@ -3,7 +3,7 @@
 // Support staff are assigned automatically: every day each of them goes to the
 // room or item in the worst state.
 
-import { unmetDemands } from './demands';
+import { privateRoomOf, unmetDemands } from './demands';
 import { BARE, CLEANLINESS, COMFORT, COOKS, DEMANDS, GRADES, ISSUES, MORALE, POST, ROBBERY, SECURITY, SPONSOR_TERMS, SUPPORT, TOGETHER, WEAR } from '../config/balance';
 import { furnitureSpec, furnitureTypes, STAFF_PER_TABLE, isStudioType, type FurnitureType } from '../config/office';
 import { apartPeople } from './seating';
@@ -179,7 +179,8 @@ export function runFans(draft: GameState, main: Rng, desked: Desks): void {
   // A guard sat at a desk but no camera was on the host: say so (0.25.0, #627).
   const uncovered = guardCapacity(draft, desked) > camerasCover(draft, desked);
   for (const host of exposed) {
-    if (side.next() >= SECURITY.incidentChance) continue;
+    // A host with a dressing room of their own is harder to reach (0.25.0, #672); the same draw, a lower threshold.
+    if (side.next() >= SECURITY.incidentChance * (privateRoomOf(draft, host.id) ? DEMANDS.privateRoomCut : 1)) continue;
     host.morale = Math.max(0, host.morale - SECURITY.incidentMorale);
     const why = uncovered ? `No camera was on ${host.name}: ${cameraAdvice(draft)}` : 'A guard at a security desk would have kept the fans out.';
     addMessage(draft, 'warning', `A fan got into the studio and cornered ${host.name}. ${host.name} is shaken. ${why}`, undefined, 'staff');

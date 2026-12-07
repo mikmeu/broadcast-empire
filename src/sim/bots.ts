@@ -43,6 +43,7 @@ import {
   letFlexWorkerGo,
   updateShow,
   matchPoachOffer,
+  setRoomHost,
   openStreaming,
   sendOnTraining,
   sendToTalentProgramme,
@@ -764,7 +765,7 @@ function coverStaff(state: GameState): GameState {
  * holder's advantage) when it has the money.
  */
 function keepHosts(state: GameState): GameState {
-  const covered = furnishManagers(coverStaff(state));
+  const covered = dressHosts(furnishManagers(coverStaff(state)));
   let s = covered.poachOffers.reduce((x, offer) => attempt(x, (y) => matchPoachOffer(y, offer.id)), covered);
   s = s.awards.raises.reduce((x, request) => attempt(x, (y) => grantRaise(y, request.id)), s);
   // A host who presents a show is renewed for a year; an idle one is let go at the end of the contract (#550).
@@ -1459,6 +1460,62 @@ function furnishManagers(state: GameState): GameState {
       }
       if (!next) break;
       s = next;
+    }
+  }
+  return s;
+}
+
+/** The pieces a bot hangs or stands in a host's dressing room to meet their demand for a better one, the dearest first (0.25.0, #672). */
+const DRESSING_PIECES = ['oilPainting', 'flatScreen', 'dresser', 'couch'] as const;
+
+/**
+ * Monthly (0.25.0, #672): the most famous host who wants a dressing room of their own gets one, furnished and set for them, while 150k stays in
+ * the bank. A host who wants it better gets pieces in it, and above fame 80 toilets beside it. The bots never make a room bigger, and a floor
+ * with no place left just waits.
+ */
+function dressHosts(state: GameState): GameState {
+  if (!isFirstOfMonth(state.day) || state.money < TRAINING_RESERVE) return state;
+  let s = state;
+  const hosts = state.employees.filter((e) => e.role === 'host').sort((a, b) => b.fame - a.fame || a.hiredOn - b.hiredOn);
+  const unmet = (id: Id, kind: string) => {
+    const host = s.employees.find((e) => e.id === id);
+    return !!host && demandsOf(s, host).some((d) => d.kind === kind && !d.met);
+  };
+  const host = hosts.find((e) => unmet(e.id, 'room'));
+  if (host) {
+    try {
+      // A room set for them that lacks something is finished before another is built.
+      let roomId = s.rooms.find((r) => r.type === 'dressingRoom' && r.hostId === host.id)?.roomId;
+      if (!roomId) {
+        const plan = placeFor(s, 'dressingRoom');
+        if (!plan) return s;
+        const built = must(buildRoom(s, { ...plan, type: 'dressingRoom' }));
+        roomId = built.lastId!;
+        s = must(setRoomHost(built, roomId, host.id));
+      }
+      s = must(addMissingEquipment(s, roomId));
+    } catch {
+      // No money or no place today: try again next month.
+      return s;
+    }
+  }
+  for (const e of hosts) {
+    const room = s.rooms.find((r) => r.type === 'dressingRoom' && r.hostId === e.id);
+    if (!room) continue;
+    for (let round = 0; round < DRESSING_PIECES.length && unmet(e.id, 'size') && s.money >= TRAINING_RESERVE; round++) {
+      const next = DRESSING_PIECES.map((type) => autoPlaceFurniture(s, room.roomId, type)).find((r) => r.ok);
+      if (!next?.ok) break;
+      s = next.state;
+    }
+    if (unmet(e.id, 'toilet') && s.money >= TRAINING_RESERVE) {
+      const plan = proposeBeside(s, room.roomId, 'toilets');
+      if (!plan) continue;
+      try {
+        const built = must(buildRoom(s, { ...plan, type: 'toilets' }));
+        s = must(addMissingEquipment(built, built.lastId!));
+      } catch {
+        // Try again next month.
+      }
     }
   }
   return s;

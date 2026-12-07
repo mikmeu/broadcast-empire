@@ -143,7 +143,25 @@ export function setRoomType(state: GameState, roomId: string, type: RoomType): A
     // A room that is called after its kind is called after its new one.
     if (hasOwnKindOfName(room)) room.name = roomNameFor(draft, type, roomId);
     room.type = type;
+    delete room.hostId;
     for (const show of draft.shows) if (show.studioId === roomId && getGenre(show.genre).studio !== type) show.studioId = null;
+  });
+}
+
+/** Sets a dressing room for one host, or for everyone again (0.25.0, #672). A host has one room of their own: giving them this one frees the other. */
+export function setRoomHost(state: GameState, roomId: string, hostId: Id | null): ActionResult {
+  return act(state, (draft) => {
+    const room = findRoom(draft, roomId);
+    if (!room) return fail('You don’t have this room.');
+    if (room.type !== 'dressingRoom') return fail('Only a dressing room can be set for a host.');
+    const target = ownRoom(draft, roomId)!;
+    if (hostId === null) {
+      delete target.hostId;
+      return;
+    }
+    if (!draft.employees.some((e) => e.id === hostId && e.role === 'host')) return fail('Only a host can have a dressing room.');
+    for (const other of draft.rooms) if (other.hostId === hostId) delete other.hostId;
+    target.hostId = hostId;
   });
 }
 

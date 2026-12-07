@@ -11,7 +11,7 @@ import { reviewOf } from '../../../sim/eventReview';
 import { ReviewLine } from '../../EventNeeds';
 import { studioServed, weatherRate, weatherStudioOf } from '../../../sim/weather';
 import { liveRoomOf, liveStudioServed } from '../../../sim/liveRoom';
-import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
+import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomHost, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
 import { joinPlan } from '../../../sim/rooms';
 import { buyOutCost, letBlocker, letFee, letOf, tenantFor } from '../../../sim/deals';
 import { isUnlocked } from '../../../sim/unlocks';
@@ -195,6 +195,25 @@ function ShopShelves({ game, room, onShow }: { game: GameState; room: RentedRoom
           );
         })}
       </ol>
+    </div>
+  );
+}
+
+/** Who a dressing room is for (0.25.0, #672): everyone, or one host, who is made up here alone and is harder for fans to reach. */
+function DressingFor({ game, room }: { game: GameState; room: RentedRoom }) {
+  const run = useGameStore((s) => s.run);
+  const hosts = game.employees.filter((e) => e.role === 'host').sort((a, b) => b.fame - a.fame || a.name.localeCompare(b.name));
+  const owner = hosts.find((h) => h.id === room.hostId);
+  return (
+    <div className="workplaces">
+      <h3>For</h3>
+      <select value={owner?.id ?? ''} aria-label="Who this dressing room is for" onChange={(e) => run((s) => setRoomHost(s, room.roomId, e.target.value || null))}>
+        <option value="">Everyone</option>
+        {hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+      </select>
+      <p className="muted small">
+        {owner ? `Only ${owner.name} is made up here, and fans find a host with a room of their own harder to reach.` : 'Hosts of TV shows are made up here, the most famous first. Set it for one host and they get it to themselves.'}
+      </p>
     </div>
   );
 }
@@ -481,6 +500,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
 
       {room.type && WORKPLACE_WORDS[room.type] && (room.type !== 'canteen' || room.furniture.some((f) => f.type === 'stove')) && <Workplaces game={game} room={room} onShow={onSelectFurniture} />}
       {room.type === 'giftShop' && <ShopShelves game={game} room={room} onShow={onSelectFurniture} />}
+      {room.type === 'dressingRoom' && <DressingFor game={game} room={room} />}
       {room.type === 'ceoOffice' && (
         <p className="muted small">
           {room.furniture.some((f) => f.type === 'ceoDesk') ? `This is your own office, ${game.playerName}: you work at the desk here.` : 'This is your own office. With a CEO’s desk in it, you work here instead of standing in the hall.'}

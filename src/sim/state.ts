@@ -61,6 +61,8 @@ export interface RentedRoom extends RoomShape {
   name: string;
   /** Comes with the building: it is not rented and can't be given up. */
   fixed?: true;
+  /** A dressing room set for one host (0.25.0, #672): it makes up only them, and fans find them harder to reach. Missing: for everyone. */
+  hostId?: Id;
   type: RoomType | null;
   furniture: Furniture[];
   /** 0–100; drops with use and is restored by cleaners. */
