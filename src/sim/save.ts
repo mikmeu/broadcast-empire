@@ -34,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 136;
+export const SAVE_VERSION = 137;
 
 export interface SaveFile {
   version: number;
@@ -1511,6 +1511,12 @@ const MIGRATIONS: Record<number, Migration> = {
     const s = structuredClone(old) as any;
     s.deliveryVan ??= null;
     for (const e of s.employees ?? []) if (e.role === 'clerk') e.clerkTask ??= null;
+    return s;
+  },
+  // The yearly office party (0.25.0, #615): none held yet.
+  136: (old) => {
+    const s = structuredClone(old) as any;
+    s.officeParty ??= null;
     return s;
   },
 };

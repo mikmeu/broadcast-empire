@@ -6,7 +6,7 @@ import { toCalendarDate, toDay, daysInMonth } from '../sim/calendar';
 import { DAY, studioHours, busWalkFor, eventSeat, eventServer, receptionistName, tripsOf } from './day';
 import { DAY_BEATS, audienceBlocks, serviceOf, beatOfHour, hourOfBeat, peopleAt, showsInStudio, slotAt, whereabouts } from './layout';
 import { BRAINSTORM } from '../config/balance';
-import { buildRoom, callBrainstorm, callChannelMeeting, callMeeting, hire, setRoomType, type ActionResult } from '../sim/actions';
+import { buildRoom, callBrainstorm, callChannelMeeting, callMeeting, hire, setRoomType, throwParty, type ActionResult } from '../sim/actions';
 import { TEAMS, channelMembers, departmentMembers } from '../sim/teams';
 import { channelMeetingBlocker, channelMeetingLeader, meetingLeader, meetingRoomsToday } from '../sim/morale';
 import { SEATS_PER_MEETING_TABLE } from '../config/office';
@@ -742,5 +742,31 @@ describe('a visit to the psychologist (#613)', () => {
     const { s, room, bored } = withVisit();
     bored.visitedOn = undefined;
     expect(at(s, bored.id, 10.5)?.roomId).not.toBe(room.roomId);
+  });
+});
+
+describe('the office party in the canteen (#615)', () => {
+  function party() {
+    let s = rent(station(), 'G', 'canteen');
+    s = place(s, 'G', 'fridge', 'counter', 'counter', 'coffeeMachine', 'canteenTable', 'canteenTable', 'canteenTable');
+    return ok(throwParty(s, 'G'));
+  }
+  const partying = (s: GameState, hour: number) => [...peopleAt(s, beatOfHour(hour)).values()].filter((p) => p.status === 'meeting' && p.meeting === 'the office party');
+
+  it('has the staff at work stand in the room from 16:00 to 18:00, and nobody before or after', () => {
+    const s = party();
+    const guests = partying(s, 16.5);
+    expect(guests.length).toBeGreaterThan(0);
+    for (const p of guests) {
+      expect(p.roomId).toBe('G');
+      expect(whereabouts(s, p)).toMatch(/^In the office party, in /);
+    }
+    expect(partying(s, 12)).toHaveLength(0);
+    expect(partying(s, 18.5)).toHaveLength(0);
+  });
+
+  it('has nobody there on another day', () => {
+    const s = party();
+    expect(partying({ ...s, day: s.day + 1 }, 16.5)).toHaveLength(0);
   });
 });
