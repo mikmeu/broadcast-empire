@@ -489,7 +489,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Which e-mails',
         body: [
-          '“Which e-mails” in the Inbox lists twelve groups of e-mail, each with a tick: sales offers, sales reports, HR employee updates (illness, leave, retirement and death), breaking news, milestones, audience reports, minutes, the monthly report, research, upkeep, events in the country and rivals. Untick a group and it is no longer sent: no e-mail, no toast. The choice belongs to your company and is saved with it.',
+          '“Which e-mails” in the Inbox lists thirteen groups of e-mail, each with a tick: sales offers, sales reports, HR employee updates (illness, leave, retirement and death), breaking news, milestones, audience reports, minutes, the monthly report, the channel managers’ advice, research, upkeep, events in the country and rivals. Untick a group and it is no longer sent: no e-mail, no toast. The choice belongs to your company and is saved with it.',
           'Trouble, a red e-mail, always comes through. E-mails already in the inbox stay, and switching a group on again does not bring back what was not sent. The game itself plays the same either way, but you hear less: without audience reports, nobody warns you when a show loses listeners; without the monthly report, nobody tells you who reached a new level; without milestones you lose Uncle Tabby’s thanks, though the pop-up stays; without sales offers the dot on Sales still shows when offers wait.',
         ],
       },
@@ -1237,6 +1237,7 @@ export const GAME_ARTICLES = {
         heading: 'Channel managers',
         body: [
           'Every channel needs a channel manager, or it does not broadcast. One manager runs one channel. A skilled channel manager makes the channel’s [[reputation]] grow faster, and fills empty slots on the [[schedule]] with reruns.',
+          'On the 1st of each month every channel manager writes to you about their own channel, as a low-priority e-mail with no toast. It names the shows that have gone stale, the hosts who are not on a genre they are best at, the shows short of producers and a jingle pack that can be made. It ends with last month’s average listeners or viewers against the month before, and what is left of the contracts of the channel’s hosts. A channel without a manager sends nothing. Every manager sees everything, whatever their skill. You can switch these e-mails off under “Which e-mails” in the [[inbox]].',
         ],
       },
       {

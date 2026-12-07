@@ -30,6 +30,7 @@ export type MailGroup =
   | 'audience'
   | 'minutes'
   | 'monthlyReport'
+  | 'channelAdvice'
   | 'research'
   | 'upkeep'
   | 'events'
@@ -45,6 +46,7 @@ export const MAIL_GROUPS: { id: MailGroup; label: string; description: string }[
   { id: 'audience', label: 'Audience reports', description: 'The weekly ratings, shows losing listeners, and who leads the market.' },
   { id: 'minutes', label: 'Minutes', description: 'The minutes of team meetings. Each team keeps its own setting for when this is on again.' },
   { id: 'monthlyReport', label: 'Monthly report', description: 'The report on the 1st. It is also where you read who reached a new level.' },
+  { id: 'channelAdvice', label: 'Channel managers’ advice', description: 'On the 1st, each channel manager writes on how to get more audience: stale shows, hosts in the wrong place, jingles, and the month’s ratings and contracts.' },
   { id: 'research', label: 'Research', description: 'Research points ready, and research that is done.' },
   { id: 'upkeep', label: 'Upkeep', description: 'Dirty rooms and things that fail. A breakdown always comes through.' },
   { id: 'events', label: 'Events in the country', description: 'Elections, sports events and recessions.' },
