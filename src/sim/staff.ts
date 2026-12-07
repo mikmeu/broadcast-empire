@@ -246,9 +246,9 @@ function managedSkill(state: GameState, employee: Employee, desked: Desks): numb
  * Sum of effective skill / 100 over a department's staff with a desk (research:
  * points per day), less what a dirty office and low morale cost them.
  */
-export function departmentPower(state: GameState, role: 'sales' | 'marketing' | 'researcher', desked: Desks): number {
+export function departmentPower(state: GameState, role: 'sales' | 'marketing' | 'researcher', desked: Desks, counts: (e: Employee) => boolean = () => true): number {
   return state.employees
-    .filter((e) => e.role === role && desked.has(e.id))
+    .filter((e) => e.role === role && desked.has(e.id) && counts(e))
     .reduce((sum, e) => sum + (effectiveSkill(state, e, desked) / 100) * workFactor(state, e, desked), 0);
 }
 

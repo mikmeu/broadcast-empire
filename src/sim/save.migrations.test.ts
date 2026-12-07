@@ -1404,6 +1404,18 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.state.salesLog).toEqual({ entries: [], units: {} });
   });
 
+  it('an older game loads with its researchers on points and no market research done (#666)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const researcher = { ...structuredClone(state.employees[0]!), id: 'r1', role: 'researcher' as const };
+    state.employees.push(researcher);
+    delete (state as { marketResearch?: unknown }).marketResearch;
+    delete (researcher as { researchTask?: unknown }).researchTask;
+    const loaded = fromSaveFile({ version: 139, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.marketResearch).toBe(0);
+    expect(loaded.state.employees.find((e) => e.id === 'r1')!.researchTask).toBeNull();
+  });
+
   it('say nothing to a game whose studios are all within reach', () => {
     const loaded = fromSaveFile({ version: 130, savedAt: 1, state: structuredClone(old(6)) as never });
     expect(loaded.state.grace.switchBoards).toBeUndefined();

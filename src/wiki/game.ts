@@ -37,6 +37,7 @@ import {
   FAME_HALF_LISTENERS,
   FLOOR_LEVEL,
   AUTOMATION,
+  MARKET_RESEARCH,
   SALES_ADVICE,
   COMPANY_XP,
   FRESHNESS_DECAY,
@@ -1885,6 +1886,12 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'Market research',
+        body: [
+          `Researchers set to market research (on the Staff screen, with a head of R&D at work) add a Market research panel to the Ratings window. It covers the week just ended, for every channel and slot, rivals’ too, and goes as far as the week’s research reaches: quality and audiences first, then genres, then why your own slots draw what they draw, then a forecast for next week. The levels need ${MARKET_RESEARCH.levels.join(', ')} points of market research in a week. Without any, the window shows only the listeners and shares above. See [[research]].`,
+        ],
+      },
+      {
         heading: 'Share',
         body: [
           'The audience is not divided in proportion to appeal but to appeal **squared**. A show twice as appealing as another gets four times the audience. Being a little better than the competition is worth a lot; being a little worse costs a lot.',
@@ -2949,6 +2956,7 @@ export const GAME_ARTICLES = {
           lockLine('research'),
           'The game runs from 1970 to 2030 and beyond, and technology changes with it. Each technology has a year. In that year your [[rivals]] get it for nothing. You have to **research** it, with research points.',
           'Research points come from R&D staff: each day, every researcher with a desk earns their skill divided by 100. A department [[managers|manager]] and good [[morale]] raise that.',
+          `Each researcher has a task on the Staff screen: **research points** (the default) or **market research**. Market research needs a head of R&D who is at work and has a skill above ${AUTOMATION.skillAbove}; without one, everybody makes points. It makes no points. The more of it your researchers do in a week, the more the Ratings window tells you about the week: level 1 the quality and audiences of every channel, rivals’ too, level 2 their genres, level 3 why your own slots draw what they draw, level 4 a forecast for next week. It takes ${MARKET_RESEARCH.levels.join(', ')} of a researcher’s days’ work a week to reach each level (a researcher of skill 50 does 3.5 a week). See [[ratings]].`,
           `A technology can be researched up to ${RESEARCH.maxYearsEarly} years before its year, for ${percent(RESEARCH.earlyCostPerYear)} more per year early. From its year on it costs the listed amount.`,
           `The Research window is a grid: a row for each decade, and a column each for genres, upgrades and jobs (new work, rooms or services). To research a technology of a decade that has not begun, open that decade first: ${DECADES.slice(1).map((d) => `the ${d}s cost ${count(decadeCost(d))} points`).join(', ')}. Decades open in order, from ${RESEARCH.maxYearsEarly} years before they start. Once the calendar is in a decade it is open, and nothing is paid. Your rivals pay none of this; the row of the current decade is marked as theirs.`,
         ],

@@ -266,6 +266,8 @@ export interface Employee extends Person {
   salesJob?: SalesJob;
   /** What a post room clerk works on (0.25.0, #611). Missing or null means everything. */
   clerkTask?: ClerkTask | null;
+  /** What a researcher works on (0.25.0, #666): research points, or market research for the Ratings window. Missing or null means points. Market research needs a head of R&D at work. */
+  researchTask?: ResearchTask | null;
   /** The sponsors a salesperson on brands works on, by name; the last ones pause when their grade falls under what it takes (see BRANDS). */
   brands?: string[];
   /** An audio engineer's task (0.25.0, #580); missing or null means promos and moods for their station. See sim/engineers.ts. */
@@ -982,6 +984,9 @@ export interface NewsVan {
 /** What a post room clerk works on (0.25.0, #611): drive the delivery van, the staff's letters, or the packages. Missing or null is everything, as clerks always worked. */
 export type ClerkTask = 'driver' | 'letters' | 'packages';
 
+/** What a researcher works on (0.25.0, #666). */
+export type ResearchTask = 'points' | 'market';
+
 /** The company's own delivery van (0.25.0, #611): at most one; a clerk on the driver task drives it at the hours of `runs`. See sim/deliveryVan.ts. */
 export interface DeliveryVan {
   boughtOn: number;
@@ -1247,17 +1252,35 @@ export interface DayResult {
   deliveries?: DeliveriesDay;
 }
 
+/**
+ * What market research found out about one slot of a week (0.25.0, #666). Each level of research adds to the last:
+ * 1 the quality and the audiences, 2 the genre, 3 why your own slot draws what it draws, 4 what the next week should bring.
+ */
+export interface SlotDetail {
+  /** Average quality of what aired. */
+  quality: number;
+  /** Average listeners per audience. */
+  audiences: Partial<Record<AudienceId, number>>;
+  genre?: GenreId;
+  /** The parts of the appeal, and the strongest rival, at the start of the next week; your own channels only. */
+  why?: { fit: number; freshness: number; reputation: number; promotion: number; rival: { channel: string; program: string } | null };
+  /** Listeners to expect next week. */
+  forecast?: number;
+}
+
 export interface WeeklyReport {
   /** First day covered by the report. */
   fromDay: number;
   days: number;
+  /** The level of market research behind the report, 1 to 4; missing when none was done (0.25.0, #666). */
+  research?: number;
   channels: {
     channelId: Id;
     name: string;
     ownerId: Id;
     isPlayer: boolean;
     medium: Medium;
-    slots: { programName: string; listeners: number; share: number }[];
+    slots: { programName: string; listeners: number; share: number; /** What market research found out about the slot (0.25.0, #666). */ detail?: SlotDetail }[];
     /** Average listeners per slot, by region and by audience. */
     regionListeners: Partial<Record<RegionId, number>>;
     audienceListeners: Partial<Record<AudienceId, number>>;
@@ -1588,6 +1611,8 @@ export interface GameState {
   staffLog: StaffLogEntry[];
   /** This month's sales news and each item's units sold, kept for the head of Sales's report on the 1st (0.25.0, #603). See sim/salesReport.ts. */
   salesLog: SalesLog;
+  /** The market research the researchers have done since the last weekly report (0.25.0, #666): it sets how much the next report tells. See sim/marketResearch.ts. */
+  marketResearch: number;
   /**
    * The numbers and parts of every mod piece the game uses (0.21.0, #275), by the piece's id without `mod:`: bought pieces
    * keep working, and can be sold, when the mod is gone. A piece with a model of its own is a box without it (the model is not kept).
