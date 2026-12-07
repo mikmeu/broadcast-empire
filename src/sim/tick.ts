@@ -42,7 +42,8 @@ import { buildingOf, employeesWithDesk, type Desks } from './office';
 import { endBrainstorms, runMeetings, runUnrest } from './morale';
 import { conductEvents, runVisits } from './conduct';
 import { runBoreOut } from './boredom';
-import { lifeEvents, sendStaffReport, warnUncovered } from './life';
+import { sendChannelAdvice } from './channelAdvice';
+import { lifeEvents,sendStaffReport, warnUncovered } from './life';
 import { runHostContracts } from './hostContracts';
 import { resolvePoachOffers, resolvePoolOffers, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import { findReplacements, recruitedCandidates } from './recruiting';
@@ -165,6 +166,7 @@ export function tick(state: GameState): GameState {
   if (isFirstOfMonth(draft.day)) {
     settleMonth(draft, dueBeforeBills);
     sendStaffReport(draft);
+    sendChannelAdvice(draft, desked);
     const { year, month } = toCalendarDate(draft.day);
     // Whoever a recruiter found in the place of a leaving host stays in the pool (0.17.0).
     const found = draft.candidates.filter((c) => c.foundFor);

@@ -1476,6 +1476,9 @@ export const BASELINE_APPEAL = 0.3;
 export const FRESHNESS_DECAY = 0.0014;
 export const FRESHNESS_MIN = 0.4;
 
+/** The monthly advice of a channel manager (0.25.0, #598): a show is called stale below `staleBelow` freshness, and a list names at most `maxListed` shows or people. */
+export const CHANNEL_ADVICE = { staleBelow: 0.75, maxListed: 5 };
+
 /** What a channel manager airs in an empty slot. */
 export const RERUN = { quality: 0.2, fit: 0.5 };
 
