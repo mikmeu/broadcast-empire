@@ -130,13 +130,16 @@ describe('the managers who take work over (#511)', () => {
     };
     const ordered = (s: GameState) => s.merch.deliveries.ordered.reduce((n, l) => n + l.units, 0);
 
-    it('buys the boxes when an item is under its level, through the same van as the button, and writes one mail', () => {
+    it('buys the boxes when an item is under its level, through the same van as the button, and logs it for the monthly report (#603)', () => {
       const s = lowStock();
       const money = s.money;
       runAutomation(s);
       expect(ordered(s)).toBe(2 * MERCH.box);
       expect(s.money).toBeLessThan(money);
-      expect(mails(s).filter((t) => /head, head of Sales: Bought 2 boxes of “Big: toy”/.test(t))).toHaveLength(1);
+      expect(mails(s).filter((t) => /head of Sales: Bought/.test(t))).toHaveLength(0);
+      expect(s.salesLog.entries).toHaveLength(1);
+      expect(s.salesLog.entries[0]).toMatchObject({ kind: 'bought', amount: money - s.money });
+      expect(s.salesLog.entries[0]!.text).toMatch(/2 boxes of “Big: toy”/);
     });
 
     it('counts what is on its way, so that it does not order again every day until the van has come', () => {
@@ -197,12 +200,13 @@ describe('the managers who take work over (#511)', () => {
       return s;
     };
 
-    it('signs an offer the best show can take, which had at least the minimum yesterday, and says so', () => {
+    it('signs an offer the best show can take, which had at least the minimum yesterday, and logs it for the monthly report (#603)', () => {
       const s = withOffers(offer('a'));
       runAutomation(s);
       expect(s.offers).toEqual([]);
       expect(s.contracts.map((c) => [c.sponsor, c.showId])).toEqual([['Brand a', 'big']]);
-      expect(mails(s).filter((t) => /Signed Brand a with “big”/.test(t))).toHaveLength(1);
+      expect(mails(s).filter((t) => /Signed/.test(t))).toHaveLength(0);
+      expect(s.salesLog.entries.filter((e) => e.kind === 'signed' && /Brand a with “big”/.test(e.text))).toHaveLength(1);
     });
 
     it('leaves an offer the shows fell short of, and does nothing with the switch off', () => {
@@ -220,7 +224,7 @@ describe('the managers who take work over (#511)', () => {
       const s = withOffers(offer('low', { cpmMultiplier: 1.1 }), offer('high', { cpmMultiplier: 1.4, exclusive: true, strings: 'jingle' }));
       runAutomation(s);
       expect(s.contracts.map((c) => [c.sponsor, c.showId])).toEqual([['Brand high', 'big'], ['Brand low', 'small']]);
-      expect(mails(s).find((t) => /Signed/.test(t))).toMatch(/Brand high with “big” \(exclusive, strings: jingle\)/);
+      expect(s.salesLog.entries.find((e) => e.kind === 'signed')!.text).toMatch(/Brand high with “big” \(exclusive, strings: jingle\)/);
     });
 
     it('waits without a head, and keeps the switch on', () => {

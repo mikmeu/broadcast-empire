@@ -29,7 +29,7 @@ export function engineerTask(state: GameState, engineer: Employee): EngineerTask
 export const stationOf = (state: GameState, engineerId: Id): Channel | undefined => state.channels.find((c) => c.engineerId === engineerId);
 
 /** Daily: tasks run down and end; an engineer with no task, or on promos, builds their station's promos; a station without a working engineer loses them. */
-export function runEngineers(draft: GameState, desked: Desks): void {
+export function runEngineers(draft: GameState, desked: Desks, digest = false): void {
   for (const channel of draft.channels) {
     if (channel.medium !== 'radio') continue;
     const engineer = draft.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer');
@@ -38,7 +38,7 @@ export function runEngineers(draft: GameState, desked: Desks): void {
       continue;
     }
     const task = engineer.task;
-    if (task) workOnTask(draft, engineer, task);
+    if (task) workOnTask(draft, engineer, task, digest);
     // A task of another kind has the engineer's days; promos and moods are the work of one without.
     if (task && task.kind !== 'promos') continue;
     const current = channel.promos ?? 0;
@@ -48,12 +48,12 @@ export function runEngineers(draft: GameState, desked: Desks): void {
   // An engineer on no station can still make a jingle for a TV show (0.25.0, #583); the ones on a station were counted above.
   for (const engineer of draft.employees) {
     if (engineer.role !== 'engineer' || engineer.task?.kind !== 'tvJingle' || !desked.has(engineer.id) || stationOf(draft, engineer.id)) continue;
-    workOnTask(draft, engineer, engineer.task);
+    workOnTask(draft, engineer, engineer.task, digest);
   }
 }
 
 /** A day of a task: it runs down and, at its end, gives what it was for. */
-function workOnTask(draft: GameState, engineer: Employee, task: EngineerTask): void {
+function workOnTask(draft: GameState, engineer: Employee, task: EngineerTask, digest: boolean): void {
   task.daysLeft -= 1;
   if (task.daysLeft > 0) return;
   engineer.task = null;
@@ -75,7 +75,7 @@ function workOnTask(draft: GameState, engineer: Employee, task: EngineerTask): v
   }
   // A commercial for a sponsor (0.25.0, #584): its relationship gains the points a salesperson would earn, and it won't ask again for a while.
   if (task.kind === 'commercial' && task.sponsor) {
-    addRelationPoints(draft, task.sponsor, COMMERCIALS.points);
+    addRelationPoints(draft, task.sponsor, COMMERCIALS.points, digest);
     (draft.relations[task.sponsor] ??= { level: 1, points: 0 }).commercialOn = draft.day;
     addMessage(draft, 'good', `${engineer.name} finished a commercial for ${task.sponsor}: it thinks better of you.`);
   }

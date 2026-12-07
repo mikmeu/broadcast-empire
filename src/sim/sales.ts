@@ -13,7 +13,7 @@ import type { Desks } from './office';
 import { brandLimit, dealsPower, effectiveSkill, onBrands, onDeals, salesGrade } from './staff';
 import { extraOffers } from './tech';
 import { workFactor } from './upkeep';
-import { addMessage, newId, type Channel, type DayResult, type Employee, type GameState, type Id, type Makegood, type Show, type SponsorContract, type SponsorOffer } from './state';
+import { addMessage, logSale, newId,type Channel, type DayResult, type Employee, type GameState, type Id, type Makegood, type Show, type SponsorContract, type SponsorOffer } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 const DEFAULT_REFERENCE_LISTENERS = 50_000;
@@ -147,7 +147,7 @@ function seatBrands(draft: GameState, desked: Desks): void {
  * shared among the brands they work today; a brand with nobody earns nothing. A sponsor that reaches a new level pays its
  * better rate from then on, on the contracts that run as well.
  */
-export function workOnRelations(draft: GameState, desked: Desks): void {
+export function workOnRelations(draft: GameState, desked: Desks, digest = false): void {
   seatBrands(draft, desked);
   for (const e of draft.employees.filter(onBrands)) {
     if (!desked.has(e.id)) continue;
@@ -155,12 +155,15 @@ export function workOnRelations(draft: GameState, desked: Desks): void {
     const working = activeBrands(e, grade);
     if (working.length === 0) continue;
     const share = ((effectiveSkill(draft, e, desked) / 100) * workFactor(draft, e, desked)) / working.length;
-    for (const sponsor of working) addRelationPoints(draft, sponsor, share);
+    for (const sponsor of working) addRelationPoints(draft, sponsor, share, digest);
   }
 }
 
-/** Gives a sponsor's relationship points (a salesperson's work, or an engineer's commercial, 0.25.0, #584), with the level-ups they bring. */
-export function addRelationPoints(draft: GameState, sponsor: string, share: number): void {
+/**
+ * Gives a sponsor's relationship points (a salesperson's work, or an engineer's commercial, 0.25.0, #584), with the level-ups they bring.
+ * With `digest` (a head of Sales at work, #603) a level-up goes into the month's sales log, not an e-mail.
+ */
+export function addRelationPoints(draft: GameState, sponsor: string, share: number, digest = false): void {
   const relation = (draft.relations[sponsor] ??= { level: 1, points: 0 });
   if (relation.level >= RELATIONS.levels) return;
   relation.points += share;
@@ -172,7 +175,9 @@ export function addRelationPoints(draft: GameState, sponsor: string, share: numb
     for (const contract of draft.contracts) {
       if (contract.sponsor === sponsor && contract.length !== 'long') contract.cpmMultiplier = Math.max(contract.cpmMultiplier, rateWithTerms(relation.level, contract));
     }
-    addMessage(draft, 'good', `Sales is on better terms with ${sponsor}: level ${relation.level}. It now pays ${Math.round((rate - 1) * 100)}% over the normal ad rate.`, 'routine', 'sales', undefined, 'salesReports');
+    const text = `Sales is on better terms with ${sponsor}: level ${relation.level}. It now pays ${Math.round((rate - 1) * 100)}% over the normal ad rate.`;
+    if (digest) logSale(draft, 'level', text);
+    else addMessage(draft, 'good', text, 'routine', 'sales', undefined, 'salesReports');
   }
   if (relation.level >= RELATIONS.levels) relation.points = 0;
 }
@@ -273,13 +278,14 @@ function chargePenalty(draft: GameState, sponsor: string, penalty: number): void
  * Ends a contract. One that ran out under its minimum gives the player a make-good to settle (0.21.0, #361); one ended early
  * (`reason`: cancelled, or its show was) pays the penalty at once.
  */
-export function settleContract(draft: GameState, contract: SponsorContract, reason?: string): void {
+export function settleContract(draft: GameState, contract: SponsorContract, reason?: string, digest = false): void {
   draft.contracts = draft.contracts.filter((c) => c !== contract);
   const show = draft.shows.find((s) => s.id === contract.showId);
   const average = contract.daysRun > 0 ? contract.listenerSum / contract.daysRun : 0;
   const what = `${contract.sponsor} contract${show ? ` for “${show.name}”` : ''}`;
   if (!reason && average >= contract.minListeners) {
-    addMessage(draft, 'good', `The ${what} ended successfully.`, 'routine', undefined, 'sales', 'salesReports');
+    if (digest) logSale(draft, 'contractEnded', `The ${what} ended successfully.`);
+    else addMessage(draft, 'good', `The ${what} ended successfully.`, 'routine', undefined, 'sales', 'salesReports');
     return;
   }
   if (reason) {
@@ -329,7 +335,7 @@ export function endMakegoodsOf(draft: GameState, showId: Id): void {
 }
 
 /** Daily: the refund comes when nothing was chosen in time, and the free airtime counts down on the days its show airs. */
-function runMakegoods(draft: GameState, listeners: Map<Id, number>, interrupted: Set<Id>): void {
+function runMakegoods(draft: GameState, listeners: Map<Id, number>, interrupted: Set<Id>, digest: boolean): void {
   for (const makegood of [...draft.makegoods]) {
     if (makegood.daysLeft === undefined) {
       if (draft.day + 1 >= makegood.decideBy) refundMakegood(draft, makegood, true);
@@ -341,7 +347,9 @@ function runMakegoods(draft: GameState, listeners: Map<Id, number>, interrupted:
     if (makegood.daysLeft > 0) continue;
     draft.makegoods = draft.makegoods.filter((m) => m !== makegood);
     const show = draft.shows.find((s) => s.id === makegood.showId);
-    addMessage(draft, 'info', `The free airtime for ${makegood.sponsor}${show ? ` on “${show.name}”` : ''} is given. Its ads are back.`, undefined, 'sales', 'sales', 'salesReports');
+    const text = `The free airtime for ${makegood.sponsor}${show ? ` on “${show.name}”` : ''} is given. Its ads are back.`;
+    if (digest) logSale(draft, 'airtimeGiven', text);
+    else addMessage(draft, 'info', text, undefined, 'sales', 'sales', 'salesReports');
   }
 }
 
@@ -375,14 +383,14 @@ export function renegotiate(draft: GameState, contract: SponsorContract): void {
 }
 
 /** Daily: track each contract's listeners and settle the ones that end today. */
-export function trackContracts(draft: GameState, result: DayResult): void {
+export function trackContracts(draft: GameState, result: DayResult, digest = false): void {
   const listeners = showListeners(result);
   // A show interrupted by a bulletin (0.20.0, #21) counts as a day off the air: its sponsor hears no listeners.
   const interrupted = interruptedShows(draft, result);
-  runMakegoods(draft, listeners, interrupted);
+  runMakegoods(draft, listeners, interrupted, digest);
   for (const contract of [...draft.contracts]) {
     contract.listenerSum += interrupted.has(contract.showId) ? 0 : listeners.get(contract.showId) ?? 0;
     contract.daysRun += 1;
-    if (draft.day + 1 >= contract.endDay) settleContract(draft, contract);
+    if (draft.day + 1 >= contract.endDay) settleContract(draft, contract, undefined, digest);
   }
 }

@@ -16,7 +16,7 @@ import { addParcel, deliveriesStuck, onTheWay, pileLeft } from './deliveries';
 import { onOrders, onTill, salesGrade } from './staff';
 import { ownsTech } from './tech';
 import { isUnlocked } from './unlocks';
-import { addMessage, type Channel, type DayResult, type Employee, type Furniture, type GameState, type Id, type MerchItem, type RentedRoom, type Show } from './state';
+import { addMessage, logSale, type Channel, type DayResult, type Employee, type Furniture, type GameState, type Id, type MerchItem, type RentedRoom, type Show } from './state';
 
 // --- The era, the prices and what a subject can sell ---
 
@@ -430,7 +430,7 @@ function takeFromStock(item: MerchItem, units: number): void {
  * packing orders handle, less the refunds. No shop, no sales, and nothing here draws from the random stream.
  * A game in its days of grace after the 0.21.0 update keeps the old daily share until then.
  */
-export function sellMerchandise(draft: GameState, result: DayResult, desked: Desks): void {
+export function sellMerchandise(draft: GameState, result: DayResult, desked: Desks, digest = false): void {
   if ((draft.merchGraceUntil ?? -1) > draft.day) {
     sellOldShare(draft, result, desked);
     return;
@@ -484,6 +484,8 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
     if (today > 0 || (item.sold ?? []).some((n) => n > 0)) item.sold = [...(item.sold ?? []), today].slice(-7);
   }
   if (Object.keys(units).length === 0) return;
+  // The month's units per item, for the best sellers in the head of Sales's report (0.25.0, #603): counted whoever is at the desk.
+  for (const [id, n] of Object.entries(units)) draft.salesLog.units[id] = (draft.salesLog.units[id] ?? 0) + n;
   if (total > 0) {
     draft.money += total;
     draft.ledger.revenue += total;
@@ -495,7 +497,9 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
     const show = draft.shows.find((s) => s.id === id);
     if (show && !show.sells) {
       show.sells = true;
-      addMessage(draft, 'good', `Merchandise from “${show.name}” is selling in the gift shop.`, 'routine', undefined, undefined, 'salesReports');
+      const text = `Merchandise from “${show.name}” is selling in the gift shop.`;
+      if (digest) logSale(draft, 'merchSelling', text);
+      else addMessage(draft, 'good', text, 'routine', undefined, undefined, 'salesReports');
     }
   }
 }

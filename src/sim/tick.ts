@@ -43,6 +43,7 @@ import { endBrainstorms, runMeetings, runUnrest } from './morale';
 import { conductEvents, runVisits } from './conduct';
 import { runBoreOut } from './boredom';
 import { sendChannelAdvice } from './channelAdvice';
+import { sendSalesReport } from './salesReport';
 import { lifeEvents,sendStaffReport, warnUncovered } from './life';
 import { runHostContracts } from './hostContracts';
 import { resolvePoachOffers, resolvePoolOffers, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
@@ -78,6 +79,8 @@ export function tick(state: GameState): GameState {
   const inReach = new Set(researchable(state).map((tech) => tech.id));
   const decadeWasReady = decadeReady(state);
   const desked = employeesWithDesk(draft);
+  // With a head of Sales at work, the day's everyday sales news goes into his report on the 1st (0.25.0, #603). Decided once, before the day's sales.
+  const salesDigest = automatingManager(draft, 'sales', desked) !== undefined;
   endBrainstorms(draft);
   runMeetings(draft, desked);
   runRecording(draft, desked);
@@ -96,20 +99,20 @@ export function tick(state: GameState): GameState {
   // Deliveries (0.24.0, #523): the morning van and the sorting come before the shop sells; the afternoon van after it.
   morningVan(draft, result, desked);
   sortGoods(draft, result, desked);
-  sellMerchandise(draft, result, desked);
+  sellMerchandise(draft, result, desked, salesDigest);
   afternoonVan(draft, result, desked);
-  trackContracts(draft, result);
+  trackContracts(draft, result, salesDigest);
   settleBreakIns(draft, result);
-  workOnRelations(draft, desked);
+  workOnRelations(draft, desked, salesDigest);
   const aired = showListeners(result);
   for (const sale of result.sold ?? []) aired.set(sale.showId, Math.max(aired.get(sale.showId) ?? 0, sale.listeners));
   const hostsOnAir = new Set(draft.shows.filter((s) => (aired.get(s.id) ?? 0) > 0 && s.hostId).map((s) => presenterOf(draft, s)?.id ?? s.hostId!));
-  runDeals(draft, result, rng);
+  runDeals(draft, result, rng, salesDigest);
   gainExperience(draft, rng, desked, hostsOnAir);
   finishTraining(draft, rng);
   // An event in its last weeks gets its team and stand-ins before a social media account takes a free marketer (#568); `draft.day + 1` is the day that begins.
   staffEvents(draft, desked, draft.day + 1);
-  runEngineers(draft, desked);
+  runEngineers(draft, desked, salesDigest);
   takeCommercials(draft, desked);
   runCampaigns(draft, desked);
   draft.researchPoints += departmentPower(draft, 'researcher', desked);
@@ -166,6 +169,7 @@ export function tick(state: GameState): GameState {
   if (isFirstOfMonth(draft.day)) {
     settleMonth(draft, dueBeforeBills);
     sendStaffReport(draft);
+    sendSalesReport(draft, employeesWithDesk(draft));
     sendChannelAdvice(draft, desked);
     const { year, month } = toCalendarDate(draft.day);
     // Whoever a recruiter found in the place of a leaving host stays in the pool (0.17.0).
