@@ -19,7 +19,7 @@ export const LEDGER_LINES = [
   'revenue', 'sponsorRevenue', 'fees', 'subscriptions', 'merchandise', 'merchStock', 'votes', 'showSales', 'studioLets',
   'salaries', 'rent', 'licenseFees', 'purchases', 'severance', 'revamps', 'marketing', 'content', 'titles', 'production',
   'royalties', 'sponsorPenalties', 'loanPayments', 'loanProceeds', 'events', 'renewals', 'training', 'legal', 'fines',
-  'streaming', 'newsVans', 'helicopter', 'dividends', 'gifts', 'contractFines',
+  'streaming', 'newsVans', 'helicopter', 'dividends', 'gifts', 'contractFines', 'insurance',
 ] as const satisfies readonly (keyof Ledger)[];
 
 export interface MarketShare {

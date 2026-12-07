@@ -3,7 +3,7 @@
 // Support staff are assigned automatically: every day each of them goes to the
 // room or item in the worst state.
 
-import { BARE, CLEANLINESS, COMFORT, COOKS, GRADES, ISSUES, MORALE, POST, SECURITY, SPONSOR_TERMS, SUPPORT, TOGETHER, WEAR } from '../config/balance';
+import { BARE, CLEANLINESS, COMFORT, COOKS, GRADES, ISSUES, MORALE, POST, ROBBERY, SECURITY, SPONSOR_TERMS, SUPPORT, TOGETHER, WEAR } from '../config/balance';
 import { furnitureSpec, furnitureTypes, STAFF_PER_TABLE, isStudioType, type FurnitureType } from '../config/office';
 import { apartPeople } from './seating';
 import { boredom } from './boredom';
@@ -16,7 +16,7 @@ import { Rng } from './rng';
 import { ownsTech } from './tech';
 import { addMessage, type Employee, type Furniture, type GameState, type Id, type RentedRoom, type Role } from './state';
 import { meetingFactor, meetingLift, notWorking } from './teams';
-import { crewPosts, crewing, wiredCameras } from './control';
+import { crewPosts, crewing, pruneWires, wiredCameras } from './control';
 
 // --- Factors in the quality and output formulas ---
 
@@ -114,12 +114,19 @@ export function guardCapacity(state: GameState, desked: Desks): number {
  */
 export function camerasCover(state: GameState, desked: Desks): number {
   if (inGrace(state, 'securityCameras')) return Infinity;
+  return watchedCameras(state, desked).reduce((sum, f) => sum + (f.type === 'domeCamera' ? SECURITY.domeHosts : 1), 0);
+}
+
+/**
+ * The cameras the guards actually watch (0.25.0, #609): the wired ones, the domes first and then the wall cameras, as
+ * many as the guards' `camerasEach` and the walls of monitors allow. `camerasCover` counts the hosts they keep safe;
+ * a studio with one of them in it has its thieves caught.
+ */
+export function watchedCameras(state: GameState, desked: Desks): Furniture[] {
   const guarded = Math.floor(state.employees.filter((e) => e.role === 'guard' && desked.has(e.id)).reduce((sum, e) => sum + SECURITY.camerasEach * helperRate(state, e, desked), 0));
-  const watched = Math.min(guarded, shownCameras(state));
   const pieces = wiredCameras(state);
-  const domes = Math.min(watched, pieces.filter((f) => f.type === 'domeCamera').length);
-  const walls = Math.min(watched - domes, pieces.filter((f) => f.type === 'securityCamera').length);
-  return domes * SECURITY.domeHosts + walls;
+  const ordered = [...pieces.filter((f) => f.type === 'domeCamera'), ...pieces.filter((f) => f.type === 'securityCamera')];
+  return ordered.slice(0, Math.min(guarded, shownCameras(state)));
 }
 
 /** How many cameras the walls of monitors show (0.25.0, #633): `camerasPerWall` for each, in every security room. */
@@ -159,6 +166,45 @@ export function runFans(draft: GameState, main: Rng, desked: Desks): void {
     host.morale = Math.max(0, host.morale - SECURITY.incidentMorale);
     const why = uncovered ? `No camera was on ${host.name}: ${cameraAdvice(draft)}` : 'A guard at a security desk would have kept the fans out.';
     addMessage(draft, 'warning', `A fan got into the studio and cornered ${host.name}. ${host.name} is shaken. ${why}`, undefined, 'staff');
+  }
+}
+
+// --- Robberies (0.25.0, #609) ---
+
+/** Mixed into the state of the game's chance to start the stream of the thieves in the audience. */
+const ROBBERY_STREAM = 0x5eed_0609;
+
+const euros = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
+
+/**
+ * Daily: in each studio with audience seating that has a show, a visitor with bad habits comes with chance
+ * `ROBBERY.perBlock` for each block of seating. If a camera a guard watches is in the studio, the thief is caught and
+ * nothing is lost. Otherwise the dearest stealable piece is gone, and the insurer pays `ROBBERY.insured` of its price.
+ * The chance comes from a stream of its own, so a game without seating or stealable pieces goes as it did.
+ */
+export function runRobberies(draft: GameState, main: Rng, desked: Desks): void {
+  if (inGrace(draft, 'securityCameras')) return;
+  const studios = draft.rooms.filter((r) => r.furniture.some((f) => f.type === 'audienceSeating') && r.furniture.some((f) => furnitureSpec(f.type).stealable) && draft.shows.some((s) => s.studioId === r.roomId));
+  if (studios.length === 0) return;
+  const side = new Rng((main.state ^ ROBBERY_STREAM) >>> 0);
+  const watched = new Set(watchedCameras(draft, desked).map((f) => f.id));
+  for (const room of studios) {
+    const blocks = room.furniture.filter((f) => f.type === 'audienceSeating').length;
+    if (side.next() >= ROBBERY.perBlock * blocks) continue;
+    const loot = room.furniture.filter((f) => furnitureSpec(f.type).stealable).sort((a, b) => furnitureSpec(b.type).cost - furnitureSpec(a.type).cost)[0];
+    if (!loot) continue;
+    const spec = furnitureSpec(loot.type);
+    const piece = spec.name.toLowerCase();
+    if (room.furniture.some((f) => watched.has(f.id))) {
+      addMessage(draft, 'good', `The guard on the cameras caught a visitor in ${room.name} taking the ${piece}. Nothing was lost.`, undefined, 'staff');
+      continue;
+    }
+    room.furniture = room.furniture.filter((f) => f !== loot);
+    pruneWires(draft);
+    const paid = Math.round(spec.cost * ROBBERY.insured);
+    draft.money += paid;
+    draft.ledger.insurance += paid;
+    addMessage(draft, 'warning', `A visitor in the audience walked off with the ${piece} in ${room.name}. SafeSure Insurance pays ${euros(paid)} of its ${euros(spec.cost)}. A camera a guard watches would have caught them${room.furniture.some((f) => f.type === 'securityCamera' || f.type === 'domeCamera') ? `: ${cameraAdvice(draft)}` : '.'}`, undefined, 'staff');
   }
 }
 

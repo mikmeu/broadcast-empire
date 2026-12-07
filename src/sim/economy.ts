@@ -204,7 +204,8 @@ export function monthlyNet(ledger: Ledger): number {
   return (
     ledger.revenue +
     ledger.gifts +
-    ledger.contractFines -
+    ledger.contractFines +
+    ledger.insurance -
     bills(ledger) -
     ledger.purchases -
     ledger.severance -

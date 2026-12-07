@@ -227,6 +227,8 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   switchboard: (s) => cablePlan(s).far.some((u) => !u.owner.startsWith('servers:')),
   // A channel or a PC with no server, once the time to put one in is over (0.25.0, #634).
   servers: (s) => serversRequired(s) && (licensedChannels(s).some((c) => masterControlProblem(s, c) === SERVER_PROBLEM) || unservedPcs(s).size > 0),
+  // The insurer has paid for a stolen piece (0.25.0, #609).
+  robbery: (s) => s.ledger.insurance > 0 || s.monthlyReports.some((r) => (r.insurance ?? 0) > 0),
   maintenance: (s) => count(s, 'maintenance') === 0 && s.rooms.some((r) => r.issue),
   canteen: (s) => s.employees.length >= 10 && !s.rooms.some((r) => r.type === 'canteen') && s.money >= CUSHION * 2,
   cook: (s) => s.employees.length >= 15 && count(s, 'cook') === 0 && canteenCoverage(s) > 0 && s.money >= CUSHION * 2,

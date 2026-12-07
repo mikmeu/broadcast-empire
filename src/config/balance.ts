@@ -1319,6 +1319,13 @@ export const SERVERS = { pcsPerRack: 15, channelsPerRack: 1, unservedTier: 2 };
 export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15, camerasEach: 4, domeHosts: 2, camerasPerWall: 4 };
 
 /**
+ * Robberies (0.25.0, #609). A studio with audience seating draws visitors, and some have bad habits: each day a show
+ * was shot there, a thief takes the dearest stealable piece with chance `perBlock` for each block of seating, unless a
+ * camera a guard watches is in the studio. The insurer pays `insured` of the price of what was taken.
+ */
+export const ROBBERY = { perBlock: 0.002, insured: 0.5 };
+
+/**
  * Team meetings in a meeting room (0.15.0). A manager calls one for their
  * department, a channel manager for the production staff of their channel
  * (0.17.0; the hosts have none since). It lifts the team's morale by

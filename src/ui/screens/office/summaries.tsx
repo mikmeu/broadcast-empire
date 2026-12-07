@@ -13,7 +13,7 @@ import type { Employee, GameState, RentedRoom } from '../../../sim/state';
 import { formatDate } from '../../../sim/calendar';
 import { parcelsToSort, sortCapacity, unsortedUnits } from '../../../sim/deliveries';
 import { wiredCameras } from '../../../sim/control';
-import { averageMorale, canteenStatus, camerasCover, guardedHosts, hotMeals, postSorted, shownCameras, targets, technicianTitle, upkeepLoad, type Workload } from '../../../sim/upkeep';
+import { averageMorale, canteenStatus, camerasCover, guardedHosts, hotMeals, postSorted, shownCameras, targets, technicianTitle, upkeepLoad, watchedCameras, type Workload } from '../../../sim/upkeep';
 import { isMusicStation, scheduledChannels } from '../../../sim/broadcast';
 import { channelTeamText } from '../../../sim/morale';
 import { TEAMS, TEAM_IDS, brainstormOn, notWorking } from '../../../sim/teams';
@@ -115,6 +115,14 @@ export function securityText(game: GameState): string {
   const waiting = inGrace(game, 'securityCameras') && until !== undefined ? ` Cameras are not needed until ${formatDate(until)}.` : ` ${plural(cameras, 'camera')} hung, ${wiredCameras(game).length} wired, monitors for ${shownCameras(game)}; up to ${camerasCover(game, desked)} hosts watched.`;
   if (guarded >= need) return `All ${plural(need, 'famous host')} guarded.${waiting}`;
   return `${guarded} of ${need} famous hosts guarded. The rest are on edge (−${SECURITY.penalty} morale), and now and then a fan gets in. A guard looks after ${SECURITY.hostsEach} and watches ${SECURITY.camerasEach} cameras; a wall camera keeps one host safe, once it is wired to a wall of monitors that shows ${SECURITY.camerasPerWall}.${waiting}`;
+}
+
+/** Whether a guard watches a camera in a studio with audience seating, for the thieves in the audience (0.25.0, #609); empty for any other room. */
+export function studioWatch(game: GameState, room: RentedRoom): string {
+  if (!room.furniture.some((f) => f.type === 'audienceSeating') || !room.furniture.some((f) => furnitureSpec(f.type).stealable)) return '';
+  if (inGrace(game, 'securityCameras')) return '';
+  const watched = new Set(watchedCameras(game, employeesWithDesk(game)).map((f) => f.id));
+  return room.furniture.some((f) => watched.has(f.id)) ? 'Watched by a camera' : 'Not watched: thieves in the audience';
 }
 
 /** Who sits a course in a workshop, and until when (0.18.0). */
