@@ -646,13 +646,31 @@ describe('meetings in the meeting room (#638)', () => {
     expect(rooms[0]!.room!.roomId).not.toBe(rooms[1]!.room!.roomId);
   });
 
-  it('leaves those without a chair at their desks', () => {
-    const s0 = withRooms(1, 1);
-    const channel = channelOf(s0);
-    const s = ok(callChannelMeeting(s0, channel.id));
-    const chairs = [...peopleAt(s, beatOfHour(15)).values()].filter((p) => p.status === 'meeting').length;
-    expect(chairs).toBeLessThanOrEqual(SEATS_PER_MEETING_TABLE);
-    const staying = channelMembers(s, channel.id).length + 1 - chairs;
-    if (staying > 0) expect([...peopleAt(s, beatOfHour(15)).values()].filter((p) => p.status === 'post').length).toBeGreaterThan(0);
+  it('stands those without a chair about the room (#602)', () => {
+    let s0 = withSales(withRooms(1, 1));
+    for (let n = 0; n < 8; n++) {
+      s0 = structuredClone(s0);
+      const id = `p-${s0.nextId++}`;
+      s0.candidates.push({ id, name: `Test sales ${id}`, skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, role: 'sales' });
+      s0 = ok(hire(s0, id));
+    }
+    const s = ok(callMeeting(s0, 'sales'));
+    const room = s.rooms.find((r) => r.type === 'meetingRoom')!;
+    const at = meetingOf(s, 15);
+    const standing = at.filter((p) => p.standing);
+    const sitting = at.filter((p) => !p.standing);
+    expect(sitting.length).toBeLessThanOrEqual(SEATS_PER_MEETING_TABLE);
+    expect(standing.length).toBe(departmentMembers(s, 'sales').length + 1 - SEATS_PER_MEETING_TABLE);
+    expect(standing.length).toBeGreaterThan(0);
+    for (const p of standing) {
+      expect(p.roomId).toBe(room.roomId);
+      expect(whereabouts(s, p)).toMatch(/^Standing in a meeting of .*: there are not enough chairs\.$/);
+    }
+    // Nobody shares a place, and nobody stands in the leader's chair.
+    const spots = at.map((p) => `${p.x},${p.z}`);
+    expect(new Set(spots).size).toBe(spots.length);
+    expect(at.find((p) => p.leading)).toBeDefined();
+    // They stand only for the hour of the meeting.
+    expect(meetingOf(s, 12).length).toBe(0);
   });
 });

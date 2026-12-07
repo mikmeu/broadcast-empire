@@ -1329,13 +1329,15 @@ export const ROBBERY = { perBlock: 0.002, insured: 0.5 };
  * Team meetings in a meeting room (0.15.0). A manager calls one for their
  * department, a channel manager for the production staff of their channel
  * (0.17.0; the hosts have none since). It lifts the team's morale by
- * `morale` for `lasts` days, in part when the room has fewer seats than the
- * team has people (see SEATS_PER_MEETING_TABLE); while it sits, the team gets
- * `workOnTheDay` of its work done that day. A team meets once every `every`
+ * `morale` for `lasts` days for each person with a seat (see
+ * SEATS_PER_MEETING_TABLE); each person left standing costs `standing` morale
+ * (the lift stops at nothing) and `standingWork` of a day's work, shared over
+ * the team (#602). While it sits, the team gets `workOnTheDay` of its work
+ * done that day. A team meets once every `every`
  * days at most, and a meeting room holds one meeting a day. In the office the
  * team is seen at the table from `from` to `to` o'clock (#638).
  */
-export const MEETINGS = { morale: 8, lasts: 30, every: 30, workOnTheDay: 0.5, from: 14, to: 16 };
+export const MEETINGS = { morale: 8, lasts: 30, every: 30, workOnTheDay: 0.5, from: 14, to: 16, standing: 4, standingWork: 0.25 };
 
 /**
  * Strikes (0.15.0). A team whose average morale stays under `below` for

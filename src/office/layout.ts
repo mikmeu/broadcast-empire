@@ -45,6 +45,8 @@ export interface Person {
   meeting?: string;
   /** Leads the meeting they sit in. */
   leading?: boolean;
+  /** Has no chair in the meeting (#602): stands in its room. */
+  standing?: boolean;
   /** `show` is an event of your own hall (0.24.0, #537): the host on its stage, the technician at its desk, a visitor in its audience. */
   event?: boolean;
   /** `show` is being shot in the studio, not aired (0.25.0, #591): the cast, the host, the operator or a visitor of a recording. */
@@ -250,7 +252,7 @@ export function showsInStudio(state: GameState, slot: number): { show: Show; sho
 /** What marks a place as a shoot rather than an airing: a show made in advance is only in the studio while it is shot (see `showsInStudio`). */
 const shoot = (show: Show): { shooting?: true } => (isRecorded(show.genre) ? { shooting: true } : {});
 
-type Place = Pick<Person, 'x' | 'z' | 'y' | 'turn' | 'activity' | 'roomId' | 'status' | 'floor' | 'show' | 'meeting' | 'leading' | 'event' | 'shooting' | 'stand'>;
+type Place = Pick<Person, 'x' | 'z' | 'y' | 'turn' | 'activity' | 'roomId' | 'status' | 'floor' | 'show' | 'meeting' | 'leading' | 'standing' | 'event' | 'shooting' | 'stand'>;
 
 /** The chairs at the meeting tables of a meeting room, in the order of the tables, for a meeting that sits in it (#638). */
 function meetingChairsOf(room: RentedRoom | undefined, meeting: Pick<Place, 'meeting' | 'show'>): Place[] {
@@ -489,14 +491,19 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
   };
 
   /** The chairs of the team and channel meetings in session now, by meeting: the leader's first (#638). Empty outside the hours. */
-  const sessions = routine && hour >= MEETINGS.from && hour < MEETINGS.to ? meetingSessions(state).map((session) => ({ session, chairs: meetingChairsOf(session.room, { meeting: session.text }), seated: 0 })) : [];
+  const sessions = routine && hour >= MEETINGS.from && hour < MEETINGS.to ? meetingSessions(state).map((session) => ({ session, chairs: meetingChairsOf(session.room, { meeting: session.text }), seated: 0, tiles: new RoomTiles(state, session.room) })) : [];
   /** A chair in a meeting that someone leads or sits in, if it is in session and has a chair free. */
   const toMeeting = (e: Employee): Place | null => {
     for (const held of sessions) {
       const leads = held.session.leaderId === e.id;
       if (!leads && !held.session.memberIds.includes(e.id)) continue;
       const chair = held.chairs[leads ? 0 : (held.session.leaderId ? 1 : 0) + held.seated];
-      if (!chair) continue;
+      if (!chair) {
+        // More people than chairs (#602): the rest stand about the room.
+        const tile = leads ? undefined : held.tiles.take();
+        if (!tile) continue;
+        return { ...tile, status: 'meeting', meeting: held.session.text, standing: true };
+      }
       if (!leads) held.seated += 1;
       return leads ? { ...chair, leading: true } : chair;
     }
@@ -955,6 +962,7 @@ export function whereabouts(state: GameState, person: Person): string {
   if (person.role === 'visitor' && person.id.startsWith('visitor-audience-')) return person.status === 'away' ? `Taking a break from “${person.show}”.` : person.shooting ? `In the audience of a recording of “${person.show}”.` : `In the audience of “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-shopper-')) return `Looking at the shelves in ${room}.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-consultant-')) return `The consultant of a brainstorm for ${person.show}, in ${room}.`;
+  if (person.status === 'meeting' && person.meeting && person.standing) return `Standing in ${person.meeting}, in ${room}: there are not enough chairs.`;
   if (person.status === 'meeting' && person.meeting) return person.leading ? `Leading ${person.meeting}, in ${room}.` : `In ${person.meeting}, in ${room}.`;
   if (person.status === 'meeting') return `In a brainstorm for ${person.show}, in ${room}.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-guest-')) return `A guest on “${person.show}”, in ${room}.`;
