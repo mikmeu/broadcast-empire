@@ -55,7 +55,8 @@ import { notWorking } from './teams';
 import { applyRivalMoves, expandRivals, isSeasonStart, payRival, planRivalMoves, refreshRivalShows, updateRivalry } from './rivals';
 import { Rng } from './rng';
 import { refreshOffers, showListeners, trackContracts, workOnRelations } from './sales';
-import { departmentPower, finishTraining, gainExperience } from './staff';
+import { addMarketDetail, marketResearchPower, pointsPower } from './marketResearch';
+import { finishTraining, gainExperience } from './staff';
 import { decadeBlocker, nextDecade, researchable, techMultiplier } from './tech';
 import { openRivalServices, runStreaming } from './streaming';
 import { afternoonVan, morningVan, sortGoods } from './deliveries';
@@ -115,7 +116,8 @@ export function tick(state: GameState): GameState {
   runEngineers(draft, desked, salesDigest);
   takeCommercials(draft, desked);
   runCampaigns(draft, desked);
-  draft.researchPoints += departmentPower(draft, 'researcher', desked);
+  draft.researchPoints += pointsPower(draft, desked);
+  draft.marketResearch += marketResearchPower(draft, desked);
   runUpkeep(draft, rng, desked);
   runFans(draft, rng, desked);
   runRobberies(draft, rng, desked);
@@ -381,6 +383,9 @@ function fileWeeklyReport(draft: GameState, losses: Loss[]): void {
       };
     }),
   };
+  // What the researchers on market research did this week says how much the report tells (0.25.0, #666).
+  addMarketDetail(draft, report, days, draft.marketResearch);
+  draft.marketResearch = 0;
   const previous = draft.weeklyReports[draft.weeklyReports.length - 1];
   for (const medium of ['radio', 'tv'] as const) {
     const leads = isMarketLeader(report, medium);

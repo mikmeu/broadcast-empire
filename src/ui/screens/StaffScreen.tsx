@@ -1,7 +1,8 @@
 import { Fragment, useState } from 'react';
 import { AUTOMATION, AWARDS, CALLS, EDITORS, HOST_CONTRACTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, PARTY, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
 import { getGenre } from '../../config/genres';
-import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation, setClerkTask, throwParty } from '../../sim/actions';
+import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation, setClerkTask, setResearchTask, throwParty } from '../../sim/actions';
+import { marketResearchBlocker } from '../../sim/marketResearch';
 import { formatDate } from '../../sim/calendar';
 import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/hostContracts';
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
@@ -25,7 +26,7 @@ import { FURNITURE } from '../../config/office';
 import { packingBlocker } from '../../sim/merchandise';
 import { DEPARTMENT_NAMES, hasCourses, inHouseCourse, onAirtime, onDeals, onOrders, onTill, promotionBlocker, promotionDepartment, talentBlocker, talentCost, trainingBlocker, trainingCost, workshops, xpForNextLevel } from '../../sim/staff';
 import { salaryFor } from '../../sim/economy';
-import type { ClerkTask, Department, Employee, FlexFocus, FlexWorker, GameState, Id, Meeting, Person, RentedRoom, Role, TeamId } from '../../sim/state';
+import type { ClerkTask, Department, Employee, FlexFocus, FlexWorker, GameState, Id, Meeting, Person, RentedRoom, ResearchTask, Role, TeamId } from '../../sim/state';
 import { Avatar } from '../Avatar';
 import { FEATURES } from '../../config/unlocks';
 import { canHire, isUnlocked } from '../../sim/unlocks';
@@ -945,6 +946,27 @@ function ClerkTaskSelect({ game, clerk }: { game: GameState; clerk: Employee }) 
   );
 }
 
+/** What a researcher works on (0.25.0, #666): points, or market research for the Ratings window. Market research waits for a head of R&D at work; the choice is kept meanwhile and the work goes to points. */
+function ResearchTaskSelect({ game, researcher }: { game: GameState; researcher: Employee }) {
+  const run = useGameStore((s) => s.run);
+  const waiting = marketResearchBlocker(game);
+  return (
+    <label className="backup-select">
+      <span className="small">Task</span>
+      <select
+        value={researcher.researchTask ?? 'points'}
+        aria-label={`Task of ${researcher.name}`}
+        title={`Research points: for the tech tree. Market research: the more of it is done in a week, the more the Ratings window tells about every channel, yours and the rivals’. It needs a head of R&D at work.${waiting ? ` ${waiting}` : ''}`}
+        onChange={(e) => run((s) => setResearchTask(s, researcher.id, e.target.value as ResearchTask))}
+      >
+        <option value="points">Research points</option>
+        <option value="market" disabled={waiting !== null && researcher.researchTask !== 'market'}>Market research</option>
+      </select>
+      {researcher.researchTask === 'market' && waiting && <span className="muted small">{waiting} Making research points meanwhile.</span>}
+    </label>
+  );
+}
+
 function EmployeeRow({ game, employee, context }: { game: GameState; employee: Employee; context: ThoughtContext }) {
   const run = useGameStore((s) => s.run);
   const thought = thoughtsOf(game, employee, context)[0];
@@ -1013,6 +1035,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
       )}
       {employee.role === 'host' && !employee.contract?.held && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupSelect game={game} host={employee} />}
       {employee.role === 'clerk' && <ClerkTaskSelect game={game} clerk={employee} />}
+      {employee.role === 'researcher' && <ResearchTaskSelect game={game} researcher={employee} />}
       {employee.role === 'host' && employee.courtedOn != null && employee.courtedOn + POACH.restDays > game.day && (
         <p className="muted">Rivals leave them alone until {formatDate(employee.courtedOn + POACH.restDays).slice(4)}.</p>
       )}

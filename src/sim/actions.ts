@@ -2,7 +2,7 @@
 // error message for the player; the input state is never mutated.
 
 export { type ActionResult } from './commands/core';
-export { renameCompany, setLook, readMessage, unreadMessage, readAllMessages, setMailGroup, addTodo, setTodoDone, removeTodo, clearDoneTodos, research, openDecade } from './commands/company';
+export { renameCompany, setLook, readMessage, unreadMessage, readAllMessages, setMailGroup, addTodo, setTodoDone, removeTodo, clearDoneTodos, research, openDecade, setResearchTask } from './commands/company';
 export { buildRoom, reshapeRoom, joinRooms, releaseRoom, setRoomType, renameRoom, placeFurniture, rotateFurniture, moveFurniture, sellFurniture, storeFurniture, placeStored, sellStored, upgradeEquipment, upgradeCost } from './commands/office';
 export { drawCable, removeCable, connectStudio } from './commands/cables';
 export { buyBoxes, createItem, renameItem, deleteItem, placeItem, clearShelf, setItemPrice, setRestock } from './commands/merch';

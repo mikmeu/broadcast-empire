@@ -9,7 +9,8 @@ import { getTech, type TechId } from '../../config/tech';
 import { GRACE, MAX_TODOS, TODO_LENGTH } from '../../config/balance';
 import { serversWarning } from '../servers';
 import { MAIL_GROUPS, type MailGroup } from '../inbox';
-import { addMessage, type GameState } from '../state';
+import { marketResearchBlocker } from '../marketResearch';
+import { addMessage, type GameState, type Id, type ResearchTask } from '../state';
 import { type ActionResult, act, fail } from './core';
 
 /** Changes the name of the player and of the company. The headquarters stay where they are. */
@@ -96,6 +97,17 @@ export function unreadMessage(state: GameState, messageId: number): ActionResult
 export function readAllMessages(state: GameState): ActionResult {
   return act(state, (draft) => {
     for (const message of draft.messages) message.read = true;
+  });
+}
+
+/** Sets what a researcher works on (0.25.0, #666): research points, or market research for the Ratings window, which needs a head of R&D at work. */
+export function setResearchTask(state: GameState, employeeId: Id, task: ResearchTask): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee || employee.role !== 'researcher') return fail('Only a researcher has a task to set.');
+    const waiting = task === 'market' ? marketResearchBlocker(draft) : null;
+    if (waiting) return fail(waiting);
+    employee.researchTask = task;
   });
 }
 

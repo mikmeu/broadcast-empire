@@ -34,7 +34,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 139;
+export const SAVE_VERSION = 140;
 
 export interface SaveFile {
   version: number;
@@ -1525,6 +1525,13 @@ const MIGRATIONS: Record<number, Migration> = {
   138: (old) => {
     const s = structuredClone(old) as any;
     s.salesLog = { entries: [], units: {} };
+    return s;
+  },
+  // Market research (0.25.0, #666): every researcher works on points, as before; none has been done yet, and old reports keep no detail.
+  139: (old) => {
+    const s = structuredClone(old) as any;
+    s.marketResearch ??= 0;
+    for (const e of s.employees ?? []) if (e.role === 'researcher') e.researchTask ??= null;
     return s;
   },
 };

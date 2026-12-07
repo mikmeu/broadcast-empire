@@ -1885,6 +1885,18 @@ export const AUTOMATION = {
   declineDays: 28,
 };
 
+// --- Market research (0.25.0, #666) ---
+
+export const MARKET_RESEARCH = {
+  /**
+   * The market research done in a week (a researcher's skill / 100 a day, so one of skill 50 does 3.5) that each level of the weekly report asks for:
+   * 1 quality and audiences, 2 genres, 3 why your slots draw what they draw, 4 a forecast. Each level has the ones before it.
+   */
+  levels: [1.5, 3.5, 6, 9] as readonly number[],
+  /** The forecast follows this share of the change since the week before. */
+  trend: 0.5,
+};
+
 // --- Host contracts (0.24.0, #517 part 1, #550) ---
 
 export const HOST_CONTRACTS = {

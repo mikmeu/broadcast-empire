@@ -2,6 +2,7 @@
 // takes work off your hands: the Sales manager buys merchandise again and signs sponsors, the Marketing manager proposes campaigns
 // for you to accept (#597; see runCampaigns in marketing.ts), the HR manager takes on temps. The levels that open them are in config/unlocks.ts.
 // The head of Facilities (0.25.0, #600) only advises: the Office window's lists and a monthly mail (facilities.ts).
+// The head of R&D (0.25.0, #666) lets researchers do market research for the Ratings window (marketResearch.ts).
 // Nothing here draws a random number.
 
 import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, DAYS_PER_YEAR, MARKETING, type CampaignMedium } from '../config/balance';
@@ -32,7 +33,7 @@ import { addMessage, logSale, newId, type Department, type Employee, type GameSt
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
 /** The departments whose head automates something, and the feature that opens each head. */
-export const AUTOMATING: Partial<Record<Department, Feature>> = { sales: 'salesManager', marketing: 'marketingManager', hr: 'hrManager', facilities: 'facilityManager' };
+export const AUTOMATING: Partial<Record<Department, Feature>> = { sales: 'salesManager', marketing: 'marketingManager', hr: 'hrManager', facilities: 'facilityManager', research: 'research' };
 
 /**
  * The manager who automates their department's work today, or undefined: their level is open, they have a desk, they are at work (or a stand-in
