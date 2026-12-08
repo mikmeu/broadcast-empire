@@ -2125,11 +2125,12 @@ export const GAME_ARTICLES = {
       {
         heading: 'Exclusive',
         body: [
-          `A studio has one contract at a time: while you hold it, nobody else can sign it. Its titles come in with the signing, and take their places on your shelves, so the library needs the room first. When the contract ends its titles leave, and the slot they filled shows reruns. ${FILM_STUDIOS.warnDays} days before the end an e-mail says so. Once it has ended you can sign the studio again, or another.`,
+          `A studio has one contract at a time: while someone holds it, nobody else can sign it. Its titles come in with the signing, and take their places on your shelves, so the library needs the room first. When the contract ends its titles leave, and the slot they filled shows reruns. ${FILM_STUDIOS.warnDays} days before the end an e-mail says so. Once it has ended you can sign the studio again, or another.`,
+          `Rival TV channels that air films or documentaries hold a studio too, a year at a time. The studio’s card says who holds it and until when, and you can sign it once the contract ends. When a rival signs one of the big studios, it makes the paper.`,
         ],
       },
     ],
-    seeAlso: ['content-market', 'television', 'freshness'],
+    seeAlso: ['content-market', 'television', 'freshness', 'rivals'],
   },
 
   'sports-rights': {

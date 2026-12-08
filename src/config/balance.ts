@@ -654,6 +654,21 @@ export const FILM_STUDIOS = {
   /** Lengths of a contract, in months, and the days they last. */
   months: [3, 6, 12] as readonly number[],
   daysPerMonth: 30.44,
+  /**
+   * Rival TV channels that air films or documentaries hold one studio at a time (0.25.0, #686), a year at a time. A rival
+   * signs on a day drawn from the year's first `withinDays` days (a hash, so the main random stream does not move),
+   * from its `tiers` first and then from any other free studio. It pays nothing.
+   */
+  rivals: {
+    withinDays: 90,
+    months: 12,
+    tiers: {
+      highbrow: ['big', 'medium'],
+      youth: ['big', 'medium'],
+      cheap: ['small', 'medium'],
+      news: ['medium', 'small'],
+    } as Record<string, readonly ('big' | 'medium' | 'small')[]>,
+  },
 };
 
 /** Produced TV shows cost this much per episode (sets, costumes, crew) on each day they air. */

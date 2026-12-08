@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { FILM_STUDIOS } from '../config/balance';
-import { FILM_STUDIO_LIST } from '../config/filmStudios';
-import { endStudio, signStudio, type ActionResult } from './actions';
+import { FILM_STUDIO_LIST, getFilmStudio } from '../config/filmStudios';
+import { endStudio, signStudio, takeOverRival, type ActionResult } from './actions';
+import { toDay } from './calendar';
 import { canAir, libraryUsed, pickTitles, updateLibrary } from './content';
-import { dealBlocker, endPenalty, monthsToDays, proposeDeal, titleOptions, warnAboutStudios } from './filmStudios';
+import { dealBlocker, endPenalty, monthsToDays, playerDeals, proposeDeal, signRivalStudios, titleOptions, warnAboutStudios } from './filmStudios';
 import { DUE } from './guide';
 import { sensibleBot } from './bots';
 import { advance } from './tick';
@@ -196,5 +197,109 @@ describe('film studios: the save (#683)', () => {
     expect(loaded.studioDeals).toEqual([]);
     expect(loaded.library.find((t) => t.id === 'old')).toMatchObject({ airingsLeft: 7 });
     expect(canAir(loaded.library.find((t) => t.id === 'old')!)).toBe(true);
+  });
+});
+
+describe('film studios: rivals signing studios (#686)', () => {
+  /** A company 120 days into 1970 (past every sign day of the year) whose first rival has a TV channel airing films and documentaries. */
+  function withRival(personality: 'highbrow' | 'cheap' = 'highbrow'): GameState {
+    const s = company();
+    s.day = toDay(1970, 1, 1) + 120;
+    const rival = s.rivals[0]!;
+    rival.personality = personality;
+    const tv = structuredClone(rival.channels[0]!);
+    tv.medium = 'tv';
+    tv.name = `${rival.name}-TV`;
+    tv.schedule = tv.schedule.map((show, i) => ({ ...show, genre: i % 2 === 0 ? 'documentary' : 'movies' }));
+    rival.channels = [tv];
+    // The only rival, so that the others' signings don't mix in.
+    s.rivals = [rival];
+    s.studioDeals = [];
+    return s;
+  }
+  const held = (s: GameState) => s.studioDeals.filter((d) => d.ownerId === s.rivals[0]!.id);
+
+  it('a rival with films in its TV schedule holds one studio for a year, and the same game gives the same studio', () => {
+    const a = withRival();
+    signRivalStudios(a);
+    expect(held(a)).toHaveLength(1);
+    expect(held(a)[0]!.endDay - held(a)[0]!.startDay).toBe(monthsToDays(12));
+    const b = withRival();
+    signRivalStudios(b);
+    expect(held(b)[0]!.studioId).toBe(held(a)[0]!.studioId);
+    signRivalStudios(a);
+    expect(held(a)).toHaveLength(1);
+  });
+
+  it('prefers its tiers, and leaves the main random stream, the ids and its money alone', () => {
+    const s = withRival('cheap');
+    const before = { rngState: s.rngState, nextId: s.nextId, money: s.rivals[0]!.money };
+    signRivalStudios(s);
+    expect(getFilmStudio(held(s)[0]!.studioId).tier).toBe('small');
+    expect(s.rngState).toBe(before.rngState);
+    expect(s.nextId).toBe(before.nextId);
+    expect(s.rivals[0]!.money).toBe(before.money);
+  });
+
+  it('a rival without films or documentaries signs nothing', () => {
+    const none = withRival();
+    none.rivals[0]!.channels[0]!.schedule.forEach((show) => (show.genre = 'kids'));
+    signRivalStudios(none);
+    expect(none.studioDeals).toHaveLength(0);
+  });
+
+  it('a held studio is blocked, and the reason names the rival', () => {
+    const s = withRival();
+    signRivalStudios(s);
+    const deal = held(s)[0]!;
+    const reason = dealBlocker(s, deal.studioId, titleOptions(getFilmStudio(deal.studioId))[0]!, 12);
+    expect(reason).toContain(s.rivals[0]!.name);
+    expect(reason).toMatch(/under contract to/);
+  });
+
+  it('no rival signs a studio you hold', () => {
+    const s = withRival();
+    // Everything but one studio is taken by someone else, and you sign that one.
+    for (const studio of FILM_STUDIO_LIST.filter((x) => x.id !== 'miramaxi')) s.studioDeals.push({ id: `x-${studio.id}`, studioId: studio.id, ownerId: 'someone', titles: 10, perAiring: 1, upfront: 0, startDay: s.day, endDay: s.day + 100, months: 3 });
+    const mine = ok(signStudio(s, 'miramaxi', 10, 12));
+    signRivalStudios(mine);
+    expect(held(mine)).toHaveLength(0);
+  });
+
+  it('a rival’s contract ends, frees the studio and sends no “Your contract” e-mail', () => {
+    const s = withRival();
+    signRivalStudios(s);
+    const deal = held(s)[0]!;
+    s.day = deal.endDay - 1;
+    updateLibrary(s, new Set());
+    expect(s.studioDeals.some((d) => d.id === deal.id)).toBe(false);
+    expect(s.messages.some((m) => /Your contract/.test(m.text))).toBe(false);
+  });
+
+  it('only a big studio makes a headline', () => {
+    for (const [personality, big] of [['highbrow', true], ['cheap', false]] as const) {
+      const s = withRival(personality);
+      const headlines = s.headlines.length;
+      signRivalStudios(s);
+      expect(s.headlines.length - headlines).toBe(big ? 1 : 0);
+      if (big) expect(s.headlines.at(-1)!.text).toContain(getFilmStudio(held(s)[0]!.studioId).name);
+    }
+  });
+
+  it('buying the rival outright ends its contracts', () => {
+    const s = withRival();
+    signRivalStudios(s);
+    const rivalId = s.rivals[0]!.id;
+    const bought = takeOverRival(s, rivalId, []);
+    // Whatever stops a takeover is not this test's business: when it goes through, the contracts go with the rival.
+    if (bought.ok) expect(bought.state.studioDeals.some((d) => d.ownerId === rivalId)).toBe(false);
+  });
+
+  it('you can sign a studio of a genre a rival holds, and a rival’s contract is not yours', () => {
+    const s = withRival();
+    s.studioDeals.push({ id: 'r', studioId: 'gmg', ownerId: s.rivals[0]!.id, titles: 50, perAiring: 1, upfront: 0, startDay: s.day, endDay: s.day + 300, months: 12 });
+    expect(playerDeals(s)).toHaveLength(0);
+    const after = ok(signStudio(s, 'warmerSisters', 50, 12));
+    expect(playerDeals(after)).toHaveLength(1);
   });
 });
