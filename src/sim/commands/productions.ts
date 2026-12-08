@@ -1,11 +1,24 @@
-// Season deals with production companies (0.25.0, #693): signing a season and ending it early.
+// Season deals with production companies (0.25.0, #693): signing a season and ending it early. Ordering a season or a custom show (#695).
 
-import { getCompany } from '../../config/productionCompanies';
-import { hasServerRack } from '../content';
+import { PRODUCTION } from '../../config/balance';
+import { getCompany, getFlavour, type Flavour, type SeriesKind } from '../../config/productionCompanies';
 import { spend } from '../economy';
-import { inGrace } from '../office';
-import { finishSeason, getSeries, proposeSeason, seasonBlocker, seasonDays, seasonPenalty, seasonQuality, seasonTitleName } from '../productions';
-import { addMessage, newId, PLAYER, type GameState, type Id, type SeasonDeal, type Title } from '../state';
+import {
+  finishSeason,
+  getSeries,
+  orderBlocker,
+  orderSeasonTerms,
+  orderShowBlocker,
+  orderShowTerms,
+  proposeSeason,
+  seasonBlocker,
+  startSeason,
+  seasonPenalty,
+} from '../productions';
+import { seedOf } from '../legal';
+import { Rng } from '../rng';
+import { titleName } from '../content';
+import { addMessage, newId, PLAYER, type GameState, type Id, type ProductionOrder } from '../state';
 import { type ActionResult, act, fail, formatEuro } from './core';
 
 /**
@@ -19,40 +32,7 @@ export function signSeason(state: GameState, seriesId: Id): ActionResult {
     const series = getSeries(draft, seriesId)!;
     const terms = proposeSeason(draft, seriesId);
     spend(draft, terms.upfront, 'titles');
-    const deal: SeasonDeal = {
-      id: newId(draft, 'sn'),
-      seriesId,
-      ownerId: PLAYER,
-      season: terms.season,
-      episodes: terms.episodes,
-      perAiring: terms.perAiring,
-      upfront: terms.upfront,
-      startDay: draft.day,
-      endDay: draft.day + seasonDays(),
-      aired: 0,
-      shareTotal: 0,
-    };
-    draft.seasonDeals.push(deal);
-    const title: Title = {
-      id: newId(draft, 't'),
-      name: seasonTitleName(series, terms.season),
-      genre: series.kind,
-      quality: seasonQuality(draft, series, terms.season),
-      // A season has no airings cap: its days end, not its airings.
-      airingsLeft: 0,
-      freshness: 1,
-      fee: 0,
-      perAiring: deal.perAiring,
-      dealId: deal.id,
-      seriesId,
-      season: terms.season,
-      flavour: series.flavour,
-      newEpisodes: terms.episodes,
-    };
-    // With a server rack the episodes come over the wire, and an older game is let off the post room for a time; otherwise they wait for the next morning's van.
-    if (hasServerRack(draft) || inGrace(draft, 'postRoom')) draft.library.push(title);
-    else draft.merch.deliveries.titles.push({ dealId: deal.id, titles: [title], signed: draft.day });
-    return deal.id;
+    return startSeason(draft, series, terms, PLAYER).id;
   });
 }
 
@@ -70,5 +50,80 @@ export function endSeason(state: GameState, dealId: Id): ActionResult {
     draft.seasonDeals = draft.seasonDeals.filter((d) => d !== deal);
     const series = getSeries(draft, deal.seriesId)!;
     addMessage(draft, 'info', `You ended ${series.name}, season ${deal.season}, with ${getCompany(series.companyId).name} early for ${formatEuro(penalty)}. The season counts as made, and its title left the library.`, undefined, undefined, 'production');
+  });
+}
+
+/** Orders the next season of a series the company stopped (0.25.0, #695): half is paid now, and it is delivered after its production time. */
+export function orderSeason(state: GameState, seriesId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = orderBlocker(draft, seriesId);
+    if (blocked) return fail(blocked);
+    const series = getSeries(draft, seriesId)!;
+    const terms = orderSeasonTerms(draft, seriesId);
+    spend(draft, terms.upfront, 'titles');
+    const order: ProductionOrder = {
+      id: newId(draft, 'po'),
+      ownerId: PLAYER,
+      companyId: series.companyId,
+      seriesId,
+      kind: series.kind,
+      flavour: series.flavour,
+      name: series.name,
+      quality: series.quality,
+      season: terms.season,
+      episodes: terms.episodes,
+      perAiring: terms.perAiring,
+      upfront: terms.upfront,
+      orderedDay: draft.day,
+      readyDay: draft.day + terms.days,
+    };
+    draft.productionOrders.push(order);
+    return order.id;
+  });
+}
+
+/**
+ * Orders a custom show (0.25.0, #695): the kind, the flavour and the episodes are yours; the quality (in the company's range) and the name are
+ * drawn from a hash of the order and not the game's main stream. Its series is made when it is delivered.
+ */
+export function orderShow(state: GameState, companyId: string, kind: SeriesKind, flavour: Flavour, episodes: number): ActionResult {
+  return act(state, (draft) => {
+    const blocked = orderShowBlocker(draft, companyId, kind, flavour, episodes);
+    if (blocked) return fail(blocked);
+    const company = getCompany(companyId);
+    const terms = orderShowTerms(draft, companyId, kind, episodes);
+    spend(draft, terms.upfront, 'titles');
+    const id = newId(draft, 'po');
+    const rng = new Rng(seedOf(`${draft.seed}|order|${id}`));
+    const [low, high] = company.quality;
+    const taken = new Set([...draft.series.map((s) => s.name), ...draft.productionOrders.map((o) => o.name)]);
+    const order: ProductionOrder = {
+      id,
+      ownerId: PLAYER,
+      companyId,
+      kind,
+      flavour,
+      name: titleName(rng, kind, taken),
+      quality: Math.round((low + rng.next() * (high - low)) * 100) / 100,
+      season: 1,
+      episodes,
+      perAiring: terms.perAiring,
+      upfront: terms.upfront,
+      orderedDay: draft.day,
+      readyDay: draft.day + PRODUCTION.order.showDays,
+    };
+    draft.productionOrders.push(order);
+    addMessage(draft, 'info', `${company.name} will make ${order.name}, a ${getFlavour(flavour).name.toLowerCase()} show of ${episodes} episodes, for you. It is ready in ${PRODUCTION.order.showDays} days.`, undefined, undefined, 'production');
+    return id;
+  });
+}
+
+/** Cancels an order in production: the upfront fee is not refunded. */
+export function cancelOrder(state: GameState, orderId: Id): ActionResult {
+  return act(state, (draft) => {
+    const order = draft.productionOrders.find((o) => o.id === orderId && o.ownerId === PLAYER);
+    if (!order) return fail('That order doesn’t exist.');
+    draft.productionOrders = draft.productionOrders.filter((o) => o !== order);
+    addMessage(draft, 'info', `You cancelled ${order.name}, season ${order.season}, with ${getCompany(order.companyId).name}. The ${formatEuro(order.upfront)} paid up front is not refunded.`, undefined, undefined, 'production');
   });
 }

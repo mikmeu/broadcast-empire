@@ -4,14 +4,15 @@
 import { PRODUCTION } from '../config/balance';
 import { PRODUCTION_COMPANIES, getCompany, getFlavour, type Flavour, type ProductionCompany, type SeriesKind } from '../config/productionCompanies';
 import { formatEuro } from './commands/core';
-import { libraryCapacity, libraryUsed, marketQualityFloor, postRoomNeeded, titleName } from './content';
+import { hasServerRack, libraryCapacity, libraryUsed, marketQualityFloor, postRoomNeeded, titleName } from './content';
+import { inGrace } from './office';
 import { formatDate, toCalendarDate } from './calendar';
 import { costFactor } from './difficulty';
 import { seedOf } from './legal';
 import { Rng } from './rng';
 import { genreAvailable, techMultiplier } from './tech';
 import { isUnlocked, lockedReason } from './unlocks';
-import { PLAYER, addMessage, type DayResult, type GameState, type Id, type SeasonDeal, type Series } from './state';
+import { PLAYER, addMessage, newId, type DayResult, type GameState, type Id, type SeasonDeal, type Series, type Title } from './state';
 
 export interface SeasonTerms {
   /** The season about to be made. */
@@ -59,6 +60,13 @@ export function createSeries(seed: number): Series[] {
       });
     }
   }
+  return markStopped(series, seed);
+}
+
+/** Stops about `startStopped` of the series, by a hash of its own (0.25.0, #695), so the draws above and a seeded game stay as they were. */
+export function markStopped(series: Series[], seed: number): Series[] {
+  const rng = new Rng(seedOf(`${seed}|stopped`));
+  for (const s of series) if (rng.next() < PRODUCTION.order.startStopped) s.stopped = true;
   return series;
 }
 
@@ -141,15 +149,164 @@ export function seasonBlocker(state: GameState, seriesId: Id): string | null {
   if (!isUnlocked(state, 'content')) return lockedReason('content');
   if (!genreAvailable(state, series.kind)) return `${company.name} makes nothing you can air yet.`;
   if (dealOfSeries(state, seriesId)) return `${series.name} is under a season deal already.`;
+  if (inProduction(state, seriesId)) return `${series.name} is in production: its next season is on order.`;
   if (series.season >= PRODUCTION.maxSeasons) return `${series.name} ended after ${PRODUCTION.maxSeasons} seasons.`;
+  if (series.orderedBy !== undefined && series.orderedBy !== PLAYER) return `${series.name} was made for someone else.`;
+  if (series.stopped) return `${company.name} stopped ${series.name}. You can order its next season.`;
+  const room = roomBlocker(state);
+  if (room) return room;
+  const { upfront } = proposeSeason(state, seriesId);
+  if (state.money < upfront) return `Not enough money (${formatEuro(upfront)} up front).`;
+  return null;
+}
+
+/** What stands in the way of one more title and of paying, for a deal or an order alike: the post room, the library, its room, the bank. */
+function roomBlocker(state: GameState): string | null {
   if (postRoomNeeded(state)) return 'The episodes come by post: set up a post room with a sorting case on the Office screen first.';
   const capacity = libraryCapacity(state);
   if (capacity === 0) return 'Set up a library with shelving on the Office screen first.';
   if (libraryUsed(state) + 1 > capacity) return 'Your library has no room for another title. Add shelving or let titles run out.';
   if (state.money < 0) return 'Not while the company is in the red: the companies want to see money in the bank.';
-  const { upfront } = proposeSeason(state, seriesId);
+  return null;
+}
+
+/** An order for a series' next season that is still in production, if any. */
+export const orderOfSeries = (state: GameState, seriesId: Id) => state.productionOrders.find((o) => o.seriesId === seriesId);
+const inProduction = (state: GameState, seriesId: Id) => orderOfSeries(state, seriesId) !== undefined;
+
+/** What an order costs and when it is ready. */
+export interface OrderTerms extends SeasonTerms {
+  /** Days it takes to make. */
+  days: number;
+}
+
+const orderTerms = (state: GameState, season: number, episodes: number, perAiringListed: number, days: number): OrderTerms => {
+  const perAiring = Math.round(perAiringListed * techMultiplier(state, 'contentPrice') * costFactor(state));
+  const total = perAiring * episodes;
+  return { season, episodes, perAiring, total, upfront: Math.round(total * PRODUCTION.order.upfrontShare), days };
+};
+
+/** The next season of a stopped series, ordered: its price at the markup, from the popularity it stopped at. */
+export function orderSeasonTerms(state: GameState, seriesId: Id): OrderTerms {
+  const series = getSeries(state, seriesId);
+  if (!series) throw new Error(`Unknown series: ${seriesId}`);
+  // The price proposed is already rounded after technology and difficulty; the markup goes on top of that.
+  const base = proposeSeason(state, seriesId);
+  const perAiring = Math.round(base.perAiring * PRODUCTION.order.seasonMarkup);
+  const total = perAiring * base.episodes;
+  return { ...base, perAiring, total, upfront: Math.round(total * PRODUCTION.order.upfrontShare), days: PRODUCTION.order.seasonDays };
+}
+
+/** A custom show: the tier price at the markup, with no popularity and no season term. */
+export function orderShowTerms(state: GameState, companyId: string, kind: SeriesKind, episodes: number): OrderTerms {
+  const listed = PRODUCTION.pricePerEpisode[getCompany(companyId).tier] * (kind === 'cartoons' ? PRODUCTION.cartoons : 1) * PRODUCTION.order.customMarkup;
+  return orderTerms(state, 1, episodes, listed, PRODUCTION.order.showDays);
+}
+
+/** Why the next season of a series can't be ordered today, or null if it can. */
+export function orderBlocker(state: GameState, seriesId: Id): string | null {
+  const series = getSeries(state, seriesId);
+  if (!series) return 'That series doesn’t exist.';
+  if (!isUnlocked(state, 'content')) return lockedReason('content');
+  if (!genreAvailable(state, series.kind)) return `${getCompany(series.companyId).name} makes nothing you can air yet.`;
+  if (dealOfSeries(state, seriesId)) return `${series.name} is under a season deal already.`;
+  if (inProduction(state, seriesId)) return `${series.name} is in production already.`;
+  if (series.season >= PRODUCTION.maxSeasons) return `${series.name} ended after ${PRODUCTION.maxSeasons} seasons.`;
+  if (series.orderedBy !== undefined && series.orderedBy !== PLAYER) return `${series.name} was made for someone else.`;
+  if (!series.stopped) return `${series.name} is not stopped: you can sign its next season.`;
+  const room = roomBlocker(state);
+  if (room) return room;
+  const { upfront } = orderSeasonTerms(state, seriesId);
   if (state.money < upfront) return `Not enough money (${formatEuro(upfront)} up front).`;
   return null;
+}
+
+/** Why a custom show can't be ordered today, or null if it can. */
+export function orderShowBlocker(state: GameState, companyId: string, kind: SeriesKind, flavour: Flavour, episodes: number): string | null {
+  const company = PRODUCTION_COMPANIES.find((c) => c.id === companyId);
+  if (!company) return 'That company doesn’t exist.';
+  if (!company.kinds.includes(kind)) return `${company.name} makes no ${kind}.`;
+  if (!flavoursOf(company, kind).includes(flavour)) return `${company.name} makes no ${getFlavour(flavour).name.toLowerCase()} ${kind}.`;
+  if (!PRODUCTION.order.episodes.includes(episodes)) return 'Pick one of the episode counts on offer.';
+  if (!isUnlocked(state, 'content')) return lockedReason('content');
+  if (!genreAvailable(state, kind)) return `${company.name} makes nothing you can air yet.`;
+  const room = roomBlocker(state);
+  if (room) return room;
+  const { upfront } = orderShowTerms(state, companyId, kind, episodes);
+  if (state.money < upfront) return `Not enough money (${formatEuro(upfront)} up front).`;
+  return null;
+}
+
+/** The flavours a company makes for a kind, for the order form. */
+export const showFlavours = (company: ProductionCompany, kind: SeriesKind) => flavoursOf(company, kind);
+
+/**
+ * Starts a season: the deal, and its title in the library or on its way (the same for a signed season and a delivered order). What is due up
+ * front has been paid. With a server rack the episodes come over the wire, and an older game is let off the post room for a time; otherwise
+ * they wait for the next morning's van.
+ */
+export function startSeason(draft: GameState, series: Series, terms: SeasonTerms, ownerId: Id): SeasonDeal {
+  const deal: SeasonDeal = {
+    id: newId(draft, 'sn'),
+    seriesId: series.id,
+    ownerId,
+    season: terms.season,
+    episodes: terms.episodes,
+    perAiring: terms.perAiring,
+    upfront: terms.upfront,
+    startDay: draft.day,
+    endDay: draft.day + seasonDays(),
+    aired: 0,
+    shareTotal: 0,
+  };
+  draft.seasonDeals.push(deal);
+  const title: Title = {
+    id: newId(draft, 't'),
+    name: seasonTitleName(series, terms.season),
+    genre: series.kind,
+    quality: seasonQuality(draft, series, terms.season),
+    // A season has no airings cap: its days end, not its airings.
+    airingsLeft: 0,
+    freshness: 1,
+    fee: 0,
+    perAiring: deal.perAiring,
+    dealId: deal.id,
+    seriesId: series.id,
+    season: terms.season,
+    flavour: series.flavour,
+    newEpisodes: terms.episodes,
+  };
+  if (hasServerRack(draft) || inGrace(draft, 'postRoom')) draft.library.push(title);
+  else draft.merch.deliveries.titles.push({ dealId: deal.id, titles: [title], signed: draft.day });
+  return deal;
+}
+
+/** Daily: an order whose time is up is delivered as a season deal; a custom show's series is made now. */
+export function deliverOrders(draft: GameState): void {
+  const ready = draft.productionOrders.filter((o) => o.readyDay <= draft.day);
+  if (ready.length === 0) return;
+  draft.productionOrders = draft.productionOrders.filter((o) => !ready.includes(o));
+  for (const order of ready) {
+    let series = order.seriesId === undefined ? undefined : getSeries(draft, order.seriesId);
+    if (!series) {
+      series = {
+        id: `ser-ord-${order.id}`,
+        companyId: order.companyId,
+        name: order.name,
+        kind: order.kind,
+        flavour: order.flavour,
+        quality: order.quality,
+        season: 0,
+        popularity: PRODUCTION.popularity.reference,
+        orderedBy: order.ownerId,
+      };
+      draft.series.push(series);
+    }
+    const total = order.perAiring * order.episodes;
+    startSeason(draft, series, { season: order.season, episodes: order.episodes, perAiring: order.perAiring, upfront: order.upfront, total }, order.ownerId);
+    const how = hasServerRack(draft) || inGrace(draft, 'postRoom') ? 'The episodes are in the library.' : 'The episodes come on tomorrow’s van.';
+    addMessage(draft, 'info', `${order.name}, season ${order.season}, is ready. ${how}`, undefined, undefined, 'production');
+  }
 }
 
 /** Days of a season left, counting today. */
@@ -198,6 +355,8 @@ export function finishSeason(draft: GameState, deal: SeasonDeal): void {
   if (!series) return;
   series.season = Math.max(series.season, deal.season);
   series.popularity = Math.round((deal.aired > 0 ? deal.shareTotal / deal.aired : series.popularity / 2) * 1000) / 1000;
+  // A season under the bottom of the starting range stops the series; one above it brings it back (0.25.0, #695).
+  series.stopped = series.popularity < PRODUCTION.order.stopBelow;
 }
 
 /** Daily: a season whose days are over closes, and its title leaves the library, as a studio contract's do. */
@@ -213,7 +372,7 @@ export function closeSeasons(draft: GameState): void {
     addMessage(
       draft,
       'warning',
-      `${series.name}, season ${deal.season}, has ended and leaves the library.${average} You can sign ${deal.season >= PRODUCTION.maxSeasons ? `no more of it: it has run its ${PRODUCTION.maxSeasons} seasons` : `season ${deal.season + 1} now`}.`,
+      `${series.name}, season ${deal.season}, has ended and leaves the library.${average} You can sign ${deal.season >= PRODUCTION.maxSeasons ? `no more of it: it has run its ${PRODUCTION.maxSeasons} seasons` : series.stopped ? `no more of it: the company stopped it, but you can order season ${deal.season + 1}` : `season ${deal.season + 1} now`}.`,
       undefined,
       undefined,
       'production',

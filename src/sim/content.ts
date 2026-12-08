@@ -42,7 +42,7 @@ export const hasRecords = (state: GameState, genre: GenreId) => state.records.in
 export const titlesOnTheWay = (state: Pick<GameState, 'merch'>) => state.merch.deliveries.titles.reduce((n, l) => n + l.titles.length, 0);
 
 /** Places in the library taken: the titles, those on their way, and a shelf's worth for each record collection. */
-export const libraryUsed = (state: GameState) => state.library.length + titlesOnTheWay(state) + state.records.length * RECORDS.libraryUnits;
+export const libraryUsed = (state: GameState) => state.library.length + titlesOnTheWay(state) + state.productionOrders.length + state.records.length * RECORDS.libraryUnits;
 
 /** Why a record collection can't be bought today, or null if it can. */
 export function recordsBlocker(state: GameState, genre: GenreId): string | null {

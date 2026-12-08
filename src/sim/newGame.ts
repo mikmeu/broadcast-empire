@@ -96,6 +96,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     studioDeals: [],
     series: createSeries(seed),
     seasonDeals: [],
+    productionOrders: [],
     rightsAuctions: [],
     eventRights: [],
     themeWeeks: [],

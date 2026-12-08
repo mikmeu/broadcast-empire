@@ -5,7 +5,7 @@ import { wantedSeniority } from './grades';
 import { VENUES } from '../config/venues';
 import { MILESTONE_LIST } from '../config/milestones';
 import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './content';
-import { createSeries } from './productions';
+import { createSeries, markStopped } from './productions';
 import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres';
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
@@ -35,7 +35,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 146;
+export const SAVE_VERSION = 147;
 
 export interface SaveFile {
   version: number;
@@ -1562,6 +1562,17 @@ const MIGRATIONS: Record<number, Migration> = {
     const s = structuredClone(old) as any;
     s.series ??= createSeries(s.seed ?? 0);
     s.seasonDeals ??= [];
+    return s;
+  },
+  // Ordering seasons and custom shows (0.25.0, #695): nothing is in production; the series that start stopped are marked from the seed.
+  146: (old) => {
+    const s = structuredClone(old) as any;
+    s.productionOrders ??= [];
+    if (Array.isArray(s.series)) {
+      markStopped(s.series, s.seed ?? 0);
+      // A series under a deal is on the air, not stopped.
+      for (const x of s.series) if ((s.seasonDeals ?? []).some((d: any) => d.seriesId === x.id)) delete x.stopped;
+    }
     return s;
   },
 };

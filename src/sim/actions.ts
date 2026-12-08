@@ -12,7 +12,7 @@ export { type ShowInput, createShow, updateShow, deleteShow, startTvJingle, reva
 export { sellShow, letStudio, buyOut } from './commands/deals';
 export { acceptOffer, cancelContract, chooseMakegood, renegotiateContract, declineOffer, titlePrice, rightsPrice, airingPrice, buyTitle, buyRecords, recordsPrice, discardTitle, buyRights, placeBid, withdrawBid } from './commands/content';
 export { signStudio, endStudio } from './commands/filmStudios';
-export { signSeason, endSeason } from './commands/productions';
+export { signSeason, endSeason, orderSeason, orderShow, cancelOrder } from './commands/productions';
 export { type CampaignInput, startCampaign, openSocialAccount, closeSocialAccount, campaignBlocker, targetRegions, setCampaignBudget, stopCampaign, acceptProposal, declineProposal, planEvent, cancelEvent, bookThemeWeek, cancelThemeWeek } from './commands/marketing';
 export { buyNewsVan, sellNewsVan, assignVan, buyDeliveryVan, sellDeliveryVan, setDeliveryRuns } from './commands/vans';
 export { setClerkTask } from './commands/staff';
