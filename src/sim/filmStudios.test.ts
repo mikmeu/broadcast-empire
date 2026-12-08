@@ -48,6 +48,19 @@ describe('film studios (#683)', () => {
     expect(terms.upfront).toBe(Math.round(terms.total * FILM_STUDIOS.upfrontShare));
   });
 
+  it('a documentary-only studio asks its factor of the tier price (#687)', () => {
+    const s = company();
+    for (const studio of FILM_STUDIO_LIST.filter((x) => !x.genres.includes('movies'))) {
+      expect(studio.priceFactor).toBeLessThan(1);
+      const smallest = titleOptions(studio)[0]!;
+      const terms = proposeDeal(s, studio.id, smallest);
+      expect(terms.perAiring).toBeLessThanOrEqual(Math.round(FILM_STUDIOS.pricePerAiring[studio.tier] * studio.priceFactor!));
+      expect(terms.perAiring).toBeGreaterThan(0);
+    }
+    // A studio that makes films keeps the tier price.
+    expect(FILM_STUDIO_LIST.filter((x) => x.genres.includes('movies')).every((x) => x.priceFactor === undefined)).toBe(true);
+  });
+
   it('says what stands in the way of a contract', () => {
     const s = company();
     expect(dealBlocker(s, 'miramaxi', 10, 12)).toBeNull();

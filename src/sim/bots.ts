@@ -1895,17 +1895,31 @@ const TV_STATION: StationPlan = {
   region: 'capital',
 };
 
+/** Days before a contract ends when the bot signs the next one, so the van and the post room have it sorted by the day the old titles leave (#687). */
+const STUDIO_RENEW_DAYS = 14;
+
+/** The titles of a genre the bot holds under a contract with more than STUDIO_RENEW_DAYS left, in the library or on their way (#687). */
+function titlesUnderContract(state: GameState, genre: GenreId): number {
+  const live = new Set(playerDeals(state).filter((d) => d.endDay - state.day > STUDIO_RENEW_DAYS).map((d) => d.id));
+  const inLibrary = state.library.filter((t) => t.genre === genre && t.dealId !== undefined && live.has(t.dealId)).length;
+  const onTheWay = state.merch.deliveries.titles.filter((l) => live.has(l.dealId)).reduce((n, l) => n + l.titles.filter((t) => t.genre === genre).length, 0);
+  return inLibrary + onTheWay;
+}
+
 /**
- * Signs the cheapest film studio that makes a genre for a year (0.25.0, #683), when the library holds no title of it under contract:
- * as many titles as the library has room for, up to `most`, and while the money lasts. #687 measures and tunes this.
+ * Signs a film studio for a year (0.25.0, #683, #687) when the contracts it holds give fewer than `most` titles of a genre:
+ * for the titles it lacks, as many as the library has room for, and while the money lasts.
+ * A studio that makes only that genre first, the cheapest first: a mixed studio's titles are a third documentaries, and the bot wants films.
+ * The contract itself is counted, not only the library: its titles are on their way for a while (#685), and the last two weeks of a contract do not count.
  */
-function signStudioFor(state: GameState, genre: GenreId, most: number): GameState {
-  // The contract itself is looked at, not the library: its titles are on their way for a while (#685).
-  if (playerDeals(state).some((d) => (FILM_STUDIO_LIST.find((s) => s.id === d.studioId)?.genres as readonly string[] | undefined)?.includes(genre))) return state;
-  const studios = studiosFor(genre as StudioGenre, FILM_STUDIO_LIST).sort((a, b) => FILM_STUDIOS.pricePerAiring[a.tier] - FILM_STUDIOS.pricePerAiring[b.tier]);
+export function signStudioFor(state: GameState, genre: GenreId, most: number): GameState {
+  const lacking = most - titlesUnderContract(state, genre);
+  if (lacking < 10) return state;
+  const price = (s: { tier: 'big' | 'medium' | 'small'; priceFactor?: number }) => FILM_STUDIOS.pricePerAiring[s.tier] * (s.priceFactor ?? 1);
+  const studios = studiosFor(genre as StudioGenre, FILM_STUDIO_LIST).sort((a, b) => a.genres.length - b.genres.length || price(a) - price(b));
   const months = Math.max(...FILM_STUDIOS.months);
   for (const studio of studios) {
-    for (const titles of titleOptions(studio).filter((n) => n <= most).reverse()) {
+    for (const titles of titleOptions(studio).filter((n) => n <= lacking).reverse()) {
       if (dealBlocker(state, studio.id, titles, months) || state.money - proposeDeal(state, studio.id, titles).upfront < 100_000) continue;
       return attempt(state, (x) => signStudio(x, studio.id, titles, months));
     }
@@ -1929,8 +1943,19 @@ function stockLibrary(state: GameState): GameState {
     if (s.techs.includes('teleshoppingFormat')) wanted.teleshopping = 40;
   }
   // Films and documentaries come from a studio's contract, not the market.
-  // Ten titles keep a daily programme at full freshness (TITLES_FOR_FULL_FRESHNESS is 9), and the library has few shelves.
-  for (const genre of CONTENT.studioGenres) if ((wanted[genre] ?? 0) > 0) s = signStudioFor(s, genre, 10 * Math.max(1, tvChannels));
+  // Nine titles keep a daily programme at full freshness (TITLES_FOR_FULL_FRESHNESS), but 30% of a studio's films are for adults and don't air before late night:
+  // twenty films a channel leave about fourteen for the evening. Ten documentaries are enough for the late slot (#687).
+  for (const genre of CONTENT.studioGenres) {
+    if ((wanted[genre] ?? 0) > 0) s = signStudioFor(s, genre, genre === 'movies' ? 20 * Math.max(1, tvChannels) : 10);
+  }
+  // The studios' titles fill the shelves: teleshopping needs a shelf of its own (#687).
+  if ((wanted.teleshopping ?? 0) > 0 && s.money > 1_000_000 && libraryCapacity(s) - libraryUsed(s) < 20) {
+    try {
+      s = makeRoomInLibrary(s, 20);
+    } catch {
+      // No floor has a place left: the bot goes without.
+    }
+  }
   const offers = [...s.market.titles].sort((a, b) => b.quality ** 2 / Math.max(1, b.price / b.airings) - a.quality ** 2 / Math.max(1, a.price / a.airings));
   for (const offer of offers) {
     const have = airingsByGenre(s).get(offer.genre) ?? 0;
@@ -2286,6 +2311,7 @@ const STREAM_TITLES = 40;
 
 /** Buys the best titles on the market (no teleshopping) until the service has enough: they cost nothing until they air, and an airing's price a month on the service. */
 function stockCatalogue(state: GameState): GameState {
+  // The TV channel has signed for its own films already: a second studio tops the service up to STREAM_TITLES (#687).
   let s = signStudioFor(state, 'movies', STREAM_TITLES);
   const offers = s.market.titles.filter((o) => o.genre !== 'teleshopping' && o.quality >= 0.5).sort((a, b) => b.quality - a.quality);
   for (const offer of offers) {

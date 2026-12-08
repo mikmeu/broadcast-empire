@@ -40,7 +40,7 @@ export function proposeDeal(state: GameState, studioId: string, titles: number):
   const studio = getFilmStudio(studioId);
   const { from, step, perStep, max } = FILM_STUDIOS.discount;
   const discount = Math.min(max, Math.max(0, Math.floor((titles - from) / step)) * perStep);
-  const listed = FILM_STUDIOS.pricePerAiring[studio.tier] * (1 - discount);
+  const listed = FILM_STUDIOS.pricePerAiring[studio.tier] * (studio.priceFactor ?? 1) * (1 - discount);
   const perAiring = Math.round(listed * techMultiplier(state, 'contentPrice') * costFactor(state));
   const total = perAiring * titles;
   return { perAiring, upfront: Math.round(total * FILM_STUDIOS.upfrontShare), total };
