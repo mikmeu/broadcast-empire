@@ -5,6 +5,7 @@ import { buildingFor } from '../config/office';
 import type { MapFile } from '../mods/mapFile';
 import type { RegionId } from '../config/world';
 import { refreshMarket } from './content';
+import { createSeries } from './productions';
 import { generateCandidates, generateRivals } from './generate';
 import { initialIssued } from './licenses';
 import { startingPolitics } from './politics';
@@ -93,6 +94,8 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     relations: {},
     sportsRights: [],
     studioDeals: [],
+    series: createSeries(seed),
+    seasonDeals: [],
     rightsAuctions: [],
     eventRights: [],
     themeWeeks: [],

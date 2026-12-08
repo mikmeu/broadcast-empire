@@ -1,7 +1,7 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, PRODUCTION, RECORDS, RENEWAL, REVAMP_COST, RIVALRY, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, SEATS_PER_MEETING_TABLE, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
@@ -88,7 +88,9 @@ import { bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapa
 import { isLicensed } from './content';
 import { FILM_STUDIO_LIST, type StudioGenre } from '../config/filmStudios';
 import { dealBlocker, playerDeals, proposeDeal, studiosFor, titleOptions } from './filmStudios';
+import { playerSeasons, proposeSeason, seasonBlocker } from './productions';
 import { signStudio } from './commands/filmStudios';
+import { signSeason } from './commands/productions';
 import { takesVotes, votesWanted, votingOpen } from './calls';
 import { buyOut, letStudio, sellShow } from './commands/deals';
 import { buyOutCost, buyersFor, estimateSale, letBlocker, saleBlocker, salesAtDesk } from './deals';
@@ -1927,16 +1929,41 @@ export function signStudioFor(state: GameState, genre: GenreId, most: number): G
   return state;
 }
 
+/** The slots of the bot's TV channels that show a genre. */
+const tvSlotsOf = (state: GameState, genre: GenreId): number =>
+  state.channels.filter((c) => c.medium === 'tv').reduce((n, c) => n + c.schedule.filter((id) => id && state.shows.find((x) => x.id === id)?.genre === genre).length, 0);
+
+/**
+ * Keeps one running season for each series or cartoon slot on air (0.25.0, #693). A series that drew at least the reference share
+ * and is under season 8 comes first, then the cheapest; the series must be of quality PRODUCTION.botQuality, and the bot keeps 100,000 in hand.
+ * A season that has been signed but is on its way by van counts as running.
+ */
+export function signSeasonsFor(state: GameState, genre: GenreId, slots: number): GameState {
+  let s = state;
+  const kindOf = (seriesId: Id) => s.series.find((x) => x.id === seriesId)?.kind;
+  const running = () => playerSeasons(s).filter((d) => kindOf(d.seriesId) === genre).length;
+  while (running() < slots) {
+    const candidates = s.series
+      .filter((x) => x.kind === genre && x.quality >= PRODUCTION.botQuality && !seasonBlocker(s, x.id))
+      .map((x) => ({ x, price: proposeSeason(s, x.id), strong: x.popularity >= PRODUCTION.popularity.reference && x.season < 8 }))
+      .filter((c) => s.money - c.price.upfront >= 100_000)
+      .sort((a, b) => Number(b.strong) - Number(a.strong) || a.price.perAiring - b.price.perAiring);
+    const pick = candidates[0];
+    if (!pick) break;
+    const next = attempt(s, (y) => signSeason(y, pick.x.id));
+    if (next === s) break;
+    s = next;
+  }
+  return s;
+}
+
 /** Keeps enough titles in the library for the licensed programs, buying the best value first. */
 function stockLibrary(state: GameState): GameState {
   let s = state;
   // A second TV channel airs titles as much again (#458), once it is on air: one that waits on an auction does not (#485).
   const tvChannels = tvChannelsOnAir(s);
-  const wanted: Partial<Record<string, number>> = { movies: 45 * Math.max(1, tvChannels), series: 90 * Math.max(1, tvChannels) };
-  if (tvChannels > 1) {
-    wanted.cartoons = 30;
-    wanted.documentary = 30;
-  }
+  const wanted: Partial<Record<string, number>> = { movies: 45 * Math.max(1, tvChannels) };
+  if (tvChannels > 1) wanted.documentary = 30;
   // Documentaries while they are on the air, and teleshopping once it is researched (#456).
   if (!leftOut('formats')) {
     if (tvSlotGenre(s, LATE_SLOT) === 'documentary') wanted.documentary = 30;
@@ -1948,6 +1975,8 @@ function stockLibrary(state: GameState): GameState {
   for (const genre of CONTENT.studioGenres) {
     if ((wanted[genre] ?? 0) > 0) s = signStudioFor(s, genre, genre === 'movies' ? 20 * Math.max(1, tvChannels) : 10);
   }
+  // Series and cartoons come from a production company's season deal (0.25.0, #693): one running season for each slot on air.
+  for (const genre of CONTENT.seasonGenres) s = signSeasonsFor(s, genre, tvSlotsOf(s, genre));
   // The studios' titles fill the shelves: teleshopping needs a shelf of its own (#687).
   if ((wanted.teleshopping ?? 0) > 0 && s.money > 1_000_000 && libraryCapacity(s) - libraryUsed(s) < 20) {
     try {

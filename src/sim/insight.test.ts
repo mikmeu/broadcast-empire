@@ -111,7 +111,8 @@ describe('version 0.13.0', () => {
       s = ok(addMissingEquipment(ok(setRoomType(ok(setUpPostRoom(ok(rentRoom(s, 'K')))), 'K', 'library')), 'K'));
       // The shelf of the new library is the only one: it holds no records here (0.18.0).
       s.records = [];
-      s = ok(buyTitle(s, s.market.titles.find((t) => t.genre === 'series')!.id));
+      s.market.titles.push({ id: 'offer-series', name: 'Old Series', genre: 'series', quality: 0.7, airings: 30, price: 15_000, fee: 0 });
+      s = ok(buyTitle(s, 'offer-series'));
       s = ok(createShow(s, { name: 'Series Night', genre: 'series', hostId: null, staffIds: [], studioId: null }));
       s = ok(scheduleShow(s, tvId, 3, s.lastId!));
       s.library[0]!.airingsLeft = 9;

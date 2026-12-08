@@ -598,6 +598,8 @@ export const CONTENT = {
   titlesPerMonth: { movies: 10, series: 8, documentary: 5, musicVideos: 4, teleshopping: 2, cartoons: 4 } as Partial<Record<GenreId, number>>,
   /** Genres that come from a film studio's contract and not from the market (0.25.0, #683; FILM_STUDIOS). */
   studioGenres: ['movies', 'documentary'] as readonly GenreId[],
+  /** Genres that come from a production company's season deal and not from the market (0.25.0, #693; PRODUCTION). */
+  seasonGenres: ['series', 'cartoons'] as readonly GenreId[],
   /** Airings included in a title. */
   airings: {
     movies: [10, 20],
@@ -669,6 +671,47 @@ export const FILM_STUDIOS = {
       news: ['medium', 'small'],
     } as Record<string, readonly ('big' | 'medium' | 'small')[]>,
   },
+};
+
+/**
+ * Production companies (0.25.0, #693; the companies are in config/productionCompanies.ts). Series and cartoons come from a
+ * season deal and no longer from the monthly market. You sign one series for one season, exclusively: `episodesPerSeason`
+ * new episodes in `seasonMonths` months, each airing paid at the deal price, `upfrontShare` of episodes × price when it
+ * is signed. The price rises with the last season's popularity (its average share of the audience) and with each season.
+ * A series has at most `maxSeasons` seasons, and its appeal falls after `peakSeasons`.
+ */
+export const PRODUCTION = {
+  /** Price per airing, by tier, before the popularity and season multipliers and the technology and difficulty multipliers. */
+  pricePerEpisode: { big: 500, medium: 300, small: 150 },
+  /** A cartoon costs this much of a series' price. */
+  cartoons: 0.6,
+  /** The share of episodes × price paid when the season is signed. */
+  upfrontShare: 0.25,
+  /** The share of the rest of the season paid for ending it early. */
+  endShare: 0.5,
+  /** A season lasts this many months, in the days a month has. */
+  seasonMonths: 3,
+  daysPerMonth: 30.44,
+  /** New episodes a season brings, one a day while they last; then the title airs reruns, and loses freshness as any title does. */
+  episodesPerSeason: 26,
+  /** Series each company makes, by tier. */
+  seriesPerCompany: { big: 6, medium: 4, small: 3 },
+  /** A series at the start of a game has made this many seasons (from, to) and has this popularity (from, to). */
+  start: { seasons: [1, 6] as readonly [number, number], popularity: [0.08, 0.24] as readonly [number, number] },
+  /**
+   * Popularity is the average share of the audience the last season's airings drew. The price is multiplied by
+   * 1 + `weight` × (popularity − `reference`) / `reference`, kept between `floor` and `cap`.
+   */
+  popularity: { reference: 0.15, weight: 0.6, floor: 0.8, cap: 1.6 },
+  /** Each season after the first adds this share to the price. */
+  perSeason: 0.05,
+  /** A series has at most this many seasons. */
+  maxSeasons: 10,
+  /** Up to this season the appeal is whole; each later season takes `falloff` off it. */
+  peakSeasons: 7,
+  falloff: 0.12,
+  /** The lowest quality of a series that a test player will sign. */
+  botQuality: 0.45,
 };
 
 /** Produced TV shows cost this much per episode (sets, costumes, crew) on each day they air. */

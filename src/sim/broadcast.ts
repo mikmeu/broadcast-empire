@@ -45,6 +45,7 @@ import { getGenre, hasHost, hasSignature, lawsuitSource, type Genre, type GenreG
 import { furnitureSpec, type FurnitureType } from '../config/office';
 import { roomBoostAmount } from './boosts';
 import { AUDIENCES, SLOTS, type AudienceId, type Medium, type RegionId } from '../config/world';
+import { flavourFit } from '../config/productionCompanies';
 import { activeRights, canAir, hasRecords, isLicensed, libraryCapacity, pickTitles, recordsOf, titleQuality } from './content';
 import { jingleLift, showJingleLift, tvJingleLift } from './jingles';
 import { promotionFor } from './marketing';
@@ -717,7 +718,8 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         titleId: title?.id ?? null,
         name: title ? `${show.name}: ${title.name}` : canned?.rerun ? `${show.name} (rerun)` : show.name,
         quality,
-        fit: genre.fit,
+        // A season's flavour bends the audiences' fit (0.25.0, #693).
+        fit: title?.flavour ? flavourFit(genre.fit, title.flavour) : genre.fit,
         // A temp at the microphone brings no fame (0.20.0).
         fame: showFame(state, show),
         // The station's jingle pack makes everything on it sound fresher, bought titles too (0.25.0, #581).

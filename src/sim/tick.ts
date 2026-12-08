@@ -21,6 +21,7 @@ import { engineeredShows, isMarketLeader, simulateDay } from './broadcast';
 import { isFirstOfMonth, isStartOfWeek, toCalendarDate } from './calendar';
 import { refreshMarket, updateLibrary } from './content';
 import { signRivalStudios, warnAboutStudios } from './filmStudios';
+import { closeSeasons, recordSeasonAirings } from './productions';
 import { dividendDue, payDailyCosts, payEpisodes, payRoyalties, payTitles, runningResult, settleMonth } from './economy';
 import { reportLosses, type Loss, snapshotSlots, titleSupply, warnAboutTitles, watchOffAir } from './insight';
 import { watchCrews } from './staffing';
@@ -130,7 +131,9 @@ export function tick(state: GameState): GameState {
   runStreaming(draft);
   const supply = titleSupply(draft);
   warnAboutStudios(draft);
+  recordSeasonAirings(draft, result);
   updateLibrary(draft, titlesAired);
+  closeSeasons(draft);
   signRivalStudios(draft);
   warnAboutTitles(draft, supply);
   watchOffAir(draft, desked);

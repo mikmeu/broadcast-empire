@@ -115,8 +115,9 @@ const DONE: Record<string, (state: GameState) => boolean> = {
 const tvChannel = (state: GameState) => state.channels.find((c) => c.medium === 'tv');
 /** Whether that channel has a program on its schedule. */
 const tvOnAir = (state: GameState) => tvChannel(state)?.schedule.some(Boolean) ?? false;
-/** Episodes of series in the library that can still be aired. */
-const seriesEpisodes = (state: GameState) => state.library.filter((t) => t.genre === 'series').reduce((sum, t) => sum + t.airingsLeft, 0);
+/** Episodes of series in the library that can still be aired, and the new episodes of a season on its way (0.25.0, #693). */
+const seriesEpisodes = (state: GameState) =>
+  [...state.library, ...state.merch.deliveries.titles.flatMap((l) => l.titles)].filter((t) => t.genre === 'series').reduce((sum, t) => sum + t.airingsLeft + (t.newEpisodes ?? 0), 0);
 /** What Penny has the player buy before a first evening of television: about three weeks of series. */
 export const TV_EPISODES = 20;
 

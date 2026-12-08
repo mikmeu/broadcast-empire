@@ -9,6 +9,7 @@ import { AUDIENCES, SLOTS, SLOT_NAMES, type AudienceId } from '../config/world';
 import { channelOffAirReason, channelRegions, showQuality, slotFactors } from './broadcast';
 import type { Desks } from './office';
 import { isLicensed } from './content';
+import { dealEndDay } from './productions';
 import { fromChannel } from './inbox';
 import { addMessage, PLAYER, type Channel, type GameState, type Id, type SlotFactors, type SlotSnapshot } from './state';
 import { reach } from './world';
@@ -164,7 +165,7 @@ export function titleSupply(state: GameState): TitleSupply[] {
   return [...perDay].map(([genre, n]) => {
     const titles = state.library.filter((t) => t.genre === genre);
     // A title under a studio contract has no airings count: it airs until the contract ends (0.25.0, #683), the days of the longest one for every slot.
-    const dealDays = Math.max(0, ...titles.filter((t) => t.dealId !== undefined).map((t) => (state.studioDeals.find((d) => d.id === t.dealId)?.endDay ?? state.day) - state.day));
+    const dealDays = Math.max(0, ...titles.filter((t) => t.dealId !== undefined).map((t) => (dealEndDay(state, t.dealId!) ?? state.day) - state.day));
     const left = titles.reduce((sum, t) => sum + (t.dealId === undefined ? t.airingsLeft : 0), 0) + dealDays * n;
     return { genre, left, perDay: n, days: n > 0 ? Math.floor(left / n) : Infinity, titles: titles.length };
   });

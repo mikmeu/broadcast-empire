@@ -6,6 +6,7 @@ import { airingPrice, buyRecords, buyRights, buyTitle, endStudio, recordsPrice, 
 import { sortBlocker } from '../../sim/deliveries';
 import { employeesWithDesk } from '../../sim/office';
 import { dealBlocker, dealWhere, daysLeft, endPenalty, playerDeals, proposeDeal, titleOptions } from '../../sim/filmStudios';
+import { dealEndDay } from '../../sim/productions';
 import { settledFreshness } from '../../sim/insight';
 import { formatDate } from '../../sim/calendar';
 import { hasRecords, libraryCapacity, libraryUsed, playsRecords, postRoomNeeded, recordsBlocker } from '../../sim/content';
@@ -316,7 +317,7 @@ function LibraryPanel({ game }: { game: GameState }) {
                       <Meter value={t.freshness} tone="yellow" label={`Freshness ${formatPercent(t.freshness)}`} /> {formatPercent(t.freshness)}
                     </span>
                   </td>
-                  <td className="num">{t.dealId === undefined ? t.airingsLeft : `Under contract until ${formatDate(game.studioDeals.find((d) => d.id === t.dealId)?.endDay ?? game.day)}`}</td>
+                  <td className="num">{t.dealId === undefined ? t.airingsLeft : `Under contract until ${formatDate(dealEndDay(game, t.dealId) ?? game.day)}`}</td>
                   <td className="num">
                     {t.dealId === undefined && (
                       <button
