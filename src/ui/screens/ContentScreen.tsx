@@ -3,11 +3,11 @@ import { GENRES, getGenre, type GenreId } from '../../config/genres';
 import { EVENTS, FILM_STUDIOS, PRODUCTION, RECORDS, SPORTS_RIGHTS } from '../../config/balance';
 import { FILM_STUDIO_LIST, getFilmStudio, type FilmStudio } from '../../config/filmStudios';
 import { PRODUCTION_COMPANIES, getCompany, getFlavour, type ProductionCompany, type SeriesKind } from '../../config/productionCompanies';
-import { airingPrice, buyRecords, buyRights, buyTitle, endSeason, endStudio, signSeason, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid } from '../../sim/actions';
+import { airingPrice, buyRecords, buyRights, buyTitle, cancelOrder, endSeason, endStudio, orderSeason, orderShow, signSeason, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid } from '../../sim/actions';
 import { sortBlocker } from '../../sim/deliveries';
 import { employeesWithDesk } from '../../sim/office';
 import { dealBlocker, dealWhere, daysLeft, endPenalty, playerDeals, proposeDeal, titleOptions } from '../../sim/filmStudios';
-import { dealEndDay, dealOfSeries, getSeries, nextSeasonEstimate, playerSeasons, proposeSeason, seasonAppeal, seasonBlocker, seasonDaysLeft, seasonPenalty } from '../../sim/productions';
+import { dealEndDay, dealOfSeries, getSeries, nextSeasonEstimate, orderBlocker, orderOfSeries, orderSeasonTerms, orderShowBlocker, orderShowTerms, playerSeasons, proposeSeason, seasonAppeal, seasonBlocker, seasonDaysLeft, seasonPenalty, showFlavours } from '../../sim/productions';
 import { settledFreshness } from '../../sim/insight';
 import { formatDate } from '../../sim/calendar';
 import { hasRecords, libraryCapacity, libraryUsed, playsRecords, postRoomNeeded, recordsBlocker } from '../../sim/content';
@@ -187,6 +187,25 @@ function ProductionPanel({ game }: { game: GameState }) {
         Series and cartoons come from production companies, one season at a time. A season brings {PRODUCTION.episodesPerSeason} new episodes, then
         reruns, and leaves the library after {PRODUCTION.seasonMonths} months. Part of it is paid when you sign; each airing is paid on the day it airs.
       </p>
+      {game.productionOrders.length > 0 && (
+        <div>
+          <h3 className="small">In production</h3>
+          {game.productionOrders.map((order) => (
+            <div key={order.id} className="series-row">
+              <div className="row">
+                <strong>{order.name}, season {order.season}</strong>
+                <span className="muted small">{getCompany(order.companyId).name} · ready on {formatDate(order.readyDay)}</span>
+                <button
+                  className="link danger"
+                  onClick={() => window.confirm(`The upfront ${formatMoney(order.upfront)} is not refunded.`) && run((s) => cancelOrder(s, order.id))}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {mine.length > 0 && (
         <div>
           <h3 className="small">Your seasons</h3>
@@ -260,8 +279,11 @@ function CompanyCard({ game, company, kind }: { game: GameState; company: Produc
       </span>
       {list.map((series) => {
         const deal = dealOfSeries(game, series.id);
-        const blocker = deal ? null : seasonBlocker(game, series.id);
-        const terms = proposeSeason(game, series.id);
+        const order = orderOfSeries(game, series.id);
+        const stopped = series.stopped === true && !deal && !order;
+        const blocker = deal || stopped ? null : seasonBlocker(game, series.id);
+        const terms = stopped ? orderSeasonTerms(game, series.id) : proposeSeason(game, series.id);
+        const orderBlock = stopped ? orderBlocker(game, series.id) : null;
         const over = series.season >= PRODUCTION.maxSeasons;
         return (
           <div key={series.id} className="series-row">
@@ -270,7 +292,8 @@ function CompanyCard({ game, company, kind }: { game: GameState; company: Produc
               <span className="muted small">{getFlavour(series.flavour).name}</span>
             </div>
             <div className="muted small series-figures">
-              <span>{over ? `Ended after ${PRODUCTION.maxSeasons} seasons` : `Season ${series.season + 1} next`}</span>
+              <span>{over ? `Ended after ${PRODUCTION.maxSeasons} seasons` : stopped ? `Stopped after season ${series.season}` : `Season ${series.season + 1} next`}</span>
+              {series.orderedBy === PLAYER && <span>Made for you</span>}
               <span>{formatPercent(series.popularity)} of the audience</span>
               <span>Quality {formatPercent(series.quality)}</span>
               {seasonAppeal(series.season + 1) < 1 && !over && <span>Past its best</span>}
@@ -282,6 +305,16 @@ function CompanyCard({ game, company, kind }: { game: GameState; company: Produc
             )}
             {deal ? (
               <div className="small">{deal.ownerId === PLAYER ? `Yours, season ${deal.season} until ${formatDate(deal.endDay)}` : `Held until ${formatDate(deal.endDay)}`}</div>
+            ) : order ? (
+              <div className="small">Season {order.season} ready on {formatDate(order.readyDay)}</div>
+            ) : stopped && !over ? (
+              <div>
+                <button className="primary" data-guide="order-season" disabled={orderBlock !== null} onClick={() => run((s) => orderSeason(s, series.id))}>
+                  Order season {series.season + 1}
+                </button>
+                <span className="muted small"> ready in {PRODUCTION.order.seasonDays} days</span>
+                {orderBlock && <p className="muted small">{orderBlock}</p>}
+              </div>
             ) : !over ? (
               <div>
                 <button className="primary" data-guide={`sign-${kind}`} disabled={blocker !== null} onClick={() => run((s) => signSeason(s, series.id))}>
@@ -293,7 +326,57 @@ function CompanyCard({ game, company, kind }: { game: GameState; company: Produc
           </div>
         );
       })}
+      <OrderShowForm game={game} company={company} kind={kind} />
     </article>
+  );
+}
+
+/** A custom show (0.25.0, #695): the flavour and the episodes are chosen; the company names it and sets its quality. */
+function OrderShowForm({ game, company, kind: tabKind }: { game: GameState; company: ProductionCompany; kind: SeriesKind }) {
+  const run = useGameStore((s) => s.run);
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<SeriesKind>(company.kinds.includes(tabKind) ? tabKind : company.kinds[0]!);
+  const flavours = showFlavours(company, kind);
+  const [chosen, setChosen] = useState(flavours[0]!);
+  const [episodes, setEpisodes] = useState<number>(PRODUCTION.order.episodes[1]!);
+  if (!open) return <button className="link" onClick={() => setOpen(true)}>Order a show</button>;
+  const flavour = flavours.includes(chosen) ? chosen : flavours[0]!;
+  const terms = orderShowTerms(game, company.id, kind, episodes);
+  const blocker = orderShowBlocker(game, company.id, kind, flavour, episodes);
+  return (
+    <div className="studio-form">
+      {company.kinds.length > 1 && (
+        <div className="segmented" role="group" aria-label="Kind">
+          {company.kinds.map((k) => (
+            <button key={k} aria-pressed={k === kind} className={k === kind ? 'active' : undefined} onClick={() => setKind(k)}>{KIND_NAMES[k]}</button>
+          ))}
+        </div>
+      )}
+      <label className="small">
+        Flavour{' '}
+        <select value={flavour} onChange={(e) => setChosen(e.target.value as typeof flavour)}>
+          {flavours.map((f) => (
+            <option key={f} value={f}>{getFlavour(f).name}</option>
+          ))}
+        </select>
+      </label>
+      <label className="small">
+        Episodes{' '}
+        <select value={episodes} onChange={(e) => setEpisodes(Number(e.target.value))}>
+          {PRODUCTION.order.episodes.map((n) => (
+            <option key={n} value={n}>{n} episodes</option>
+          ))}
+        </select>
+      </label>
+      <div className="small">
+        {formatMoney(terms.perAiring)} an airing, {formatMoney(terms.upfront)} up front, ready in {terms.days} days (on {formatDate(game.day + terms.days)}).
+      </div>
+      <div className="row">
+        <button className="primary" data-guide="order-show" disabled={blocker !== null} onClick={() => run((s) => orderShow(s, company.id, kind, flavour, episodes))}>Order</button>
+        <button className="link" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+      {blocker && <p className="muted small">{blocker}</p>}
+    </div>
   );
 }
 

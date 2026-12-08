@@ -714,6 +714,21 @@ export const PRODUCTION = {
   botQuality: 0.45,
   /** An e-mail goes out this many days before a season ends. */
   warnDays: 30,
+  /**
+   * Ordering (0.25.0, #695). A season that ends under `stopBelow` of the audience stops its series; `startStopped` of the series are stopped at the
+   * start. The next season of a stopped series is ordered at `seasonMarkup` × its price; a custom show costs `customMarkup` × the tier price per
+   * airing. `upfrontShare` of the whole is paid at once. It is ready after `seasonDays` / `showDays`; a custom show has one of `episodes`.
+   */
+  order: {
+    stopBelow: 0.08,
+    startStopped: 0.15,
+    seasonMarkup: 1.25,
+    customMarkup: 1.5,
+    upfrontShare: 0.5,
+    seasonDays: 30,
+    showDays: 60,
+    episodes: [13, 26, 39, 52] as readonly number[],
+  },
 };
 
 /** Produced TV shows cost this much per episode (sets, costumes, crew) on each day they air. */

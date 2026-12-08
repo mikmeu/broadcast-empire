@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { PRODUCTION } from '../config/balance';
 import { PRODUCTION_COMPANIES, flavourFit, getFlavour } from '../config/productionCompanies';
 import { GENRES } from '../config/genres';
-import { endSeason, signSeason, type ActionResult } from './actions';
-import { pickTitles, refreshMarket, updateLibrary } from './content';
+import { cancelOrder, endSeason, orderSeason, orderShow, signSeason, type ActionResult } from './actions';
+import { libraryUsed, pickTitles, refreshMarket, updateLibrary } from './content';
 import { sensibleBot } from './bots';
 import { Rng } from './rng';
 import { advance } from './tick';
 import { createInitialState } from './newGame';
 import { DUE } from './guide';
-import { createSeries, closeSeasons, dealEndDay, nextSeasonEstimate, popularityMultiplier, proposeSeason, warnAboutSeasons, recordSeasonAirings, seasonAppeal, seasonBlocker, seasonDays, seasonPenalty } from './productions';
+import { createSeries, closeSeasons, deliverOrders, dealEndDay, finishSeason, orderBlocker, orderSeasonTerms, orderShowBlocker, orderShowTerms, showFlavours, nextSeasonEstimate, popularityMultiplier, proposeSeason, warnAboutSeasons, recordSeasonAirings, seasonAppeal, seasonBlocker, seasonDays, seasonPenalty } from './productions';
 import { fromSaveFile, toSaveFile } from './save';
 import type { DayResult, GameState } from './state';
 import { unlockAll } from './unlocks';
@@ -28,7 +28,7 @@ function company(): GameState {
 }
 
 const aSeries = (s: GameState, tier: 'big' | 'medium' | 'small', kind: 'series' | 'cartoons' = 'series') =>
-  s.series.find((x) => x.kind === kind && PRODUCTION_COMPANIES.find((c) => c.id === x.companyId)!.tier === tier)!;
+  s.series.find((x) => !x.stopped && x.kind === kind && PRODUCTION_COMPANIES.find((c) => c.id === x.companyId)!.tier === tier)!;
 
 describe('production companies and season deals (#693)', () => {
   it('fifteen companies, of three tiers, and a catalogue of series and cartoons for each', () => {
@@ -252,5 +252,174 @@ describe('season deals: the warning before the end (#694)', () => {
     const low = nextSeasonEstimate(s, deal).perAiring;
     deal.shareTotal = 10 * 0.4;
     expect(nextSeasonEstimate(s, deal).perAiring).toBeGreaterThan(low);
+  });
+});
+
+describe('ordering a season or a custom show (#695)', () => {
+  /** A company with a stopped series of a small company, ready to be ordered. */
+  const stoppedOne = () => {
+    const s = company();
+    const series = aSeries(s, 'small');
+    series.stopped = true;
+    return { s, series };
+  };
+  const smallCompany = () => PRODUCTION_COMPANIES.find((c) => c.tier === 'small' && c.kinds.includes('series'))!;
+  const aFlavour = (c: ReturnType<typeof smallCompany>) => showFlavours(c, 'series')[0]!;
+
+  it('a season that ends under 8% stops the series; one at or above brings it back', () => {
+    const s = company();
+    const series = aSeries(s, 'small');
+    const deal = ok(signSeason(s, series.id)).seasonDeals[0]!;
+    const low = structuredClone(s);
+    low.series.find((x) => x.id === series.id)!.stopped = false;
+    deal.aired = 10;
+    deal.shareTotal = 10 * (PRODUCTION.order.stopBelow - 0.01);
+    finishSeason(low, deal);
+    expect(low.series.find((x) => x.id === series.id)!.stopped).toBe(true);
+    deal.shareTotal = 10 * PRODUCTION.order.stopBelow;
+    finishSeason(low, deal);
+    expect(low.series.find((x) => x.id === series.id)!.stopped).toBe(false);
+  });
+
+  it('about 15% of the series start stopped, and the names and qualities stay what a seed gave', () => {
+    const all = [1, 2, 3, 4, 5].flatMap((seed) => createSeries(seed));
+    const share = all.filter((x) => x.stopped).length / all.length;
+    expect(share).toBeGreaterThan(0.05);
+    expect(share).toBeLessThan(0.3);
+    expect(createSeries(1).map((x) => [x.name, x.quality, x.season])).toEqual(createSeries(1).map((x) => [x.name, x.quality, x.season]));
+    expect(createSeries(1).map((x) => x.name)).toEqual(createInitialState(1).series.map((x) => x.name));
+  });
+
+  it('a stopped series can be ordered, not signed', () => {
+    const { s, series } = stoppedOne();
+    expect(seasonBlocker(s, series.id)).toMatch(/stopped .* You can order its next season/);
+    expect(orderBlocker(s, series.id)).toBeNull();
+    const free = aSeries(s, 'medium');
+    expect(orderBlocker(s, free.id)).toMatch(/not stopped/);
+  });
+
+  it('an ordered season costs the markup, half up front, and is ready after the production time', () => {
+    const { s, series } = stoppedOne();
+    const normal = proposeSeason(s, series.id);
+    const terms = orderSeasonTerms(s, series.id);
+    expect(terms.perAiring).toBe(Math.round(normal.perAiring * PRODUCTION.order.seasonMarkup));
+    expect(terms.upfront).toBe(Math.round(terms.total * PRODUCTION.order.upfrontShare));
+    const before = s.money;
+    const ordered = ok(orderSeason(s, series.id));
+    expect(ordered.money).toBe(before - terms.upfront);
+    const order = ordered.productionOrders[0]!;
+    expect(order).toMatchObject({ seriesId: series.id, season: series.season + 1, perAiring: terms.perAiring, readyDay: s.day + PRODUCTION.order.seasonDays });
+    expect(orderBlocker(ordered, series.id)).toMatch(/in production/);
+    expect(seasonBlocker(ordered, series.id)).toMatch(/in production/);
+  });
+
+  it('an order in production takes a place in the library', () => {
+    const { s, series } = stoppedOne();
+    const used = libraryUsed(s);
+    expect(libraryUsed(ok(orderSeason(s, series.id)))).toBe(used + 1);
+  });
+
+  it('is delivered on its ready day as a season deal, and the series starts again', () => {
+    const { s, series } = stoppedOne();
+    const ordered = ok(orderSeason(s, series.id));
+    const order = ordered.productionOrders[0]!;
+    ordered.day = order.readyDay - 1;
+    deliverOrders(ordered);
+    expect(ordered.productionOrders).toHaveLength(1);
+    ordered.day = order.readyDay;
+    deliverOrders(ordered);
+    expect(ordered.productionOrders).toHaveLength(0);
+    expect(ordered.seasonDeals).toHaveLength(1);
+    expect(ordered.seasonDeals[0]).toMatchObject({ seriesId: series.id, season: order.season, perAiring: order.perAiring, startDay: order.readyDay });
+    // With a server rack it is in the library at once.
+    expect(ordered.library.map((t) => t.name)).toContain(`${series.name}, season ${order.season}`);
+    expect(ordered.messages[ordered.messages.length - 1]!.text).toMatch(/is ready/);
+  });
+
+  it('comes by van without a server rack', () => {
+    const { s, series } = stoppedOne();
+    const ordered = ok(orderSeason(s, series.id));
+    for (const room of ordered.rooms) if (room.type === 'library') room.furniture = room.furniture.filter((f) => f.type !== 'serverRack');
+    ordered.day = ordered.productionOrders[0]!.readyDay;
+    deliverOrders(ordered);
+    expect(ordered.library.some((t) => t.seriesId === series.id)).toBe(false);
+    expect(ordered.merch.deliveries.titles.some((l) => l.titles.some((t) => t.seriesId === series.id))).toBe(true);
+  });
+
+  it('cancelling frees the place and keeps the upfront fee', () => {
+    const { s, series } = stoppedOne();
+    const ordered = ok(orderSeason(s, series.id));
+    const money = ordered.money;
+    const cancelled = ok(cancelOrder(ordered, ordered.productionOrders[0]!.id));
+    expect(cancelled.productionOrders).toHaveLength(0);
+    expect(cancelled.money).toBe(money);
+    expect(libraryUsed(cancelled)).toBe(libraryUsed(ordered) - 1);
+    expect(cancelled.messages[cancelled.messages.length - 1]!.text).toMatch(/not refunded/);
+  });
+
+  it('a custom show costs the tier price at the markup with no popularity or season term', () => {
+    const s = company();
+    const c = smallCompany();
+    const terms = orderShowTerms(s, c.id, 'series', 26);
+    const flat = (episodes: number) => orderShowTerms(s, c.id, 'series', episodes);
+    expect(terms.perAiring).toBeGreaterThanOrEqual(Math.round(PRODUCTION.pricePerEpisode.small * PRODUCTION.order.customMarkup * 0.5));
+    expect(flat(52).perAiring).toBe(flat(13).perAiring);
+    expect(flat(52).total).toBe(flat(13).total * 4);
+    expect(terms.upfront).toBe(Math.round(terms.total * PRODUCTION.order.upfrontShare));
+    expect(terms.days).toBe(PRODUCTION.order.showDays);
+    const cartoons = PRODUCTION_COMPANIES.find((x) => x.kinds.includes('cartoons') && x.tier === 'small');
+    if (cartoons) expect(orderShowTerms(s, cartoons.id, 'cartoons', 26).perAiring).toBeLessThan(terms.perAiring);
+  });
+
+  it('refuses a kind, flavour or episode count the company does not offer', () => {
+    const s = company();
+    const c = smallCompany();
+    expect(orderShowBlocker(s, c.id, 'series', aFlavour(c), 26)).toBeNull();
+    expect(orderShowBlocker(s, c.id, 'series', aFlavour(c), 20)).toMatch(/episode counts/);
+    expect(orderShowBlocker(s, c.id, 'series', 'preschool', 26)).toMatch(/makes no/);
+    expect(orderShowBlocker(s, 'nobody', 'series', aFlavour(c), 26)).toMatch(/doesn’t exist/);
+    s.money = 0;
+    expect(orderShowBlocker(s, c.id, 'series', aFlavour(c), 26)).toMatch(/Not enough money/);
+  });
+
+  it('a custom show is delivered as season 1 of a new series that is yours alone', () => {
+    const s = company();
+    const c = smallCompany();
+    const flavour = aFlavour(c);
+    const count = s.series.length;
+    const ordered = ok(orderShow(s, c.id, 'series', flavour, 13));
+    const order = ordered.productionOrders[0]!;
+    expect(order.seriesId).toBeUndefined();
+    expect(order.readyDay).toBe(s.day + PRODUCTION.order.showDays);
+    expect(order.quality).toBeGreaterThanOrEqual(c.quality[0]);
+    expect(order.quality).toBeLessThanOrEqual(c.quality[1]);
+    // The name and quality come from a hash of the order: the same order draws the same show.
+    expect(ok(orderShow(s, c.id, 'series', flavour, 13)).productionOrders[0]).toMatchObject({ name: order.name, quality: order.quality });
+    ordered.day = order.readyDay;
+    deliverOrders(ordered);
+    expect(ordered.series).toHaveLength(count + 1);
+    const series = ordered.series[count]!;
+    expect(series).toMatchObject({ name: order.name, orderedBy: 'player', flavour });
+    expect(ordered.seasonDeals[0]).toMatchObject({ seriesId: series.id, season: 1, episodes: 13 });
+    expect(ordered.library[ordered.library.length - 1]).toMatchObject({ name: `${order.name}, season 1`, newEpisodes: 13 });
+    // Only the one who ordered it can sign its later seasons.
+    const later = { ...ordered, seasonDeals: [], series: ordered.series.map((x) => (x.id === series.id ? { ...x, season: 1 } : x)) };
+    expect(seasonBlocker(later, series.id)).toBeNull();
+    later.series.find((x) => x.id === series.id)!.orderedBy = 'rival';
+    expect(seasonBlocker(later, series.id)).toMatch(/made for someone else/);
+    expect(orderBlocker(later, series.id)).toMatch(/made for someone else/);
+  });
+
+  it('is saved while in production, and a game of the version before loads', () => {
+    const { s, series } = stoppedOne();
+    const ordered = ok(orderSeason(s, series.id));
+    expect(fromSaveFile(toSaveFile(ordered, 0)).state.productionOrders).toEqual(ordered.productionOrders);
+    const old = structuredClone(toSaveFile(s, 0)) as unknown as { version: number; state: Record<string, unknown> };
+    old.version = 146;
+    delete old.state.productionOrders;
+    for (const x of old.state.series as { stopped?: boolean }[]) delete x.stopped;
+    const { state } = fromSaveFile(old);
+    expect(state.productionOrders).toEqual([]);
+    expect(state.series.filter((x) => x.stopped).map((x) => x.id)).toEqual(createSeries(s.seed).filter((x) => x.stopped).map((x) => x.id));
   });
 });

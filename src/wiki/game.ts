@@ -2111,6 +2111,13 @@ export const GAME_ARTICLES = {
         ],
       },
       {
+        heading: 'Stopped series and orders',
+        body: [
+          `A company stops a series when its season draws under ${percent(PRODUCTION.order.stopBelow)} of the audience, and about ${percent(PRODUCTION.order.startStopped)} of the series are stopped at the start. You can’t sign a stopped series, but you can **order** its next season at ${PRODUCTION.order.seasonMarkup}× the price. A season that does well enough brings the series back.`,
+          `You can also **order a show** from a company: you pick the kind, the flavour and ${PRODUCTION.order.episodes.join(', ')} episodes, and the company names it and sets its quality. It costs ${PRODUCTION.order.customMarkup}× the tier price for each airing. ${percent(PRODUCTION.order.upfrontShare)} of the whole is paid when you order it. A season takes ${PRODUCTION.order.seasonDays} days to make, a custom show ${PRODUCTION.order.showDays}. It then comes as a normal season, by the morning van and the post room. An order takes a place in the library while it is made. You can cancel it, but the money paid up front is not refunded. Only you can sign the later seasons of a show you ordered.`,
+        ],
+      },
+      {
         heading: 'Flavours',
         body: [
           'Each series has a flavour, and a flavour has its audiences: a detective series is for seniors more than for teens ([[audiences]]).',

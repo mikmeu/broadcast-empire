@@ -655,6 +655,32 @@ export interface Series {
   season: number;
   /** The average share of the audience its last season drew. */
   popularity: number;
+  /** The company has stopped it: its next season can be ordered, not signed (0.25.0, #695). */
+  stopped?: boolean;
+  /** A custom show: who ordered it, and the only one who can sign or order its later seasons (0.25.0, #695). */
+  orderedBy?: Id;
+}
+
+/** A season or a custom show ordered from a production company and still in production (0.25.0, #695). */
+export interface ProductionOrder {
+  id: Id;
+  ownerId: Id;
+  companyId: string;
+  /** The stopped series whose next season it is; none for a custom show, whose series is made when it is delivered. */
+  seriesId?: Id;
+  kind: SeriesKind;
+  flavour: Flavour;
+  /** The name of the series, drawn when it is ordered. */
+  name: string;
+  quality: number;
+  /** The season it makes: 1 for a custom show. */
+  season: number;
+  episodes: number;
+  perAiring: number;
+  /** Paid when it was ordered; not refunded if it is cancelled. */
+  upfront: number;
+  orderedDay: number;
+  readyDay: number;
 }
 
 /** An exclusive deal for one season of a series (0.25.0, #693). */
@@ -1595,6 +1621,8 @@ export interface GameState {
   series: Series[];
   /** The season deals the player holds (0.25.0, #693). */
   seasonDeals: SeasonDeal[];
+  /** Seasons and custom shows in production for the player (0.25.0, #695). */
+  productionOrders: ProductionOrder[];
   rightsAuctions: RightsAuction[];
   eventRights: EventRights[];
   /** Theme weeks the player booked on radio channels: those of this and last calendar year are kept, for the count of two a year (0.20.0). */
