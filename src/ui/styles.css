@@ -2333,14 +2333,75 @@ li.done .check {
   padding-bottom: 8px;
 }
 
-.top-tabs button {
-  font-size: 1rem;
-  padding-inline: 18px;
+.top-tabs {
+  flex-wrap: wrap;
 }
 
-/* The Hiring tab: the pool and the rival hosts side by side; one above the other in a narrow window. */
-.hiring-cols {
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+.top-tabs button {
+  font-size: 1rem;
+  padding-inline: 14px;
+}
+
+/* The sub-tabs of a group of the Staff window (0.25.0, #604): Employed and Hiring; for the hosts also rivals, market and back-ups. */
+.sub-tabs {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+/* A small square button with an icon (0.25.0, #604): Course, Coach, Promote and Fire in a person's row. The Course one also shows its price. */
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+}
+
+.icon-button.danger {
+  color: var(--negative-text);
+}
+
+@media (pointer: coarse) {
+  .icon-button {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+/* Who is away, in the HR tab. */
+.away-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.away-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+/* The grid of back-ups: one cell for each pair of hosts. */
+.backup-grid th,
+.backup-grid td {
+  white-space: nowrap;
+}
+
+.grid-cell {
+  min-width: 52px;
+}
+
+.grid-cell.chosen {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.grid-cell.unavailable {
+  opacity: 0.5;
 }
 
 @media (max-width: 760px) {
@@ -2350,10 +2411,6 @@ li.done .check {
 
   .top-tabs button {
     flex: 1 1 auto;
-  }
-
-  .window-body .hiring-cols {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -37,11 +37,17 @@ export const ALL_STAFF: StaffListOptions = { query: '', sort: null, dir: 'up', a
 /** Whether someone is ill or on leave today; leave that is only booked for later does not count (#497). */
 export const isAway = (game: GameState, employee: Employee): boolean => employee.away != null && game.day >= employee.away.from;
 
-/** Everyone who is away today, in the order they were hired, each with the tab of the Staff window they are on (#497). */
-export function awayStaff(game: GameState): { employee: Employee; tab: string }[] {
+/** Whether someone is away today and nobody stands in for them: no temp, no flex worker, no back-up. */
+export const uncovered = (game: GameState, employee: Employee): boolean => awayWithoutTemp(game, employee) && !standInFor(game, employee);
+
+/**
+ * Everyone who is away today, in the order they were hired, each with the group of the Staff window they are
+ * in and the kind of staff (a `TEAM_TABS` id) (#497, #604).
+ */
+export function awayStaff(game: GameState): { employee: Employee; group: GroupId; tab: string }[] {
   return game.employees
     .filter((e) => isAway(game, e))
-    .map((employee) => ({ employee, tab: TEAM_TABS.find((t) => t.roles.includes(employee.role))!.id }));
+    .map((employee) => ({ employee, group: groupOf([employee.role]), tab: TEAM_TABS.find((t) => t.roles.includes(employee.role))!.id }));
 }
 
 /** The controls show once the company has more than this many people; a new company does not need them. */
@@ -62,7 +68,7 @@ export const firstDirection = (sort: StaffSort): SortDirection => (sort === 'nam
 
 /** Whether something about someone asks for the player's attention: no desk, no show, no channel, an offer from a rival, or away with nobody in their place. */
 export function needsAttention(game: GameState, employee: Employee): boolean {
-  if (awayWithoutTemp(game, employee) && !standInFor(game, employee)) return true;
+  if (uncovered(game, employee)) return true;
   if (employee.quitting) return true;
   if (needsDesk(employee.role) && !employeesWithDesk(game).has(employee.id)) return true;
   if (employee.role === 'channelManager') return !game.channels.some((c) => c.managerId === employee.id);
@@ -139,10 +145,27 @@ export function listStaff(game: GameState, people: Employee[], options: StaffLis
   });
 }
 
-/** The three tabs of the Staff window (0.18.0, #113). */
-export type StaffTop = 'staff' | 'teams' | 'hiring';
-
 export type GroupId = 'hosts' | 'content' | 'management' | 'business' | 'support';
+
+/** The tabs of the Staff window (0.25.0, #604): HR, a tab for each group of staff, and Teams. */
+export type StaffTop = 'hr' | GroupId | 'teams';
+
+/** The sub-tabs of a group: Employed and Hiring; the hosts also have the rival hosts, the market and the back-ups. */
+export type StaffSub = 'employed' | 'hiring' | 'rivals' | 'market' | 'backups';
+
+/** The sub-tabs of each group, in order. */
+export const GROUP_SUBS: Record<GroupId, { id: StaffSub; label: string }[]> = {
+  hosts: [
+    { id: 'employed', label: 'Employed' },
+    { id: 'rivals', label: 'Rival hosts' },
+    { id: 'market', label: 'Host market' },
+    { id: 'backups', label: 'Back-ups' },
+  ],
+  content: [{ id: 'employed', label: 'Employed' }, { id: 'hiring', label: 'Hiring' }],
+  management: [{ id: 'employed', label: 'Employed' }, { id: 'hiring', label: 'Hiring' }],
+  business: [{ id: 'employed', label: 'Employed' }, { id: 'hiring', label: 'Hiring' }],
+  support: [{ id: 'employed', label: 'Employed' }, { id: 'hiring', label: 'Hiring' }],
+};
 
 /** The headings the kinds of staff are grouped under, in the staff list and in the hiring pool; every role is in exactly one. */
 export const GROUPS: { id: GroupId; label: string; roles: Role[] }[] = [
@@ -198,24 +221,42 @@ export function visiblePoolGroups(game: GameState): GroupTabs<{ id: Role; roles:
   })).filter((g) => g.tabs.length > 0);
 }
 
-/** The top tab the window opens on: the last one used; until one is, Staff, or Hiring for a company with nobody yet. */
-export const openTop = (game: GameState, picked: StaffTop | null): StaffTop => picked ?? (game.employees.length === 0 ? 'hiring' : 'staff');
+/** Whether anyone in a group works for the company. */
+const hasPeople = (game: GameState, group: GroupId) => game.employees.some((e) => groupOf([e.role]) === group);
 
-/** Which top tabs have something to look at: someone needs attention, a team is unhappy, a recruiter has found someone. */
+/**
+ * The top tab the window opens on: the last one used; until one is, the first group that has people, or
+ * Management for a company with nobody yet, where the first hire is.
+ */
+export const openTop = (game: GameState, picked: StaffTop | null): StaffTop => picked ?? GROUPS.find((g) => hasPeople(game, g.id))?.id ?? 'management';
+
+/** The sub-tab a group opens on: the last one used; until one is, Employed, or Hiring while nobody in the group works for you. */
+export const openSub = (game: GameState, group: GroupId, picked: StaffSub | null | undefined): StaffSub =>
+  picked && GROUP_SUBS[group].some((s) => s.id === picked) ? picked : hasPeople(game, group) ? 'employed' : group === 'hosts' ? 'market' : 'hiring';
+
+/**
+ * Which tabs have something to look at: someone is away and nobody stands in (HR), someone in a group needs
+ * attention or a recruiter has found someone for it, a team is unhappy.
+ */
 export function topDots(game: GameState): Record<StaffTop, boolean> {
-  return {
-    staff: game.employees.some((e) => needsAttention(game, e)),
+  const dots = {
+    hr: game.employees.some((e) => isAway(game, e) && uncovered(game, e)),
     teams: TEAM_IDS.some((team) => game.unrest[team] != null),
-    hiring: game.candidates.some((c) => c.foundFor),
-  };
+  } as Record<StaffTop, boolean>;
+  for (const g of GROUPS) {
+    dots[g.id] = game.employees.some((e) => g.roles.includes(e.role) && needsAttention(game, e)) || game.candidates.some((c) => g.roles.includes(c.role) && c.foundFor);
+  }
+  return dots;
 }
 
 interface StaffListView extends StaffListOptions {
-  /** Window settings, not saved: the top tab (null until picked), the tab of the staff list and the role of the pool. */
+  /** Window settings, not saved: the top tab (null until picked), the sub-tab of each group, the kind of staff open in the list and the role of the pool. */
   top: StaffTop | null;
+  subs: Partial<Record<GroupId, StaffSub>>;
   tab: string | null;
   poolRole: Role;
   setTop(top: StaffTop): void;
+  setSub(group: GroupId, sub: StaffSub): void;
   setTab(tab: string): void;
   setPoolRole(role: Role): void;
   setQuery(query: string): void;
@@ -229,9 +270,11 @@ interface StaffListView extends StaffListOptions {
 export const useStaffList = create<StaffListView>()((setState) => ({
   ...ALL_STAFF,
   top: null,
+  subs: {},
   tab: null,
   poolRole: 'host',
   setTop: (top) => setState({ top }),
+  setSub: (group, sub) => setState((s) => ({ subs: { ...s.subs, [group]: sub } })),
   setTab: (tab) => setState({ tab }),
   setPoolRole: (poolRole) => setState({ poolRole }),
   setQuery: (query) => setState({ query }),
