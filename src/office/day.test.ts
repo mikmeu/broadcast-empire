@@ -6,10 +6,12 @@ import { eventHosts } from '../sim/ownEvents';
 import { sensibleBot } from '../sim/bots';
 import { createInitialState } from '../sim/newGame';
 import { needsDesk, roomName } from '../sim/office';
-import type { Employee, GameState } from '../sim/state';
-import { tick } from '../sim/tick';
+import type { FurnitureType } from '../config/office';
+import { unlockAll } from '../sim/unlocks';
+import type { Employee, Furniture, GameState } from '../sim/state';
+import { advance, tick } from '../sim/tick';
 import { furnitureAsset } from './assets';
-import { CEO_ID, DAY, EVENT_DAY, studioHours, eventServer, serverName, atWork, busBefore, doorTime, eventPhase, eventPlays, eventSeat, guestName, guestStays, mealPlan, shiftOf, travelFor, travelOf, tripsOf } from './day';
+import { CEO_ID, DAY, EVENT_DAY, studioHours, eventServer, serverName, atWork, busBefore, carPlan, deliveryTripsOf, vanDriverDay, doorTime, eventPhase, eventPlays, eventSeat, guestName, guestStays, mealPlan, shiftOf, travelFor, travelOf, tripsOf } from './day';
 import { DAY_BEATS, LIFT_QUEUE, ROUTINE, SERVICE, audienceBlocks, beatOfHour, hourOfBeat, liftQueue, peopleAt, peopleOnFloor, roomAt, showsInStudio, slotAt, talkGuests, whereabouts, whereaboutsOf } from './layout';
 
 // A plan of shoots for a test to set (#591): the station has no studio that a recorded show can really shoot in.
@@ -664,5 +666,67 @@ describe('the office day of an event in your own hall (#537)', () => {
     // A made-up name, the same every time, and not the same for two pieces.
     expect(serverName('h1', 'f1')).toBe(serverName('h1', 'f1'));
     expect(serverName('h1', 'f1')).not.toBe(serverName('h1', 'f2'));
+  });
+});
+
+describe('the driver of your own van (#662)', () => {
+  const piece = (id: string, type: FurnitureType, x: number, y: number): Furniture => ({ id, type, x, y, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+  /** A station with a gift shop that works, an item to sell, a post room, your own van at 10:00 and 15:00 and a clerk who drives it. */
+  function withVan(): GameState {
+    const s = structuredClone(unlockAll(advance(sensibleBot(createInitialState(1)), 34)));
+    s.rooms.push({
+      roomId: 'giftshop', name: 'Gift shop', floor: 1, x: 40, y: 0, w: 6, h: 5, door: { x: 41.5, z: 0 }, type: 'giftShop', cleanliness: 100, issue: null,
+      furniture: [piece('t', 'till', 4, 4), piece('b', 'shoppingBasket', 2, 4), piece('m', 'mugShelf', 0, 0)],
+    } as never);
+    s.rooms.push({
+      roomId: 'post', name: 'Post room', floor: 1, x: 30, y: 0, w: 4, h: 4, door: { x: 31.5, z: 0 }, type: 'postRoom', cleanliness: 100, issue: null,
+      furniture: [piece('case', 'sortingCase', 0, 0)],
+    } as never);
+    s.merch.items = [{ id: 'mug', kind: 'mug', subject: s.channels[0]!.id, season: 1, name: 'Mug', units: 0, paid: 0, sold: [] }];
+    s.deliveryVan = { boughtOn: 0, price: 20_000, runs: [10, 15] };
+    s.employees.push({ ...structuredClone(s.employees[0]!), id: 'driver', name: 'Dee Driver', role: 'clerk', clerkTask: 'driver', away: undefined } as Employee);
+    return s;
+  }
+  const mine = (s: GameState, day = 0) => tripsOf(s, day).filter((t) => t.id === 'driver');
+
+  it('walks to the door from the van and back out to it for each visit, and has no commute', () => {
+    const s = withVan();
+    const visits = deliveryTripsOf(s, 0);
+    expect(visits.length).toBe(2);
+    const trips = mine(s);
+    expect(trips.length).toBe(4);
+    visits.forEach((visit, n) => {
+      const [in_, out] = trips.filter((t) => t.key.includes(`:van${n}:`));
+      expect([in_!.way, in_!.at]).toEqual(['in', visit.in + DAY.vanWalk]);
+      expect([out!.way, out!.at]).toEqual(['out', visit.out - DAY.vanWalk]);
+      for (const t of [in_!, out!]) expect(t).toMatchObject({ travel: 'car', van: true, car: { key: visit.key, bay: visit.bay } });
+    });
+    // No car of their own: no bay for them in the car park, and no meal.
+    expect(carPlan(s, 0).has('driver')).toBe(false);
+    expect(mealPlan(s, 0, 20).some((m) => m.id === 'driver')).toBe(false);
+  });
+
+  it('is in the building only while the van stands unloaded', () => {
+    const s = withVan();
+    const [first] = deliveryTripsOf(s, 0);
+    const here = (hour: number) => peopleAt(s, beatOfHour(hour)).has('driver');
+    expect(here(9.5)).toBe(false);
+    expect(here(first!.in + DAY.vanWalk + 0.05)).toBe(true);
+    expect(here(first!.out + 0.25)).toBe(false);
+    expect(here(13)).toBe(false);
+    expect(whereaboutsOf(s, 'driver', beatOfHour(13))).toBe('Out with the delivery van: back at 3:05 pm.');
+    expect(whereaboutsOf(s, 'driver', beatOfHour(16.5))).toBe('Gone home with the delivery van.');
+  });
+
+  it('keeps a normal day with the hired courier, or with no van runs', () => {
+    const s = withVan();
+    const normal = (state: GameState) => {
+      expect(vanDriverDay(state, 0)).toBeNull();
+      expect(mine(state).every((t) => !t.van)).toBe(true);
+      expect(peopleAt(state, beatOfHour(11)).has('driver')).toBe(true);
+    };
+    normal({ ...s, deliveryVan: { ...s.deliveryVan!, runs: [] } });
+    normal({ ...s, employees: s.employees.map((e) => (e.id === 'driver' ? { ...e, clerkTask: null } : e)) });
+    normal({ ...s, merch: { ...s.merch, items: [] } });
   });
 });
