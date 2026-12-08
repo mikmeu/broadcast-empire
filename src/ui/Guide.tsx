@@ -279,7 +279,7 @@ function spotsFor(line: Line, game: GameState, roomId: string | null, drawing: D
     case 'music-records':
       return [`records-${game.records.includes('top40') ? 'rock' : 'top40'}`, 'section-content', 'dock-broadcast'];
     case 'tv-titles':
-      return ['buy-series', 'market-series', 'section-content', 'dock-broadcast'];
+      return ['sign-series', 'companies-series', 'section-content', 'dock-broadcast'];
     case 'tv-show':
       // The programme is made first; then it goes on the TV channel's schedule.
       return game.shows.some((s) => s.genre === 'series') ? ['place-show', 'pick-show', ...onSchedule('tv')] : ['create-show', 'add-library', ...onSchedule('tv')];
