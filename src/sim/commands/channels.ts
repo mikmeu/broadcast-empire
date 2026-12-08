@@ -214,6 +214,7 @@ export function takeOverRival(state: GameState, rivalId: Id, keep: Id[]): Action
     }
     for (const candidate of draft.candidates) if (candidate.rivalOffer?.rivalId === rival.id) delete candidate.rivalOffer;
     draft.showSales = draft.showSales.filter((s) => s.rivalId !== rival.id);
+    draft.studioDeals = draft.studioDeals.filter((d) => d.ownerId !== rival.id);
     for (const rights of draft.eventRights) if (rights.holderId === rival.id) rights.holderId = PLAYER;
 
     draft.rivals = draft.rivals.filter((r) => r !== rival);

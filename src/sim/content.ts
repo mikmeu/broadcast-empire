@@ -12,7 +12,7 @@ import { SLOTS, TUNED_IN } from '../config/world';
 import { Rng } from './rng';
 import { inGrace, isFurnished } from './office';
 import { genreAvailable, techMultiplier } from './tech';
-import { addMessage, newId, type Furniture, type GameState, type Id, type RightsOffer, type Title, type TitleOffer } from './state';
+import { addMessage, newId, PLAYER, type Furniture, type GameState, type Id, type RightsOffer, type Title, type TitleOffer } from './state';
 
 export const isLicensed = (genre: GenreId) => getGenre(genre).kind === 'licensed';
 
@@ -200,7 +200,8 @@ export function updateLibrary(draft: GameState, airedTitleIds: Set<Id>): void {
     }
   }
   // A studio contract that has ended takes its titles with it (0.25.0, #683), as sports rights run out.
-  for (const deal of draft.studioDeals.filter((d) => d.endDay <= draft.day + 1)) {
+  // A rival's contract ends without a message (#686).
+  for (const deal of draft.studioDeals.filter((d) => d.ownerId === PLAYER && d.endDay <= draft.day + 1)) {
     const studio = getFilmStudio(deal.studioId);
     addMessage(draft, 'warning', `Your contract with ${studio.name} has ended: its ${deal.titles} titles leave the library.`, undefined, undefined, 'production');
   }

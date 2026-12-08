@@ -87,7 +87,7 @@ import { roomAdvice } from './roomAdvice';
 import { bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior, showQuality } from './broadcast';
 import { isLicensed } from './content';
 import { FILM_STUDIO_LIST, type StudioGenre } from '../config/filmStudios';
-import { dealBlocker, proposeDeal, studiosFor, titleOptions } from './filmStudios';
+import { dealBlocker, playerDeals, proposeDeal, studiosFor, titleOptions } from './filmStudios';
 import { signStudio } from './commands/filmStudios';
 import { takesVotes, votesWanted, votingOpen } from './calls';
 import { buyOut, letStudio, sellShow } from './commands/deals';
@@ -1901,7 +1901,7 @@ const TV_STATION: StationPlan = {
  */
 function signStudioFor(state: GameState, genre: GenreId, most: number): GameState {
   // The contract itself is looked at, not the library: its titles are on their way for a while (#685).
-  if (state.studioDeals.some((d) => (FILM_STUDIO_LIST.find((s) => s.id === d.studioId)?.genres as readonly string[] | undefined)?.includes(genre))) return state;
+  if (playerDeals(state).some((d) => (FILM_STUDIO_LIST.find((s) => s.id === d.studioId)?.genres as readonly string[] | undefined)?.includes(genre))) return state;
   const studios = studiosFor(genre as StudioGenre, FILM_STUDIO_LIST).sort((a, b) => FILM_STUDIOS.pricePerAiring[a.tier] - FILM_STUDIOS.pricePerAiring[b.tier]);
   const months = Math.max(...FILM_STUDIOS.months);
   for (const studio of studios) {

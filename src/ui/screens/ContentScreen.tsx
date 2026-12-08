@@ -128,7 +128,9 @@ function StudioCard({ game, studio }: { game: GameState; studio: FilmStudio }) {
       <div className="small">{holderLabel(game, deal)}</div>
       {makesNothing ? (
         <p className="muted small">{blocker}</p>
-      ) : deal ? null : !open ? (
+      ) : deal ? (
+        deal.ownerId !== PLAYER && blocker && <p className="muted small">{blocker}</p>
+      ) : !open ? (
         <button className="primary" onClick={() => setOpen(true)}>Make an offer</button>
       ) : (
         <div className="studio-form">
