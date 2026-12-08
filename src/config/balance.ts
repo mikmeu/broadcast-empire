@@ -712,6 +712,8 @@ export const PRODUCTION = {
   falloff: 0.12,
   /** The lowest quality of a series that a test player will sign. */
   botQuality: 0.45,
+  /** An e-mail goes out this many days before a season ends. */
+  warnDays: 30,
 };
 
 /** Produced TV shows cost this much per episode (sets, costumes, crew) on each day they air. */

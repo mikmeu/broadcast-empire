@@ -5,7 +5,7 @@ import { PRODUCTION } from '../config/balance';
 import { PRODUCTION_COMPANIES, getCompany, getFlavour, type Flavour, type ProductionCompany, type SeriesKind } from '../config/productionCompanies';
 import { formatEuro } from './commands/core';
 import { libraryCapacity, libraryUsed, marketQualityFloor, postRoomNeeded, titleName } from './content';
-import { toCalendarDate } from './calendar';
+import { formatDate, toCalendarDate } from './calendar';
 import { costFactor } from './difficulty';
 import { seedOf } from './legal';
 import { Rng } from './rng';
@@ -83,16 +83,51 @@ export function popularityMultiplier(popularity: number): number {
 export function proposeSeason(state: GameState, seriesId: Id): SeasonTerms {
   const series = getSeries(state, seriesId);
   if (!series) throw new Error(`Unknown series: ${seriesId}`);
-  const season = series.season + 1;
+  return seasonTerms(state, series, series.season + 1, series.popularity);
+}
+
+/** What the season after a running one would cost: the same price, with the popularity the running season has drawn so far (0.25.0, #694). */
+export function nextSeasonEstimate(state: GameState, deal: SeasonDeal): SeasonTerms {
+  const series = getSeries(state, deal.seriesId);
+  if (!series) throw new Error(`Unknown series: ${deal.seriesId}`);
+  return seasonTerms(state, series, deal.season + 1, drawnPopularity(series, deal));
+}
+
+/** The popularity a season has drawn so far: its average share, or what the series had if it has not aired yet. */
+const drawnPopularity = (series: Series, deal: SeasonDeal) => (deal.aired > 0 ? deal.shareTotal / deal.aired : series.popularity);
+
+function seasonTerms(state: GameState, series: Series, season: number, popularity: number): SeasonTerms {
   const listed =
     PRODUCTION.pricePerEpisode[getCompany(series.companyId).tier] *
     (series.kind === 'cartoons' ? PRODUCTION.cartoons : 1) *
-    popularityMultiplier(series.popularity) *
+    popularityMultiplier(popularity) *
     (1 + PRODUCTION.perSeason * (season - 1));
   const perAiring = Math.round(listed * techMultiplier(state, 'contentPrice') * costFactor(state));
   const episodes = PRODUCTION.episodesPerSeason;
   const total = perAiring * episodes;
   return { season, episodes, perAiring, upfront: Math.round(total * PRODUCTION.upfrontShare), total };
+}
+
+/** Daily: an e-mail 30 days before a season of yours ends (0.25.0, #694). */
+export function warnAboutSeasons(draft: GameState): void {
+  for (const deal of playerSeasons(draft)) {
+    if (seasonDaysLeft(draft, deal) !== PRODUCTION.warnDays) continue;
+    const series = getSeries(draft, deal.seriesId);
+    if (!series) continue;
+    const drew = deal.aired > 0 ? `So far it drew ${Math.round((deal.shareTotal / deal.aired) * 100)}% of the audience: season` : 'Season';
+    const next =
+      deal.season >= PRODUCTION.maxSeasons
+        ? 'It is the last season: the series is over then.'
+        : `${drew} ${deal.season + 1} would cost about ${formatEuro(nextSeasonEstimate(draft, deal).perAiring)} an airing. You can sign it once this one has ended.`;
+    addMessage(
+      draft,
+      'warning',
+      `${series.name}, season ${deal.season}, ends on ${formatDate(deal.endDay)}. Its episodes then leave the library. ${next}`,
+      undefined,
+      undefined,
+      'production',
+    );
+  }
 }
 
 /** The season deal a series is under, if any. */

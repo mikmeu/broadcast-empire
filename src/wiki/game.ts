@@ -77,6 +77,7 @@ import {
   PARTY,
   POACH,
   PRESTIGE,
+  PRODUCTION,
   RADIO_LICENSE_SLOTS,
   REGIONAL_AUDIENCES,
   RENEWAL,
@@ -189,6 +190,7 @@ import { ELECTIONS, RECESSIONS, SPORTS_EVENTS } from '../config/events';
 import { ACTS, FORMATS, GENRES, getGenre, type Genre } from '../config/genres';
 import { STEPS } from '../config/guide';
 import { FILM_STUDIO_LIST } from '../config/filmStudios';
+import { FLAVOURS, PRODUCTION_COMPANIES } from '../config/productionCompanies';
 import { MILESTONE_CATEGORIES, MILESTONE_LIST } from '../config/milestones';
 import { EVENT_SIZE, HALL_SEATING, VENUES } from '../config/venues';
 import { furnitureTypes, furnitureSpec, BUILDINGS, FURNITURE, JOIN_MIN_WALL, ROOM_MIN_LONG, ROOM_MIN_SHORT, roomMin, ROOM_TYPE_NAMES, ROOM_TYPE_NOTES, SEATS_PER_MEETING_TABLE, STAFF_PER_TABLE, STUDIO_REQUIREMENTS, TITLES_PER_RACK, TITLES_PER_SHELF, type FurnitureType, type RoomType } from '../config/office';
@@ -1998,7 +2000,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'The small way in',
         body: [
-          'A TV channel does not need a studio. It needs a channel manager of its own, a license, a post room with a sorting case ([[morale|the post]]), a library with shelves ([[content-market]]), and titles to show: a program of bought **series** in the evening, with reruns in the other slots. [[penny-cash]] offers to walk you through this once the company has paid its way for a few months and can pay for it, or whenever you ask her in the Settings, and it is tested to work: after a few months such a channel pays for its series, its license fee and its manager.',
+          'A TV channel does not need a studio. It needs a channel manager of its own, a license, a post room with a sorting case ([[morale|the post]]), a library with shelves ([[content-market]]), and titles to show: a program of **series** signed from the [[production-companies]] in the evening, with reruns in the other slots. [[penny-cash]] offers to walk you through this once the company has paid its way for a few months and can pay for it, or whenever you ask her in the Settings, and it is tested to work: after a few months such a channel pays for its series, its license fee and its manager.',
           { tip: 'Films cost about twice as much an evening as series, and a channel this small does not earn them back. Documentaries are cheap: a second program for the afternoon once the first one pays. At lunch so few people watch that nothing bought pays: series there cost about three times what they bring in.' },
         ],
       },
@@ -2035,7 +2037,7 @@ export const GAME_ARTICLES = {
       },
       {
         heading: 'Bought programs',
-        body: ['Movies, series and documentaries are bought, not made: series on the [[content-market]], movies and documentaries from the [[film-studios]]. They need a library, no host and no studio, which makes them the cheap way to fill a TV day.'],
+        body: ['Movies, series and documentaries are bought, not made: series and cartoons from the [[production-companies]], movies and documentaries from the [[film-studios]]. They need a library, no host and no studio, which makes them the cheap way to fill a TV day.'],
       },
     ],
     seeAlso: ['licenses', 'studios', 'content-market', 'sports-rights', 'streaming', 'genres'],
@@ -2044,16 +2046,16 @@ export const GAME_ARTICLES = {
   'content-market': {
     title: 'The content market',
     category: 'air',
-    summary: 'Buying series and other titles, and the library that holds them. Movies and documentaries come from the film studios.',
+    summary: 'Buying titles, and the library that holds them. Series and cartoons come from the production companies, movies and documentaries from the film studios.',
     sections: [
       {
         body: [
           lockLine('content'),
-          `Since 0.25.0 movies and documentaries no longer come on the market: they come from the [[film-studios]], on contract. Titles of them bought before keep their airings until they are used up. On the 1st of every month new titles of the other genres come on the market, on the Content page of the On air window. What you don’t buy goes to other broadcasters. A title has a genre, a quality, and a number of **airings**: how often it can be shown before it is used up. As the years go by, better titles come on the market: the weakest new title improves from the 1970s on, and by 2020 none is below ${percent(CONTENT.era.maxMin)} quality. The price does not rise with it.`,
+          `Since 0.25.0 movies and documentaries no longer come on the market: they come from the [[film-studios]], on contract, and series and cartoons from the [[production-companies]], a season at a time. Titles of them bought before keep their airings until they are used up. On the 1st of every month new titles of the other genres come on the market, on the Content page of the On air window. What you don’t buy goes to other broadcasters. A title has a genre, a quality, and a number of **airings**: how often it can be shown before it is used up. As the years go by, better titles come on the market: the weakest new title improves from the 1970s on, and by 2020 none is below ${percent(CONTENT.era.maxMin)} quality. The price does not rise with it.`,
           {
             table: {
               head: ['Genre', 'New a month', 'Airings', 'Price per airing, for the best'],
-              rows: (Object.keys(CONTENT.titlesPerMonth) as Genre['id'][]).filter((id) => !CONTENT.studioGenres.includes(id)).map((id) => [
+              rows: (Object.keys(CONTENT.titlesPerMonth) as Genre['id'][]).filter((id) => !CONTENT.studioGenres.includes(id) && !CONTENT.seasonGenres.includes(id)).map((id) => [
                 getGenre(id).name,
                 String(CONTENT.titlesPerMonth[id]),
                 `${CONTENT.airings[id]![0]}–${CONTENT.airings[id]![1]}`,
@@ -2061,7 +2063,7 @@ export const GAME_ARTICLES = {
               ]),
             },
           },
-          'Better titles cost much more than their quality in proportion. Music videos and teleshopping exist only after they are [[research|researched]]. Cartoons (since 0.16.0) are for children, and so for the families who watch with them ([[audiences]]).',
+          'Better titles cost much more than their quality in proportion. Music videos and teleshopping exist only after they are [[research|researched]].',
           'Nothing is paid when you buy a title. Each airing is paid on the day it airs: the title’s price, spread over its airings. So a title costs only for the days it is on, and one thrown out of the library costs nothing more. The Finance window counts the airings among the running costs ([[money]]). Prices are those of normal; the [[saving|difficulty]] makes them lower or higher.',
         ],
       },
@@ -2081,7 +2083,79 @@ export const GAME_ARTICLES = {
         ],
       },
     ],
-    seeAlso: ['film-studios', 'television', 'freshness', 'genres', 'research'],
+    seeAlso: ['film-studios', 'production-companies', 'television', 'freshness', 'genres', 'research'],
+  },
+
+  'production-companies': {
+    title: 'Production companies',
+    category: 'air',
+    summary: 'Series and cartoons, signed one season at a time from fifteen companies (since 0.25.0).',
+    sections: [
+      {
+        body: [
+          lockLine('content'),
+          `Series and cartoons come from a **production company**, not from the [[content-market]]. The Production companies panel on the Content page of the On air window has a card for each of the fifteen, with its series. You sign one series for one **season**: it brings ${PRODUCTION.episodesPerSeason} new episodes, and the title leaves the library after ${PRODUCTION.seasonMonths} months. A company that makes a kind you can’t air yet can’t be signed.`,
+          {
+            table: {
+              head: ['Company', 'Size', 'Makes', 'Series', 'Price per airing'],
+              rows: PRODUCTION_COMPANIES.map((c) => [
+                c.name,
+                c.tier === 'big' ? 'Big' : c.tier === 'medium' ? 'Medium' : 'Small',
+                c.kinds.join(' and '),
+                String(PRODUCTION.seriesPerCompany[c.tier]),
+                c.kinds.length === 1 && c.kinds[0] === 'cartoons' ? euro(PRODUCTION.pricePerEpisode[c.tier] * PRODUCTION.cartoons) : euro(PRODUCTION.pricePerEpisode[c.tier]),
+              ]),
+            },
+          },
+          `The prices are those of normal, for a first season of a series that drew an ordinary audience; the [[saving|difficulty]] and technology move them. A cartoon costs ${percent(PRODUCTION.cartoons)} of a series. Companies that make both give about a third of their series as cartoons.`,
+        ],
+      },
+      {
+        heading: 'Flavours',
+        body: [
+          'Each series has a flavour, and a flavour has its audiences: a detective series is for seniors more than for teens ([[audiences]]).',
+          {
+            table: {
+              head: ['Flavour', 'Kind', 'Leans to'],
+              rows: FLAVOURS.map((f) => [
+                f.name,
+                f.kind,
+                AUDIENCES.filter((a) => (f.fit[a.id] ?? 1) > 1).map((a) => a.name).join(', '),
+              ]),
+            },
+          },
+        ],
+      },
+      {
+        heading: 'A season',
+        body: [
+          `A season brings ${PRODUCTION.episodesPerSeason} new episodes, one for each airing, kept fresh. When they are used up the title airs reruns, and loses [[freshness]] as any title does, until the season ends. You can sign the next season of a series only once the one before it has ended. ${PRODUCTION.warnDays} days before the end an e-mail says so, and what the next season would cost.`,
+        ],
+      },
+      {
+        heading: 'The price',
+        body: [
+          `The price of an airing is the company’s size, times the **popularity** of the series, times a little more for each later season (${percent(PRODUCTION.perSeason)}). Popularity is the average share of the audience that the last season’s airings drew. Against a reference of ${percent(PRODUCTION.popularity.reference)}, it moves the price between ${percent(PRODUCTION.popularity.floor)} and ${percent(PRODUCTION.popularity.cap)}. So a hit costs more, and a series nobody watched costs less. A season that never aired draws half of what it had.`,
+        ],
+      },
+      {
+        heading: 'Ten seasons',
+        body: [
+          `A series has at most ${PRODUCTION.maxSeasons} seasons. Up to season ${PRODUCTION.peakSeasons} it is at its best; after that its appeal falls by ${percent(PRODUCTION.falloff)} each season, and the card says “Past its best”.`,
+        ],
+      },
+      {
+        heading: 'Paying and ending early',
+        body: [
+          `${percent(PRODUCTION.upfrontShare)} of the season, counted as every episode airing once, is paid when you sign. The rest is paid by the airing, on the days the title is on the air. The company must not be in the red to sign. You can end a season early: it costs ${percent(PRODUCTION.endShare)} of what is left of it, its title leaves the library, and the season counts as made.`,
+        ],
+      },
+      {
+        heading: 'Exclusive',
+        body: ['A series has one season at a time, and its title comes to your library with the signing, so the library needs the room first. The episodes come by van and post room like the titles of a [[film-studios|film studio]].'],
+      },
+    ],
+    seeAlso: ['content-market', 'film-studios', 'television', 'freshness'],
   },
 
   'film-studios': {

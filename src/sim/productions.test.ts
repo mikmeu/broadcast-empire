@@ -8,7 +8,8 @@ import { sensibleBot } from './bots';
 import { Rng } from './rng';
 import { advance } from './tick';
 import { createInitialState } from './newGame';
-import { createSeries, closeSeasons, dealEndDay, popularityMultiplier, proposeSeason, recordSeasonAirings, seasonAppeal, seasonBlocker, seasonDays, seasonPenalty } from './productions';
+import { DUE } from './guide';
+import { createSeries, closeSeasons, dealEndDay, nextSeasonEstimate, popularityMultiplier, proposeSeason, warnAboutSeasons, recordSeasonAirings, seasonAppeal, seasonBlocker, seasonDays, seasonPenalty } from './productions';
 import { fromSaveFile, toSaveFile } from './save';
 import type { DayResult, GameState } from './state';
 import { unlockAll } from './unlocks';
@@ -204,5 +205,52 @@ describe('production companies and season deals (#693)', () => {
     const { state } = fromSaveFile(old);
     expect(state.series).toEqual(createSeries(s.seed));
     expect(state.seasonDeals).toEqual([]);
+  });
+});
+
+describe('season deals: the warning before the end (#694)', () => {
+  const signed = () => {
+    const s = ok(signSeason(company(), aSeries(company(), 'small').id));
+    return { s, deal: s.seasonDeals[0]! };
+  };
+
+  it('goes out once, exactly 30 days before the end', () => {
+    const { s, deal } = signed();
+    const mails = () => s.messages.filter((m) => /ends on/.test(m.text)).length;
+    s.day = deal.endDay - PRODUCTION.warnDays - 1;
+    warnAboutSeasons(s);
+    expect(mails()).toBe(0);
+    s.day += 1;
+    warnAboutSeasons(s);
+    expect(mails()).toBe(1);
+    expect(s.messages[s.messages.length - 1]!.text).toMatch(new RegExp(`[sS]eason ${deal.season + 1} would cost about`));
+    s.day += 1;
+    warnAboutSeasons(s);
+    expect(mails()).toBe(1);
+  });
+
+  it('says the series is over at season 10', () => {
+    const { s, deal } = signed();
+    deal.season = PRODUCTION.maxSeasons;
+    s.day = deal.endDay - PRODUCTION.warnDays;
+    warnAboutSeasons(s);
+    expect(s.messages[s.messages.length - 1]!.text).toMatch(/the series is over/);
+  });
+
+  it('is due for Penny only in the last 30 days', () => {
+    const { s, deal } = signed();
+    s.day = deal.endDay - PRODUCTION.warnDays - 1;
+    expect(DUE['season-ending']!(s)).toBe(false);
+    s.day += 1;
+    expect(DUE['season-ending']!(s)).toBe(true);
+  });
+
+  it('prices the next season from the share drawn so far', () => {
+    const { s, deal } = signed();
+    deal.aired = 10;
+    deal.shareTotal = 10 * 0.05;
+    const low = nextSeasonEstimate(s, deal).perAiring;
+    deal.shareTotal = 10 * 0.4;
+    expect(nextSeasonEstimate(s, deal).perAiring).toBeGreaterThan(low);
   });
 });

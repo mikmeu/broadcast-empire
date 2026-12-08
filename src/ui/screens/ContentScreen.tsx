@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { GENRES, getGenre, type GenreId } from '../../config/genres';
-import { EVENTS, FILM_STUDIOS, RECORDS, SPORTS_RIGHTS } from '../../config/balance';
+import { EVENTS, FILM_STUDIOS, PRODUCTION, RECORDS, SPORTS_RIGHTS } from '../../config/balance';
 import { FILM_STUDIO_LIST, getFilmStudio, type FilmStudio } from '../../config/filmStudios';
-import { airingPrice, buyRecords, buyRights, buyTitle, endStudio, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid } from '../../sim/actions';
+import { PRODUCTION_COMPANIES, getCompany, getFlavour, type ProductionCompany, type SeriesKind } from '../../config/productionCompanies';
+import { airingPrice, buyRecords, buyRights, buyTitle, endSeason, endStudio, signSeason, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid } from '../../sim/actions';
 import { sortBlocker } from '../../sim/deliveries';
 import { employeesWithDesk } from '../../sim/office';
 import { dealBlocker, dealWhere, daysLeft, endPenalty, playerDeals, proposeDeal, titleOptions } from '../../sim/filmStudios';
-import { dealEndDay } from '../../sim/productions';
+import { dealEndDay, dealOfSeries, getSeries, nextSeasonEstimate, playerSeasons, proposeSeason, seasonAppeal, seasonBlocker, seasonDaysLeft, seasonPenalty } from '../../sim/productions';
 import { settledFreshness } from '../../sim/insight';
 import { formatDate } from '../../sim/calendar';
 import { hasRecords, libraryCapacity, libraryUsed, playsRecords, postRoomNeeded, recordsBlocker } from '../../sim/content';
@@ -29,6 +30,7 @@ export function ContentScreen() {
     <div className="two-col">
       <div className="stack">
         {open && <FilmStudiosPanel game={game} />}
+        {open && <ProductionPanel game={game} />}
         {open ? <MarketPanel game={game} /> : <Panel title="Content market"><Empty>{lockedReason('content')}</Empty></Panel>}
         <RecordsPanel game={game} />
       </div>
@@ -167,6 +169,134 @@ function StudioCard({ game, studio }: { game: GameState; studio: FilmStudio }) {
   );
 }
 
+const KIND_NAMES = { series: 'Series', cartoons: 'Cartoons' } as const;
+
+/** The production companies (0.25.0, #694): a card for each company with its series, and your seasons on the air. */
+function ProductionPanel({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const [kind, setKind] = useState<SeriesKind>('series');
+  const mine = playerSeasons(game);
+  const ofKind = game.series.filter((s) => s.kind === kind);
+  const companies = PRODUCTION_COMPANIES.filter((c) => ofKind.some((s) => s.companyId === c.id));
+  // A kind you can't air yet shows why, from the first of its series.
+  const lead = ofKind[0];
+  const notYet = lead && !genreAvailable(game, kind) ? seasonBlocker(game, lead.id) : null;
+  return (
+    <Panel title="Production companies" help="production-companies">
+      <p className="muted small">
+        Series and cartoons come from production companies, one season at a time. A season brings {PRODUCTION.episodesPerSeason} new episodes, then
+        reruns, and leaves the library after {PRODUCTION.seasonMonths} months. Part of it is paid when you sign; each airing is paid on the day it airs.
+      </p>
+      {mine.length > 0 && (
+        <div>
+          <h3 className="small">Your seasons</h3>
+          {mine.map((deal) => {
+            const series = getSeries(game, deal.seriesId)!;
+            const penalty = seasonPenalty(game, deal);
+            const next = nextSeasonEstimate(game, deal);
+            const where = dealWhere(game, deal.id);
+            const way = where.van + where.post;
+            const stuck = where.post > 0 ? sortBlocker(game, employeesWithDesk(game)) : null;
+            const left = [...game.library, ...game.merch.deliveries.titles.flatMap((l) => l.titles)].filter((t) => t.dealId === deal.id).reduce((sum, t) => sum + (t.newEpisodes ?? 0), 0);
+            return (
+              <div key={deal.id} className="series-row">
+                <div className="row">
+                  <strong>{series.name}, season {deal.season}</strong>
+                  <span className="muted small">{getCompany(series.companyId).name} · {formatMoney(deal.perAiring)} an airing</span>
+                  <button
+                    className="link danger"
+                    onClick={() =>
+                      window.confirm(`Ending it now costs ${formatMoney(penalty)}, half of what is left of it. Its episodes leave the library, and the season counts as made.`) && run((s) => endSeason(s, deal.id))
+                    }
+                  >
+                    End early
+                  </button>
+                </div>
+                <div className="muted small series-figures">
+                  <span>{left} new episodes left</span>
+                  <span>{seasonDaysLeft(game, deal)} days left, until {formatDate(deal.endDay)}</span>
+                  <span>{deal.aired > 0 ? `${formatPercent(deal.shareTotal / deal.aired)} of the audience so far` : 'Not aired yet'}</span>
+                  <span>{deal.season >= PRODUCTION.maxSeasons ? 'The last season' : `Next season at about ${formatMoney(next.perAiring)} an airing`}</span>
+                </div>
+                <div className="muted small deal-where">
+                  {where.library} in the library{where.van > 0 && ` · ${where.van} on the van`}{where.post > 0 && ` · ${where.post} in the post room`}
+                  {way > 0 && stuck && <> · {stuck}</>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="segmented" role="tablist" aria-label="Kind">
+        {(['series', 'cartoons'] as const).map((k) => (
+          <button key={k} role="tab" data-guide={`companies-${k}`} aria-selected={k === kind} className={k === kind ? 'active' : undefined} onClick={() => setKind(k)}>
+            {KIND_NAMES[k]}
+          </button>
+        ))}
+      </div>
+      {notYet && <p className="muted small">{notYet}</p>}
+      <div className="studio-cards">
+        {companies.map((company) => (
+          <CompanyCard key={company.id} game={game} company={company} kind={kind} />
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function CompanyCard({ game, company, kind }: { game: GameState; company: ProductionCompany; kind: SeriesKind }) {
+  const run = useGameStore((s) => s.run);
+  const list = game.series.filter((s) => s.companyId === company.id && s.kind === kind);
+  const flavours = [...new Set(list.map((s) => getFlavour(s.flavour).name))].join(', ');
+  return (
+    <article className="deal-card">
+      <header>
+        <h3>{company.name}</h3>
+        <Tag>{TIER_NAMES[company.tier]}</Tag>
+      </header>
+      <div className="muted small">Makes {flavours.toLowerCase()}</div>
+      <span className="stat small">
+        <Meter value={company.quality[1]} label={`Best quality ${formatPercent(company.quality[1])}`} /> quality {formatPercent(company.quality[0])}–{formatPercent(company.quality[1])}
+      </span>
+      {list.map((series) => {
+        const deal = dealOfSeries(game, series.id);
+        const blocker = deal ? null : seasonBlocker(game, series.id);
+        const terms = proposeSeason(game, series.id);
+        const over = series.season >= PRODUCTION.maxSeasons;
+        return (
+          <div key={series.id} className="series-row">
+            <div className="row">
+              <strong>{series.name}</strong>
+              <span className="muted small">{getFlavour(series.flavour).name}</span>
+            </div>
+            <div className="muted small series-figures">
+              <span>{over ? `Ended after ${PRODUCTION.maxSeasons} seasons` : `Season ${series.season + 1} next`}</span>
+              <span>{formatPercent(series.popularity)} of the audience</span>
+              <span>Quality {formatPercent(series.quality)}</span>
+              {seasonAppeal(series.season + 1) < 1 && !over && <span>Past its best</span>}
+            </div>
+            {!over && (
+              <div className="small">
+                {formatMoney(terms.perAiring)} an airing · {formatMoney(terms.upfront)} up front · {formatMoney(terms.total)} if every episode airs once
+              </div>
+            )}
+            {deal ? (
+              <div className="small">{deal.ownerId === PLAYER ? `Yours, season ${deal.season} until ${formatDate(deal.endDay)}` : `Held until ${formatDate(deal.endDay)}`}</div>
+            ) : !over ? (
+              <div>
+                <button className="primary" data-guide={`sign-${kind}`} disabled={blocker !== null} onClick={() => run((s) => signSeason(s, series.id))}>
+                  Sign
+                </button>
+                {blocker && <p className="muted small">{blocker}</p>}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </article>
+  );
+}
+
 function MarketPanel({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const genres = LICENSED.filter((g) => game.market.titles.some((t) => t.genre === g.id));
@@ -178,7 +308,7 @@ function MarketPanel({ game }: { game: GameState }) {
   return (
     <Panel title="Content market" help="content-market">
       <p className="muted small">
-        Series and other titles for TV (films and documentaries come from the film studios): each comes with a number of airings. A library program on your schedule airs one title a
+        Other titles for TV (series and cartoons come from the production companies, films and documentaries from the film studios): each comes with a number of airings. A library program on your schedule airs one title a
         day, and a title gets stale if it airs too often. Nothing is paid when you buy: each airing is paid on the day it
         airs. New titles arrive on the 1st of every month; what you don’t buy goes to other broadcasters.
       </p>

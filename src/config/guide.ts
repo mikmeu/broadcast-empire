@@ -459,6 +459,15 @@ export const HINTS: readonly Line[] = [
     to: 'broadcast:content',
   },
   {
+    id: 'season-ending',
+    wiki: 'production-companies',
+    speaker: 'penny',
+    when: 'The first time a season of one of your series has a month or less to run.',
+    title: 'A season ends',
+    say: 'A season of one of your series ends within a month. Then its episodes leave the library. If it drew viewers, sign the next season when it ends. If not, let it go and try another series.',
+    to: 'broadcast:content',
+  },
+  {
     id: 'studio-clerk',
     wiki: 'film-studios',
     speaker: 'penny',
@@ -1046,11 +1055,11 @@ export const TV_STEPS: readonly Line[] = [
   },
   {
     id: 'tv-titles',
-    wiki: 'content-market',
+    wiki: 'production-companies',
     speaker: 'penny',
     title: 'Series',
-    say: 'Now the content market. Buy series. They come by the episode, one for every evening, so buy enough for a few weeks. Leave the films for later: a film costs twice as much, for one night.',
-    how: ['In On air, go to Content.', 'Under “Content market”, press Series.', 'Buy one or two: the quality and the number of airings are on each title.'],
+    say: 'Now the production companies. Sign a season of a series: a new episode every evening, then reruns. Leave the films for later: they cost far more than a small channel earns.',
+    how: ['In On air, go to Content.', 'Under “Production companies”, press Series.', 'Sign a season of one series: the quality, popularity and price are on each.'],
     to: 'broadcast:content',
   },
   {

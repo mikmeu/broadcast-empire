@@ -4305,6 +4305,23 @@ button.place-number {
   flex-wrap: wrap;
 }
 
+/* The production companies (0.25.0, #694): a series is a row whose figures wrap under its name. */
+.series-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: var(--rule) solid var(--surface-sunk);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.series-row .series-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
 /* An item of the gift shop (0.24.0, #522): labelled lines that wrap, so a narrow window needs no sideways scroll. */
 .merch-item {
   display: flex;
