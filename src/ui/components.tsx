@@ -63,34 +63,41 @@ export function GroupedTabs({ groups, group, tab, onGroup, onTab, groupLabel, ta
   /** More tabs at the end of the first row. */
   extra?: ReactNode;
 }) {
-  const label = ({ label, count, dot }: TabItem) => (
-    <>
-      {label}
-      {count !== undefined && ` (${count})`}
-      {dot && <span className="dot" role="img" aria-label={dot} />}
-    </>
-  );
   const open = groups.find((g) => g.id === group);
   return (
     <>
       <div className="segmented grouped-tabs" role="tablist" aria-label={groupLabel}>
         {groups.map((g) => (
           <button key={g.id} role="tab" data-guide={`${groupGuide}-${g.id}`} aria-selected={g.id === group} className={g.id === group ? 'active' : undefined} onClick={() => onGroup(g.id)}>
-            {label(g)}
+            {tabLabelOf(g)}
           </button>
         ))}
         {extra}
       </div>
-      {open && open.tabs.length > 1 && (
-        <div className="segmented grouped-tabs grouped-kinds" role="tablist" aria-label={tabLabel}>
-          {open.tabs.map((t) => (
-            <button key={t.id} role="tab" data-guide={`${tabGuide}-${t.id}`} aria-selected={t.id === tab} className={t.id === tab ? 'active' : undefined} onClick={() => onTab(t.id)}>
-              {label(t)}
-            </button>
-          ))}
-        </div>
-      )}
+      {open && <KindTabs tabs={open.tabs} tab={tab} onTab={onTab} label={tabLabel} guide={tabGuide} />}
     </>
+  );
+}
+
+const tabLabelOf = ({ label, count, dot }: TabItem) => (
+  <>
+    {label}
+    {count !== undefined && ` (${count})`}
+    {dot && <span className="dot" role="img" aria-label={dot} />}
+  </>
+);
+
+/** The smaller row of tabs under a group's: drawn only when there is more than one. The Staff window uses it by itself (0.25.0, #604). */
+export function KindTabs({ tabs, tab, onTab, label, guide }: { tabs: TabItem[]; tab: string; onTab: (id: string) => void; label: string; guide: string }) {
+  if (tabs.length < 2) return null;
+  return (
+    <div className="segmented grouped-tabs grouped-kinds" role="tablist" aria-label={label}>
+      {tabs.map((t) => (
+        <button key={t.id} role="tab" data-guide={`${guide}-${t.id}`} aria-selected={t.id === tab} className={t.id === tab ? 'active' : undefined} onClick={() => onTab(t.id)}>
+          {tabLabelOf(t)}
+        </button>
+      ))}
+    </div>
   );
 }
 

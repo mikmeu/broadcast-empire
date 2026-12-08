@@ -5,9 +5,9 @@
 const FILES = import.meta.glob<string>('../assets/icons/*.svg', { query: '?raw', import: 'default', eager: true });
 
 export type IconName =
-  | 'cables' | 'calendar' | 'catalog' | 'channel' | 'check' | 'close-button' | 'construction-helmet' | 'content' | 'contract'
-  | 'dollar-sign' | 'downward-trend' | 'edit' | 'euro' | 'events' | 'finance' | 'garage' | 'happy-face' | 'inventory' | 'listeners' | 'locked'
-  | 'mail' | 'marketing' | 'milestones' | 'move' | 'open-window' | 'people' | 'policy' | 'quality' | 'rank'
+  | 'cables' | 'calendar' | 'catalog' | 'channel' | 'check' | 'close-button' | 'coach' | 'construction-helmet' | 'content' | 'contract' | 'course'
+  | 'dollar-sign' | 'downward-trend' | 'edit' | 'euro' | 'events' | 'finance' | 'fire' | 'garage' | 'happy-face' | 'inventory' | 'listeners' | 'locked'
+  | 'mail' | 'marketing' | 'milestones' | 'move' | 'open-window' | 'people' | 'policy' | 'promote' | 'quality' | 'rank'
   | 'ratings' | 'research' | 'sad-face' | 'schedule' | 'sell' | 'settings' | 'shows' | 'store' | 'turn' | 'upward-trend' | 'viewers' | 'wiki';
 
 /** Colors in the files that stand for a role, so they change with the theme. */

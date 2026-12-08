@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../sim/newGame';
-import { GROUPS, TEAM_TABS, groupOf, openTop, topDots, visiblePoolGroups, visibleStaffGroups } from './staffList';
+import type { Employee } from '../sim/state';
+import { GROUPS, GROUP_SUBS, TEAM_TABS, groupOf, openSub, openTop, topDots, visiblePoolGroups, visibleStaffGroups } from './staffList';
 
 const ROLES = GROUPS.flatMap((g) => g.roles);
 
@@ -25,15 +26,55 @@ describe('the groups of the Staff window', () => {
     expect(visiblePoolGroups(game).find((g) => g.id === 'hosts')!.tabs).toHaveLength(1);
     expect(visibleStaffGroups(game).find((g) => g.id === 'hosts')!.tabs).toHaveLength(1);
   });
+});
 
-  it('opens on Hiring for a company with nobody, otherwise on the last tab used', () => {
+describe('the tabs of the Staff window (#604)', () => {
+  const withPerson = (role: 'host' | 'production') => {
     const game = createInitialState(1);
-    expect(openTop(game, null)).toBe('hiring');
-    expect(openTop(game, 'teams')).toBe('teams');
-    expect(openTop({ ...game, employees: [{ ...game.candidates[0]! } as never] }, null)).toBe('staff');
+    return { ...game, employees: [{ ...game.candidates.find((c) => c.role === role)! } as unknown as Employee] };
+  };
+
+  it('gives every group Employed, and Hiring or the host market', () => {
+    for (const g of GROUPS) {
+      const ids = GROUP_SUBS[g.id].map((s) => s.id);
+      expect(ids[0]).toBe('employed');
+      expect(ids.includes('hiring') || ids.includes('market')).toBe(true);
+    }
+    expect(GROUP_SUBS.hosts.map((s) => s.id)).toEqual(['employed', 'rivals', 'market', 'backups']);
   });
 
-  it('shows no dots in a new company', () => {
-    expect(topDots(createInitialState(1))).toEqual({ staff: false, teams: false, hiring: false });
+  it('opens a company with nobody on Management, and otherwise on the last tab used or the first group with people', () => {
+    const game = createInitialState(1);
+    expect(openTop(game, null)).toBe('management');
+    expect(openTop(game, 'teams')).toBe('teams');
+    expect(openTop(game, 'hr')).toBe('hr');
+    expect(openTop(withPerson('production'), null)).toBe('content');
+  });
+
+  it('opens a group on Hiring while nobody in it works for you, on Employed after', () => {
+    const game = createInitialState(1);
+    expect(openSub(game, 'management', undefined)).toBe('hiring');
+    expect(openSub(game, 'hosts', undefined)).toBe('market');
+    expect(openSub(withPerson('production'), 'content', undefined)).toBe('employed');
+    expect(openSub(withPerson('production'), 'content', 'hiring')).toBe('hiring');
+    // A sub-tab the group does not have is not kept.
+    expect(openSub(withPerson('production'), 'content', 'backups')).toBe('employed');
+  });
+
+  it('shows no dots in a new company, and one on a group when a recruiter has found someone for it', () => {
+    const game = createInitialState(1);
+    expect(topDots(game)).toEqual({ hr: false, hosts: false, content: false, management: false, business: false, support: false, teams: false });
+    const found = { ...game, candidates: game.candidates.map((c, i) => (i === 0 ? { ...c, foundFor: 'someone' } : c)) };
+    expect(topDots(found)[groupOf([found.candidates[0]!.role])]).toBe(true);
+    expect(topDots(found).hr).toBe(false);
+  });
+
+  it('puts the HR dot on someone away with nobody in their place, and no dot once a temp stands in', () => {
+    const game = withPerson('production');
+    const away = { reason: 'sick' as const, from: game.day, until: game.day + 5, temp: null };
+    game.employees[0]!.away = away;
+    expect(topDots(game).hr).toBe(true);
+    game.employees[0]!.away = { ...away, temp: { name: 'Temp', salary: 100 } };
+    expect(topDots(game).hr).toBe(false);
   });
 });
