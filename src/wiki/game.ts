@@ -1415,7 +1415,7 @@ export const GAME_ARTICLES = {
         heading: 'The post',
         body: [
           `Letters come in every day: for the staff, from listeners, and fan mail for the hosts. In a **post room** a clerk at a sorting case (${euro(FURNITURE.sortingCase.cost)}) sorts them: a clerk of average skill sorts the post of ${POST.staffEach} people. Everyone whose post is sorted gains ${POST.morale} morale, and while a clerk is at work the fan mail reaches the [[hosts]], whose fame grows ${POST.fameGrowth} times as fast. The clerks also sort the goods of the gift shop, with the time the letters leave over: the boxes the delivery van brings, and the parcels of orders ([[money]]).`,
-          'The bought titles come by post too: a [[content-market|library]] can’t be built, and no titles bought, without a post room with its sorting case, until a library has a server rack. That needs no clerk.',
+          'The bought titles come by post too: a [[content-market|library]] can’t be built, and no titles bought, without a post room with its sorting case, until a library has a server rack. A post room with its sorting case is enough to build a library, but the titles of a [[film-studios|studio contract]] come in boxes that need a clerk to sort them into it (with a server rack they arrive at once).',
         ],
       },
       {
@@ -2092,7 +2092,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('content'),
-          'Movies and documentaries come from a **film studio**, not from the [[content-market]]. The Film studios panel on the Content page of the On air window has a card for each of the nine. Sign one and its titles go into your library for as long as the contract runs; when it ends they leave. A studio that makes a genre you can’t air yet can’t be signed. (A film studio is not a [[studios|studio]], the room where shows are made.)',
+          'Movies and documentaries come from a **film studio**, not from the [[content-market]]. The Film studios panel on the Content page of the On air window has a card for each of the nine. Sign one and its titles come to your library, in boxes on the next morning’s van; a clerk in the post room sorts them in, about 40 a day with a full day free, and until they have, they take their places in the library already. A van carries up to 200 titles. With a server rack in a library they arrive at once. The contract runs from the day you sign it, and when it ends the titles leave. A studio that makes a genre you can’t air yet can’t be signed. (A film studio is not a [[studios|studio]], the room where shows are made.)',
           {
             table: {
               head: ['Studio', 'Size', 'Makes', 'Titles', 'Price per airing'],

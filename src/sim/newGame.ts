@@ -124,7 +124,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     mailOff: [],
     todos: [],
     nextTodoId: 1,
-    merch: { items: [], deliveries: { ordered: [], unsorted: [], parcels: [] } },
+    merch: { items: [], deliveries: { ordered: [], unsorted: [], parcels: [], titles: [] } },
     negativeMonths: 0,
     bailedOut: false,
     bankrupt: false,

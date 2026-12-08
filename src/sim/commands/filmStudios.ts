@@ -3,9 +3,10 @@
 import { REGULATOR } from '../../config/balance';
 import { getFilmStudio } from '../../config/filmStudios';
 import { toCalendarDate } from '../calendar';
-import { ADULT_STREAM, marketQualityFloor, titleName } from '../content';
+import { ADULT_STREAM, hasServerRack, marketQualityFloor, titleName } from '../content';
 import { spend } from '../economy';
-import { dealBlocker, dealTitles, endPenalty, monthsToDays, proposeDeal } from '../filmStudios';
+import { dealBlocker, dealTitles, endPenalty, monthsToDays, proposeDeal, titlesOfDealOnTheWay } from '../filmStudios';
+import { inGrace } from '../office';
 import { Rng } from '../rng';
 import { genreAvailable } from '../tech';
 import { addMessage, newId, PLAYER, type GameState, type Id, type StudioDeal, type Title } from '../state';
@@ -74,7 +75,10 @@ export function signStudio(state: GameState, studioId: string, titles: number, m
       months,
     };
     draft.studioDeals.push(deal);
-    draft.library.push(...deliverTitles(draft, studioId, deal));
+    const drawn = deliverTitles(draft, studioId, deal);
+    // With a server rack the titles come over the wire, and an older game is let off the post room for a time; otherwise they wait for the next morning's van.
+    if (hasServerRack(draft) || inGrace(draft, 'postRoom')) draft.library.push(...drawn);
+    else draft.merch.deliveries.titles.push({ dealId: deal.id, titles: drawn, signed: draft.day });
     return deal.id;
   });
 }
@@ -87,8 +91,9 @@ export function endStudio(state: GameState, dealId: Id): ActionResult {
     const penalty = endPenalty(draft, deal);
     if (draft.money < penalty) return fail(`Not enough money to end it (${formatEuro(penalty)} needed).`);
     spend(draft, penalty, 'titles');
-    const left = dealTitles(draft, deal.id).length;
+    const left = dealTitles(draft, deal.id).length + titlesOfDealOnTheWay(draft, deal.id);
     draft.library = draft.library.filter((t) => t.dealId !== deal.id);
+    draft.merch.deliveries.titles = draft.merch.deliveries.titles.filter((l) => l.dealId !== deal.id);
     draft.studioDeals = draft.studioDeals.filter((d) => d !== deal);
     addMessage(draft, 'info', `You ended your contract with ${getFilmStudio(deal.studioId).name} early for ${formatEuro(penalty)}. Its ${left} titles left the library.`, undefined, undefined, 'production');
   });

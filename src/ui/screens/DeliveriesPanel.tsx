@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DELIVERY, DELIVERY_VAN } from '../../config/balance';
 import { tripHours } from '../../sim/deliveryVan';
-import { deliveryProblem, incomingUnits, parcelsToSort, pileUnits, sortCapacity, staffFor, unsortedUnits, vanUnits } from '../../sim/deliveries';
+import { deliveryProblem, incomingUnits, parcelsToSort, pileUnits, sortCapacity, staffFor, titlesAtTheDoor, titlesToSort, unsortedUnits, vanUnits } from '../../sim/deliveries';
 import { groupOnShow, inStorage, orderPackers, ordersBlocker, storageHolds } from '../../sim/merchandise';
 import { MERCH_GROUPS } from '../../config/balance';
 import { employeesWithDesk } from '../../sim/office';
@@ -36,6 +36,8 @@ export function DeliveriesPanel({ game }: { game: GameState }) {
   const ordersStop = ordersBlocker(game);
   const waitingIn = unsortedUnits(game);
   const toSort = parcelsToSort(game);
+  const atTheDoor = titlesAtTheDoor(game);
+  const titlesIn = titlesToSort(game);
   const onShow = MERCH_GROUPS.reduce((n, group) => n + groupOnShow(game, group), 0);
   const sold = Object.values(game.lastDay?.merchUnits ?? {}).reduce((a, b) => a + b, 0);
   const hint = staffFor(game, desked, perWeek, packers.length > 0 ? packCan / packers.length : undefined);
@@ -52,9 +54,9 @@ export function DeliveriesPanel({ game }: { game: GameState }) {
       </p>
       <h3 className="small">Goods in</h3>
       <div className="flow" aria-label="Goods in">
-        <Stage title="Van in" waiting={`${units(game.merch.deliveries.ordered.reduce((n, l) => n + l.units, 0))} ordered`} yesterday={`Yesterday: ${units(day?.arrived ?? 0)} came`} perDay={`${own ? 'Your van' : 'The courier'}: ${clock(before)} · up to ${formatCount(hours.length * vanUnits())} units a day`} />
+        <Stage title="Van in" waiting={`${units(game.merch.deliveries.ordered.reduce((n, l) => n + l.units, 0))} ordered${atTheDoor > 0 ? ` · ${atTheDoor} titles` : ''}`} yesterday={`Yesterday: ${units(day?.arrived ?? 0)} came`} perDay={`${own ? 'Your van' : 'The courier'}: ${clock(before)} · up to ${formatCount(hours.length * vanUnits())} units a day`} />
         <span className="flow-arrow" aria-hidden="true" />
-        <Stage title="Post room" waiting={`${units(waitingIn)} waiting`} yesterday={`Yesterday: ${units(day?.sortedIn ?? 0)} sorted in`} perDay={`Can sort ${units(sorting)} a day`} problem={postProblem} />
+        <Stage title="Post room" waiting={`${units(waitingIn)} waiting${titlesIn > 0 ? ` · ${titlesIn} titles waiting` : ''}`} yesterday={`Yesterday: ${units(day?.sortedIn ?? 0)} sorted in`} perDay={`Can sort ${units(sorting)} a day`} problem={postProblem} />
         <span className="flow-arrow" aria-hidden="true" />
         <Stage title="Storage" waiting={`${units(inStorage(game))} of ${formatCount(storageHolds(game))}`} yesterday={`${units(incomingUnits(game))} on their way`} perDay={null} />
         <span className="flow-arrow" aria-hidden="true" />
@@ -64,7 +66,7 @@ export function DeliveriesPanel({ game }: { game: GameState }) {
       <div className="flow" aria-label="Orders out">
         <Stage title="Packers" waiting={`${packers.length} on orders`} yesterday={`Yesterday: ${units(day?.packed ?? 0)} packed`} perDay={`Can pack ${units(packCan)} a day`} problem={packers.length === 0 ? (ordersStop ?? 'Nobody is on orders.') : null} />
         <span className="flow-arrow" aria-hidden="true" />
-        <Stage title="Post room" waiting={`${units(toSort)} of parcels waiting`} yesterday={`Yesterday: ${units(day?.sortedOut ?? 0)} sorted out`} perDay={`Parcels first, then goods in`} problem={postProblem} />
+        <Stage title="Post room" waiting={`${units(toSort)} of parcels waiting`} yesterday={`Yesterday: ${units(day?.sortedOut ?? 0)} sorted out`} perDay={`Parcels first, then titles, then goods`} problem={postProblem} />
         <span className="flow-arrow" aria-hidden="true" />
         <Stage title="Parcel pile" waiting={`${units(pileUnits(game))} of ${formatCount(DELIVERY.pile)}`} yesterday={'Packers stop when it is full'} perDay={null} problem={problem?.stage === 'parcels' ? problem.text : null} />
         <span className="flow-arrow" aria-hidden="true" />

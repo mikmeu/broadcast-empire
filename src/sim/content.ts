@@ -38,8 +38,11 @@ export const recordsOf = (genre: GenreId): GenreId | null => ROYALTIES.plays[gen
 /** Whether the library holds the record collection of a genre. */
 export const hasRecords = (state: GameState, genre: GenreId) => state.records.includes(genre);
 
-/** Places in the library taken: the titles, and a shelf's worth for each record collection. */
-export const libraryUsed = (state: GameState) => state.library.length + state.records.length * RECORDS.libraryUnits;
+/** Titles of studio contracts on their way: on the van or in the post room (0.25.0, #685). They take their places already. */
+export const titlesOnTheWay = (state: Pick<GameState, 'merch'>) => state.merch.deliveries.titles.reduce((n, l) => n + l.titles.length, 0);
+
+/** Places in the library taken: the titles, those on their way, and a shelf's worth for each record collection. */
+export const libraryUsed = (state: GameState) => state.library.length + titlesOnTheWay(state) + state.records.length * RECORDS.libraryUnits;
 
 /** Why a record collection can't be bought today, or null if it can. */
 export function recordsBlocker(state: GameState, genre: GenreId): string | null {
@@ -204,6 +207,7 @@ export function updateLibrary(draft: GameState, airedTitleIds: Set<Id>): void {
   const ended = new Set(draft.studioDeals.filter((d) => d.endDay <= draft.day + 1).map((d) => d.id));
   if (ended.size > 0) {
     draft.library = draft.library.filter((t) => t.dealId === undefined || !ended.has(t.dealId));
+    draft.merch.deliveries.titles = draft.merch.deliveries.titles.filter((l) => !ended.has(l.dealId));
     draft.studioDeals = draft.studioDeals.filter((d) => !ended.has(d.id));
   }
   const finished = draft.library.filter((t) => t.dealId === undefined && t.airingsLeft <= 0);

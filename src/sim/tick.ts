@@ -60,7 +60,7 @@ import { addMarketDetail, marketResearchPower, pointsPower } from './marketResea
 import { finishTraining, gainExperience } from './staff';
 import { decadeBlocker, nextDecade, researchable, techMultiplier } from './tech';
 import { openRivalServices, runStreaming } from './streaming';
-import { afternoonVan, morningVan, sortGoods } from './deliveries';
+import { afternoonVan, morningVan, sortGoods, warnAboutStudioTitles } from './deliveries';
 import { blackFriday } from './busySpells';
 import { growFans, sellMerchandise, shops } from './merchandise';
 import { postCoverage, runFans, runRobberies, runUpkeep } from './upkeep';
@@ -102,6 +102,7 @@ export function tick(state: GameState): GameState {
   // Deliveries (0.24.0, #523): the morning van and the sorting come before the shop sells; the afternoon van after it.
   morningVan(draft, result, desked);
   sortGoods(draft, result, desked);
+  warnAboutStudioTitles(draft, desked);
   sellMerchandise(draft, result, desked, salesDigest);
   afternoonVan(draft, result, desked);
   trackContracts(draft, result, salesDigest);

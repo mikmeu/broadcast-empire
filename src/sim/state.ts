@@ -523,11 +523,21 @@ export interface UnsortedGoods { item: Id; units: number; paid: number; arrived:
 /** A packed order: its units are sold already, and the money comes when the afternoon van takes it. `money` is what it pays, after the refunds. Merged per item and sorting. */
 export interface Parcel { item: Id; name: string; units: number; money: number; sorted: boolean }
 
+/**
+ * The titles of a studio contract on their way (0.25.0, #685). Without `arrived` the lot waits for a van; with it, the lot is in the
+ * post room (`pm`: the afternoon van brought it, so it waits until the next day). The titles are drawn in full when the contract is signed.
+ */
+export interface TitleLot { dealId: Id; titles: Title[]; signed: number; arrived?: number; pm?: boolean }
+
 /** Goods on their way (0.24.0, #523). Their units are not in `MerchItem.units`, which is what the house holds and can sell. */
 export interface Deliveries {
   ordered: OrderedGoods[];
   unsorted: UnsortedGoods[];
   parcels: Parcel[];
+  /** Studio titles on their way (0.25.0, #685). */
+  titles: TitleLot[];
+  /** Production has said that titles wait with no clerk to sort them (0.25.0, #685). Cleared when none wait. */
+  titlesWarned?: boolean;
 }
 
 /** What went through the deliveries on a day (0.24.0, #523), in units. */

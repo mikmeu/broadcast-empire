@@ -459,6 +459,15 @@ export const HINTS: readonly Line[] = [
     to: 'broadcast:content',
   },
   {
+    id: 'studio-clerk',
+    wiki: 'film-studios',
+    speaker: 'penny',
+    when: 'The first time titles of a film studio wait in the post room and no clerk sorts them.',
+    title: 'The films wait in the post room',
+    say: 'The films are in the post room, but nobody sorts them. Hire a clerk, and set up a sorting case for them to work at.',
+    to: 'broadcast:content',
+  },
+  {
     id: 'second-region',
     wiki: 'licenses',
     speaker: 'penny',

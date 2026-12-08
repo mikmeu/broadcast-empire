@@ -1900,7 +1900,8 @@ const TV_STATION: StationPlan = {
  * as many titles as the library has room for, up to `most`, and while the money lasts. #687 measures and tunes this.
  */
 function signStudioFor(state: GameState, genre: GenreId, most: number): GameState {
-  if (state.library.some((t) => t.genre === genre && t.dealId !== undefined)) return state;
+  // The contract itself is looked at, not the library: its titles are on their way for a while (#685).
+  if (state.studioDeals.some((d) => (FILM_STUDIO_LIST.find((s) => s.id === d.studioId)?.genres as readonly string[] | undefined)?.includes(genre))) return state;
   const studios = studiosFor(genre as StudioGenre, FILM_STUDIO_LIST).sort((a, b) => FILM_STUDIOS.pricePerAiring[a.tier] - FILM_STUDIOS.pricePerAiring[b.tier]);
   const months = Math.max(...FILM_STUDIOS.months);
   for (const studio of studios) {
@@ -2417,8 +2418,10 @@ function runGiftShop(state: GameState): GameState {
   }
   // Deliveries (0.24.0, #523): goods that wait in the post room for more than 2 days want another clerk, with a sorting case, since the clerks sort goods with the time their letters leave over.
   if (!find('postRoom') && s.merch.deliveries.ordered.length > 0 && placeFor(s, 'postRoom')) s = setUpStudio(s, 'postRoom');
+  // Studio titles wait in the post room too (#685).
+  const waiting = s.merch.deliveries.unsorted.some((l) => s.day - l.arrived > 2) || s.merch.deliveries.titles.some((l) => l.arrived !== undefined && s.day - l.arrived > 2);
   // Only with a case to work at: a clerk without one sorts nothing and gets letters of their own, so the goods waited longer and the bot hired on (about 100 clerks by 2006).
-  if (find('postRoom') && s.merch.deliveries.unsorted.some((l) => s.day - l.arrived > 2) && s.candidates.some((c) => c.role === 'clerk')) {
+  if (find('postRoom') && waiting && s.candidates.some((c) => c.role === 'clerk')) {
     const posts = () => s.rooms.filter((r) => r.type === 'postRoom');
     const cases = () => posts().reduce((n, r) => n + r.furniture.filter((f) => f.type === 'sortingCase').length, 0);
     const clerks = s.employees.filter((e) => e.role === 'clerk').length;
