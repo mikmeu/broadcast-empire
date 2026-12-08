@@ -7,11 +7,15 @@ import { buyOutCost } from './deals';
 import { reach } from './world';
 import { AUDIENCES } from '../config/world';
 import type { GenreId } from '../config/genres';
-import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, sensibleBot, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
+import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, sensibleBot, signStudioFor, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
 import { ACTIVE_REGIONS, TAKEOVER, WHOLE_TAKEOVER } from '../config/balance';
 import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { takeoverPrice, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { unlockAll } from './unlocks';
+import { FILM_STUDIO_LIST } from '../config/filmStudios';
+import { playerDeals } from './filmStudios';
+import { signStudio } from './actions';
+import { advance } from './tick';
 import { standInFor } from './backup';
 import { isFirstOfMonth, toCalendarDate } from './calendar';
 import { getGenre, hasFormat, lawsuitSource } from '../config/genres';
@@ -874,5 +878,51 @@ describe('the growth bot borrows the gap to buy a rival (#482)', () => {
 
   it('is played by the growth bot under the loans leave-out', () => {
     expect(leaveOutProblem('loans', 'growth')).toBeNull();
+  });
+});
+
+describe('the test players sign film studios (#687)', () => {
+  /** A rich company with a library of server racks, which needs no post room. */
+  function company(): GameState {
+    const s = unlockAll(structuredClone(advance(sensibleBot(createInitialState(1)), 30)));
+    s.money = 50_000_000;
+    s.rooms.push({ type: 'library', furniture: [{ type: 'serverRack', tier: 2 }] } as unknown as GameState['rooms'][number]);
+    return s;
+  }
+  const titlesOf = (s: GameState, genre: GenreId) => s.library.filter((t) => t.genre === genre && t.dealId).length;
+
+  it('signs twenty films for a TV channel from a studio that makes only films', () => {
+    const s = signStudioFor(company(), 'movies', 20);
+    const deals = playerDeals(s);
+    expect(deals).toHaveLength(1);
+    expect(deals[0]!.titles).toBe(20);
+    expect(FILM_STUDIO_LIST.find((x) => x.id === deals[0]!.studioId)!.genres).toEqual(['movies']);
+    // Nothing lacks any more: the next day it signs no second contract.
+    expect(playerDeals(signStudioFor(s, 'movies', 20))).toHaveLength(1);
+  });
+
+  it('a contract with a mixed studio does not stop it signing documentaries', () => {
+    const mixed = signStudio(company(), 'univershal', 30, 12);
+    if (!mixed.ok) throw new Error(mixed.error);
+    const docs = titlesOf(mixed.state, 'documentary');
+    expect(docs).toBeLessThan(10);
+    // A mixed studio's documentaries count, so only what is lacking is signed: a studio of documentaries alone.
+    const s = signStudioFor(mixed.state, 'documentary', 20);
+    expect(playerDeals(s)).toHaveLength(2);
+    expect(titlesOf(s, 'documentary')).toBeGreaterThan(docs);
+  });
+
+  it('tops the streaming service up with a second studio when the TV channel holds some films', () => {
+    let s = signStudioFor(company(), 'movies', 20);
+    s = signStudioFor(s, 'movies', 40);
+    expect(playerDeals(s)).toHaveLength(2);
+    expect(titlesOf(s, 'movies')).toBeGreaterThanOrEqual(40);
+  });
+
+  it('signs the next studio when two weeks of the contract are left', () => {
+    const first = signStudioFor(company(), 'movies', 20);
+    const deal = playerDeals(first)[0]!;
+    expect(playerDeals(signStudioFor({ ...first, day: deal.endDay - 30 }, 'movies', 20))).toHaveLength(1);
+    expect(playerDeals(signStudioFor({ ...first, day: deal.endDay - 10 }, 'movies', 20))).toHaveLength(2);
   });
 });

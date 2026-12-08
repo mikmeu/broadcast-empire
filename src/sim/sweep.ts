@@ -368,6 +368,8 @@ export function tvSummary(games: GameRecord[]): string {
         ownRevenue: mean((y) => of(y, 'own').reduce((x, s) => x + s.revenue, 0)),
         titleCost: mean((y) => y.tvBreakdown!.titleCost),
         episodeCost: mean((y) => y.tvBreakdown!.episodeCost),
+        // Everything spent on titles: the per-airing cost above, and the upfront fees and penalties of the studio contracts (#687).
+        titleSpend: mean((y) => y.ledger?.titles ?? 0),
         quality: mean((y) => y.tvBreakdown!.titleQuality),
         rerunDays: mean((y) => of(y, 'rerun').reduce((x, s) => x + s.days, 0)),
         ownRerunDays: mean((y) => of(y, 'ownRerun').reduce((x, s) => x + s.days, 0)),
@@ -380,11 +382,11 @@ export function tvSummary(games: GameRecord[]): string {
   if (groups.size === 0) return '';
   const m = (list: Record<string, number>[], field: string) => median(list.map((r) => r[field]!));
   const million = (n: number) => (n / 1e6).toFixed(1);
-  const lines = ['| bot | decade | games | title viewers | own viewers | title revenue | own revenue | title cost | episode cost | title quality | rerun days | own rerun days | rival TV channels |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|'];
+  const lines = ['| bot | decade | games | title viewers | own viewers | title revenue | own revenue | title cost | all title spend | episode cost | title quality | rerun days | own rerun days | rival TV channels |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'];
   for (const [key, list] of [...groups].sort()) {
     const [bot, decade] = key.split('|');
     lines.push(
-      `| ${bot} | ${decade} | ${list.length} | ${Math.round(m(list, 'titleViewers') / 1000)}k | ${Math.round(m(list, 'ownViewers') / 1000)}k | ${million(m(list, 'titleRevenue'))} | ${million(m(list, 'ownRevenue'))} | ${million(m(list, 'titleCost'))} | ${million(m(list, 'episodeCost'))} | ${m(list, 'quality').toFixed(2)} | ${Math.round(m(list, 'rerunDays'))} | ${Math.round(m(list, 'ownRerunDays'))} | ${m(list, 'rivals').toFixed(1)} |`,
+      `| ${bot} | ${decade} | ${list.length} | ${Math.round(m(list, 'titleViewers') / 1000)}k | ${Math.round(m(list, 'ownViewers') / 1000)}k | ${million(m(list, 'titleRevenue'))} | ${million(m(list, 'ownRevenue'))} | ${million(m(list, 'titleCost'))} | ${million(m(list, 'titleSpend'))} | ${million(m(list, 'episodeCost'))} | ${m(list, 'quality').toFixed(2)} | ${Math.round(m(list, 'rerunDays'))} | ${Math.round(m(list, 'ownRerunDays'))} | ${m(list, 'rivals').toFixed(1)} |`,
     );
   }
   return `TV by decade, medians over the games: average viewers per aired day (thousands), and revenue and costs a year in millions of euros, for bought titles and own productions; reruns are slot-days a year; rival TV channels are the most in any of the bot's TV regions:\n\n${lines.join('\n')}`;

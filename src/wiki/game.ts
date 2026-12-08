@@ -2101,7 +2101,7 @@ export const GAME_ARTICLES = {
                 s.tier === 'big' ? 'Big' : s.tier === 'medium' ? 'Medium' : 'Small',
                 s.genres.map((g) => (g === 'movies' ? 'films' : 'documentaries')).join(' and '),
                 `${FILM_STUDIOS.titles.min[s.tier]}–${s.catalogue}`,
-                euro(FILM_STUDIOS.pricePerAiring[s.tier]),
+                euro(FILM_STUDIOS.pricePerAiring[s.tier] * (s.priceFactor ?? 1)),
               ]),
             },
           },
