@@ -5,7 +5,7 @@ import { sensibleBot } from './bots';
 import { outlook, payTitles, runningCosts } from './economy';
 import { createInitialState } from './newGame';
 import { fromSaveFile, toSaveFile } from './save';
-import type { GameState } from './state';
+import type { GameState, TitleOffer } from './state';
 import { tick } from './tick';
 import { unlockAll } from './unlocks';
 
@@ -57,7 +57,9 @@ describe('version 0.12.0: balance (R85)', () => {
     it('buying costs nothing; every airing costs its share, in the running costs', () => {
       const station = tvStation();
       let s: GameState = station;
-      const offer = s.market.titles.filter((t) => t.genre === 'series').sort((a, b) => b.quality - a.quality)[0]!;
+      // The market offers no series since #693: a title bought before is what is paid by the airing.
+      const offer: TitleOffer = { id: 'offer-series', name: 'Old Series', genre: 'series', quality: 0.7, airings: 30, price: 15_000, fee: 0 };
+      s.market.titles.push(offer);
       const money = s.money;
       s = ok(buyTitle(s, offer.id));
       expect(s.money).toBe(money);
@@ -86,7 +88,8 @@ describe('version 0.12.0: balance (R85)', () => {
 
     it('no new titles while the company is in the red', () => {
       const s = { ...tvStation(), money: -1 };
-      expect(buyTitle(s, s.market.titles[0]!.id).ok).toBe(false);
+      s.market.titles.push({ id: 'offer-series', name: 'Old Series', genre: 'series', quality: 0.7, airings: 30, price: 15_000, fee: 0 });
+      expect(buyTitle(s, 'offer-series').ok).toBe(false);
     });
   });
 

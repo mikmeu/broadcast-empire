@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVE_REGIONS, LICENSE } from '../config/balance';
 import { HINTS, STEPS, TV_STEPS } from '../config/guide';
-import { buildRoom, buyLicense, buyTitle, createChannel, createShow, hire, scheduleShow, setChannelManager, type ActionResult } from './actions';
+import { buildRoom, buyLicense, createChannel, createShow, hire, scheduleShow, setChannelManager, signSeason, type ActionResult } from './actions';
+import { seasonBlocker } from './productions';
 import { autoPlaceFurniture, setUpPostRoom } from './fixtures';
 import { growthBot, sensibleBot, type Bot } from './bots';
 import { runningResult } from './economy';
@@ -18,6 +19,16 @@ import { isUnlocked, unlockAll } from './unlocks';
 function ok(result: ActionResult): GameState {
   if (!result.ok) throw new Error(result.error);
   return result.state;
+}
+
+/** A season signed and sorted into the library at once: the van and the post room's clerks are the deliveries' tests (#685), not this chapter's. */
+function signed(state: GameState, seriesId: string): ActionResult {
+  const result = signSeason(state, seriesId);
+  if (!result.ok) return result;
+  const s = result.state;
+  s.library.push(...s.merch.deliveries.titles.flatMap((l) => l.titles));
+  s.merch.deliveries.titles = [];
+  return result;
 }
 
 /** The sensible bot's company after a number of days. */
@@ -91,8 +102,9 @@ describe('version 0.10.0', () => {
           return ok(autoPlaceFurniture(built.state, built.id!, 'shelving'));
         }
         case 'tv-titles': {
-          const series = state.market.titles.filter((t) => t.genre === 'series').sort((a, b) => b.quality - a.quality)[0]!;
-          return ok(buyTitle(state, series.id));
+          // The market has no series any more (#693): Penny has the player sign a season with a production company.
+          const series = state.series.filter((x) => x.kind === 'series' && !seasonBlocker(state, x.id)).sort((a, b) => b.quality - a.quality)[0]!;
+          return ok(signed(state, series.id));
         }
         case 'tv-show': {
           const made = createShow(state, { name: 'Evening Series', genre: 'series', hostId: null, staffIds: [], studioId: null });
@@ -251,7 +263,7 @@ describe('version 0.10.0', () => {
         s = follow(s, id);
       }
       expect(steps).toEqual(TV_STEPS.map((line) => line.id));
-      expect(s.library.filter((t) => t.genre === 'series').reduce((sum, t) => sum + t.airingsLeft, 0)).toBeGreaterThanOrEqual(TV_EPISODES);
+      expect(s.library.filter((t) => t.genre === 'series').reduce((sum, t) => sum + t.airingsLeft + (t.newEpisodes ?? 0), 0)).toBeGreaterThanOrEqual(TV_EPISODES);
       const tv = s.channels.find((c) => c.medium === 'tv')!;
       expect(tv.schedule.filter(Boolean)).toHaveLength(1);
       // The first evening on the air: the series goes out, with reruns around it.
@@ -270,16 +282,15 @@ describe('version 0.10.0', () => {
       for (const line of TV_STEPS.slice(0, -1)) while (!stepDone(s, line.id)) s = follow(s, line.id);
       const tv = s.channels.find((c) => c.medium === 'tv')!;
       const spentOnTitles = (state: GameState) => state.ledger.titles + state.monthlyReports.reduce((sum, r) => sum + r.titles, 0);
-      const episodes = (state: GameState) => state.library.filter((t) => t.genre === 'series').reduce((sum, t) => sum + t.airingsLeft, 0);
       let income = 0;
       let titlesBefore = 0;
       const [settle, measured] = [90, 180];
       for (let day = 0; day < settle + measured; day++) {
-        // The library is kept stocked with the best series on the market, as she says.
-        for (const offer of s.market.titles.filter((t) => t.genre === 'series' && t.quality >= 0.5).sort((a, b) => b.quality - a.quality)) {
-          if (episodes(s) >= 45) break;
-          const bought = buyTitle(s, offer.id);
-          if (bought.ok) s = bought.state;
+        // A season of the best series on offer is always running, as she says (#693).
+        if (s.seasonDeals.length === 0) {
+          const best = s.series.filter((x) => x.kind === 'series' && x.quality >= 0.5 && !seasonBlocker(s, x.id)).sort((a, b) => b.quality - a.quality)[0];
+          const result = best && signed(s, best.id);
+          if (result?.ok) s = result.state;
         }
         s = tick(growthBot(s));
         if (day < settle) titlesBefore = spentOnTitles(s);

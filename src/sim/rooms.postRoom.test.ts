@@ -43,7 +43,11 @@ describe('A post room before the library (0.17.0, #42)', () => {
     const built = ok(buildRoom(state, { ...proposeRoom(state, floor, 'library')!, type: 'library' }));
     return Object.assign(ok(autoPlaceFurniture(built, built.lastId!, 'shelving')), { lastId: built.lastId });
   }
-  const series = (s: GameState) => s.market.titles.find((t) => t.genre === 'series')!.id;
+  /** The market offers no series since #693: one is put there. */
+  const series = (s: GameState) => {
+    if (!s.market.titles.some((t) => t.id === 'offer-series')) s.market.titles.push({ id: 'offer-series', name: 'Old Series', genre: 'series', quality: 0.7, airings: 30, price: 15_000, fee: 0 });
+    return 'offer-series';
+  };
   /** The company without its post rooms, as one that closed them. */
   const withoutPost = (s: GameState): GameState => ({ ...s, rooms: s.rooms.filter((r) => r.type !== 'postRoom') });
 

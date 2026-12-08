@@ -7,6 +7,7 @@ import type { Look } from '../config/looks';
 import type { CampaignMedium, Difficulty, MerchKind, OwnEventKind, ThemeWeekKind } from '../config/balance';
 import type { Format, GenreId } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
+import type { Flavour, SeriesKind } from '../config/productionCompanies';
 import type { MapFile } from '../mods/mapFile';
 import type { BuildingId,FurnitureSpec, FurnitureType, RoomShape, RoomType } from '../config/office';
 import type { FurnitureAsset } from '../office/assets';
@@ -634,6 +635,46 @@ export interface Title {
   adult?: boolean;
   /** The studio contract this title comes with (0.25.0, #683): it has no airings cap, and leaves the library when the contract ends. */
   dealId?: Id;
+  /** A season of a series (0.25.0, #693): the series, the season's number, its flavour (it bends the audiences' fit) and the new episodes it has left, which keep its freshness. */
+  seriesId?: Id;
+  season?: number;
+  flavour?: Flavour;
+  newEpisodes?: number;
+}
+
+/** A series or cartoon of a production company (0.25.0, #693). */
+export interface Series {
+  id: Id;
+  companyId: string;
+  name: string;
+  kind: SeriesKind;
+  flavour: Flavour;
+  /** 0–1, before the lowest quality of the year lifts it and the season's appeal lowers it. */
+  quality: number;
+  /** The last season made. */
+  season: number;
+  /** The average share of the audience its last season drew. */
+  popularity: number;
+}
+
+/** An exclusive deal for one season of a series (0.25.0, #693). */
+export interface SeasonDeal {
+  id: Id;
+  seriesId: Id;
+  /** Who holds the deal: PLAYER (rivals hold none yet). */
+  ownerId: Id;
+  /** The season's number. */
+  season: number;
+  episodes: number;
+  /** What each airing costs: the price the company proposed when it was signed. */
+  perAiring: number;
+  /** What was paid when it was signed. */
+  upfront: number;
+  startDay: number;
+  endDay: number;
+  /** Airings so far and the sum of their shares of the audience: the average is the season's popularity. */
+  aired: number;
+  shareTotal: number;
 }
 
 /** An exclusive contract with a film studio (0.25.0, #683). */
@@ -1550,6 +1591,10 @@ export interface GameState {
   sportsRights: SportsRights[];
   /** The exclusive contracts with film studios (0.25.0, #683). */
   studioDeals: StudioDeal[];
+  /** The series and cartoons of the production companies (0.25.0, #693). */
+  series: Series[];
+  /** The season deals the player holds (0.25.0, #693). */
+  seasonDeals: SeasonDeal[];
   rightsAuctions: RightsAuction[];
   eventRights: EventRights[];
   /** Theme weeks the player booked on radio channels: those of this and last calendar year are kept, for the count of two a year (0.20.0). */

@@ -112,7 +112,8 @@ export function refreshMarket(draft: GameState, main: Rng): void {
       taken.add(name);
       // Films and documentaries come from the film studios' contracts (0.25.0, #683), no longer from the market. They are still drawn (and take an id) and thrown away, so that the rest of a seeded game is what it was.
       const id = newId(draft, 't');
-      if (CONTENT.studioGenres.includes(genre.id)) continue;
+      // Series and cartoons come from the production companies' season deals (0.25.0, #693): drawn and thrown away in the same way.
+      if (CONTENT.studioGenres.includes(genre.id) || CONTENT.seasonGenres.includes(genre.id)) continue;
       const { min, max } = CONTENT.teleshopping.feePerAiring;
       titles.push({
         id,
@@ -194,7 +195,9 @@ export function updateLibrary(draft: GameState, airedTitleIds: Set<Id>): void {
   for (const title of draft.library) {
     if (airedTitleIds.has(title.id)) {
       if (title.dealId === undefined) title.airingsLeft -= 1;
-      title.freshness = Math.max(CONTENT.minFreshness, title.freshness * CONTENT.freshnessPerAiring);
+      // A new episode of a season (0.25.0, #693) is fresh: it keeps the title's freshness. Reruns then lose it as any title does.
+      if (title.newEpisodes !== undefined && title.newEpisodes > 0) title.newEpisodes -= 1;
+      else title.freshness = Math.max(CONTENT.minFreshness, title.freshness * CONTENT.freshnessPerAiring);
     } else {
       title.freshness = Math.min(1, title.freshness + CONTENT.freshnessRecovery);
     }

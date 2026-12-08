@@ -61,7 +61,7 @@ describe('saves from Phase 2', () => {
     expect(version).toBe(SAVE_VERSION);
     expect(state.rivals.flatMap((r) => r.channels).filter((c) => c.medium === 'tv')).toHaveLength(1);
     expect(state.licensesIssued.tv.capital).toBe(2);
-    expect(state.market.titles.length).toBeGreaterThan(0);
+    expect(state.series.length).toBeGreaterThan(0);
     expect(tick(state).day).toBe(state.day + 1);
   });
 });
