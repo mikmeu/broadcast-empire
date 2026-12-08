@@ -30,12 +30,13 @@ import { bayRent, salaryFor } from '../../sim/economy';
 import { freeBays } from '../../sim/commands/staff';
 import type { ClerkTask, Department, Employee, FlexFocus, FlexWorker, GameState, Id, Meeting, Person, RentedRoom, ResearchTask, Role, TeamId } from '../../sim/state';
 import { Avatar } from '../Avatar';
+import { Icon, type IconName } from '../Icon';
 import { FEATURES } from '../../config/unlocks';
 import { canHire, isUnlocked } from '../../sim/unlocks';
 import { coachBlocker, hasVisited, isCoached, isUnsafe, visitsToday } from '../../sim/conduct';
-import { Empty, GroupedTabs, LockNote, Meter, Panel, Tag } from '../components';
+import { Empty, KindTabs, LockNote, Meter, Panel, Tag } from '../components';
 import { formatMoney, formatPercent } from '../format';
-import { CONTROLS_FROM, TEAM_TABS, awayStaff, groupOf, listStaff, needsAttention, openTop, sortsFor, topDots, useStaffList, visiblePoolGroups, visibleStaffGroups, type StaffSort, type StaffTop } from '../staffList';
+import { CONTROLS_FROM, GROUPS, GROUP_SUBS, TEAM_TABS, awayStaff, listStaff, needsAttention, openSub, openTop, sortsFor, topDots, useStaffList, visiblePoolGroups, visibleStaffGroups, type GroupId, type StaffSort, type StaffTop } from '../staffList';
 import { useGame, useGameStore } from '../store';
 
 /** The tasks of a post room clerk (0.25.0, #611), for the picker; '' is everything. */
@@ -103,20 +104,24 @@ const ROLE_HELP: Record<Role, string> = {
 type TeamTab = (typeof TEAM_TABS)[number];
 
 /**
- * The Staff window (0.18.0, #113): three tabs, Staff, Teams and Hiring. What needs a quick answer, strike
- * warnings and offers from rivals, stays above them, on every tab.
+ * The Staff window (0.18.0, #113; 0.25.0, #604): HR, a tab for each group of staff, and Teams. Each group has
+ * the people employed and, to hire, its pool; the hosts also have the rival hosts, the market and the back-ups.
+ * What needs a quick answer, strike warnings and offers from rivals, stays above them, on every tab.
  */
 export function StaffScreen() {
   const game = useGame();
   const payroll = game.employees.reduce((sum, e) => sum + e.salary, 0) + game.flexWorkers.reduce((sum, f) => sum + f.salary, 0);
   const view = useStaffList();
-  const top = openTop(game, view.top);
   const dots = topDots(game);
+  // A group with nobody working there and nothing to hire for has no tab yet.
+  const groups = GROUPS.filter((g) => hasStaffOrPool(game, g.id));
   const tops: { id: StaffTop; label: string; dot: string }[] = [
-    { id: 'staff', label: 'Staff', dot: 'Someone here needs attention' },
+    { id: 'hr', label: 'HR', dot: 'Someone is away and nobody stands in' },
+    ...groups.map((g) => ({ id: g.id, label: g.label, dot: 'Someone here needs attention, or your recruiter has found someone' })),
     { id: 'teams', label: 'Teams', dot: 'A team is unhappy' },
-    { id: 'hiring', label: 'Hiring', dot: 'Your recruiter has found someone' },
   ];
+  const picked = openTop(game, view.top);
+  const top = tops.some((t) => t.id === picked) ? picked : tops[1]!.id;
 
   return (
     <Panel title="Your team" help="staff" actions={<span className="muted">Payroll {formatMoney(payroll)} / month</span>}>
@@ -124,7 +129,6 @@ export function StaffScreen() {
       <PoachOffers game={game} />
       <AwardRaises game={game} />
       <ContractsToRenew game={game} />
-      <HrSwitch game={game} />
       <div className="segmented top-tabs" role="tablist" aria-label="Staff window">
         {tops.map((t) => (
           <button key={t.id} role="tab" data-guide={`staff-tab-${t.id}`} aria-selected={t.id === top} className={t.id === top ? 'active' : undefined} onClick={() => view.setTop(t.id)}>
@@ -133,25 +137,48 @@ export function StaffScreen() {
           </button>
         ))}
       </div>
-      {top === 'staff' && <StaffList game={game} />}
+      {top === 'hr' && <HrTab game={game} />}
       {top === 'teams' && <Teams game={game} />}
-      {top === 'hiring' && (
-        <div className="two-col hiring-cols">
-          <HiringPool game={game} />
-          <RivalHosts game={game} />
-        </div>
-      )}
+      {groups.some((g) => g.id === top) && <GroupTab key={top} game={game} group={top as GroupId} />}
     </Panel>
   );
 }
 
-/** The people you employ, under groups: a row for the groups, and a second for the kinds of staff in a group that has several. */
-function StaffList({ game }: { game: GameState }) {
+/** Whether a group has someone working in it, or a kind of staff the company can hire. */
+const hasStaffOrPool = (game: GameState, group: GroupId) => visibleStaffGroups(game).some((g) => g.id === group) || visiblePoolGroups(game).some((g) => g.id === group);
+
+/** One group of staff: its sub-tabs, and under them the people, the pool, or for hosts the rivals and the back-ups (#604). */
+function GroupTab({ game, group }: { game: GameState; group: GroupId }) {
+  const view = useStaffList();
+  const sub = openSub(game, group, view.subs[group]);
+  const subs = GROUP_SUBS[group];
+  const found = (roles: Role[]) => game.candidates.some((c) => roles.includes(c.role) && c.foundFor);
+  const roles = GROUPS.find((g) => g.id === group)!.roles;
+  return (
+    <>
+      <div className="segmented sub-tabs" role="tablist" aria-label={`${GROUPS.find((g) => g.id === group)!.label}: section`}>
+        {subs.map((s) => (
+          <button key={s.id} role="tab" data-guide={`staff-sub-${group}-${s.id}`} aria-selected={s.id === sub} className={s.id === sub ? 'active' : undefined} onClick={() => view.setSub(group, s.id)}>
+            {s.label}
+            {(s.id === 'hiring' || s.id === 'market') && found(roles) && <span className="dot" role="img" aria-label="Your recruiter has found someone" />}
+          </button>
+        ))}
+      </div>
+      {sub === 'employed' && <StaffList game={game} group={group} />}
+      {(sub === 'hiring' || sub === 'market') && <HiringPool game={game} group={group} />}
+      {sub === 'rivals' && <RivalHosts game={game} />}
+      {sub === 'backups' && <BackupMatrix game={game} />}
+    </>
+  );
+}
+
+/** The people you employ in a group; a row for the kinds of staff in a group that has several. */
+function StaffList({ game, group }: { game: GameState; group: GroupId }) {
   const view = useStaffList();
   const context = thoughtContext(game);
-  const groups = visibleStaffGroups(game);
+  const allTabs = visibleStaffGroups(game).find((g) => g.id === group)?.tabs ?? [];
   const inTab = (tab: TeamTab) => game.employees.filter((e) => tab.roles.includes(e.role));
-  const allTabs = groups.flatMap((g) => g.tabs);
+  if (allTabs.length === 0) return <Empty>Nobody works here yet. Hire from the {group === 'hosts' ? 'Host market' : 'Hiring'} tab.</Empty>;
   // Until the player picks a tab, the first one that has people in it is shown.
   const tab = allTabs.find((t) => t.id === view.tab) ?? allTabs.find((t) => inTab(t).length > 0) ?? allTabs[0]!;
   // The search, the sort and the toggles count only while they are on screen. A sort a tab does not offer leaves it in the order of hiring.
@@ -163,63 +190,38 @@ function StaffList({ game }: { game: GameState }) {
   const elsewhere = filtering && people.length === 0 ? allTabs.filter((t) => t.id !== tab.id && listed(t).length > 0) : [];
   const attention = (t: TeamTab) => inTab(t).some((e) => needsAttention(game, e));
   const note = 'Someone here needs attention';
-  const items = groups.map((g) => ({
-    id: g.id,
-    label: g.label,
-    count: g.tabs.reduce((sum, t) => sum + listed(t).length, 0),
-    dot: g.tabs.some(attention) ? note : undefined,
-    tabs: g.tabs.map((t) => ({ id: t.id, label: t.label, count: listed(t).length, dot: attention(t) ? note : undefined })),
-  }));
+  const items = allTabs.map((t) => ({ id: t.id, label: t.label, count: listed(t).length, dot: attention(t) ? note : undefined }));
 
   return (
     <>
-      <p className="small">
-        <strong>{game.playerName}</strong> <span className="muted">· CEO of {game.companyName}. That’s you.</span>
-      </p>
-      <FlexWorkers game={game} />
-      <AwayStrip game={game} onPick={view.setTab} />
-      {game.employees.length === 0 ? (
-        <Empty>Nobody works here yet. Hire from the Hiring tab.</Empty>
+      {group === 'management' && (
+        <p className="small">
+          <strong>{game.playerName}</strong> <span className="muted">· CEO of {game.companyName}. That’s you.</span>
+        </p>
+      )}
+      <KindTabs tabs={items} tab={tab.id} onTab={view.setTab} label="Kind of staff" guide="team" />
+      {controls && <ListControls sorts={sortsFor(tab.roles)} sort={sortOf(tab)} />}
+      {people.length === 0 ? (
+        filtering && inTab(tab).length > 0 ? (
+          <Empty>
+            Nobody here matches.{' '}
+            {elsewhere.length > 0 ? `${andList(elsewhere.map((t) => t.label))} ${elsewhere.length === 1 ? 'has' : 'have'} someone who does.` : 'Nobody on the other tabs does either.'}
+          </Empty>
+        ) : (
+          <Empty>{tab.none}</Empty>
+        )
       ) : (
-        <>
-          <GroupedTabs
-            groups={items}
-            group={groupOf(tab.roles)}
-            tab={tab.id}
-            onGroup={(id) => {
-              const tabs = groups.find((g) => g.id === id)!.tabs;
-              view.setTab((tabs.find((t) => inTab(t).length > 0) ?? tabs[0]!).id);
-            }}
-            onTab={view.setTab}
-            groupLabel="Group of staff"
-            tabLabel="Kind of staff"
-            groupGuide="team-group"
-            tabGuide="team"
-          />
-          {controls && <ListControls sorts={sortsFor(tab.roles)} sort={sortOf(tab)} />}
-          {people.length === 0 ? (
-            filtering && inTab(tab).length > 0 ? (
-              <Empty>
-                Nobody here matches.{' '}
-                {elsewhere.length > 0 ? `${andList(elsewhere.map((t) => t.label))} ${elsewhere.length === 1 ? 'has' : 'have'} someone who does.` : 'Nobody on the other tabs does either.'}
-              </Empty>
-            ) : (
-              <Empty>{tab.none}</Empty>
+        tab.roles.map((role) => {
+          const inRole = people.filter((e) => e.role === role);
+          return (
+            inRole.length > 0 && (
+              <div key={role} className="person-group">
+                {tab.roles.length > 1 && <h3>{roleName(game, role)}</h3>}
+                {inRole.map((e) => <EmployeeRow key={e.id} game={game} employee={e} context={context} />)}
+              </div>
             )
-          ) : (
-            tab.roles.map((role) => {
-              const group = people.filter((e) => e.role === role);
-              return (
-                group.length > 0 && (
-                  <div key={role} className="person-group">
-                    {tab.roles.length > 1 && <h3>{roleName(game, role)}</h3>}
-                    {group.map((e) => <EmployeeRow key={e.id} game={game} employee={e} context={context} />)}
-                  </div>
-                )
-              );
-            })
-          )}
-        </>
+          );
+        })
       )}
     </>
   );
@@ -309,16 +311,15 @@ function FlexFocusSelect({ flex }: { flex: FlexWorker }) {
   );
 }
 
-/** How many names the strip of those who are away lists before it says “+N more” (#497). */
-const AWAY_STRIP_MAX = 6;
-
-/** Everyone who is ill or on leave today, with a button for each that opens their tab (#497). */
-function AwayStrip({ game, onPick }: { game: GameState; onPick: (tab: string) => void }) {
+/**
+ * The HR tab (0.25.0, #604): the head of HR's switches, the flex workers, and everyone who is ill or on leave today:
+ * until when, who stands in for them, and a link to their row.
+ */
+function HrTab({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
+  const view = useStaffList();
   const away = awayStaff(game);
-  if (away.length === 0) return null;
-  const shown = away.slice(0, AWAY_STRIP_MAX);
-  // A free flex worker who may be put on someone nobody covers (#499). One each, in the order of the strip.
+  // A free flex worker who may be put on someone nobody covers (#499). One each, in the order of the list.
   const free = freeFlexWorkers(game);
   const placed = new Set<string>();
   const helper = (e: Employee) => {
@@ -327,39 +328,139 @@ function AwayStrip({ game, onPick }: { game: GameState; onPick: (tab: string) =>
     if (flex) placed.add(flex.id);
     return flex;
   };
+  const standIn = (e: Employee) => {
+    const backup = standInFor(game, e);
+    if (backup) return `${backup.name} (back-up) stands in`;
+    const temp = e.away!.temp;
+    return temp ? `${temp.name}${temp.flexId ? ' (flex worker)' : ' (agency temp)'} stands in` : 'nobody does their work';
+  };
   return (
-    <p className="small away-strip">
-      <strong>Away now ({away.length}):</strong>{' '}
-      {shown.map(({ employee, tab }, i) => {
-        const { reason, until } = employee.away!;
-        return (
-          <span key={employee.id}>
-            {i > 0 && <span className="muted"> · </span>}
-            <button className="link" title={`Go to ${employee.name}`} onClick={() => onPick(tab)}>
-              {employee.name}
-            </button>{' '}
-            <span className="muted">
-              ({roleName(game, employee.role).toLowerCase()}, {reason === 'leave' ? 'on leave' : 'ill'} until {formatDate(until - 1)}
-              {standInFor(game, employee) || employee.away!.temp ? ', someone stands in' : ''})
-            </span>
-            {(() => {
-              const flex = helper(employee);
+    <>
+      <HrSwitch game={game} />
+      <FlexWorkers game={game} />
+      <h3>Away now ({away.length})</h3>
+      {away.length === 0 ? (
+        <Empty>Nobody is ill or on leave.</Empty>
+      ) : (
+        <div className="away-list">
+          {away.map(({ employee, group, tab }) => {
+            const { reason, until } = employee.away!;
+            const flex = helper(employee);
+            return (
+              <div key={employee.id} className="away-row">
+                <span>
+                  <button
+                    className="link"
+                    title={`Go to ${employee.name}`}
+                    onClick={() => {
+                      view.setTab(tab);
+                      view.setSub(group, 'employed');
+                      view.setTop(group);
+                    }}
+                  >
+                    {employee.name}
+                  </button>{' '}
+                  <span className="muted">· {roleName(game, employee.role).toLowerCase()} · </span>
+                  {reason === 'leave' ? 'on leave' : 'ill'} until {formatDate(until - 1)} <Tag tone={employee.away!.temp || standInFor(game, employee) ? 'warning' : 'danger'}>{standIn(employee)}</Tag>
+                </span>
+                {flex && (
+                  <button title={`${flex.name} is a free flex worker. Put them on ${employee.name}.`} onClick={() => run((s) => placeFlexWorker(s, flex.id, employee.id))}>
+                    Put {flex.name} on it
+                  </button>
+                )}
+                <TempButton game={game} employee={employee} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Hires an agency temp for someone who is away, or sends the temp away. */
+function TempButton({ game, employee }: { game: GameState; employee: Employee }) {
+  const run = useGameStore((s) => s.run);
+  if (!isAway(game, employee)) return null;
+  return employee.away!.temp ? (
+    <button title={`${employee.away!.temp.name} stands in until ${employee.name} is back. Send them away to stop paying the agency; nobody does the work then.`} onClick={() => run((s) => endTemp(s, employee.id))}>
+      Send temp away
+    </button>
+  ) : (
+    <button
+      title={`An agency sends a temp for ${formatMoney(tempPrice(employee))} a month while ${employee.name} is away, until they are back. The temp does ${Math.round(TRAINING.standIn * 100)}% of their skill${employee.role === 'host' ? ', and brings no fame' : ''}.`}
+      onClick={() => run((s) => hireTemp(s, employee.id))}
+    >
+      Hire a temp · {formatMoney(tempPrice(employee))}/mo
+    </button>
+  );
+}
+
+/**
+ * The back-ups of the hosts as a grid (0.25.0, #604): a row for each host, a cell for each other host who could cover
+ * for them, with that host's skill in the genre of the row's host. A click picks them; the picked one is marked.
+ */
+function BackupMatrix({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const hosts = game.employees.filter((e) => e.role === 'host');
+  if (hosts.length < 2) return <Empty>Back-ups need two hosts at least.</Empty>;
+  return (
+    <>
+      <p className="muted small">
+        Pick who presents a host’s shows too while they are ill, for up to {LIFE.backup.maxDays} days. Each cell is the back-up’s skill in the row host’s genre. ⚠ means they are on the air at the same time, so they cannot stand in. A temp you hire wins over a back-up.
+      </p>
+      <div className="table-scroll">
+        <table className="data-table backup-grid">
+          <thead>
+            <tr>
+              <th scope="col">Host</th>
+              {hosts.map((o) => (
+                <th key={o.id} scope="col">
+                  {o.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {hosts.map((host) => {
+              const shows = game.shows.filter((s) => s.hostId === host.id);
+              const genre = shows[0]?.genre ?? host.specialties[0]!;
               return (
-                flex && (
-                  <>
-                    {' '}
-                    <button className="link" title={`${flex.name} is a free flex worker. Put them on ${employee.name}.`} onClick={() => run((s) => placeFlexWorker(s, flex.id, employee.id))}>
-                      Put {flex.name} on it
-                    </button>
-                  </>
-                )
+                <tr key={host.id}>
+                  <th scope="row">
+                    {host.name}
+                    <span className="muted small"> · {shows.length > 0 ? shows.map((s) => s.name).join(', ') : 'no show'}</span>
+                  </th>
+                  {hosts.map((o) => {
+                    if (o.id === host.id) return <td key={o.id} className="muted">–</td>;
+                    const chosen = host.backupId === o.id;
+                    const held = !!host.contract?.held;
+                    const unavailable = isAway(game, o) || !!o.contract?.held;
+                    const clash = sameSlot(game, host, o);
+                    const skill = formatPercent(hostSkill(o, genre));
+                    return (
+                      <td key={o.id}>
+                        <button
+                          className={`grid-cell${chosen ? ' chosen' : ''}${unavailable ? ' unavailable' : ''}`}
+                          aria-pressed={chosen}
+                          disabled={held}
+                          aria-label={`${o.name} as back-up for ${host.name}: ${skill} in ${getGenre(genre).name}`}
+                          title={`${chosen ? `Stop ${o.name} being` : `Make ${o.name}`} the back-up of ${host.name}. ${skill} in ${getGenre(genre).name}.${clash ? ' On the air at the same time.' : ''}${isAway(game, o) ? ' Away today.' : ''}${o.contract?.held ? ' Held to their contract.' : ''}${held ? ` ${host.name} is held to their contract.` : ''}`}
+                          onClick={() => run((s) => setBackupHost(s, host.id, chosen ? null : o.id))}
+                        >
+                          {skill}
+                          {clash && ' ⚠'}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
               );
-            })()}
-          </span>
-        );
-      })}
-      {away.length > shown.length && <span className="muted"> · +{away.length - shown.length} more: use Away in the controls</span>}
-    </p>
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -1023,20 +1124,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           {employee.leaving && <Tag tone="danger">Leaves for {game.rivals.find((r) => r.id === employee.leaving!.rivalId)?.name ?? 'a rival'} on {formatDate(employee.leaving.on)}</Tag>}
         </div>
       </div>
-      {isAway(game, employee) && (
-        employee.away!.temp ? (
-          <button title={`${employee.away!.temp.name} stands in until ${employee.name} is back. Send them away to stop paying the agency; nobody does the work then.`} onClick={() => run((s) => endTemp(s, employee.id))}>
-            Send temp away
-          </button>
-        ) : (
-          <button
-            title={`An agency sends a temp for ${formatMoney(tempPrice(employee))} a month while ${employee.name} is away, until they are back. The temp does ${Math.round(TRAINING.standIn * 100)}% of their skill${employee.role === 'host' ? ', and brings no fame' : ''}.`}
-            onClick={() => run((s) => hireTemp(s, employee.id))}
-          >
-            Hire a temp · {formatMoney(tempPrice(employee))}/mo
-          </button>
-        )
-      )}
+      <TempButton game={game} employee={employee} />
       {employee.role === 'host' && !employee.contract?.held && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupSelect game={game} host={employee} />}
       {employee.role === 'clerk' && <ClerkTaskSelect game={game} clerk={employee} />}
       {employee.role === 'researcher' && <ResearchTaskSelect game={game} researcher={employee} />}
@@ -1045,13 +1133,15 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
       )}
       {hasCourses(employee.role) && employee.trainingUntil == null && (
         <button
+          className="icon-button with-price"
           data-guide="send-on-course"
           disabled={noCourse !== null}
-          title={noCourse ?? (workshop ? `In ${workshop.room.name}, with ${workshop.teacher.name}. ${away}` : `Outside. ${away}`)}
+          aria-label={`Send ${employee.name} on a course for ${formatMoney(trainingCost(game, employee))}`}
+          title={`Course · ${formatMoney(trainingCost(game, employee))}. ${noCourse ?? (workshop ? `In ${workshop.room.name}, with ${workshop.teacher.name}, ${seatsFree(workshop.seats - workshop.pupils.length)}. ${away}` : `Outside. ${away}`)}`}
           onClick={() => run((s) => sendOnTraining(s, employee.id))}
         >
-          Course · {formatMoney(trainingCost(game, employee))}
-          {workshop && <span className="muted"> · in the workshop · {seatsFree(workshop.seats - workshop.pupils.length)}</span>}
+          <Icon name="course" />
+          <span className="price">{formatMoney(trainingCost(game, employee))}</span>
         </button>
       )}
       {isPoachableManager(employee) && (
@@ -1079,36 +1169,43 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         </button>
       )}
       {nextGrade && (
-        <button
-          className="primary"
-          title={`Their skill asks for a ${nextGrade} grade. They are paid at least ${formatMoney(goingRate(employee, game, nextGrade))}/mo from then on. There is no way back down.`}
+        <IconButton
+          icon="promote"
+          primary
+          label={`Promote to ${nextGrade}`}
+          title={`Promote to ${nextGrade} · +${formatMoney(Math.max(0, goingRate(employee, game, nextGrade) - employee.salary))}/mo. Their skill asks for it. They are paid at least ${formatMoney(goingRate(employee, game, nextGrade))}/mo from then on. There is no way back down.`}
           onClick={() => {
             const pay = Math.max(employee.salary, goingRate(employee, game, nextGrade));
             if (window.confirm(`Promote ${employee.name} to ${nextGrade}? They are paid ${formatMoney(pay)}/mo, up from ${formatMoney(employee.salary)}.`)) run((s) => promoteGrade(s, employee.id));
           }}
-        >
-          Promote to {nextGrade} · +{formatMoney(Math.max(0, goingRate(employee, game, nextGrade) - employee.salary))}/mo
-        </button>
+        />
       )}
       {headOf && !game.employees.some((e) => e.role === 'manager' && e.department === headOf) && (
-        <button
+        <IconButton
+          icon="promote"
+          label={`Make head of ${DEPARTMENT_NAMES[headOf]}`}
+          title={`Make head of ${DEPARTMENT_NAMES[headOf]}. ${noPromotion ?? 'They leave their work and their desk for a manager’s desk, and are paid as a manager.'}`}
           disabled={noPromotion !== null}
-          title={noPromotion ?? 'They leave their work and their desk for a manager’s desk, and are paid as a manager.'}
           onClick={() => {
             if (window.confirm(promotionWarning(game, employee, headOf))) run((s) => promote(s, employee.id));
           }}
-        >
-          Make head of {DEPARTMENT_NAMES[headOf]}
-        </button>
+        />
       )}
       {isUnsafe(employee) && !isCoached(employee) && (
-        <button disabled={noCoach !== null} title={noCoach ?? `A psychologist coaches ${employee.name} for ${PSYCHOLOGY.coachDays} days. ${employee.name} stays on the air, and the unhappiness is halved meanwhile.`} onClick={() => run((s) => coachHost(s, employee.id))}>
-          Coach
-        </button>
+        <IconButton
+          icon="coach"
+          label={`Coach ${employee.name}`}
+          title={`Coach · ${noCoach ?? `A psychologist coaches ${employee.name} for ${PSYCHOLOGY.coachDays} days. ${employee.name} stays on the air, and the unhappiness is halved meanwhile.`}`}
+          disabled={noCoach !== null}
+          onClick={() => run((s) => coachHost(s, employee.id))}
+        />
       )}
       {!employee.contract?.held && (
-        <button
-          className="link danger"
+        <IconButton
+          icon="fire"
+          danger
+          label={`Fire ${employee.name}`}
+          title={`Fire ${employee.name}. You are asked to confirm first; severance is ${SEVERANCE_MONTHS} months of pay.`}
           onClick={() => {
             const severance = isUnsafe(employee) ? 'none, as it is for cause' : formatMoney(employee.salary * SEVERANCE_MONTHS);
             const left = showsLeft(game, employee) ?? 0;
@@ -1118,11 +1215,18 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
               : ` Severance is ${severance}.`;
             if (window.confirm(`Fire ${employee.name}?${fine}`)) run((s) => fire(s, employee.id));
           }}
-        >
-          Fire
-        </button>
+        />
       )}
     </div>
+  );
+}
+
+/** A small square button with an icon (0.25.0, #604): what it does is in its label and its tooltip, with the price and why it is off. */
+function IconButton({ icon, label, title, onClick, disabled, primary, danger }: { icon: IconName; label: string; title: string; onClick: () => void; disabled?: boolean; primary?: boolean; danger?: boolean }) {
+  return (
+    <button className={`icon-button${primary ? ' primary' : ''}${danger ? ' danger' : ''}`} aria-label={label} title={title} disabled={disabled} onClick={onClick}>
+      <Icon name={icon} />
+    </button>
   );
 }
 
@@ -1262,26 +1366,29 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
   }
 }
 
-function HiringPool({ game }: { game: GameState }) {
+/** The pool of one group (0.25.0, #604): the Hiring sub-tab, or the host market; a row of kinds of staff when the group has several. */
+function HiringPool({ game, group }: { game: GameState; group: GroupId }) {
   const run = useGameStore((s) => s.run);
   const { poolRole, setPoolRole } = useStaffList();
   // The contract length picked for each host in the pool (0.24.0, #550).
   const [lengths, setLengths] = useState<Record<string, number>>({});
   // Only the jobs the company can hire for yet; the others are named under the list.
   const hirable = game.candidates.filter((c) => canHire(game, c.role, c.department));
-  const groups = visiblePoolGroups(game);
-  const roles = groups.flatMap((g) => g.tabs.map((t) => t.id));
-  const role = roles.includes(poolRole) ? poolRole : roles[0]!;
+  const tabs = visiblePoolGroups(game).find((g) => g.id === group)?.tabs ?? [];
+  const later = group === 'business' ? FEATURES.filter((feature) => !isUnlocked(game, feature) && ['sales', 'marketing', 'research'].includes(feature)) : [];
+  if (tabs.length === 0)
+    return (
+      <Panel title={group === 'hosts' ? 'Host market' : 'Hiring pool'} help="staff">
+        <Empty>Nobody in this group can be hired yet.</Empty>
+        {later.map((feature) => (
+          <LockNote key={feature} feature={feature} />
+        ))}
+      </Panel>
+    );
+  const role = tabs.some((t) => t.id === poolRole) ? poolRole : tabs[0]!.id;
   const inGroup = (roles: Role[]) => hirable.filter((c) => roles.includes(c.role));
   const found = (roles: Role[]) => (inGroup(roles).some((c) => c.foundFor) ? 'Your recruiter has found someone' : undefined);
-  const items = groups.map((g) => ({
-    id: g.id,
-    label: g.label,
-    count: inGroup(g.tabs.map((t) => t.id)).length,
-    dot: found(g.tabs.map((t) => t.id)),
-    tabs: g.tabs.map((t) => ({ id: t.id, label: roleName(game, t.id), count: inGroup([t.id]).length, dot: found([t.id]) })),
-  }));
-  const later = FEATURES.filter((feature) => !isUnlocked(game, feature) && ['sales', 'marketing', 'research'].includes(feature));
+  const items = tabs.map((t) => ({ id: t.id, label: roleName(game, t.id), count: inGroup([t.id]).length, dot: found([t.id]) }));
   // Whoever a recruiter found in the place of a leaving host comes first (0.17.0).
   // Then those a rival has made an offer to (0.23.0, #415).
   const candidates = hirable
@@ -1289,21 +1396,8 @@ function HiringPool({ game }: { game: GameState }) {
     .sort((a, b) => Number(!a.foundFor) - Number(!b.foundFor) || Number(!a.rivalOffer) - Number(!b.rivalOffer) || b.skill - a.skill);
 
   return (
-    <Panel title="Hiring pool" help="staff" actions={<span className="muted small">New candidates on the 1st</span>}>
-      <GroupedTabs
-        groups={items}
-        group={groupOf([role])}
-        tab={role}
-        onGroup={(id) => {
-          const tabs = groups.find((g) => g.id === id)!.tabs;
-          setPoolRole((tabs.find((t) => inGroup([t.id]).length > 0) ?? tabs[0]!).id);
-        }}
-        onTab={(id) => setPoolRole(id as Role)}
-        groupLabel="Group of roles"
-        tabLabel="Role"
-        groupGuide="hire-group"
-        tabGuide="role"
-      />
+    <Panel title={group === 'hosts' ? 'Host market' : 'Hiring pool'} help="staff" actions={<span className="muted small">New candidates on the 1st</span>}>
+      <KindTabs tabs={items} tab={role} onTab={(id) => setPoolRole(id as Role)} label="Role" guide="role" />
       <p className="muted small">{ROLE_HELP[role]}</p>
       {candidates.length === 0 ? (
         <Empty>No candidates left this month.</Empty>

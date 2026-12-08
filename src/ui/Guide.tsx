@@ -190,8 +190,11 @@ const dockOf = (to: Destination) => `dock-${to.split(':')[0]}`;
  */
 function spotsFor(line: Line, game: GameState, roomId: string | null, drawing: Drawing | null, placing: FurnitureType | null): string[] {
   const room = (type: string) => game.rooms.find((r) => r.type === type)?.roomId;
-  // The ring moves along as each tab opens: the Hire button, the role, its group, the Hiring tab, the Staff window.
-  const hiring = (role: Role) => [`hire-${role}`, `role-${role}`, `hire-group-${groupOf([role])}`, 'staff-tab-hiring', 'dock-staff'];
+  // The ring moves along as each tab opens: the Hire button, the role, the Hiring sub-tab (the host market for hosts), the group's tab, the Staff window.
+  const hiring = (role: Role) => {
+    const group = groupOf([role]);
+    return [`hire-${role}`, `role-${role}`, `staff-sub-${group}-${group === 'hosts' ? 'market' : 'hiring'}`, `staff-tab-${group}`, 'dock-staff'];
+  };
   // Shows are made and put in a slot on a channel's schedule, which opens from the channel.
   const onSchedule = (medium: Medium) => [`open-schedule-${firstChannel(game, medium)}`, 'section-channels', 'dock-broadcast'];
   const shows = ['create-show', 'add-radio', ...onSchedule('radio')];
