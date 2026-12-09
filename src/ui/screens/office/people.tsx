@@ -6,6 +6,7 @@ import type { Employee, GameState, Role } from '../../../sim/state';
 import { CEO_ID, whereaboutsOf } from '../../../office/layout';
 import { DEPARTMENT_NAMES } from '../../../sim/staff';
 import { SENIORITY_NAMES } from '../../../sim/grades';
+import { BEAT_NAMES } from '../../../config/genres';
 import { describeMorale, thoughtContext, thoughtsOf } from '../../../sim/thoughts';
 import { moraleParts } from '../../../sim/upkeep';
 import { Avatar } from '../../Avatar';
@@ -41,6 +42,12 @@ export function PersonPanel({ game, person, beat, onClose }: { game: GameState; 
           <>
             <dt>Grade</dt>
             <dd>{SENIORITY_NAMES[person.seniority]}</dd>
+          </>
+        )}
+        {person.role === 'journalist' && person.beat && (
+          <>
+            <dt>Beat</dt>
+            <dd>{BEAT_NAMES[person.beat]}</dd>
           </>
         )}
         <dt>Now</dt>

@@ -3,7 +3,7 @@
 // can be made, last month's audience against the month before, and what is left of the hosts' contracts. A channel without a manager gets no e-mail.
 
 import { CHANNEL_ADVICE, REVAMP_COST } from '../config/balance';
-import { hasFormat } from '../config/genres';
+import { crewWord, getGenre, hasFormat } from '../config/genres';
 import { formatDate, toCalendarDate, toDay } from './calendar';
 import { isLicensed } from './content';
 import { fromChannel } from './inbox';
@@ -89,7 +89,7 @@ function advicePoints(state: GameState, channel: Channel, shows: Show[], desked:
 
   const short = shows.flatMap((s) => {
     const gap = shortOfProducers(state, s, desked);
-    return gap ? [`“${s.name}” has ${gap.working} of the ${gap.needed} producers it needs`] : [];
+    return gap ? [`“${s.name}” has ${gap.working} of the ${gap.needed} ${crewWord(getGenre(s.genre))}s it needs`] : [];
   });
   if (short.length > 0) points.push(`Production is short: ${listed(short)}.`);
 

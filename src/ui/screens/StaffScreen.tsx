@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { AUTOMATION, AWARDS, CALLS, EDITORS, HOST_CONTRACTS, JOURNALISTS, LEGAL, LIFE, MAX_SHOWS_PER_PERSON, MEETINGS, NEWS_VAN, PARTY, POACH, PSYCHOLOGY, RECRUITING, SCHEDULERS, SECURITY, SEVERANCE_MONTHS, STRIKES, TALENT, TRAINING, WEATHER, WORKSHOP, WRITERS } from '../../config/balance';
-import { getGenre, type Beat } from '../../config/genres';
+import { BEAT_NAMES, getGenre } from '../../config/genres';
 import { callChannelMeeting, callMeeting, declinePoachOffer, declineRaise, endStrike, endTemp, grantRaise, fire, hire, renewContract, endContract, giveParkingBay, takeParkingBay, hireFlexWorker, hireTemp, coachHost, letFlexWorkerGo, matchPoachOffer, placeFlexWorker, poachHost, agreeRivalHost, promote, promoteGrade, sendOnTraining, sendToTalentProgramme, setBackupHost, setChannelMeetingMinutes, setFlexFocus, setMeetingMinutes, setMonthlyChannelMeeting, setMonthlyMeeting, setMeetingRoom, setChannelMeetingRoom, setAutomation, setClerkTask, setResearchTask, throwParty } from '../../sim/actions';
 import { marketResearchBlocker } from '../../sim/marketResearch';
 import { formatDate } from '../../sim/calendar';
@@ -73,7 +73,6 @@ const ROLE_NAMES: Record<Role, string> = {
 };
 
 /** A journalist's beat as the player reads it (0.25.0, #700). */
-const BEAT_NAMES: Record<Beat, string> = { news: 'News', sport: 'Sport', entertainment: 'Entertainment' };
 
 /** Technicians look after computers once the personal computer is researched. */
 const roleName = (game: GameState, role: Role) => (role === 'technician' ? `${technicianTitle(game)}s` : ROLE_NAMES[role]);
@@ -1422,6 +1421,7 @@ function HiringPool({ game, group }: { game: GameState; group: GroupId }) {
             <div className="person-meta">
               <div>
                 {formatMoney(c.salary)}/mo{c.seniority && <span className="muted"> · {SENIORITY_NAMES[c.seniority]}</span>}
+                {c.beat && <span className="muted"> · {BEAT_NAMES[c.beat]}</span>}
               </div>
               {(c.foundFor || c.rivalOffer) && (
                 <div className="tags">

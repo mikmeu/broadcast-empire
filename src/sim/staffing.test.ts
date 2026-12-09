@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXTRA_PRODUCER } from '../config/balance';
-import { getGenre } from '../config/genres';
+import { crewWord, getGenre } from '../config/genres';
 import { SLOTS } from '../config/world';
 import { growthBot, sensibleBot } from './bots';
 import { beatFit, productionSkill } from './broadcast';
@@ -175,7 +175,7 @@ describe('the news of a show short of producers (0.17.0)', () => {
   const shortStation = () => {
     const s = station();
     const show = producedShow(s);
-    show.genre = 'talk';
+    show.genre = 'morningShow';
     show.staffIds = show.staffIds.filter((id) => employeesWithDesk(s).has(id)).slice(0, 1);
     return { s, show };
   };
@@ -199,7 +199,7 @@ describe('the news of a show short of producers (0.17.0)', () => {
     const watched = structuredClone(fixed);
     watchCrews(watched, employeesWithDesk(watched));
     expect(watched.shortOfProducers).not.toContain(show.id);
-    watched.shows.find((x) => x.id === show.id)!.genre = 'talk';
+    watched.shows.find((x) => x.id === show.id)!.genre = 'morningShow';
     watchCrews(watched, employeesWithDesk(watched));
     expect(told(watched)).toHaveLength(2);
   });
@@ -212,6 +212,15 @@ describe('the news of a show short of producers (0.17.0)', () => {
     without.delete(away);
     watchCrews(s, without);
     expect(s.messages.at(-1)!.text).toBe(`“${show.name}” is short of producers: one of its producers has no workstation, so 1 of the 2 it needs are at work. Its production counts for 50% until it has them all.`);
+  });
+
+  it('says journalists on a news, sports or talk show (#701)', () => {
+    const { s, show } = shortStation();
+    show.genre = 'talk';
+    watchCrews(s, employeesWithDesk(s));
+    expect(s.messages.at(-1)!.text).toBe(`“${show.name}” is short of journalists: it has 1 of the 2 journalists it needs. Its production counts for 50% until it has them all.`);
+    expect(crewWord(getGenre('talk'))).toBe('journalist');
+    expect(crewWord(getGenre('morningShow'))).toBe('producer');
   });
 
   it('a show in no slot is not on the air, and is not told about', () => {

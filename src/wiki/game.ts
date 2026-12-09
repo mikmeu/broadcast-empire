@@ -135,6 +135,8 @@ import {
   CLERK_CANDIDATES,
   CALL_AGENT_CANDIDATES,
   REPORTER_CANDIDATES,
+  JOURNALIST_CANDIDATES,
+  JOURNALISTS,
   METEOROLOGIST_CANDIDATES,
   PSYCHOLOGIST_CANDIDATES,
   PSYCHOLOGY,
@@ -187,7 +189,8 @@ import {
 import { countryPopulation } from '../sim/world';
 import { formatPrice } from '../sim/streaming';
 import { ELECTIONS, RECESSIONS, SPORTS_EVENTS } from '../config/events';
-import { ACTS, FORMATS, GENRES, getGenre, type Genre } from '../config/genres';
+import { ACTS, BEAT_NAMES, FORMATS, GENRES, crewWord, getGenre, type Beat, type Genre } from '../config/genres';
+import { SENIORITY_NAMES } from '../sim/grades';
 import { STEPS } from '../config/guide';
 import { FILM_STUDIO_LIST } from '../config/filmStudios';
 import { FLAVOURS, PRODUCTION_COMPANIES } from '../config/productionCompanies';
@@ -226,11 +229,11 @@ const genreRows = (medium: Medium) =>
     g.name,
     g.group,
     g.kind === 'licensed' ? 'Bought (library)' : ROOM_TYPE_NAMES[g.studio],
-    g.kind === 'licensed' ? '–' : String(g.requiredStaff),
+    g.kind === 'licensed' ? '–' : `${g.requiredStaff} ${crewWord(g)}${g.requiredStaff === 1 ? '' : 's'}${g.beat ? ` (${g.beat})` : ''}`,
     String(g.unlockYear),
     ...AUDIENCES.map((a) => fit(g.fit[a.id])),
   ]);
-const genreHead = ['Genre', 'Group', 'Made in', 'Producers', 'From', ...AUDIENCES.map((a) => a.name)];
+const genreHead = ['Genre', 'Group', 'Made in', 'Crew', 'From', ...AUDIENCES.map((a) => a.name)];
 
 /** The TV studios, whose control desk and audio mixer stand in a control room of their own (0.16.0). */
 const TV_KIT_ROOMS = Object.fromEntries((Object.keys(STUDIO_REQUIREMENTS) as RoomType[]).filter((t) => STUDIO_REQUIREMENTS[t]?.audioMixer).map((t) => [t, true]));
@@ -898,6 +901,7 @@ export const GAME_ARTICLES = {
               rows: [
                 ['Host', 'Presents shows ([[hosts]]).', `${euro(SALARY.host.min)}–${euro(SALARY.host.max)}`, `${CANDIDATE_POOL.host} best at radio genres, ${TV_HOST_CANDIDATES} at TV genres`],
                 ['Production', 'Makes shows. Each genre needs a number of them ([[genres]]).', `${euro(SALARY.production.min)}–${euro(SALARY.production.max)}`, String(CANDIDATE_POOL.production)],
+                ['Journalist', 'Makes news, sports and talk shows, in the place of production staff ([[journalists]]).', `${euro(SALARY.journalist.min)}–${euro(SALARY.journalist.max)}`, String(JOURNALIST_CANDIDATES)],
                 ['Writer', 'Writes sitcoms, reality TV, soaps, kids’ shows and radio drama ([[writers]]).', `${euro(SALARY.writer.min)}–${euro(SALARY.writer.max)}`, String(WRITER_CANDIDATES)],
                 ['Video editor', 'Edits produced TV shows ([[writers]]).', `${euro(SALARY.editor.min)}–${euro(SALARY.editor.max)}`, String(EDITOR_CANDIDATES)],
                 ['Audio engineer', 'Keeps radio shows fresh for longer and makes promos and moods for their station ([[writers]]).', `${euro(SALARY.engineer.min)}–${euro(SALARY.engineer.max)}`, String(ENGINEER_CANDIDATES)],
@@ -928,7 +932,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Desks',
         body: [
-          'Production, sales, marketing and research staff, recruiters, lawyers and reporters each need a **workstation** in an office. A producer without one leaves their show short ([[shows]]): Staffing, in On air, shows who is where and who has room for another show. Managers need a **manager’s desk** in a management office instead ([[managers]]), writers a **writer’s place** in a writers’ room with a story board, video editors an **editing desk** in an editing room and audio engineers an **audio desk** in an audio room ([[writers]]). A music scheduler needs a **scheduling desk** in a music scheduling office. A cook needs a **stove** in a canteen that has all it needs, and a post room clerk a **sorting case** in a post room ([[morale]]). A call agent needs a **call desk** in a call centre ([[call-centre]]). A talent manager needs a **trainer’s desk** in a workshop that has all it needs. A meteorologist needs a **weather desk** in a weather studio ([[weather-studio]]). A psychologist needs a **psychologist’s chair** in a psychologist’s room, which also needs a couch. Hosts, cleaners, technicians and maintenance staff need no desk. Someone without a working desk does nothing at all, and still gets paid. Newer workstations get more work out of the same person: ' + list(TIERS.officeOutput.slice(1).map((o, i) => `+${percent(o - 1)} at version ${i + 2}`)) + '.',
+          'Production, sales, marketing and research staff, journalists, recruiters, lawyers and reporters each need a **workstation** in an office. A producer or journalist without one leaves their show short ([[shows]]): Staffing, in On air, shows who is where and who has room for another show. Managers need a **manager’s desk** in a management office instead ([[managers]]), writers a **writer’s place** in a writers’ room with a story board, video editors an **editing desk** in an editing room and audio engineers an **audio desk** in an audio room ([[writers]]). A music scheduler needs a **scheduling desk** in a music scheduling office. A cook needs a **stove** in a canteen that has all it needs, and a post room clerk a **sorting case** in a post room ([[morale]]). A call agent needs a **call desk** in a call centre ([[call-centre]]). A talent manager needs a **trainer’s desk** in a workshop that has all it needs. A meteorologist needs a **weather desk** in a weather studio ([[weather-studio]]). A psychologist needs a **psychologist’s chair** in a psychologist’s room, which also needs a couch. Hosts, cleaners, technicians and maintenance staff need no desk. Someone without a working desk does nothing at all, and still gets paid. Newer workstations get more work out of the same person: ' + list(TIERS.officeOutput.slice(1).map((o, i) => `+${percent(o - 1)} at version ${i + 2}`)) + '.',
         ],
       },
       {
@@ -1028,7 +1032,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Grades',
         body: [
-          `Production, sales and marketing staff have three grades: **junior** under skill ${GRADES.three.medior}, **medior** from ${GRADES.three.medior}, **senior** from ${GRADES.three.senior}. Writers, editors, engineers, reporters, meteorologists, schedulers, researchers, lawyers and call agents have two: junior, and senior from skill ${GRADES.two.senior}. Hosts, managers and support staff have none.`,
+          `Production, journalists, sales and marketing staff have three grades: **junior** under skill ${GRADES.three.medior}, **medior** from ${GRADES.three.medior}, **senior** from ${GRADES.three.senior}. Writers, editors, engineers, reporters, meteorologists, schedulers, researchers, lawyers and call agents have two: junior, and senior from skill ${GRADES.two.senior}. Hosts, managers and support staff have none.`,
           `Each grade is paid more than the going rate for the skill: medior ${percent(GRADES.raise.three.medior - 1)} more and senior ${percent(GRADES.raise.three.senior - 1)} more for the first three jobs, senior ${percent(GRADES.raise.two.senior - 1)} more for the others. New people in the hiring pool come at the grade their skill asks for, and the pool shows it.`,
           `When someone's skill grows past their grade, they want a promotion: they lose ${GRADES.ambition} [[morale]] for each grade they are short, and say so. The Staff window shows a "Promote" button; it asks you first, shows the new pay and moves them up one grade at a time. There is no way back down. A head of HR can promote for you ([[managers]]): switch on "Promote staff by themselves" in the Staff window.`,
           `The grade also decides the work. In sales the till and the storage room suit anyone, deals ask for a medior, brands and airtime for a senior. Someone a grade short for their job works at ${percent(GRADES.work.shortFactor)} for each, so a junior on brands works at ${percent(GRADES.work.shortFactor ** 2)}. The medium of a campaign asks for a grade: a junior can lead a newspaper ad, online ads or a conference, a medior billboards, bus shelters or virals, a senior a pop-up store or guerrilla marketing ([[marketing]]). And on each channel, the show in the slot with the most people tuned in loses ${percent(GRADES.work.bestSlot)} of its quality when none of its producers is senior: the show's page says so. Shows you buy and reruns are left alone.`,
@@ -1241,6 +1245,51 @@ export const GAME_ARTICLES = {
       },
     ],
     seeAlso: ['staff', 'studios', 'shows', 'genres'],
+  },
+
+  journalists: {
+    title: 'Journalists',
+    category: 'company',
+    summary: 'Who makes the news, sports and talk shows, in the place of production staff: three grades, and a beat each.',
+    facts: [
+      ['Shows per junior', `${JOURNALISTS.showsEach.junior} at most`],
+      ['Shows per medior or senior', `${JOURNALISTS.showsEach.medior} at most`],
+      ['A junior works at', `${percent(JOURNALISTS.fit.junior)} on every beat`],
+      ['A medior or senior works at', `${percent(JOURNALISTS.fit.inBeat)} on their beat, ${percent(JOURNALISTS.fit.offBeat)} on another`],
+      ['Libel on a talk show with a junior', `${JOURNALISTS.juniorLibel} times as likely`],
+      ['In the pool', `${JOURNALIST_CANDIDATES} a month`],
+      ['Salary a month', `${euro(SALARY.journalist.min)}–${euro(SALARY.journalist.max)}`],
+    ],
+    sections: [
+      {
+        body: [
+          'A **journalist** makes the news, sports and talk shows (since 0.25.0). On those shows they take the place of production staff: only a journalist can be picked for them in the show’s form, and production staff cannot ([[shows]]). Like production staff they work at a workstation in an office ([[staff]]), and count as part of the production team.',
+          'A **reporter** is a different job: a reporter crews a news van ([[news-van]]) and does not work on shows.',
+        ],
+      },
+      {
+        heading: 'Grades',
+        body: [
+          `A journalist has a grade by skill, as production staff do: **${SENIORITY_NAMES.junior.toLowerCase()}** under skill ${GRADES.three.medior}, **${SENIORITY_NAMES.medior.toLowerCase()}** from ${GRADES.three.medior}, **${SENIORITY_NAMES.senior.toLowerCase()}** from ${GRADES.three.senior} ([[staff]]).`,
+          `A junior works at ${percent(JOURNALISTS.fit.junior)} of their skill on every beat, and on ${JOURNALISTS.showsEach.junior} shows at most. A medior or senior works in full on the beat they are good at and at ${percent(JOURNALISTS.fit.offBeat)} on another, and on ${JOURNALISTS.showsEach.medior} shows at most. The show’s form says how well each journalist fits it.`,
+          `A show’s production counts each journalist by their fit, so a skilled medior on the wrong beat can be worse than a junior ([[ratings]]). A junior on a talk show also makes a libel case ${JOURNALISTS.juniorLibel} times as likely ([[lawsuits]]).`,
+        ],
+      },
+      {
+        heading: 'Beats',
+        body: [
+          'Each journalist has a **beat**: news, sport or entertainment. Each news, sports and talk genre belongs to one:',
+          {
+            table: {
+              head: ['Beat', 'Genres'],
+              rows: (Object.keys(BEAT_NAMES) as Beat[]).map((b) => [BEAT_NAMES[b], GENRES.filter((g) => g.beat === b).map((g) => g.name).join(', ')]),
+            },
+          },
+          `These genres need as many journalists as production staff before, and journalists beyond that make the show a little better, up to ${EXTRA_PRODUCER.max} more, as producers do ([[genres]]).`,
+        ],
+      },
+    ],
+    seeAlso: ['staff', 'genres', 'shows', 'lawsuits', 'news-van'],
   },
 
   managers: {
@@ -1698,7 +1747,7 @@ export const GAME_ARTICLES = {
         heading: 'Who makes what',
         body: [
           `**Staffing**, in On air, has every show in one place. A grid shows which show each studio makes in every slot, and on which channel. Under it is a card for each produced show: its host, with their skill and the genres they are best at, its producers, writers and editor, and a tag that says whether it has enough people. Beside it are the people who could take on another show. Its Change button opens the show on its channel’s schedule.`,
-          `A show is **short** when fewer of its producers are at a desk than its genre needs; its production drops in proportion. A producer without a workstation does not count. The schedule tags a show that is short, the Staffing tab gets a dot, and you get a message the day a show on the air falls short. A producer beyond the ${EXTRA_PRODUCER.max} extras who still help adds nothing, and is better on another show.`,
+          `A show is **short** when fewer of its producers are at a desk than its genre needs; its production drops in proportion. A producer without a workstation does not count. The schedule tags a show that is short, the Staffing tab gets a dot, and you get a message the day a show on the air falls short. A producer beyond the ${EXTRA_PRODUCER.max} extras who still help adds nothing, and is better on another show. A news, sports or talk show says "journalists" where the others say "producers".`,
         ],
       },
       {
@@ -1710,7 +1759,7 @@ export const GAME_ARTICLES = {
               head: ['Part', 'Weight', 'What it is'],
               rows: [
                 ['The host', '40%', 'Their skill, in full for a genre they are best at ([[hosts]]).'],
-                ['Production', '30%', `The average skill of the best producers on the show, as many as the genre needs. With fewer than that it drops in proportion; every producer beyond that adds ${percent(EXTRA_PRODUCER.bonus)}, for up to ${EXTRA_PRODUCER.max} of them.`],
+                ['Production', '30%', `The average skill of the best producers or journalists on the show, as many as the genre needs, a journalist counted by their fit ([[journalists]]). With fewer than that it drops in proportion; every one beyond that adds ${percent(EXTRA_PRODUCER.bonus)}, for up to ${EXTRA_PRODUCER.max} of them.`],
                 ['The studio', '30%', 'How its equipment compares with the times ([[studios]]).'],
               ],
             },
@@ -1734,7 +1783,7 @@ export const GAME_ARTICLES = {
     sections: [
       {
         body: [
-          'A show’s genre decides which studio it needs, how many producers, and how much each [[audiences|audience]] cares for it: **High** counts in full, **Medium** for 60% and **Low** for 25%. “From” is the year the genre exists; some also need [[research]] before you can make them.',
+          'A show’s genre decides which studio it needs, how many producers (journalists, for news, sports and talk: [[journalists]]), and how much each [[audiences|audience]] cares for it: **High** counts in full, **Medium** for 60% and **Low** for 25%. “From” is the year the genre exists; some also need [[research]] before you can make them.',
         ],
       },
       {
@@ -2907,7 +2956,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Who gets sued',
         body: [
-          `On the 1st of each month, every show on the air that can be sued risks a case. A talk show, a talk radio show and the news can be sued for **libel**: ${LEGAL.chance.libel * 100}% a month. A reality show can be sued for an **injury**: ${LEGAL.chance.injury * 100}% a month. No other genre is sued. A show has one case at a time, and a show you cancel keeps its open cases.`,
+          `On the 1st of each month, every show on the air that can be sued risks a case. A talk show, a talk radio show and the news can be sued for **libel**: ${LEGAL.chance.libel * 100}% a month. A reality show can be sued for an **injury**: ${LEGAL.chance.injury * 100}% a month. No other genre is sued. A junior journalist on a talk show makes libel ${JOURNALISTS.juniorLibel} times as likely ([[journalists]]). A show has one case at a time, and a show you cancel keeps its open cases.`,
           `How bold a show is changes this. Each of these shows is **careful**, **normal** or **bold**, which you choose when you make it or at any time on the [[schedule]]. A bold show is sued ${LEGAL.tone.bold} times as often, and draws ${percent(LEGAL.appeal.bold - 1)} more of the audience; a careful one is sued half as often, and draws ${percent(1 - LEGAL.appeal.careful)} less.`,
         ],
       },

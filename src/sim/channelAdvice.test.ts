@@ -99,6 +99,15 @@ describe('the monthly advice of a channel manager (#598)', () => {
     expect(adviceMails(s)[0]!.text).toContain(`“${show.name}” has 0 of the`);
   });
 
+  it('says journalists for a news show that is short (#701)', () => {
+    const s = station();
+    const show = s.shows.find((x) => s.channels[0]!.schedule.includes(x.id) && x.staffIds.length > 0)!;
+    show.genre = 'news';
+    show.staffIds = [];
+    send(s);
+    expect(adviceMails(s)[0]!.text).toContain(`“${show.name}” has 0 of the 3 journalists it needs`);
+  });
+
   it('gives last month’s audience against the month before, from the weekly reports', () => {
     const s = station();
     const feb = toDay(1972, 2, 1);

@@ -4,7 +4,7 @@
 // the air were short yesterday, so that the player hears when one falls short.
 
 import { EXTRA_PRODUCER, isRecorded } from '../config/balance';
-import { getGenre, hasHost } from '../config/genres';
+import { crewWord, getGenre, hasHost } from '../config/genres';
 import { furnitureSpec, ROOM_TYPE_NAMES, inText, isStudioType } from '../config/office';
 import { SLOTS } from '../config/world';
 import { fitsGenre, isEdited, producersAtWork, showLimit, showLoad } from './broadcast';
@@ -213,14 +213,15 @@ export function watchCrews(draft: GameState, desked: Desks): void {
     const { working, needed } = shortOfProducers(draft, show, desked)!;
     const assigned = show.staffIds.filter((id) => person(draft, id)).length;
     const deskless = assigned - working;
+    const crew = crewWord(getGenre(show.genre));
     const why =
       assigned < needed
-        ? `it has ${assigned} of the ${needed} producers it needs`
-        : `${deskless === 1 ? 'one of its producers has' : `${deskless} of its producers have`} no workstation, so ${working} of the ${needed} it needs are at work`;
+        ? `it has ${assigned} of the ${needed} ${crew}s it needs`
+        : `${deskless === 1 ? `one of its ${crew}s has` : `${deskless} of its ${crew}s have`} no workstation, so ${working} of the ${needed} it needs are at work`;
     // From the manager of its channel, who leads the channel's production team.
     // A show sold to a rival channel has no channel of yours to come from.
     const on = draft.channels.find((c) => c.schedule.includes(show.id));
-    addMessage(draft, 'warning', `“${show.name}” is short of producers: ${why}. Its production counts for ${Math.round((working / needed) * 100)}% until it has them all.`, undefined, 'broadcast:staffing', fromChannel(on?.id));
+    addMessage(draft, 'warning', `“${show.name}” is short of ${crew}s: ${why}. Its production counts for ${Math.round((working / needed) * 100)}% until it has them all.`, undefined, 'broadcast:staffing', fromChannel(on?.id));
   }
   draft.shortOfProducers = short.map((s) => s.id);
 }
