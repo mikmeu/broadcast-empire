@@ -358,7 +358,7 @@ describe('the sweep: the TV breakdown (#467)', () => {
     tallyTvDay(tallies, state, day({ listeners: 200, revenue: 3_000 }));
     const figures = takeTvFigures(tallies, state)!;
     expect(figures.slots).toEqual([
-      { channel: 'Bot TV', slot: 0, kind: 'title', days: 2, viewers: 150, revenue: 4_000, cost: 4_000 },
+      { channel: 'Bot TV', slot: 0, kind: 'title', days: 2, viewers: 150, revenue: 4_000, cost: 4_000, genre: 'movies', freshness: 1 },
       { channel: 'Bot TV', slot: 1, kind: 'own', days: 2, viewers: 50, revenue: 800, cost: 1_600 },
       { channel: 'Bot TV', slot: 2, kind: 'rerun', days: 2, viewers: 10, revenue: 40, cost: 0 },
     ]);
