@@ -100,7 +100,7 @@ const ROLE_HELP: Record<Role, string> = {
   lawyer: `Defend your shows when they are sued: each lawyer takes ${Math.round(LEGAL.lawyerCut * 100)} points off the chance of losing in court (${LEGAL.lawyers} count at most), and settling costs ${Math.round(LEGAL.settle.lawyer * 100)}% of the claim instead of ${Math.round(LEGAL.settle.alone * 100)}%. Each needs a workstation.`,
   callAgent: `Answer the phone: listeners phoning in to the radio talk shows (free, and the shows are better for it), then viewers paying to vote on game shows, talent shows and reality TV, then, with what is left, more orders for the gift shop. Each answers about ${CALLS.each} calls a day. Each needs a call desk in a call centre.`,
   reporter: `Crew a news van, one each, so that the news shows of its shift draw ${Math.round((NEWS_VAN.lift - 1) * 100)}% more. Each needs a workstation in an office, and a van to go out in.`,
-  journalist: `Make the news, sports and talk shows, in the place of production staff: ${JOURNALISTS.showsEach.junior} shows each for a junior, ${JOURNALISTS.showsEach.medior} for a medior or senior. A junior works at ${Math.round(JOURNALISTS.fit.junior * 100)}% on every beat; a medior or senior in full on their own beat, and at ${Math.round(JOURNALISTS.fit.offBeat * 100)}% on another. A junior on a talk show makes a libel case more likely.`,
+  journalist: `Make the news, sports and talk shows, in the place of production staff: ${JOURNALISTS.showsEach.junior} shows each for a junior, ${JOURNALISTS.showsEach.medior} for a medior or senior. A junior works at ${Math.round(JOURNALISTS.fit.junior * 100)}% on every beat; a medior or senior in full on their own beat, and at ${Math.round(JOURNALISTS.fit.offBeat * 100)}% on another. A junior on a talk show makes a libel case more likely. A junior grows towards ${Math.round(JOURNALISTS.experience.juniorMax * 100)}% with their days on a beat, ${JOURNALISTS.experience.mentorFactor} times as fast with a medior or senior of the beat on the show.`,
   meteorologist: `Present the weather at a weather desk, one each, so that the news made in the TV news studio or radio talk studio next door draws ${Math.round((WEATHER.lift - 1) * 100)}% more, less for a weak or unhappy one. Sports and talk shows gain nothing. Each needs a weather desk in a weather studio.`,
   psychologist: `Look after the reality shows: with one at work, a reality show is sued for an injury ${Math.round(PSYCHOLOGY.injuryCut * 100)}% less often (the best one counts). Can coach a host who is unsafe to work with, for ${PSYCHOLOGY.coachDays} days, so that they can stay. When free, sees one bored person a day, who is ${Math.round(PSYCHOLOGY.visitRelief * 100)}% less bored for ${PSYCHOLOGY.visitDays} days. Each needs a room of their own, with a couch.`,
 };
@@ -1292,13 +1292,19 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
           {load}/{MAX_SHOWS_PER_PERSON} shows
         </Tag>
       );
-    case 'journalist':
+    case 'journalist': {
+      // A junior's fit on the beat they have the most days on (0.25.0, #702).
+      const { fullDays, juniorMax } = JOURNALISTS.experience;
+      const mostDays = Math.max(0, ...Object.values(employee.beatXp ?? {}));
+      const juniorFit = JOURNALISTS.fit.junior + (juniorMax - JOURNALISTS.fit.junior) * Math.min(1, mostDays / fullDays);
       return (
         <Tag tone={load === 0 ? 'warning' : undefined}>
           {employee.beat ? `${BEAT_NAMES[employee.beat]} · ` : ''}
+          {employee.seniority === 'junior' ? `${Math.round(juniorFit * 100)}% · ` : ''}
           {load}/{JOURNALISTS.showsEach[employee.seniority ?? 'junior']} shows
         </Tag>
       );
+    }
     case 'writer':
       return (
         <Tag tone={load === 0 ? 'warning' : undefined}>

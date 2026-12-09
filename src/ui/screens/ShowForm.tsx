@@ -487,6 +487,11 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
   // Journalists are sorted by skill times fit, as the test players pick them; production staff by skill.
   const crewValue = (e: Employee) => (journalists ? e.skill * beatFit(e, genre) : e.skill);
   const staff = game.employees.filter((e) => e.role === (journalists ? 'journalist' : 'production')).sort((a, b) => crewValue(b) - crewValue(a));
+  // The medior or senior of the show's beat, picked too, who a picked junior learns from (0.25.0, #702).
+  const mentorOf = (p: Employee) =>
+    journalists && p.seniority === 'junior' && input.staffIds.includes(p.id)
+      ? staff.find((m) => m.seniority !== 'junior' && m.beat === genre.beat && input.staffIds.includes(m.id))
+      : undefined;
   const writerPool = game.employees.filter((e) => e.role === 'writer').sort((a, b) => b.skill - a.skill);
   const writerIds = input.writerIds ?? [];
   const editorPool = game.employees.filter((e) => e.role === 'editor').sort((a, b) => b.skill - a.skill);
@@ -712,12 +717,13 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
                       </>
                     )}
                     {' '}· skill {p.skill} · {loadElsewhere(p.id)}/{limit} shows
+                    {mentorOf(p) && <span className="muted"> · learns from {mentorOf(p)!.name}</span>}
                   </label>
                 );
               })}
               {journalists && (
                 <span className="muted small">
-                  A junior works at {Math.round(JOURNALISTS.fit.junior * 100)}% on every beat; a medior or senior in full on their own beat, {Math.round(JOURNALISTS.fit.offBeat * 100)}% on another.
+                  A junior works at {Math.round(JOURNALISTS.fit.junior * 100)}% on every beat; a medior or senior in full on their own beat, {Math.round(JOURNALISTS.fit.offBeat * 100)}% on another. A junior grows towards {Math.round(JOURNALISTS.experience.juniorMax * 100)}% on a beat with practice, {JOURNALISTS.experience.mentorFactor === 2 ? 'twice' : `${JOURNALISTS.experience.mentorFactor} times`} as fast with a medior or senior of the beat on the show.
                 </span>
               )}
               <span className="muted small">Every one beyond the {genre.requiredStaff} makes the show a little better, up to {EXTRA_PRODUCER.max} more.</span>

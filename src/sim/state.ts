@@ -233,6 +233,11 @@ export interface CommercialRequest {
 
 export interface Employee extends Person {
   hiredOn: number;
+  /**
+   * Journalists (0.25.0, #702): the days they worked on a show of each beat that aired (see `gainBeatExperience`, sim/staff.ts). A junior's fit
+   * grows with the days on the show's beat. Missing: none yet. The days stay when they leave a show.
+   */
+  beatXp?: Partial<Record<Beat, number>>;
   /** XP towards the next level. */
   xp: number;
   level: number;

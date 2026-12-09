@@ -7,8 +7,11 @@ import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { deskFor, deskRoomFor, employeesWithDesk } from './office';
 import { Rng } from './rng';
-import { effectiveSkill, gainExperience, xpForNextLevel } from './staff';
-import type { GameState, Person } from './state';
+import { effectiveSkill, gainBeatExperience, gainExperience, xpForNextLevel } from './staff';
+import { JOURNALISTS } from '../config/balance';
+import type { GenreId } from '../config/genres';
+import type { Desks } from './office';
+import type { Employee, GameState, Person } from './state';
 
 function ok(result: ActionResult): GameState & { lastId?: string } {
   if (!result.ok) throw new Error(result.error);
@@ -66,5 +69,76 @@ describe('managers and experience', () => {
     expect(s.levelUps.count).toBe(1);
     expect(s.levelUps.name).toBe(person.name);
     expect(s.levelUps.raise).toBeGreaterThan(0);
+  });
+});
+
+describe('beat experience and mentoring (#702)', () => {
+  const journalist = (s: GameState, id: string, seniority: 'junior' | 'medior' | 'senior', beat: 'news' | 'sport' | 'entertainment', extra: Partial<Employee> = {}) => {
+    const e: Employee = { ...structuredClone(s.employees[0]!), id, role: 'journalist', department: null, seniority, beat, away: null, trainingUntil: null, leaving: null, ...extra };
+    delete e.beatXp;
+    s.employees.push(e);
+    return e;
+  };
+  const desks = (...ids: string[]) => new Map(ids.map((id) => [id, {}])) as unknown as Desks;
+  const addShow = (s: GameState, id: string, genre: GenreId, staffIds: string[], aired: Map<string, number>) => {
+    s.shows.push({ ...structuredClone(s.shows[0]!), id, genre, staffIds, writerIds: [], editorIds: [] });
+    aired.set(id, 1000);
+  };
+  const awayNow = { from: 0, until: 1_000_000, temp: null } as unknown as Employee['away'];
+  const setup = () => {
+    const s = station();
+    s.shows = [];
+    return s;
+  };
+
+  it('gives one day on the beat of each show on the air, two news shows count once', () => {
+    const s = setup();
+    const j = journalist(s, 'j1', 'junior', 'news');
+    const aired = new Map<string, number>();
+    addShow(s, 'n1', 'news', ['j1'], aired);
+    addShow(s, 'n2', 'tvNews', ['j1'], aired);
+    addShow(s, 'sp', 'sportsCommentary', ['j1'], aired);
+    gainBeatExperience(s, desks('j1'), aired);
+    expect(j.beatXp).toEqual({ news: 1, sport: 1 });
+  });
+
+  it('gives no day when they are away, have no desk, or the show did not air', () => {
+    const s = setup();
+    const away = journalist(s, 'away', 'junior', 'news', { away: awayNow });
+    const course = journalist(s, 'course', 'junior', 'news', { trainingUntil: 99999 });
+    const noDesk = journalist(s, 'nodesk', 'junior', 'news');
+    const idle = journalist(s, 'idle', 'junior', 'news');
+    const aired = new Map<string, number>();
+    addShow(s, 'n1', 'news', ['away', 'course', 'nodesk'], aired);
+    addShow(s, 'quiet', 'news', ['idle'], new Map());
+    gainBeatExperience(s, desks('away', 'course', 'idle'), aired);
+    for (const e of [away, course, noDesk, idle]) expect(e.beatXp).toBeUndefined();
+  });
+
+  it('doubles a junior’s days with a medior or senior of the beat on the show, but not otherwise', () => {
+    const s = setup();
+    const withMedior = journalist(s, 'a', 'junior', 'news');
+    const withSenior = journalist(s, 'b', 'junior', 'news');
+    const otherBeat = journalist(s, 'c', 'junior', 'news');
+    const mentorAway = journalist(s, 'd', 'junior', 'news');
+    const medior = journalist(s, 'm1', 'medior', 'news');
+    const senior = journalist(s, 'm2', 'senior', 'news');
+    const sporty = journalist(s, 'm3', 'medior', 'sport');
+    const away = journalist(s, 'm4', 'medior', 'news', { away: awayNow });
+    const aired = new Map<string, number>();
+    addShow(s, 's1', 'news', ['a', 'm1'], aired);
+    addShow(s, 's2', 'news', ['b', 'm2'], aired);
+    addShow(s, 's3', 'news', ['c', 'm3'], aired);
+    addShow(s, 's4', 'news', ['d', 'm4'], aired);
+    gainBeatExperience(s, desks('a', 'b', 'c', 'd', 'm1', 'm2', 'm3', 'm4'), aired);
+    expect(withMedior.beatXp).toEqual({ news: JOURNALISTS.experience.mentorFactor });
+    expect(withSenior.beatXp).toEqual({ news: JOURNALISTS.experience.mentorFactor });
+    expect(otherBeat.beatXp).toEqual({ news: 1 });
+    expect(mentorAway.beatXp).toEqual({ news: 1 });
+    // Mediors and seniors count days too, and are not doubled.
+    expect(medior.beatXp).toEqual({ news: 1 });
+    expect(senior.beatXp).toEqual({ news: 1 });
+    expect(sporty.beatXp).toEqual({ news: 1 });
+    expect(away.beatXp).toBeUndefined();
   });
 });

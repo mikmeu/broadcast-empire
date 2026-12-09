@@ -58,7 +58,7 @@ import { applyRivalMoves, expandRivals, isSeasonStart, payRival, planRivalMoves,
 import { Rng } from './rng';
 import { refreshOffers, showListeners, trackContracts, workOnRelations } from './sales';
 import { addMarketDetail, marketResearchPower, pointsPower } from './marketResearch';
-import { finishTraining, gainExperience } from './staff';
+import { finishTraining, gainBeatExperience, gainExperience } from './staff';
 import { decadeBlocker, nextDecade, researchable, techMultiplier } from './tech';
 import { openRivalServices, runStreaming } from './streaming';
 import { afternoonVan, morningVan, sortGoods, warnAboutStudioTitles } from './deliveries';
@@ -114,6 +114,7 @@ export function tick(state: GameState): GameState {
   const hostsOnAir = new Set(draft.shows.filter((s) => (aired.get(s.id) ?? 0) > 0 && s.hostId).map((s) => presenterOf(draft, s)?.id ?? s.hostId!));
   runDeals(draft, result, rng, salesDigest);
   gainExperience(draft, rng, desked, hostsOnAir);
+  gainBeatExperience(draft, desked, aired);
   finishTraining(draft, rng);
   // An event in its last weeks gets its team and stand-ins before a social media account takes a free marketer (#568); `draft.day + 1` is the day that begins.
   staffEvents(draft, desked, draft.day + 1);

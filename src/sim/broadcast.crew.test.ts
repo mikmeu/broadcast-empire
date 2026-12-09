@@ -504,6 +504,19 @@ describe('journalists on news, sports and talk shows (#700)', () => {
     expect(beatFit({ role: 'journalist', seniority: 'junior', beat: 'news' }, getGenre('top40'))).toBe(1);
   });
 
+  it('a junior grows towards the top with their days on the beat of the show (#702)', () => {
+    const news = getGenre('news');
+    const { fullDays, juniorMax } = JOURNALISTS.experience;
+    const junior = (beatXp?: Employee['beatXp']) => ({ role: 'journalist' as const, seniority: 'junior' as const, beat: 'news' as const, beatXp });
+    expect(beatFit(junior(), news)).toBe(JOURNALISTS.fit.junior);
+    expect(beatFit(junior({ news: fullDays / 2 }), news)).toBeCloseTo((JOURNALISTS.fit.junior + juniorMax) / 2);
+    expect(beatFit(junior({ news: fullDays }), news)).toBeCloseTo(juniorMax);
+    expect(beatFit(junior({ news: fullDays * 3 }), news)).toBeCloseTo(juniorMax);
+    // Days on another beat do not count; mediors are unchanged.
+    expect(beatFit(junior({ sport: fullDays }), news)).toBe(JOURNALISTS.fit.junior);
+    expect(beatFit({ role: 'journalist', seniority: 'medior', beat: 'news', beatXp: { news: fullDays } }, news)).toBe(JOURNALISTS.fit.inBeat);
+  });
+
   it('the ratings and the staffing report weigh a journalist by their fit with the beat of the show', () => {
     const s = structuredClone(company(40));
     const { desked, js } = journalistsAt(s);
@@ -513,7 +526,10 @@ describe('journalists on news, sports and talk shows (#700)', () => {
     const inBeat = productionSkill(s, newsShow(crew), desked);
     for (const j of crew) j.beat = 'sport';
     expect(productionSkill(s, newsShow(crew), desked)).toBeCloseTo(inBeat * JOURNALISTS.fit.offBeat, 6);
-    for (const j of crew) j.seniority = 'junior';
+    for (const j of crew) {
+      j.seniority = 'junior';
+      delete j.beatXp; // the days of the 40 played already would lift their fit (#702)
+    }
     expect(productionSkill(s, newsShow(crew), desked)).toBeCloseTo(inBeat * JOURNALISTS.fit.junior, 6);
   });
 
