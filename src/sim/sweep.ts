@@ -266,6 +266,9 @@ export interface TvSlotFigures {
   revenue: number;
   /** What the titles or episodes cost on those days, in the year. */
   cost: number;
+  /** For a bought title: its genre, and the average freshness it aired at (0.25.0, #697). */
+  genre?: string;
+  freshness?: number;
 }
 
 /** TV in a year: where its viewers and money came from, what it cost, and how many rivals share the regions. */
@@ -288,6 +291,8 @@ interface TvTally {
   revenue: number;
   cost: number;
   quality: number;
+  genre?: string;
+  freshness: number;
 }
 
 /** A year's tally of the TV slots; the script adds a day at a time and takes the figures at the year's end. */
@@ -306,9 +311,12 @@ export function tallyTvDay(tallies: TvTallies, before: GameState, day: DayResult
       let cost = 0;
       if (kind === 'title') cost = before.library.find((t) => t.id === slot.titleId)?.perAiring ?? 0;
       if (kind === 'own') cost = EPISODE_COST[before.shows.find((s) => s.id === slot.showId)?.genre as GenreId] ?? 0;
-      const key = `${result.name}|${index}|${kind}`;
-      const t = tallies.get(key) ?? { channel: result.name, slot: index, kind, days: 0, listeners: 0, revenue: 0, cost: 0, quality: 0 };
+      const title = kind === 'title' ? before.library.find((x) => x.id === slot.titleId) : undefined;
+      const genre = title?.genre;
+      const key = `${result.name}|${index}|${kind}|${genre ?? ''}`;
+      const t = tallies.get(key) ?? { channel: result.name, slot: index, kind, days: 0, listeners: 0, revenue: 0, cost: 0, quality: 0, genre, freshness: 0 };
       tallies.set(key, t);
+      t.freshness += title?.freshness ?? 0;
       t.days += 1;
       t.listeners += slot.listeners;
       t.revenue += slot.revenue;
@@ -333,7 +341,7 @@ export function takeTvFigures(tallies: TvTallies, state: GameState): TvFigures |
   return {
     slots: list
       .sort((a, b) => a.channel.localeCompare(b.channel) || a.slot - b.slot || a.kind.localeCompare(b.kind))
-      .map((t) => ({ channel: t.channel, slot: t.slot, kind: t.kind, days: t.days, viewers: Math.round(t.listeners / t.days), revenue: Math.round(t.revenue), cost: Math.round(t.cost) })),
+      .map((t) => ({ channel: t.channel, slot: t.slot, kind: t.kind, days: t.days, viewers: Math.round(t.listeners / t.days), revenue: Math.round(t.revenue), cost: Math.round(t.cost), ...(t.genre && { genre: t.genre, freshness: Math.round((1000 * t.freshness) / t.days) / 1000 }) })),
     titleCost: Math.round(titles.reduce((sum, t) => sum + t.cost, 0)),
     episodeCost: Math.round(list.filter((t) => t.kind === 'own').reduce((sum, t) => sum + t.cost, 0)),
     titleQuality: titleDays > 0 ? Math.round((1000 * titles.reduce((sum, t) => sum + t.quality, 0)) / titleDays) / 1000 : 0,
@@ -389,7 +397,41 @@ export function tvSummary(games: GameRecord[]): string {
       `| ${bot} | ${decade} | ${list.length} | ${Math.round(m(list, 'titleViewers') / 1000)}k | ${Math.round(m(list, 'ownViewers') / 1000)}k | ${million(m(list, 'titleRevenue'))} | ${million(m(list, 'ownRevenue'))} | ${million(m(list, 'titleCost'))} | ${million(m(list, 'titleSpend'))} | ${million(m(list, 'episodeCost'))} | ${m(list, 'quality').toFixed(2)} | ${Math.round(m(list, 'rerunDays'))} | ${Math.round(m(list, 'ownRerunDays'))} | ${m(list, 'rivals').toFixed(1)} |`,
     );
   }
-  return `TV by decade, medians over the games: average viewers per aired day (thousands), and revenue and costs a year in millions of euros, for bought titles and own productions; reruns are slot-days a year; rival TV channels are the most in any of the bot's TV regions:\n\n${lines.join('\n')}`;
+  return `TV by decade, medians over the games: average viewers per aired day (thousands), and revenue and costs a year in millions of euros, for bought titles and own productions; reruns are slot-days a year; rival TV channels are the most in any of the bot's TV regions:\n\n${lines.join('\n')}\n\n${titleGenreSummary(games)}`;
+}
+
+/** Bought titles by decade and genre (0.25.0, #697): days aired a year, viewers, revenue and cost a year, and the freshness they aired at. */
+function titleGenreSummary(games: GameRecord[]): string {
+  const groups = new Map<string, Record<string, number>[]>();
+  for (const game of games) {
+    if (game.setup.without) continue;
+    const years = new Map<string, YearRecord[]>();
+    for (const y of game.years) if (y.tvBreakdown) years.set(decadeOf(y.year), [...(years.get(decadeOf(y.year)) ?? []), y]);
+    for (const [decade, list] of years) {
+      const slots = (y: YearRecord) => (y.tvBreakdown?.slots ?? []).filter((s) => s.kind === 'title' && s.genre);
+      for (const genre of new Set(list.flatMap((y) => slots(y).map((s) => s.genre!)))) {
+        const of = (y: YearRecord) => slots(y).filter((s) => s.genre === genre);
+        const days = list.reduce((n, y) => n + of(y).reduce((x, s) => x + s.days, 0), 0);
+        const row = {
+          days: days / list.length,
+          viewers: days > 0 ? list.reduce((n, y) => n + of(y).reduce((x, s) => x + s.viewers * s.days, 0), 0) / days : 0,
+          revenue: list.reduce((n, y) => n + of(y).reduce((x, s) => x + s.revenue, 0), 0) / list.length,
+          cost: list.reduce((n, y) => n + of(y).reduce((x, s) => x + s.cost, 0), 0) / list.length,
+          freshness: days > 0 ? list.reduce((n, y) => n + of(y).reduce((x, s) => x + (s.freshness ?? 0) * s.days, 0), 0) / days : 0,
+        };
+        const key = `${game.setup.bot}|${decade}|${genre}`;
+        groups.set(key, [...(groups.get(key) ?? []), row]);
+      }
+    }
+  }
+  if (groups.size === 0) return '';
+  const m = (list: Record<string, number>[], field: string) => median(list.map((r) => r[field]!));
+  const lines = ['| bot | decade | genre | games | days a year | viewers | revenue (M) | cost (M) | freshness |', '|---|---|---|---|---|---|---|---|---|'];
+  for (const [key, list] of [...groups].sort()) {
+    const [bot, decade, genre] = key.split('|');
+    lines.push(`| ${bot} | ${decade} | ${genre} | ${list.length} | ${Math.round(m(list, 'days'))} | ${Math.round(m(list, 'viewers') / 1000)}k | ${(m(list, 'revenue') / 1e6).toFixed(2)} | ${(m(list, 'cost') / 1e6).toFixed(2)} | ${m(list, 'freshness').toFixed(2)} |`);
+  }
+  return `Bought titles by genre, medians over the games: slot-days a year, average viewers per aired day, revenue and cost a year (per-airing cost only), and the average freshness they aired at:\n\n${lines.join('\n')}`;
 }
 
 const sumLedger = (reports: MonthlyReport[]): YearRecord['ledger'] => {

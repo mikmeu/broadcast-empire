@@ -7,13 +7,14 @@ import { buyOutCost } from './deals';
 import { reach } from './world';
 import { AUDIENCES } from '../config/world';
 import type { GenreId } from '../config/genres';
-import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, sensibleBot, signStudioFor, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
+import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, sensibleBot, SEASON_RULE, signSeasonsFor, signStudioFor, tvSlotsOf, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
 import { ACTIVE_REGIONS, TAKEOVER, WHOLE_TAKEOVER } from '../config/balance';
 import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { takeoverPrice, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { unlockAll } from './unlocks';
 import { FILM_STUDIO_LIST } from '../config/filmStudios';
 import { playerDeals } from './filmStudios';
+import { playerSeasons } from './productions';
 import { signStudio } from './actions';
 import { advance } from './tick';
 import { standInFor } from './backup';
@@ -924,5 +925,52 @@ describe('the test players sign film studios (#687)', () => {
     const deal = playerDeals(first)[0]!;
     expect(playerDeals(signStudioFor({ ...first, day: deal.endDay - 30 }, 'movies', 20))).toHaveLength(1);
     expect(playerDeals(signStudioFor({ ...first, day: deal.endDay - 10 }, 'movies', 20))).toHaveLength(2);
+  });
+});
+
+describe('the test players sign seasons of series (#697)', () => {
+  /** A rich company with a library of server racks, which needs no post room. */
+  function company(): GameState {
+    const s = unlockAll(structuredClone(advance(sensibleBot(createInitialState(1)), 30)));
+    s.money = 50_000_000;
+    s.rooms.push({ type: 'library', furniture: [{ type: 'serverRack', tier: 2 }] } as unknown as GameState['rooms'][number]);
+    return s;
+  }
+
+  it('holds two running seasons for each slot', () => {
+    expect(SEASON_RULE.perSlot).toBe(2);
+    const s = signSeasonsFor(company(), 'series', 1);
+    expect(playerSeasons(s)).toHaveLength(2);
+    // Nothing lacks any more: the next day it signs no more.
+    expect(playerSeasons(signSeasonsFor(s, 'series', 1))).toHaveLength(2);
+  });
+
+  it('signs a different series when two weeks of a season are left', () => {
+    const first = signSeasonsFor(company(), 'series', 1);
+    const ending = playerSeasons(first)[0]!;
+    expect(playerSeasons(signSeasonsFor({ ...first, day: ending.endDay - 30 }, 'series', 1))).toHaveLength(2);
+    const later = playerSeasons(signSeasonsFor({ ...first, day: ending.endDay - 10 }, 'series', 1));
+    // Both seasons end about the same day, so both are within the last two weeks: two more are signed, of other series.
+    expect(later.length).toBeGreaterThan(2);
+    expect(new Set(later.map((d) => d.seriesId)).size).toBe(later.length);
+  });
+
+  it('counts the slots of every TV channel on air', () => {
+    const s = company();
+    const show = (id: string) => ({ id, genre: 'series' }) as unknown as GameState['shows'][number];
+    s.shows = [show('a'), show('b'), show('c')];
+    s.channels = [
+      { id: 'c1', medium: 'tv', schedule: ['a', 'b', null] },
+      { id: 'c2', medium: 'tv', schedule: ['c', 'a', null] },
+    ] as unknown as GameState['channels'];
+    expect(tvSlotsOf(s, 'series')).toBe(4);
+    expect(playerSeasons(signSeasonsFor(s, 'series', tvSlotsOf(s, 'series')))).toHaveLength(8);
+  });
+
+  it('puts up a shelf when the studios’ titles fill the library', () => {
+    const s = company();
+    s.rooms = s.rooms.filter((r) => r.type !== 'library');
+    const signed = signSeasonsFor(s, 'series', 1);
+    expect(playerSeasons(signed).length).toBeGreaterThan(0);
   });
 });

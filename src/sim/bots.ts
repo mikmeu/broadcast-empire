@@ -1930,19 +1930,36 @@ export function signStudioFor(state: GameState, genre: GenreId, most: number): G
 }
 
 /** The slots of the bot's TV channels that show a genre. */
-const tvSlotsOf = (state: GameState, genre: GenreId): number =>
+export const tvSlotsOf = (state: GameState, genre: GenreId): number =>
   state.channels.filter((c) => c.medium === 'tv').reduce((n, c) => n + c.schedule.filter((id) => id && state.shows.find((x) => x.id === id)?.genre === genre).length, 0);
 
 /**
- * Keeps one running season for each series or cartoon slot on air (0.25.0, #693). A series that drew at least the reference share
+ * How many seasons the bot holds for each series or cartoon slot, and how many days before one ends it signs the next (#697).
+ * A season has 26 new episodes, then airs reruns that wear its freshness down to the floor within about a week: with two seasons,
+ * `pickTitles` airs the fresher one, so the new episodes of one cover the reruns of the other. (A variable so the measuring scripts can change it.)
+ */
+export const SEASON_RULE = { perSlot: 2, aheadDays: 14 };
+
+/**
+ * Keeps SEASON_RULE.perSlot running seasons for each series or cartoon slot on air (0.25.0, #693, #697). A series that drew at least the reference share
  * and is under season 8 comes first, then the cheapest; the series must be of quality PRODUCTION.botQuality, and the bot keeps 100,000 in hand.
  * A season that has been signed but is on its way by van counts as running.
  */
 export function signSeasonsFor(state: GameState, genre: GenreId, slots: number): GameState {
   let s = state;
   const kindOf = (seriesId: Id) => s.series.find((x) => x.id === seriesId)?.kind;
-  const running = () => playerSeasons(s).filter((d) => kindOf(d.seriesId) === genre).length;
-  while (running() < slots) {
+  // A season with SEASON_RULE.aheadDays or fewer left no longer counts (#697): its successor comes by van and post room in time.
+  const running = () => playerSeasons(s).filter((d) => kindOf(d.seriesId) === genre && d.endDay - s.day > SEASON_RULE.aheadDays).length;
+  while (running() < slots * SEASON_RULE.perSlot) {
+    // The studios' titles fill the shelves first, and a season is one more title: a shelf for it, while the money lasts (#697).
+    if (libraryCapacity(s) - libraryUsed(s) < 1 && s.money > 400_000) {
+      try {
+        s = makeRoomInLibrary(s, TITLES_PER_SHELF);
+      } catch {
+        // No floor has a place left: the bot goes without.
+        break;
+      }
+    }
     const candidates = s.series
       .filter((x) => x.kind === genre && x.quality >= PRODUCTION.botQuality && !seasonBlocker(s, x.id))
       .map((x) => ({ x, price: proposeSeason(s, x.id), strong: x.popularity >= PRODUCTION.popularity.reference && x.season < 8 }))

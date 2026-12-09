@@ -2109,6 +2109,7 @@ export const GAME_ARTICLES = {
             },
           },
           `The prices are those of normal, for a first season of a series that drew an ordinary audience; the [[saving|difficulty]] and technology move them. A cartoon costs ${percent(PRODUCTION.cartoons)} of a series. Companies that make both give about a third of their series as cartoons.`,
+          'One season in a slot airs reruns for two months, and a rerun loses [[freshness]] each day. Two seasons in a slot let the new episodes of one cover the reruns of the other: the title that airs is the fresher one, and the second season costs only its fee up front, because an airing costs the same either way.',
         ],
       },
       {
