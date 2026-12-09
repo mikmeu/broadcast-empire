@@ -23,7 +23,7 @@ import { AD_LAW_NEWS_DAY } from './adMinutes';
 import { toCalendarDate } from './calendar';
 import { hasPostRoom, hasServerRack, libraryCapacity, libraryUsed } from './content';
 import { dividendDue, dividendReserve, runningResult } from './economy';
-import { storiesRunning } from './breakingNews';
+import { isNewsGenre, storiesRunning } from './breakingNews';
 import { electionOn, recessionIn, sportsEventOn } from './events';
 import { freeLicenses, licensePrice, playerLicensePrice } from './licenses';
 import { sortBlocker, titlesToSort } from './deliveries';
@@ -289,6 +289,8 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   'live-room': (s) => !s.rooms.some((r) => r.type === 'liveRoom') && s.channels.some((c) => isMusicStation(s, c) && !!c.engineerId && s.employees.some((e) => e.id === c.engineerId && e.role === 'engineer')),
   'traffic-helicopter': (s) => helicopterBlocker(s) === null && hasRushNews(s),
   breaking: (s) => s.channels.length > 0 && storiesRunning(s).length > 0,
+  // A senior journalist and a news show (0.25.0, #703).
+  investigation: (s) => s.employees.some((e) => e.role === 'journalist' && e.seniority === 'senior') && s.shows.some((show) => isNewsGenre(getGenre(show.genre))),
   awards: (s) => s.awards.nominations?.some((n) => n.ownerId === PLAYER) ?? false,
   security: (s) => targets(s).length > 0 && guardCapacity(s, employeesWithDesk(s)) === 0,
   calls: (s) => votingOpen(s) && s.channels.some((c) => c.schedule.some((id) => takesVotes(s.shows.find((x) => x.id === id)?.genre ?? ''))),

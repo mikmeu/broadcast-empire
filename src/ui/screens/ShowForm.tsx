@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, TV_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JOURNALISTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
+import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, TV_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, INVESTIGATIONS, JOURNALISTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
 import { CAN_LOW_DAYS, canSupply, type CanSupply } from '../../sim/recording';
 import { SENIORITY_NAMES } from '../../sim/grades';
 import { ACTS, BEAT_NAMES, FORMATS, GENRES, crewWord, defaultFormat, getGenre, hasFormat, hasHost, isJournalistShow, lawsuitSource, type Format, type Genre } from '../../config/genres';
@@ -27,6 +27,7 @@ import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { roomPicture } from '../RoomKinds';
 import { useGameStore } from '../store';
+import { onInvestigation } from '../../sim/investigations';
 import { ShowAppeal, ShowAudience, ShowCan, ShowEarnings, ShowTitles } from './ShowInsight';
 
 function slotOf(game: GameState, showId: string): string | null {
@@ -718,6 +719,7 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
                     )}
                     {' '}· skill {p.skill} · {loadElsewhere(p.id)}/{limit} shows
                     {mentorOf(p) && <span className="muted"> · learns from {mentorOf(p)!.name}</span>}
+                    {journalists && onInvestigation(game, p.id) && <Tag tone="warning">on an investigation, {Math.round(INVESTIGATIONS.mediorWork * 100)}% here</Tag>}
                   </label>
                 );
               })}
