@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTRA_PRODUCER, JOURNALISTS, JOURNALIST_CANDIDATES, ENGINEERS, FRESHNESS_DECAY, DECOR, DRESSING, EDITOR_CANDIDATES, EDITORS, WRITER_CANDIDATES, WRITERS } from '../config/balance';
+import { EXTRA_PRODUCER, INVESTIGATIONS, JOURNALISTS, JOURNALIST_CANDIDATES, ENGINEERS, FRESHNESS_DECAY, DECOR, DRESSING, EDITOR_CANDIDATES, EDITORS, WRITER_CANDIDATES, WRITERS } from '../config/balance';
 import { beatFit, showLimit, productionSkill, engineeredShows, isEngineered, showQuality, madeUpHosts, writingSkill } from './broadcast';
 import { sensibleBot, type Bot } from './bots';
 import { createInitialState } from './newGame';
@@ -531,6 +531,19 @@ describe('journalists on news, sports and talk shows (#700)', () => {
       delete j.beatXp; // the days of the 40 played already would lift their fit (#702)
     }
     expect(productionSkill(s, newsShow(crew), desked)).toBeCloseTo(inBeat * JOURNALISTS.fit.junior, 6);
+  });
+
+  it('a medior on an investigation works at half strength on their shows until the report is ready (#703)', () => {
+    const s = structuredClone(company(40));
+    const { desked, js } = journalistsAt(s);
+    const crew = js.slice(0, 3);
+    for (const j of crew) Object.assign(j, { skill: 40, seniority: 'medior', beat: 'news' });
+    const full = productionSkill(s, newsShow(crew), desked);
+    s.investigations.push({ id: 'i1', leadId: 'lead', mediorIds: crew.map((j) => j.id), showId: null, topic: 'x', startedOn: s.day, daysDone: 3 });
+    expect(productionSkill(s, newsShow(crew), desked)).toBeCloseTo(full * INVESTIGATIONS.mediorWork, 6);
+    s.investigations[0]!.quality = 0.5;
+    s.investigations[0]!.mediorIds = [];
+    expect(productionSkill(s, newsShow(crew), desked)).toBeCloseTo(full, 6);
   });
 
   it('a junior is on two shows at most, a medior or a senior on three', () => {

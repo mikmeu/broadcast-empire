@@ -8,6 +8,7 @@ import {
   EXTRA_PRODUCER,
   FAME_APPEAL,
   JURY_FAME_WEIGHT,
+  INVESTIGATIONS,
   JOURNALISTS,
   JURY_SIZE,
   MAX_SHOWS_PER_HOST,
@@ -55,6 +56,7 @@ import { toCalendarDate } from './calendar';
 import { adRateFactor, eventAppeal, eventContext, playerEvent, type EventContext } from './events';
 import { themeWeekAppeal } from './themeWeeks';
 import { breakInLift, breakInOn } from './breakingNews';
+import { onInvestigation, reportFor } from './investigations';
 import { eventBroadcastLift } from './eventBroadcast';
 import { crewRates, shiftOf, vanAppeal } from './newsVans';
 import { weatherAppeal, weatherPairs } from './weather';
@@ -148,7 +150,8 @@ export function producersAtWork(state: GameState, show: Show, desked: Desks): { 
   return show.staffIds
     .map((id) => state.employees.find((e) => e.id === id))
     .filter((e): e is Employee => e !== undefined && desked.has(e.id))
-    .map((e) => ({ employee: e, skill: effectiveSkill(state, e, desked) * meetingFactor(state, e) * beatFit(e, genre) }))
+    // A medior on an investigation works at half strength on their shows (0.25.0, #703).
+    .map((e) => ({ employee: e, skill: effectiveSkill(state, e, desked) * meetingFactor(state, e) * beatFit(e, genre) * (onInvestigation(state, e.id) ? INVESTIGATIONS.mediorWork : 1) }))
     .sort((a, b) => b.skill - a.skill);
 }
 
@@ -708,9 +711,11 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
       const show = state.shows.find((s) => s.id === showId);
       const title = titles.get(`${channel.id}:${slot}`);
       const canned = show && !title && isRecorded(show.genre) ? cannedAir(show) : null;
-      const made = !show ? 0 : title ? titleQuality(state, title.quality) : isLicensed(show.genre) ? 0 : canned ? canned.quality : showQuality(state, show, desked).quality;
+      // An investigative report airs in place of its news show for the day (0.25.0, #703).
+      const report = show && !title ? reportFor(state, show.id) : undefined;
+      const made = !show ? 0 : report ? report.quality! : title ? titleQuality(state, title.quality) : isLicensed(show.genre) ? 0 : canned ? canned.quality : showQuality(state, show, desked).quality;
       // A made show in the channel's best slot with no senior producer loses a little quality (0.24.0, #559).
-      const noSenior = !!show && !title && made > 0 && slot === bestSlot && lacksSenior(state, show);
+      const noSenior = !!show && !title && !report && made > 0 && slot === bestSlot && lacksSenior(state, show);
       const quality = noSenior ? made * (1 - GRADES.work.bestSlot) : made;
       if (!show || quality === 0) {
         return {
@@ -743,7 +748,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
       return {
         showId: show.id,
         titleId: title?.id ?? null,
-        name: title ? `${show.name}: ${title.name}` : canned?.rerun ? `${show.name} (rerun)` : show.name,
+        name: title ? `${show.name}: ${title.name}` : report ? `${show.name}: ${report.topic}` : canned?.rerun ? `${show.name} (rerun)` : show.name,
         quality,
         // A season's flavour bends the audiences' fit (0.25.0, #693).
         fit: title?.flavour ? flavourFit(genre.fit, title.flavour) : genre.fit,
@@ -751,8 +756,8 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         fame: showFame(state, show),
         // The station's jingle pack makes everything on it sound fresher, bought titles too (0.25.0, #581).
         // The jingles made for the show itself come on top (0.25.0, #582), and a TV show's jingle (#583).
-        freshness: Math.min(1, (title ? title.freshness : show.freshness) + jingleLift(state, channel) + showJingleLift(state, show, channel) + tvJingleLift(state, show)),
-        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * (show.genre === 'hitList' ? requests : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * liveAppeal(show, engineerSkill, !!title, live) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
+        freshness: report ? 1 : Math.min(1, (title ? title.freshness : show.freshness) + jingleLift(state, channel) + showJingleLift(state, show, channel) + tvJingleLift(state, show)),
+        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * (show.genre === 'hitList' ? requests : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * liveAppeal(show, engineerSkill, !!title, live) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * (report ? INVESTIGATIONS.appeal : 1) * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
         promotedIds: [channel.id, show.id],
         cpmMultiplier: contract?.cpmMultiplier ?? 1,
         ...(contract?.length === 'long' && { premiumCap: contract.minListeners * SPONSOR_TERMS.length.premiumCap }),

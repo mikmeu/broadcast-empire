@@ -1026,6 +1026,27 @@ export interface BreakingNews {
   breakIns: BreakIn[];
 }
 
+/**
+ * An investigative report (0.25.0, #703; see sim/investigations.ts): a senior journalist leads, up to two mediors join. It is done after
+ * `INVESTIGATIONS.days` working days of the lead, then airs on `showId` on the day `airsOn`.
+ */
+export interface Investigation {
+  id: Id;
+  leadId: Id;
+  mediorIds: Id[];
+  /** The news show it airs on, or null when the show is gone. */
+  showId: Id | null;
+  topic: string;
+  startedOn: number;
+  daysDone: number;
+  /** Fixed on the day it is ready. */
+  quality?: number;
+  /** The day it airs, once ready and a show is on a schedule. */
+  airsOn?: number;
+  /** Ready, but no show of it is on a schedule; the day it began to wait. */
+  waitingSince?: number;
+}
+
 /** Someone in office (0.18.0): made up per game, for reading only. */
 export interface Politician {
   name: string;
@@ -1651,6 +1672,8 @@ export interface GameState {
   executiveHelicopter: Helicopter | null;
   /** Breaking news (0.20.0): the stories running and recent, the ones told, and the player's break-ins. */
   breakingNews: BreakingNews;
+  /** Investigative reports under way or waiting to air (0.25.0, #703). */
+  investigations: Investigation[];
   poachOffers: PoachOffer[];
   /** The radio and TV awards, every five years (0.18.0). */
   awards: Awards;
