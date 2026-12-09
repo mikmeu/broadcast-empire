@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { isRecorded } from '../../config/balance';
-import { getGenre } from '../../config/genres';
+import { crewWord, getGenre } from '../../config/genres';
 import { SLOT_NAMES, SLOTS } from '../../config/world';
 import { employeesWithDesk } from '../../sim/office';
 import { crewReport, freeHands, studioDays, type Crew, type ShowCrew, type StudioDay } from '../../sim/staffing';
@@ -10,7 +10,7 @@ import { useOnAir } from '../onAir';
 import { useGame } from '../store';
 
 /** What a group of free people is called. */
-const FREE_ROLES: Partial<Record<Role, string>> = { host: 'Hosts without a show', production: 'Producers', writer: 'Writers', editor: 'Video editors' };
+const FREE_ROLES: Partial<Record<Role, string>> = { host: 'Hosts without a show', production: 'Producers', journalist: 'Journalists', writer: 'Writers', editor: 'Video editors' };
 
 /**
  * Who makes what, in one place (0.17.0): each studio's day, every produced show
@@ -91,7 +91,7 @@ export function StaffingScreen() {
             <Empty>No produced shows yet. Make one on the schedule of a channel.</Empty>
           ) : (
             <>
-              <p className="muted small">Who makes each show. Producers count when they are at a desk: with fewer than the genre needs, the show’s production drops in proportion.</p>
+              <p className="muted small">Who makes each show. Producers and journalists count when they are at a desk: with fewer than the genre needs, the show’s production drops in proportion.</p>
               <div className="stack-sm">
                 {crews.map((crew) => (
                   <CrewCard key={crew.show.id} game={game} crew={crew} />
@@ -105,7 +105,7 @@ export function StaffingScreen() {
             <Empty>Everyone who makes shows has as many as they can take.</Empty>
           ) : (
             <>
-              <p className="muted small">Hosts without a show, and producers, writers and editors with room for another.</p>
+              <p className="muted small">Hosts without a show, and producers, journalists, writers and editors with room for another.</p>
               {(Object.keys(FREE_ROLES) as Role[]).map((role) => {
                 const group = free.filter((f) => f.employee.role === role);
                 return (
@@ -185,7 +185,7 @@ function Person({ employee, note }: { employee: Employee; note?: string | null }
 function verdictTag(crew: ShowCrew) {
   const { producers, extra, idle } = crew;
   if (crew.verdict === 'strike') return <Tag tone="danger">On strike</Tag>;
-  if (crew.verdict === 'short') return <Tag tone="warning">Short: {producers.working} of {producers.needed} producers</Tag>;
+  if (crew.verdict === 'short') return <Tag tone="warning">Short: {producers.working} of {producers.needed} {crewWord(getGenre(crew.show.genre))}s</Tag>;
   if (crew.verdict === 'more') return <Tag>{extra + idle} extra, {idle} {idle === 1 ? 'adds' : 'add'} nothing</Tag>;
   return <Tag tone="good">{extra > 0 ? `Enough, ${extra} extra` : 'Enough'}</Tag>;
 }
@@ -227,7 +227,7 @@ function CrewCard({ game, crew }: { game: GameState; crew: ShowCrew }) {
             )}
           </li>
         )}
-        <CrewLines label="Producer" crew={crew.producers} />
+        <CrewLines label={crewWord(genre) === 'journalist' ? 'Journalist' : 'Producer'} crew={crew.producers} />
         {crew.writers && <CrewLines label="Writer" crew={crew.writers} />}
         {crew.editors && <CrewLines label="Editor" crew={crew.editors} />}
       </ul>

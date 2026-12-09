@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { channelName, saleOf } from '../../sim/deals';
-import { canAirIn, getGenre } from '../../config/genres';
+import { canAirIn, crewWord, getGenre } from '../../config/genres';
 import { AUDIENCES, SLOT_HOURS, SLOT_NAMES, SLOTS } from '../../config/world';
 import { formatHours } from '../../sim/calendar';
 import { callBrainstorm, scheduleShow } from '../../sim/actions';
@@ -357,7 +357,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
                     </button>
                   )}
                   {problems.length > 0 && <Tag tone="danger">Can’t air: {problems[0]}</Tag>}
-                  {short && problems.length === 0 && <Tag tone="warning">Short of producers: {short.working} of {short.needed}</Tag>}
+                  {short && problems.length === 0 && <Tag tone="warning">Short of {crewWord(getGenre(show!.genre))}s: {short.working} of {short.needed}</Tag>}
                   <div className="slot-suits">
                     {picked && picked.id !== showId && getGenre(picked.genre).medium === channel.medium ? (
                       <Tag tone={SUIT_TONE[suits(picked.genre)]}>Suits it: {suits(picked.genre)}</Tag>

@@ -33,6 +33,7 @@ export const ARTICLE_IDS = [
   'hosts',
   'host-contracts',
   'writers',
+  'journalists',
   'call-centre',
   'managers',
   'upkeep',

@@ -385,6 +385,12 @@ export const hasHost = (genre: Genre) => genre.kind === 'produced' && !genre.wri
 /** Whether journalists staff a show of the genre (0.25.0, #700): news, sports and talk shows, which take them in the place of production staff. */
 export const isJournalistShow = (genre: Genre) => genre.beat !== undefined;
 
+/** The name of each beat, as every screen and the wiki say it (0.25.0, #701). */
+export const BEAT_NAMES: Record<Beat, string> = { news: 'News', sport: 'Sport', entertainment: 'Entertainment' };
+
+/** What the crew of a show of the genre is called: "journalist" on news, sports and talk shows, else "producer" (0.25.0, #701). */
+export const crewWord = (genre: Genre) => (isJournalistShow(genre) ? 'journalist' : 'producer');
+
 /** The five acts of a format (0.22.0, #260), in the order of the show. */
 export type ActId = 'exposition' | 'rising' | 'climax' | 'falling' | 'resolution';
 

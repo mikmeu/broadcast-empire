@@ -6,7 +6,7 @@
 import { Fragment, useMemo } from 'react';
 import { DAYS_PER_YEAR, GRADES, RECORDED } from '../../config/balance';
 import { CAN_LOW_DAYS, canSupply } from '../../sim/recording';
-import { getGenre, hasFormat } from '../../config/genres';
+import { crewWord, getGenre, hasFormat } from '../../config/genres';
 import { AUDIENCES, type AudienceId } from '../../config/world';
 import { slotFactors } from '../../sim/broadcast';
 import { audienceMatch, changesSince, drawnAudience, describeChange, settledFreshness, showEarnings, snapshotOf, titleSupply, TITLES_FOR_FULL_FRESHNESS, TITLES_LOW_DAYS } from '../../sim/insight';
@@ -77,7 +77,7 @@ export function ShowAppeal({ game, show }: { game: GameState; show: Show }) {
       )}
       {now.noSenior && (
         <p className="small">
-          <Tag tone="warning">No senior producer in the best slot: −{formatPercent(GRADES.work.bestSlot)} quality</Tag>
+          <Tag tone="warning">No senior {crewWord(getGenre(show.genre))} in the best slot: −{formatPercent(GRADES.work.bestSlot)} quality</Tag>
         </p>
       )}
       {now.rival && against !== null && (

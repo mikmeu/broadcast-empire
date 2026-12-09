@@ -335,7 +335,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Into the black',
     say: 'There is January, and the company does not pay its own way yet. Do not panic. Listeners take a while to find a new station. Let February run, and we look again.',
-    how: ['Let the game run until the next monthly report: what counts is its running result.', 'Still a running loss? Check that every slot has a show, that every show has its host, its producers and its studio, and that everyone who needs a desk has one.'],
+    how: ['Let the game run until the next monthly report: what counts is its running result.', 'Still a running loss? Check that every slot has a show, that every show has its host, its producers or journalists and its studio, and that everyone who needs a desk has one.'],
     to: 'finance',
   },
   {

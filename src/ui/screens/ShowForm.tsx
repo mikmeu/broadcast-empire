@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, TV_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
+import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, TV_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JOURNALISTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
 import { CAN_LOW_DAYS, canSupply, type CanSupply } from '../../sim/recording';
-import { ACTS, FORMATS, GENRES, defaultFormat, getGenre, hasFormat, hasHost, isJournalistShow, lawsuitSource, type Format, type Genre } from '../../config/genres';
+import { SENIORITY_NAMES } from '../../sim/grades';
+import { ACTS, BEAT_NAMES, FORMATS, GENRES, crewWord, defaultFormat, getGenre, hasFormat, hasHost, isJournalistShow, lawsuitSource, type Format, type Genre } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText, type RoomType } from '../../config/office';
 import { AUDIENCES, SLOT_NAMES, SLOTS, type Medium } from '../../config/world';
 import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, startShowJingles, startTvJingle, updateShow, type ShowInput } from '../../sim/actions';
@@ -12,7 +13,7 @@ import { showsLeft } from '../../sim/hostContracts';
 import { buyersFor, channelName, estimateSale, fightsYou, saleBlocker, saleOf } from '../../sim/deals';
 import { isUnlocked } from '../../sim/unlocks';
 import { standInFor } from '../../sim/backup';
-import { bestFreeHost, channelSpecialization, fitsGenre, hostSkill, hostTaken, isEdited, onJury, showLimit, showLoad, showQuality, talksOnly } from '../../sim/broadcast';
+import { beatFit, bestFreeHost, channelSpecialization, fitsGenre, hostSkill, hostTaken, isEdited, onJury, showLimit, showLoad, showQuality, talksOnly } from '../../sim/broadcast';
 import { airingsByGenre, hasRecords, isLicensed, libraryCapacity, recordsOf } from '../../sim/content';
 import { royaltyShare } from '../../sim/economy';
 import { isStudioReady, roomName } from '../../sim/office';
@@ -483,7 +484,9 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
   };
   // News, sports and talk shows are staffed by journalists, the others by production staff (0.25.0, #700).
   const journalists = isJournalistShow(genre);
-  const staff = game.employees.filter((e) => e.role === (journalists ? 'journalist' : 'production')).sort((a, b) => b.skill - a.skill);
+  // Journalists are sorted by skill times fit, as the test players pick them; production staff by skill.
+  const crewValue = (e: Employee) => (journalists ? e.skill * beatFit(e, genre) : e.skill);
+  const staff = game.employees.filter((e) => e.role === (journalists ? 'journalist' : 'production')).sort((a, b) => crewValue(b) - crewValue(a));
   const writerPool = game.employees.filter((e) => e.role === 'writer').sort((a, b) => b.skill - a.skill);
   const writerIds = input.writerIds ?? [];
   const editorPool = game.employees.filter((e) => e.role === 'editor').sort((a, b) => b.skill - a.skill);
@@ -550,7 +553,7 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
               {offered.map((g) => (
                 <button key={g.id} type="button" role="radio" aria-checked={chosen && g.id === genre.id} className={chosen && g.id === genre.id ? 'choice active' : 'choice'} data-guide={`genre-${g.id}`} onClick={() => pickGenre(g)}>
                   <strong>{g.name}</strong>
-                  <span className="small">{g.kind === 'licensed' ? `${airingsByGenre(game).get(g.id) ?? 0} airings in the library` : `${g.writers?.lead ? `No host · ${g.writers.needed} writers · ` : ''}${g.requiredStaff} producer${g.requiredStaff === 1 ? '' : 's'} · ${ROOM_TYPE_NAMES[g.studio]}${bestHost(g)}`}</span>
+                  <span className="small">{g.kind === 'licensed' ? `${airingsByGenre(game).get(g.id) ?? 0} airings in the library` : `${g.writers?.lead ? `No host · ${g.writers.needed} writers · ` : ''}${g.requiredStaff} ${crewWord(g)}${g.requiredStaff === 1 ? '' : 's'} · ${ROOM_TYPE_NAMES[g.studio]}${bestHost(g)}`}</span>
                 </button>
               ))}
             </div>
@@ -699,10 +702,24 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
                         set({ staffIds: checked ? input.staffIds.filter((id) => id !== p.id) : [...input.staffIds, p.id] })
                       }
                     />
-                    {p.name} · skill {p.skill} · {loadElsewhere(p.id)}/{limit} shows
+                    {p.name}
+                    {journalists && p.seniority && ` · ${SENIORITY_NAMES[p.seniority]}`}
+                    {journalists && p.beat && ` · ${BEAT_NAMES[p.beat]}`}
+                    {journalists && (
+                      <>
+                        {' · '}
+                        {beatFit(p, genre) < 1 ? <Tag tone="warning">{Math.round(beatFit(p, genre) * 100)}% here</Tag> : `${Math.round(beatFit(p, genre) * 100)}% here`}
+                      </>
+                    )}
+                    {' '}· skill {p.skill} · {loadElsewhere(p.id)}/{limit} shows
                   </label>
                 );
               })}
+              {journalists && (
+                <span className="muted small">
+                  A junior works at {Math.round(JOURNALISTS.fit.junior * 100)}% on every beat; a medior or senior in full on their own beat, {Math.round(JOURNALISTS.fit.offBeat * 100)}% on another.
+                </span>
+              )}
               <span className="muted small">Every one beyond the {genre.requiredStaff} makes the show a little better, up to {EXTRA_PRODUCER.max} more.</span>
             </fieldset>
             <ToneChoice genre={genre} value={input.tone ?? 'normal'} onChange={(tone) => set({ tone })} />
