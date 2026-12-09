@@ -219,6 +219,8 @@ export function updateLibrary(draft: GameState, airedTitleIds: Set<Id>): void {
   for (const deal of draft.studioDeals.filter((d) => d.ownerId === PLAYER && d.endDay <= draft.day + 1)) {
     const studio = getFilmStudio(deal.studioId);
     addMessage(draft, 'warning', `Your contract with ${studio.name} has ended: its ${deal.titles} titles leave the library.`, undefined, undefined, 'production');
+    // A channel manager signs it again, if you let them (#679).
+    if (draft.automation.contentDeals) draft.automation.ended.push({ kind: 'studio', studioId: deal.studioId, titles: deal.titles, months: deal.months });
   }
   const ended = new Set(draft.studioDeals.filter((d) => d.endDay <= draft.day + 1).map((d) => d.id));
   if (ended.size > 0) {

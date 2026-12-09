@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { GENRES, getGenre, type GenreId } from '../../config/genres';
-import { EVENTS, FILM_STUDIOS, PRODUCTION, RECORDS, SPORTS_RIGHTS } from '../../config/balance';
+import { AUTOMATION, EVENTS, FILM_STUDIOS, PRODUCTION, RECORDS, SPORTS_RIGHTS } from '../../config/balance';
 import { FILM_STUDIO_LIST, getFilmStudio, type FilmStudio } from '../../config/filmStudios';
 import { getCompany, getFlavour, openCompanies, type ProductionCompany, type SeriesKind } from '../../config/productionCompanies';
-import { airingPrice, buyCompany, buyRecords, buyRights, buyTitle, cancelOrder, endSeason, endStudio, orderSeason, orderShow, signSeason, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid } from '../../sim/actions';
+import { airingPrice, buyCompany, buyRecords, buyRights, buyTitle, cancelOrder, endSeason, endStudio, orderSeason, orderShow, signSeason, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid, setAutomation } from '../../sim/actions';
+import { channelAutomationWaiting } from '../../sim/automation';
 import { sortBlocker } from '../../sim/deliveries';
 import { employeesWithDesk } from '../../sim/office';
 import { dealBlocker, dealWhere, daysLeft, endPenalty, playerDeals, proposeDeal, titleOptions } from '../../sim/filmStudios';
@@ -43,6 +44,26 @@ export function ContentScreen() {
   );
 }
 
+/** One switch on the Studios and the Production companies panels (0.25.0, #679): a TV channel manager signs ended contracts and seasons again. */
+function ContentDealsSwitch({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  if (!game.employees.some((e) => e.role === 'channelManager')) return null;
+  const waiting = channelAutomationWaiting(game, game.channels.filter((c) => c.medium === 'tv'));
+  return (
+    <label className="settings-row">
+      <input type="checkbox" checked={game.automation.contentDeals} onChange={(e) => run((s) => setAutomation(s, 'contentDeals', e.target.checked))} />
+      <span>
+        Sign contracts and seasons again by themselves
+        <span className="muted small">
+          {' '}
+          · your best TV channel manager signs a studio contract again on the day it ends, for the same titles and months, and the next season of a series whose last season drew at least {formatPercent(PRODUCTION.popularity.reference)} of the audience. Not if it would leave less than {AUTOMATION.reserveDays} days of running costs in the bank. New orders are always yours.
+          {waiting ? ` ${waiting}` : ''}
+        </span>
+      </span>
+    </label>
+  );
+}
+
 /** Who holds a film studio, as the card says it. */
 function holderLabel(game: GameState, deal: StudioDeal | undefined): string {
   if (!deal) return 'Free';
@@ -63,6 +84,7 @@ function FilmStudiosPanel({ game }: { game: GameState }) {
         Films and documentaries come from the studios, on an exclusive contract: its titles are in your library until it ends,
         and each airing is paid on the day it airs. Part of the contract is paid when you sign.
       </p>
+      <ContentDealsSwitch game={game} />
       {mine.length > 0 && (
         <div>
           <h3 className="small">Your contracts</h3>
@@ -189,6 +211,7 @@ function ProductionPanel({ game }: { game: GameState }) {
         Series and cartoons come from production companies, one season at a time. A season brings {PRODUCTION.episodesPerSeason} new episodes, then
         reruns, and leaves the library after {PRODUCTION.seasonMonths} months. Part of it is paid when you sign; each airing is paid on the day it airs.
       </p>
+      <ContentDealsSwitch game={game} />
       {game.productionOrders.length > 0 && (
         <div>
           <h3 className="small">In production</h3>

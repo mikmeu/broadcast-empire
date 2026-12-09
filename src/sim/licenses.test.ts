@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_REGIONS, DIFFICULTIES, HOME_REGION, LICENSE_RAMP, LICENSE_RISE, SISTER_REPUTATION, STARTING_MONEY } from '../config/balance';
+import { ACTIVE_REGIONS, DIFFICULTIES, HOME_REGION, LICENSE_RAMP, LICENSE_RISE, RENEWAL, RIVALRY, SISTER_REPUTATION, STARTING_MONEY } from '../config/balance';
 import { toDay } from './calendar';
-import { startReputation, licenseMonthly, licenseSlots, nextTvLicenseYear, freeLicenses, licensePrice, licenseRamp, LIST_PRICES, playerAuctionReserve, playerLicenseMonthly, playerLicensePrice } from './licenses';
+import { startReputation, licenseMonthly, licenseSlots, nextTvLicenseYear, freeLicenses, licensePrice, licenseRamp, LIST_PRICES, playerAuctionReserve, playerLicenseMonthly, playerLicensePrice, safeRenewalBid } from './licenses';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { furnitureSpec, STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
@@ -214,5 +214,35 @@ describe('each radio license costs more than the last (#430)', () => {
     expect(licenseRamp({ since: 100 }, 100 + LICENSE_RAMP.days / 2)).toBeGreaterThan(LICENSE_RAMP.start);
     expect(licenseRamp({ since: 100 }, 100 + LICENSE_RAMP.days)).toBe(1);
     expect(licenseRamp({}, 100)).toBe(1);
+  });
+});
+
+describe('the bid no rival can beat (#679)', () => {
+  /** The sum the test players worked out inline before it moved into safeRenewalBid. */
+  const inline = (s: GameState, value: number) => {
+    const push = s.rivals.some((r) => r.rivalry >= RIVALRY.watch) ? 1 + RIVALRY.bidPush : 1;
+    const safe = Math.ceil((value * RENEWAL.challengeYears.max * push) / (1 + RENEWAL.holderAdvantage) / 1000) * 1000;
+    const richest = Math.max(0, ...s.rivals.map((r) => r.money));
+    return Math.min(safe, Math.ceil(richest / (1 + RENEWAL.holderAdvantage) / 1000) * 1000);
+  };
+  const auction = (value: number): GameState['auctions'][number] => ({ id: 'a1', medium: 'tv', regionId: 'capital', reserve: 1_000, endsOn: 10, interested: 1, bid: null, holder: { ownerId: 'player', channelId: 'c', value } });
+
+  it('gives the same amounts as the inline sum, with and without rivalry and with poor rivals', () => {
+    for (const rivalry of [0, RIVALRY.watch]) {
+      for (const money of [0, 300_000, 900_000_000]) {
+        for (const value of [120_000, 1_234_567]) {
+          const s = createInitialState(1);
+          for (const r of s.rivals) {
+            r.rivalry = rivalry;
+            r.money = money;
+          }
+          expect(safeRenewalBid(s, auction(value))).toBe(inline(s, value));
+        }
+      }
+    }
+  });
+
+  it('is nothing for a licence that is not yours', () => {
+    expect(safeRenewalBid(createInitialState(1), { ...auction(1), holder: null })).toBe(0);
   });
 });

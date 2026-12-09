@@ -56,6 +56,13 @@ describe('save migrations', () => {
     expect(automation).toBeDefined();
   });
 
+  it('loads an older game with both channel manager switches off, from version 149 (#679)', () => {
+    const old = createInitialState(1);
+    const { licenses: _l, contentDeals: _c, ended: _e, ...automation } = old.automation;
+    const { state } = fromSaveFile({ version: 148, savedAt: 5, state: { ...old, automation } });
+    expect(state.automation).toMatchObject({ licenses: false, contentDeals: false, ended: [] });
+  });
+
   it('starts everyone with changing work counting from a year ago, or their hiring day, from version 108 (#560)', () => {
     const old = { ...createInitialState(1), day: 2_000 };
     const base = { ...old.candidates[0]!, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null, away: null };

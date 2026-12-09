@@ -154,7 +154,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     staffLog: [],
     salesLog: { entries: [], units: {} },
     marketResearch: 0,
-    automation: { sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget },
+    automation: { sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget, licenses: false, contentDeals: false, ended: [] },
     modFurniture: {},
     // The game's own copy: nothing that happens to the map in the folder (or to the list the form holds) reaches it.
     customMap: setup.customMap ? structuredClone(setup.customMap) : null,

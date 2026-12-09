@@ -58,29 +58,32 @@ function deliverTitles(draft: GameState, studioId: string, deal: StudioDeal): Ti
  * price, on the day it airs. The titles go into the library at once, and leave when the contract ends.
  */
 export function signStudio(state: GameState, studioId: string, titles: number, months: number): ActionResult {
-  return act(state, (draft) => {
-    const blocked = dealBlocker(draft, studioId, titles, months);
-    if (blocked) return fail(blocked);
-    const terms = proposeDeal(draft, studioId, titles);
-    spend(draft, terms.upfront, 'titles');
-    const deal: StudioDeal = {
-      id: newId(draft, 'sd'),
-      studioId,
-      ownerId: PLAYER,
-      titles,
-      perAiring: terms.perAiring,
-      upfront: terms.upfront,
-      startDay: draft.day,
-      endDay: draft.day + monthsToDays(months),
-      months,
-    };
-    draft.studioDeals.push(deal);
-    const drawn = deliverTitles(draft, studioId, deal);
-    // With a server rack the titles come over the wire, and an older game is let off the post room for a time; otherwise they wait for the next morning's van.
-    if (hasServerRack(draft) || inGrace(draft, 'postRoom')) draft.library.push(...drawn);
-    else draft.merch.deliveries.titles.push({ dealId: deal.id, titles: drawn, signed: draft.day });
-    return deal.id;
-  });
+  return act(state, (draft) => signStudioIn(draft, studioId, titles, months));
+}
+
+/** The work of `signStudio` on a state being changed (0.25.0, #679: a channel manager signs through it too). Returns the contract's id, or why it was not signed. */
+export function signStudioIn(draft: GameState, studioId: string, titles: number, months: number): { error: string } | Id {
+  const blocked = dealBlocker(draft, studioId, titles, months);
+  if (blocked) return fail(blocked);
+  const terms = proposeDeal(draft, studioId, titles);
+  spend(draft, terms.upfront, 'titles');
+  const deal: StudioDeal = {
+    id: newId(draft, 'sd'),
+    studioId,
+    ownerId: PLAYER,
+    titles,
+    perAiring: terms.perAiring,
+    upfront: terms.upfront,
+    startDay: draft.day,
+    endDay: draft.day + monthsToDays(months),
+    months,
+  };
+  draft.studioDeals.push(deal);
+  const drawn = deliverTitles(draft, studioId, deal);
+  // With a server rack the titles come over the wire, and an older game is let off the post room for a time; otherwise they wait for the next morning's van.
+  if (hasServerRack(draft) || inGrace(draft, 'postRoom')) draft.library.push(...drawn);
+  else draft.merch.deliveries.titles.push({ dealId: deal.id, titles: drawn, signed: draft.day });
+  return deal.id;
 }
 
 /** Ends a contract early: half of the rest of it is paid, and its titles leave the library. */
