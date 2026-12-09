@@ -2,7 +2,7 @@
 // numbers in PRODUCTION (config/balance.ts) and the commands in commands/productions.ts.
 
 import { PRODUCTION } from '../config/balance';
-import { PRODUCTION_COMPANIES, getCompany, getFlavour, type Flavour, type ProductionCompany, type SeriesKind } from '../config/productionCompanies';
+import { NEWCOMER_NAMES, NEWCOMER_QUALITY, PRODUCTION_COMPANIES, getCompany, getFlavour, type Flavour, type ProductionCompany, type SeriesKind } from '../config/productionCompanies';
 import { formatEuro } from './commands/core';
 import { hasServerRack, libraryCapacity, libraryUsed, marketQualityFloor, postRoomNeeded, titleName } from './content';
 import { inGrace } from './office';
@@ -12,7 +12,7 @@ import { seedOf } from './legal';
 import { Rng } from './rng';
 import { genreAvailable, techMultiplier } from './tech';
 import { isUnlocked, lockedReason } from './unlocks';
-import { PLAYER, addMessage, newId, type DayResult, type GameState, type Id, type SeasonDeal, type Series, type Title } from './state';
+import { PLAYER, addHeadline, addMessage, newId, type DayResult, type GameState, type Id, type SeasonDeal, type Series, type Title } from './state';
 
 export interface SeasonTerms {
   /** The season about to be made. */
@@ -37,30 +37,33 @@ export function createSeries(seed: number): Series[] {
   const rng = new Rng(seedOf(`${seed}|series`));
   const taken = new Set<string>();
   const series: Series[] = [];
-  for (const company of PRODUCTION_COMPANIES) {
-    const count = PRODUCTION.seriesPerCompany[company.tier];
-    for (let i = 0; i < count; i++) {
-      const kind: SeriesKind = company.kinds.length === 1 ? company.kinds[0]! : i % 3 === 2 ? 'cartoons' : 'series';
-      const flavours = flavoursOf(company, kind);
-      const flavour = rng.pick(flavours);
-      const name = titleName(rng, kind, taken);
-      taken.add(name);
-      const [low, high] = company.quality;
-      const [fromSeason, toSeason] = PRODUCTION.start.seasons;
-      const [fromPop, toPop] = PRODUCTION.start.popularity;
-      series.push({
-        id: `ser-${company.id}-${i}`,
-        companyId: company.id,
-        name,
-        kind,
-        flavour,
-        quality: Math.round((low + rng.next() * (high - low)) * 100) / 100,
-        season: rng.int(fromSeason, toSeason),
-        popularity: Math.round((fromPop + rng.next() * (toPop - fromPop)) * 1000) / 1000,
-      });
-    }
-  }
+  for (const company of PRODUCTION_COMPANIES) series.push(...seriesOfCompany(company, rng, taken, PRODUCTION.start.seasons));
   return markStopped(series, seed);
+}
+
+/** The series of one company, drawn from `rng` (0.25.0, #696: the code of `createSeries`, for a newcomer too). Each starts at a season from `seasons`. */
+function seriesOfCompany(company: ProductionCompany, rng: Rng, taken: Set<string>, seasons: readonly [number, number]): Series[] {
+  const series: Series[] = [];
+  const count = PRODUCTION.seriesPerCompany[company.tier];
+  for (let i = 0; i < count; i++) {
+    const kind: SeriesKind = company.kinds.length === 1 ? company.kinds[0]! : i % 3 === 2 ? 'cartoons' : 'series';
+    const flavour = rng.pick(flavoursOf(company, kind));
+    const name = titleName(rng, kind, taken);
+    taken.add(name);
+    const [low, high] = company.quality;
+    const [fromPop, toPop] = PRODUCTION.start.popularity;
+    series.push({
+      id: `ser-${company.id}-${i}`,
+      companyId: company.id,
+      name,
+      kind,
+      flavour,
+      quality: Math.round((low + rng.next() * (high - low)) * 100) / 100,
+      season: rng.int(seasons[0], seasons[1]),
+      popularity: Math.round((fromPop + rng.next() * (toPop - fromPop)) * 1000) / 1000,
+    });
+  }
+  return series;
 }
 
 /** Stops about `startStopped` of the series, by a hash of its own (0.25.0, #695), so the draws above and a seeded game stay as they were. */
@@ -106,7 +109,7 @@ const drawnPopularity = (series: Series, deal: SeasonDeal) => (deal.aired > 0 ? 
 
 function seasonTerms(state: GameState, series: Series, season: number, popularity: number): SeasonTerms {
   const listed =
-    PRODUCTION.pricePerEpisode[getCompany(series.companyId).tier] *
+    PRODUCTION.pricePerEpisode[getCompany(state, series.companyId).tier] *
     (series.kind === 'cartoons' ? PRODUCTION.cartoons : 1) *
     popularityMultiplier(popularity) *
     (1 + PRODUCTION.perSeason * (season - 1));
@@ -145,8 +148,10 @@ export const dealOfSeries = (state: GameState, seriesId: Id): SeasonDeal | undef
 export function seasonBlocker(state: GameState, seriesId: Id): string | null {
   const series = getSeries(state, seriesId);
   if (!series) return 'That series doesn’t exist.';
-  const company = getCompany(series.companyId);
+  const company = getCompany(state, series.companyId);
   if (!isUnlocked(state, 'content')) return lockedReason('content');
+  const closed = companyBlocker(company);
+  if (closed) return closed;
   if (!genreAvailable(state, series.kind)) return `${company.name} makes nothing you can air yet.`;
   if (dealOfSeries(state, seriesId)) return `${series.name} is under a season deal already.`;
   if (inProduction(state, seriesId)) return `${series.name} is in production: its next season is on order.`;
@@ -199,7 +204,7 @@ export function orderSeasonTerms(state: GameState, seriesId: Id): OrderTerms {
 
 /** A custom show: the tier price at the markup, with no popularity and no season term. */
 export function orderShowTerms(state: GameState, companyId: string, kind: SeriesKind, episodes: number): OrderTerms {
-  const listed = PRODUCTION.pricePerEpisode[getCompany(companyId).tier] * (kind === 'cartoons' ? PRODUCTION.cartoons : 1) * PRODUCTION.order.customMarkup;
+  const listed = PRODUCTION.pricePerEpisode[getCompany(state, companyId).tier] * (kind === 'cartoons' ? PRODUCTION.cartoons : 1) * PRODUCTION.order.customMarkup;
   return orderTerms(state, 1, episodes, listed, PRODUCTION.order.showDays);
 }
 
@@ -208,7 +213,10 @@ export function orderBlocker(state: GameState, seriesId: Id): string | null {
   const series = getSeries(state, seriesId);
   if (!series) return 'That series doesn’t exist.';
   if (!isUnlocked(state, 'content')) return lockedReason('content');
-  if (!genreAvailable(state, series.kind)) return `${getCompany(series.companyId).name} makes nothing you can air yet.`;
+  const company = getCompany(state, series.companyId);
+  const closed = companyBlocker(company);
+  if (closed) return closed;
+  if (!genreAvailable(state, series.kind)) return `${company.name} makes nothing you can air yet.`;
   if (dealOfSeries(state, seriesId)) return `${series.name} is under a season deal already.`;
   if (inProduction(state, seriesId)) return `${series.name} is in production already.`;
   if (series.season >= PRODUCTION.maxSeasons) return `${series.name} ended after ${PRODUCTION.maxSeasons} seasons.`;
@@ -223,8 +231,10 @@ export function orderBlocker(state: GameState, seriesId: Id): string | null {
 
 /** Why a custom show can't be ordered today, or null if it can. */
 export function orderShowBlocker(state: GameState, companyId: string, kind: SeriesKind, flavour: Flavour, episodes: number): string | null {
-  const company = PRODUCTION_COMPANIES.find((c) => c.id === companyId);
+  const company = state.companies.find((c) => c.id === companyId);
   if (!company) return 'That company doesn’t exist.';
+  const closed = companyBlocker(company);
+  if (closed) return closed;
   if (!company.kinds.includes(kind)) return `${company.name} makes no ${kind}.`;
   if (!flavoursOf(company, kind).includes(flavour)) return `${company.name} makes no ${getFlavour(flavour).name.toLowerCase()} ${kind}.`;
   if (!PRODUCTION.order.episodes.includes(episodes)) return 'Pick one of the episode counts on offer.';
@@ -381,4 +391,162 @@ export function closeSeasons(draft: GameState): void {
   draft.library = draft.library.filter((t) => t.dealId === undefined || !ids.has(t.dealId));
   draft.merch.deliveries.titles = draft.merch.deliveries.titles.filter((l) => !ids.has(l.dealId));
   draft.seasonDeals = draft.seasonDeals.filter((d) => !ids.has(d.id));
+}
+
+// --- Companies come and go (0.25.0, #696) ---
+
+/** Why a company signs and takes nothing new, or null if it is open. */
+export function companyBlocker(company: ProductionCompany): string | null {
+  if (company.status === 'forSale') return `${company.name} is going under: it signs nothing new.`;
+  if (company.status === 'closed') return `${company.name} has closed.`;
+  return null;
+}
+
+/** The series of a company whose seasons come into your library if you buy it: those it made for itself, not the shows made for someone. */
+const archiveOf = (state: GameState, company: ProductionCompany) => state.series.filter((s) => s.companyId === company.id && s.season >= 1 && s.orderedBy === undefined);
+
+/** The titles of a company's library: one for each season its series have made. */
+export const libraryTitleCount = (state: GameState, company: ProductionCompany) => archiveOf(state, company).reduce((sum, s) => sum + s.season, 0);
+
+/** The airings of those titles: each season is one run of its episodes, as reruns. */
+export const libraryAirings = (state: GameState, company: ProductionCompany) => libraryTitleCount(state, company) * PRODUCTION.episodesPerSeason;
+
+/** What a company for sale costs: a share of what its seasons cost new, after technology and difficulty. */
+export function companyPrice(state: GameState, company: ProductionCompany): number {
+  const listed = archiveOf(state, company).reduce(
+    (sum, s) => sum + s.season * PRODUCTION.episodesPerSeason * PRODUCTION.pricePerEpisode[company.tier] * (s.kind === 'cartoons' ? PRODUCTION.cartoons : 1),
+    0,
+  );
+  return Math.max(500, Math.round((listed * PRODUCTION.turnover.buyShare * techMultiplier(state, 'contentPrice') * costFactor(state)) / 500) * 500);
+}
+
+/** The price a company was put up for sale at. */
+export const salePrice = (state: GameState, company: ProductionCompany) => company.price ?? companyPrice(state, company);
+
+/** One title for each season a series has made: reruns with no cost per airing. */
+export function archiveTitles(draft: GameState, company: ProductionCompany): Title[] {
+  const titles: Title[] = [];
+  for (const series of archiveOf(draft, company)) {
+    for (let season = 1; season <= series.season; season++) {
+      titles.push({
+        id: newId(draft, 't'),
+        name: seasonTitleName(series, season),
+        genre: series.kind,
+        quality: seasonQuality(draft, series, season),
+        airingsLeft: PRODUCTION.episodesPerSeason,
+        freshness: 1,
+        fee: 0,
+        perAiring: 0,
+        seriesId: series.id,
+        season,
+        flavour: series.flavour,
+      });
+    }
+  }
+  return titles;
+}
+
+/** Why the player can't buy a company today, or null if they can. */
+export function buyBlocker(state: GameState, companyId: string): string | null {
+  const company = state.companies.find((c) => c.id === companyId);
+  if (!company) return 'That company doesn’t exist.';
+  if (company.status !== 'forSale' || (company.forSaleUntil ?? 0) < state.day) return `${company.name} is not for sale.`;
+  const price = salePrice(state, company);
+  if (state.money < price) return `Not enough money (${formatEuro(price)}).`;
+  const titles = libraryTitleCount(state, company);
+  const room = libraryCapacity(state) - libraryUsed(state);
+  if (titles > room) return `Your library has room for ${Math.max(0, room)} of its ${titles} titles.`;
+  return null;
+}
+
+/** A company closes, or is bought: the orders it had in production are cancelled and what was paid up front is refunded. */
+export function closeCompany(draft: GameState, company: ProductionCompany, boughtBy?: Id): void {
+  company.status = 'closed';
+  company.closedDay = draft.day;
+  delete company.forSaleUntil;
+  delete company.price;
+  if (boughtBy !== undefined) company.boughtBy = boughtBy;
+  const orders = draft.productionOrders.filter((o) => o.companyId === company.id);
+  draft.productionOrders = draft.productionOrders.filter((o) => o.companyId !== company.id);
+  const mine = orders.filter((o) => o.ownerId === PLAYER);
+  const refund = mine.reduce((sum, o) => sum + o.upfront, 0);
+  if (refund > 0) {
+    draft.money += refund;
+    draft.ledger.titles -= refund;
+  }
+  if (boughtBy === PLAYER) return;
+  const running = draft.seasonDeals.filter((d) => d.ownerId === PLAYER && getSeries(draft, d.seriesId)?.companyId === company.id);
+  if (mine.length === 0 && running.length === 0) return;
+  const parts = [
+    running.length > 0 ? `Your ${running.length === 1 ? 'season' : `${running.length} seasons`} with it run${running.length === 1 ? 's' : ''} to the end.` : '',
+    mine.length > 0 ? `Your ${mine.length === 1 ? 'order' : `${mine.length} orders`} in production ${mine.length === 1 ? 'is' : 'are'} cancelled and ${formatEuro(refund)} paid up front comes back.` : '',
+  ].filter(Boolean);
+  addMessage(draft, 'warning', `${company.name} has closed. ${parts.join(' ')}`, undefined, undefined, 'production');
+}
+
+/** Whether the others still make series and cartoons if this company stops. */
+function othersStillMake(state: GameState, company: ProductionCompany): boolean {
+  const others = state.companies.filter((c) => c.status === 'open' && c.id !== company.id);
+  return (['series', 'cartoons'] as const).every((kind) => others.some((c) => c.kinds.includes(kind)));
+}
+
+/** Monthly (the 1st): a sale that has run out closes its company, a company may start failing and a new one may open. Drawn from a hash of the seed and the day. */
+export function runCompanyTurnover(draft: GameState): void {
+  const T = PRODUCTION.turnover;
+  const rng = new Rng(seedOf(`${draft.seed}|companies|${draft.day}`));
+  for (const company of draft.companies) {
+    if (company.status !== 'forSale' || (company.forSaleUntil ?? 0) > draft.day) continue;
+    closeCompany(draft, company);
+    addHeadline(draft, `${company.name} closes its doors.`);
+  }
+  const grace = draft.day < T.graceMonths * PRODUCTION.daysPerMonth;
+  for (const company of draft.companies) {
+    if (company.status !== 'open') continue;
+    const own = draft.series.filter((s) => s.companyId === company.id);
+    let chance = T.failChance * (company.tier === 'small' ? T.smallFactor : 1);
+    if (own.length > 0 && own.filter((s) => s.stopped).length * 2 >= own.length) chance *= T.stoppedFactor;
+    if (rng.next() >= chance || grace || !othersStillMake(draft, company)) continue;
+    company.status = 'forSale';
+    company.forSaleUntil = draft.day + T.forSaleDays;
+    company.price = companyPrice(draft, company);
+    addHeadline(draft, `${company.name} is in trouble and up for sale.`);
+    if (isUnlocked(draft, 'content')) {
+      const titles = libraryTitleCount(draft, company);
+      addMessage(
+        draft,
+        'info',
+        `${company.name} is up for sale until ${formatDate(company.forSaleUntil)}. Its library of ${titles} titles (${libraryAirings(draft, company)} airings, no cost per airing) costs ${formatEuro(company.price)}. Buy it on the Content screen.`,
+        undefined,
+        undefined,
+        'production',
+      );
+    }
+  }
+  const open = draft.companies.filter((c) => c.status === 'open').length;
+  const opens = rng.next() < T.openChance && open < T.maxOpen;
+  if (open < T.minOpen || opens) openCompany(draft, rng);
+}
+
+/** A newcomer: small (two in three) or medium, with a name nobody has now and series at their first season. */
+function openCompany(draft: GameState, rng: Rng): void {
+  const used = new Set(draft.companies.filter((c) => c.status !== 'closed').map((c) => c.name));
+  const names = NEWCOMER_NAMES.filter((n) => !used.has(n.name));
+  if (names.length === 0) return;
+  const profile = rng.pick(names);
+  const tier = rng.next() < PRODUCTION.turnover.newcomerSmall ? 'small' : 'medium';
+  const company: ProductionCompany = { id: newId(draft, 'co'), ...profile, tier, quality: NEWCOMER_QUALITY[tier], status: 'open', opened: draft.day };
+  draft.companies.push(company);
+  const taken = new Set([...draft.series.map((s) => s.name), ...draft.productionOrders.map((o) => o.name)]);
+  draft.series.push(...seriesOfCompany(company, new Rng(seedOf(`${draft.seed}|company|${company.id}`)), taken, [1, 1]));
+  const kinds = company.kinds.length === 2 ? 'series and cartoons' : company.kinds[0] === 'cartoons' ? 'cartoons' : 'series';
+  addHeadline(draft, `${company.name} opens: a new maker of ${kinds}.`);
+}
+
+/** Daily: an e-mail 30 days before a sale ends, if you have the room and the money to buy. */
+export function warnAboutSales(draft: GameState): void {
+  for (const company of draft.companies) {
+    if (company.status !== 'forSale' || (company.forSaleUntil ?? 0) - draft.day !== PRODUCTION.turnover.warnDays) continue;
+    if (!isUnlocked(draft, 'content') || buyBlocker(draft, company.id)) continue;
+    addMessage(draft, 'info', `${company.name} is still for sale, until ${formatDate(company.forSaleUntil!)}, for ${formatEuro(salePrice(draft, company))}. Then it closes.`, undefined, undefined, 'production');
+  }
 }

@@ -7,7 +7,7 @@ import type { Look } from '../config/looks';
 import type { CampaignMedium, Difficulty, MerchKind, OwnEventKind, ThemeWeekKind } from '../config/balance';
 import type { Format, GenreId } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
-import type { Flavour, SeriesKind } from '../config/productionCompanies';
+import type { Flavour, ProductionCompany, SeriesKind } from '../config/productionCompanies';
 import type { MapFile } from '../mods/mapFile';
 import type { BuildingId,FurnitureSpec, FurnitureType, RoomShape, RoomType } from '../config/office';
 import type { FurnitureAsset } from '../office/assets';
@@ -1617,6 +1617,8 @@ export interface GameState {
   sportsRights: SportsRights[];
   /** The exclusive contracts with film studios (0.25.0, #683). */
   studioDeals: StudioDeal[];
+  /** The production companies, open, for sale or closed (0.25.0, #696). */
+  companies: ProductionCompany[];
   /** The series and cartoons of the production companies (0.25.0, #693). */
   series: Series[];
   /** The season deals the player holds (0.25.0, #693). */

@@ -6,6 +6,7 @@ import { VENUES } from '../config/venues';
 import { MILESTONE_LIST } from '../config/milestones';
 import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './content';
 import { createSeries, markStopped } from './productions';
+import { PRODUCTION_COMPANIES } from '../config/productionCompanies';
 import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres';
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
@@ -35,7 +36,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 147;
+export const SAVE_VERSION = 148;
 
 export interface SaveFile {
   version: number;
@@ -1573,6 +1574,12 @@ const MIGRATIONS: Record<number, Migration> = {
       // A series under a deal is on the air, not stopped.
       for (const x of s.series) if ((s.seasonDeals ?? []).some((d: any) => d.seriesId === x.id)) delete x.stopped;
     }
+    return s;
+  },
+  // Companies come and go (0.25.0, #696): the fifteen of the start, all open, are in the save; series, deals and orders keep their ids.
+  147: (old) => {
+    const s = structuredClone(old) as any;
+    s.companies ??= PRODUCTION_COMPANIES.map((c) => structuredClone(c));
     return s;
   },
 };

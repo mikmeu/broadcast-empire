@@ -21,7 +21,7 @@ import { engineeredShows, isMarketLeader, simulateDay } from './broadcast';
 import { isFirstOfMonth, isStartOfWeek, toCalendarDate } from './calendar';
 import { refreshMarket, updateLibrary } from './content';
 import { signRivalStudios, warnAboutStudios } from './filmStudios';
-import { closeSeasons, deliverOrders, recordSeasonAirings, warnAboutSeasons } from './productions';
+import { closeSeasons, deliverOrders, recordSeasonAirings, runCompanyTurnover, warnAboutSales, warnAboutSeasons } from './productions';
 import { dividendDue, payDailyCosts, payEpisodes, payRoyalties, payTitles, runningResult, settleMonth } from './economy';
 import { reportLosses, type Loss, snapshotSlots, titleSupply, warnAboutTitles, watchOffAir } from './insight';
 import { watchCrews } from './staffing';
@@ -133,6 +133,7 @@ export function tick(state: GameState): GameState {
   warnAboutStudios(draft);
   recordSeasonAirings(draft, result);
   warnAboutSeasons(draft);
+  warnAboutSales(draft);
   updateLibrary(draft, titlesAired);
   closeSeasons(draft);
   deliverOrders(draft);
@@ -191,6 +192,7 @@ export function tick(state: GameState): GameState {
     expandRivals(draft, rng);
     issueLicenses(draft);
     refreshMarket(draft, rng);
+    runCompanyTurnover(draft);
     if (isSeasonStart(month)) {
       const copied = applyRivalMoves(draft, rng);
       refreshRivalShows(draft, rng, copied);
