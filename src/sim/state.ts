@@ -1760,7 +1760,16 @@ export interface Automation {
   campaigns: boolean;
   /** The most he spends a day on one campaign. */
   campaignBudget: number;
+  /** A channel manager defends the channel's licences in a renewal round (0.25.0, #679). */
+  licenses: boolean;
+  /** A channel manager signs film studio contracts and the next season of a series again when they end (0.25.0, #679). */
+  contentDeals: boolean;
+  /** Contracts and seasons that ended today with `contentDeals` on, for the manager to sign again; emptied every day. */
+  ended: EndedDeal[];
 }
+
+/** A film studio contract or a season of a series that has just ended (0.25.0, #679): what a channel manager signs again. */
+export type EndedDeal = { kind: 'studio'; studioId: string; titles: number; months: number } | { kind: 'season'; seriesId: Id };
 
 /** A streaming service of the player's: every show and title on demand, for a monthly price (0.18.0). */
 export interface Streaming {

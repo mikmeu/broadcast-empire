@@ -30,14 +30,17 @@ import { type ActionResult, act, fail, formatEuro } from './core';
  * the day it airs. The season is one title in the library: it comes the way a studio's titles do, and leaves when the season ends.
  */
 export function signSeason(state: GameState, seriesId: Id): ActionResult {
-  return act(state, (draft) => {
-    const blocked = seasonBlocker(draft, seriesId);
-    if (blocked) return fail(blocked);
-    const series = getSeries(draft, seriesId)!;
-    const terms = proposeSeason(draft, seriesId);
-    spend(draft, terms.upfront, 'titles');
-    return startSeason(draft, series, terms, PLAYER).id;
-  });
+  return act(state, (draft) => signSeasonIn(draft, seriesId));
+}
+
+/** The work of `signSeason` on a state being changed (0.25.0, #679: a channel manager signs through it too). Returns the deal's id, or why it was not signed. */
+export function signSeasonIn(draft: GameState, seriesId: Id): { error: string } | Id {
+  const blocked = seasonBlocker(draft, seriesId);
+  if (blocked) return fail(blocked);
+  const series = getSeries(draft, seriesId)!;
+  const terms = proposeSeason(draft, seriesId);
+  spend(draft, terms.upfront, 'titles');
+  return startSeason(draft, series, terms, PLAYER).id;
 }
 
 /** Ends a season early: half of the rest of it is paid, the title leaves the library, and the season counts as made. */

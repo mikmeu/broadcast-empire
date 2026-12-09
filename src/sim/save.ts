@@ -36,7 +36,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 148;
+export const SAVE_VERSION = 149;
 
 export interface SaveFile {
   version: number;
@@ -1580,6 +1580,12 @@ const MIGRATIONS: Record<number, Migration> = {
   147: (old) => {
     const s = structuredClone(old) as any;
     s.companies ??= PRODUCTION_COMPANIES.map((c) => structuredClone(c));
+    return s;
+  },
+  // Channel managers renew licences and sign deals again (0.25.0, #679): both switches off, nothing ended.
+  148: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { ...s.automation, licenses: false, contentDeals: false, ended: [] };
     return s;
   },
 };

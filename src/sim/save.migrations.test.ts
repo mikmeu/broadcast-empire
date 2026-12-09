@@ -759,7 +759,7 @@ describe('saves from before the managers who take work over (#511)', () => {
   it('switch the managers’ work off, restock nothing, and keep the campaigns that already repeat going', () => {
     const loaded = fromSaveFile({ version: 101, savedAt: 1, state: older(0) as never });
     expect(loaded.version).toBe(SAVE_VERSION);
-    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
+    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget, licenses: false, contentDeals: false, ended: [] });
     expect(loaded.state.merch.items[0]!.restock).toBeUndefined();
     // Campaigns are put together by medium since save 111 (#566): they no longer start again.
     expect(loaded.state.campaigns.map((c) => [c.team, c.medium])).toEqual([[['x'], 'newspaperSmall'], [['y'], 'newspaperSmall']]);
@@ -903,7 +903,7 @@ describe('saves from before the Marketing manager started campaigns (#567)', () 
     s.automation = { sponsors: true, temps: false, contracts: false, promotions: true };
     const loaded = fromSaveFile({ version: 111, savedAt: 1, state: s as never });
     expect(loaded.version).toBe(SAVE_VERSION);
-    expect(loaded.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: true, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
+    expect(loaded.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: true, campaigns: false, campaignBudget: AUTOMATION.campaignBudget, licenses: false, contentDeals: false, ended: [] });
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });

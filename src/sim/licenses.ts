@@ -1,7 +1,7 @@
 // Regional radio and TV licenses: limited per region, priced by population.
 // Licenses issued after the start of the game are auctioned (see auctions.ts).
 
-import { ACTIVE_REGIONS, CPM, DAYS_PER_YEAR, HOME_REGION, LICENSE, LICENSE_BASE_POPULATION, LICENSE_RAMP, LICENSE_RISE, RADIO_LICENSE_SLOTS, RENEWAL, SISTER_REPUTATION, TV_LICENSE_YEARS } from '../config/balance';
+import { ACTIVE_REGIONS, CPM, DAYS_PER_YEAR, HOME_REGION, LICENSE, LICENSE_BASE_POPULATION, LICENSE_RAMP, LICENSE_RISE, RADIO_LICENSE_SLOTS, RENEWAL, RIVALRY,SISTER_REPUTATION, TV_LICENSE_YEARS } from '../config/balance';
 import { SLOTS, type Medium, type RegionId } from '../config/world';
 import { toCalendarDate } from './calendar';
 import { costFactor } from './difficulty';
@@ -139,6 +139,23 @@ export function licenseValue(state: GameState, channelId: Id, regionId: RegionId
 /** The least a renewal costs: a share of what the license earns, and never less than a new license. */
 export function renewalReserve(medium: Medium, regionId: RegionId, at: PriceDay, value: number): number {
   return Math.max(licensePrice(medium, regionId, at), roundTo(value * RENEWAL.reserveYears, 1000));
+}
+
+/**
+ * The bid in a renewal round that no challenger can beat (0.25.0, #679; the test players had it before): the most a challenger bids, less the
+ * holder's advantage, in thousands; never more than the richest rival can pay over the advantage (#414). 0 when you do not hold the licence.
+ * It is not held to the reserve or to your own money: the caller does that.
+ */
+export function safeRenewalBid(state: GameState, auction: GameState['auctions'][number]): number {
+  const holder = auction.holder;
+  if (!holder) return 0;
+  // Rivalry only pushes a challenger's bid once a rival watches you (#414): before that the old bid is safe.
+  const push = state.rivals.some((r) => r.rivalry >= RIVALRY.watch) ? 1 + RIVALRY.bidPush : 1;
+  const safe = Math.ceil((holder.value * RENEWAL.challengeYears.max * push) / (1 + RENEWAL.holderAdvantage) / 1000) * 1000;
+  // No challenger can bid more than it has (#414), so a bid of that money over the holder's advantage is safe too.
+  const richest = Math.max(0, ...state.rivals.map((r) => r.money));
+  const beyondAnyPurse = Math.ceil(richest / (1 + RENEWAL.holderAdvantage) / 1000) * 1000;
+  return Math.min(safe, beyondAnyPurse);
 }
 
 /** The day until which the player can't buy a license of this medium in this region, if any. */

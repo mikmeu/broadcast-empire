@@ -378,6 +378,7 @@ export function closeSeasons(draft: GameState): void {
     finishSeason(draft, deal);
     const series = getSeries(draft, deal.seriesId)!;
     if (deal.ownerId !== PLAYER) continue;
+    if (draft.automation.contentDeals) draft.automation.ended.push({ kind: 'season', seriesId: deal.seriesId });
     const average = deal.aired > 0 ? ` It drew ${Math.round((deal.shareTotal / deal.aired) * 100)}% of the audience on average.` : '';
     addMessage(
       draft,

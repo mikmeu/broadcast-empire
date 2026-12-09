@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { AUTOMATION, CAMPAIGN_MEDIA, MARKETING, MERCH, TRAINING } from '../config/balance';
+import { AUTOMATION, CAMPAIGN_MEDIA, MARKETING, MERCH, PRODUCTION, TRAINING } from '../config/balance';
 import type { FurnitureType } from '../config/office';
 import { AUDIENCES } from '../config/world';
-import { acceptProposal, declineProposal, setAutomation, setCampaignBudget, setRestock } from './actions';
+import { acceptProposal, declineProposal, setAutomation, setCampaignBudget, setRestock, signStudio } from './actions';
+import { FILM_STUDIO_LIST } from '../config/filmStudios';
+import { PRODUCTION_COMPANIES } from '../config/productionCompanies';
+import { updateLibrary } from './content';
+import { safeRenewalBid } from './licenses';
 import { weeklyCost } from './economy';
 import { mayLead } from './grades';
-import { automatingManager, automationReserve, automationWaiting, runAutomation } from './automation';
+import { automatingChannelManager, automatingManager, channelAutomationWaiting, automationReserve, automationWaiting, runAutomation } from './automation';
 import { toDay } from './calendar';
 import { createInitialState } from './newGame';
 import { deskFor, deskRoomFor, employeesWithDesk } from './office';
@@ -238,7 +242,7 @@ describe('the managers who take work over (#511)', () => {
     it('is switched by the player', () => {
       const r = setAutomation(company(), 'sponsors', true);
       if (!r.ok) throw new Error(r.error);
-      expect(r.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
+      expect(r.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget, licenses: false, contentDeals: false, ended: [] });
     });
   });
 
@@ -557,5 +561,189 @@ describe('the Marketing manager proposes campaigns, you accept them (#567, #597)
     expect(r.state.automation.campaignBudget).toBe(400);
     expect(setCampaignBudget(s, 25).ok).toBe(false);
     expect(setCampaignBudget(s, 120).ok).toBe(false);
+  });
+});
+
+describe('a channel manager renews licences and signs deals again (#679)', () => {
+  /** A TV channel with a channel manager at a desk, a library with a server rack, and money. */
+  function managed(skill = 80): GameState {
+    const s = company(null);
+    const library = room('lib', 'library', 21, 6, []);
+    library.furniture.push({ ...piece('rack', 'serverRack'), tier: 2 });
+    s.rooms.push(library);
+    const base = structuredClone(unlockAll(createInitialState(1)).employees[0]!);
+    s.employees.push(person(base, 'cm', 'channelManager', { skill }));
+    s.channels[0]!.managerId = 'cm';
+    s.money = 50_000_000;
+    return s;
+  }
+  const quick = FILM_STUDIO_LIST.find((x) => x.tier === 'small' && x.genres.includes('movies'))!;
+  const aSeries = (s: GameState) => s.series.find((x) => !x.stopped && PRODUCTION_COMPANIES.find((c) => c.id === x.companyId)!.tier === 'small')!;
+  const sign = (s: GameState) => {
+    const r = signStudio(s, quick.id, 10, 3);
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  };
+
+  describe('who works', () => {
+    it('is a channel manager with a desk, at a skill above 50', () => {
+      const s = managed();
+      expect(automatingChannelManager(s, s.channels[0]!, employeesWithDesk(s))?.id).toBe('cm');
+      expect(channelAutomationWaiting(s, s.channels)).toBeNull();
+      const weak = managed(AUTOMATION.skillAbove);
+      expect(automatingChannelManager(weak, weak.channels[0]!, employeesWithDesk(weak))).toBeUndefined();
+      expect(channelAutomationWaiting(weak, weak.channels)).toMatch(/needs a skill above/);
+      const deskless = managed();
+      deskless.rooms = deskless.rooms.filter((r) => r.type !== 'managementOffice');
+      expect(automatingChannelManager(deskless, deskless.channels[0]!, employeesWithDesk(deskless))).toBeUndefined();
+      expect(channelAutomationWaiting(deskless, deskless.channels)).toMatch(/no desk/);
+      const none = managed();
+      none.channels[0]!.managerId = null;
+      expect(channelAutomationWaiting(none, none.channels)).toMatch(/hire one/);
+    });
+  });
+
+  describe('a renewal round', () => {
+    /** The channel's licence in a renewal round with a rival interested and rich. */
+    function round(): GameState {
+      const s = managed();
+      s.automation.licenses = true;
+      for (const r of s.rivals) r.money = 100_000_000;
+      s.auctions.push({ id: 'a1', medium: 'tv', regionId: 'capital', reserve: 50_000, endsOn: s.day + 20, interested: 1, bid: null, holder: { ownerId: PLAYER, channelId: 'ch1', value: 1_000_000 } });
+      return s;
+    }
+    const bidOf = (s: GameState) => s.auctions[0]!.bid;
+
+    it('the manager bids what no rival can beat, and says so', () => {
+      const s = round();
+      const safe = safeRenewalBid(s, s.auctions[0]!);
+      expect(safe).toBeGreaterThan(s.auctions[0]!.reserve);
+      expect(automationReserve(s)).toBeGreaterThan(0);
+      runAutomation(s);
+      expect(bidOf(s)?.amount).toBe(safe);
+      expect(mails(s).some((m) => /cm bid .* to keep Test’s licence in/.test(m))).toBe(true);
+    });
+
+    it('does nothing with the switch off, below the skill bar, without a desk, or with no rival interested', () => {
+      const off = round();
+      off.automation.licenses = false;
+      runAutomation(off);
+      expect(bidOf(off)).toBeNull();
+      const weak = round();
+      weak.employees.find((e) => e.id === 'cm')!.skill = AUTOMATION.skillAbove;
+      runAutomation(weak);
+      expect(bidOf(weak)).toBeNull();
+      const deskless = round();
+      deskless.rooms = deskless.rooms.filter((r) => r.type !== 'managementOffice');
+      runAutomation(deskless);
+      expect(bidOf(deskless)).toBeNull();
+      const quiet = round();
+      quiet.auctions[0]!.interested = 0;
+      runAutomation(quiet);
+      expect(bidOf(quiet)).toBeNull();
+    });
+
+    it('does not bid when it would break the reserve', () => {
+      const s = round();
+      s.money = safeRenewalBid(s, s.auctions[0]!) + automationReserve(s) - 1;
+      runAutomation(s);
+      expect(bidOf(s)).toBeNull();
+    });
+
+    it('leaves a bid you made', () => {
+      const s = round();
+      s.auctions[0]!.bid = { amount: 60_000, channelId: 'ch1' } as never;
+      runAutomation(s);
+      expect(bidOf(s)?.amount).toBe(60_000);
+    });
+  });
+
+  describe('contracts and seasons', () => {
+    const contentOn = (s: GameState) => {
+      s.automation.contentDeals = true;
+      return s;
+    };
+
+    it('a studio contract that ends is signed again with the same titles and months', () => {
+      const s = sign(contentOn(managed()));
+      s.day = s.studioDeals[0]!.endDay - 1;
+      updateLibrary(s, new Set());
+      expect(s.studioDeals).toHaveLength(0);
+      expect(s.automation.ended).toHaveLength(1);
+      const money = s.money;
+      runAutomation(s);
+      expect(s.studioDeals).toHaveLength(1);
+      expect(s.studioDeals[0]).toMatchObject({ studioId: quick.id, titles: 10, months: 3 });
+      expect(s.money).toBeLessThan(money);
+      expect(s.automation.ended).toEqual([]);
+      expect(mails(s).some((m) => /cm signed .* again: 10 titles for 3 months/.test(m))).toBe(true);
+    });
+
+    it('a studio a rival took first is not signed, and the mail says so', () => {
+      const s = contentOn(managed());
+      s.automation.ended = [{ kind: 'studio', studioId: quick.id, titles: 10, months: 3 }];
+      s.studioDeals.push({ id: 'sd-r', studioId: quick.id, ownerId: 'rival', titles: 10, perAiring: 100, upfront: 0, startDay: s.day, endDay: s.day + 90, months: 3 });
+      runAutomation(s);
+      expect(s.studioDeals.filter((d) => d.ownerId === PLAYER)).toHaveLength(0);
+      expect(mails(s).some((m) => /did not sign .* again/.test(m))).toBe(true);
+    });
+
+    it('a season that ends is followed by the next, for a series that drew enough', () => {
+      const s = contentOn(managed());
+      const series = aSeries(s);
+      series.popularity = PRODUCTION.popularity.reference;
+      s.automation.ended = [{ kind: 'season', seriesId: series.id }];
+      runAutomation(s);
+      expect(s.seasonDeals).toHaveLength(1);
+      expect(s.seasonDeals[0]).toMatchObject({ seriesId: series.id, season: series.season + 1 });
+      expect(mails(s).some((m) => /cm signed season .* again/.test(m))).toBe(true);
+    });
+
+    it('a series that drew less than the reference, or a stopped one, is not signed', () => {
+      const s = contentOn(managed());
+      const series = aSeries(s);
+      series.popularity = PRODUCTION.popularity.reference - 0.01;
+      s.automation.ended = [{ kind: 'season', seriesId: series.id }];
+      runAutomation(s);
+      expect(s.seasonDeals).toHaveLength(0);
+      series.popularity = PRODUCTION.popularity.reference;
+      series.stopped = true;
+      s.automation.ended = [{ kind: 'season', seriesId: series.id }];
+      runAutomation(s);
+      expect(s.seasonDeals).toHaveLength(0);
+    });
+
+    it('nothing is signed with the switch off, or without a channel manager who works', () => {
+      const off = managed();
+      off.automation.ended = [{ kind: 'studio', studioId: quick.id, titles: 10, months: 3 }];
+      runAutomation(off);
+      expect(off.studioDeals).toHaveLength(0);
+      const weak = contentOn(managed(AUTOMATION.skillAbove));
+      weak.automation.ended = [{ kind: 'studio', studioId: quick.id, titles: 10, months: 3 }];
+      runAutomation(weak);
+      expect(weak.studioDeals).toHaveLength(0);
+      expect(weak.automation.ended).toEqual([]);
+    });
+
+    it('does not sign when it would break the reserve', () => {
+      const s = contentOn(managed());
+      s.automation.ended = [{ kind: 'studio', studioId: quick.id, titles: 10, months: 3 }];
+      s.money = automationReserve(s) + 1;
+      runAutomation(s);
+      expect(s.studioDeals).toHaveLength(0);
+      expect(mails(s).some((m) => /did not sign .* days of running costs/.test(m))).toBe(true);
+    });
+
+    it('an ended deal is not noted with the switch off, and switching off clears the notes', () => {
+      const off = sign(managed());
+      off.day = off.studioDeals[0]!.endDay - 1;
+      updateLibrary(off, new Set());
+      expect(off.automation.ended).toEqual([]);
+      const on = contentOn(managed());
+      on.automation.ended = [{ kind: 'season', seriesId: 'x' }];
+      const cleared = setAutomation(on, 'contentDeals', false);
+      if (!cleared.ok) throw new Error(cleared.error);
+      expect(cleared.state.automation.ended).toEqual([]);
+    });
   });
 });

@@ -5,15 +5,22 @@
 // The head of R&D (0.25.0, #666) lets researchers do market research for the Ratings window (marketResearch.ts).
 // Nothing here draws a random number.
 
-import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, DAYS_PER_YEAR, MARKETING, type CampaignMedium } from '../config/balance';
-import { AUDIENCES, type RegionId } from '../config/world';
+import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, DAYS_PER_YEAR, MARKETING, PRODUCTION, type CampaignMedium } from '../config/balance';
+import { AUDIENCES, getRegion, type RegionId } from '../config/world';
 import type { Feature } from '../config/unlocks';
 import { isFirstOfMonth, toCalendarDate } from './calendar';
 import { officeMail } from './facilities';
 import { buyBlocker, orderBoxes } from './commands/merch';
 import { campaignBlocker, targetRegions, type CampaignInput } from './commands/marketing';
 import { campaignForecast, campaignTargetName, freeMarketers, mediumBlocker, promotionFor, targetListeners } from './marketing';
-import { signOffer } from './commands/content';
+import { placeBidIn, signOffer } from './commands/content';
+import { signStudioIn } from './commands/filmStudios';
+import { signSeasonIn } from './commands/productions';
+import { dealBlocker, proposeDeal } from './filmStudios';
+import { getSeries, proposeSeason, seasonBlocker } from './productions';
+import { getFilmStudio } from '../config/filmStudios';
+import { safeRenewalBid } from './licenses';
+import { fromChannel } from './inbox';
 import { engageTemp, raiseGrade } from './commands/staff';
 import { goingRate, mayLead, nextSeniority, seniorityBlocker } from './grades';
 import { standInFor } from './backup';
@@ -28,7 +35,7 @@ import { showListeners, showsForOffer } from './sales';
 import { managerOf, skillAtWork } from './staff';
 import { isAway, notWorking } from './teams';
 import { isUnlocked, lockedReason } from './unlocks';
-import { addMessage, logSale, newId, type Department, type Employee, type GameState, type Id, type MerchItem, type SponsorOffer } from './state';
+import { addMessage, logSale, newId, PLAYER, type Channel, type Department, type Employee, type GameState, type Id, type MerchItem, type SponsorOffer } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -62,6 +69,25 @@ export function automationWaiting(state: GameState, department: Department, desk
   if (manager.trainingUntil != null) return `Waiting: ${manager.name} is on a course until ${formatDate(manager.trainingUntil)}.`;
   if (skillAtWork(manager) <= AUTOMATION.skillAbove) return `Waiting: ${manager.name} needs a skill above ${AUTOMATION.skillAbove}${isAway(state, manager) ? ' (a stand-in does less)' : ''}.`;
   return null;
+}
+
+/** The channel manager who works for a channel today, or undefined: they have a desk, are at work (or a stand-in is), are not on a course and their skill at work is above AUTOMATION.skillAbove (0.25.0, #679). */
+export function automatingChannelManager(state: GameState, channel: Channel, desked: Desks): Employee | undefined {
+  const manager = state.employees.find((e) => e.id === channel.managerId && e.role === 'channelManager');
+  if (!manager || !desked.has(manager.id) || notWorking(state, manager) || manager.trainingUntil != null) return undefined;
+  return skillAtWork(manager) > AUTOMATION.skillAbove ? manager : undefined;
+}
+
+/** Why no channel manager of these channels automates today, in a sentence for the screen; null when one does (0.25.0, #679). */
+export function channelAutomationWaiting(state: GameState, channels: readonly Channel[], desked: Desks = employeesWithDesk(state)): string | null {
+  if (channels.some((c) => automatingChannelManager(state, c, desked))) return null;
+  const managers = channels.map((c) => state.employees.find((e) => e.id === c.managerId && e.role === 'channelManager')).filter((e): e is Employee => !!e);
+  const manager = managers[0];
+  if (!manager) return 'Waiting for a channel manager: hire one and put them over a channel.';
+  if (isAway(state, manager) && !manager.away?.temp) return `Waiting: ${manager.name} is away.`;
+  if (!desked.has(manager.id)) return `Waiting: ${manager.name} has no desk.`;
+  if (manager.trainingUntil != null) return `Waiting: ${manager.name} is on a course until ${formatDate(manager.trainingUntil)}.`;
+  return `Waiting: ${manager.name} needs a skill above ${AUTOMATION.skillAbove}${isAway(state, manager) ? ' (a stand-in does less)' : ''}.`;
 }
 
 /** Cash the Sales manager leaves in the bank: AUTOMATION.reserveDays of running costs (salaries, rent and licence fees). */
@@ -226,6 +252,67 @@ function proposeCampaigns(draft: GameState): string[] {
   return done;
 }
 
+/** A channel manager defends your licences in a renewal round: with a rival interested and no bid yet, the licence's own manager bids what no rival can beat, if that leaves the reserve (0.25.0, #679). With no rival interested the reserve is paid anyway. */
+function defendLicenses(draft: GameState, desked: Desks): void {
+  for (const auction of draft.auctions) {
+    const holder = auction.holder;
+    if (holder?.ownerId !== PLAYER || auction.bid || auction.interested === 0) continue;
+    const channel = draft.channels.find((c) => c.id === holder.channelId);
+    const manager = channel && automatingChannelManager(draft, channel, desked);
+    if (!channel || !manager) continue;
+    const amount = safeRenewalBid(draft, auction);
+    if (amount <= auction.reserve || draft.money - amount < automationReserve(draft)) continue;
+    if (!placeBidIn(draft, auction.id, channel.id, amount)) {
+      addMessage(draft, 'info', `${manager.name} bid ${formatEuro(amount)} to keep ${channel.name}’s licence in ${getRegion(auction.regionId).name}.`, 'routine', undefined, fromChannel(channel.id));
+    }
+  }
+}
+
+/** The TV channel manager with the highest skill who works today: the one who signs contracts and seasons, which belong to the company, not a channel. */
+function dealManager(draft: GameState, desked: Desks): { manager: Employee; channel: Channel } | undefined {
+  const found = draft.channels
+    .filter((c) => c.medium === 'tv')
+    .map((channel) => ({ channel, manager: automatingChannelManager(draft, channel, desked) }))
+    .filter((x): x is { channel: Channel; manager: Employee } => !!x.manager)
+    .sort((a, b) => skillAtWork(b.manager) - skillAtWork(a.manager) || a.channel.id.localeCompare(b.channel.id));
+  return found[0];
+}
+
+/** A channel manager signs again what ended today: a film studio contract on the same terms, and the next season of a series whose last season drew at least the reference share (0.25.0, #679). */
+function renewDeals(draft: GameState, desked: Desks): void {
+  const ended = draft.automation.ended;
+  draft.automation.ended = [];
+  const who = dealManager(draft, desked);
+  if (!who || ended.length === 0) return;
+  const { manager, channel } = who;
+  const reason = (blocked: string | null) => (blocked ? blocked.replace(/\.$/, '') : `that would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank`);
+  const say = (text: string) => addMessage(draft, 'info', text, 'routine', undefined, fromChannel(channel.id));
+  for (const deal of ended) {
+    if (deal.kind === 'studio') {
+      const name = getFilmStudio(deal.studioId).name;
+      const blocked = dealBlocker(draft, deal.studioId, deal.titles, deal.months);
+      const upfront = blocked ? 0 : proposeDeal(draft, deal.studioId, deal.titles).upfront;
+      if (blocked || draft.money - upfront < automationReserve(draft)) {
+        say(`${manager.name} did not sign ${name} again: ${reason(blocked)}.`);
+        continue;
+      }
+      const terms = proposeDeal(draft, deal.studioId, deal.titles);
+      if (typeof signStudioIn(draft, deal.studioId, deal.titles, deal.months) === 'string') say(`${manager.name} signed ${name} again: ${deal.titles} titles for ${deal.months} months, ${formatEuro(terms.perAiring)} an airing.`);
+    } else {
+      const series = getSeries(draft, deal.seriesId);
+      if (!series || series.popularity < PRODUCTION.popularity.reference) continue;
+      const blocked = seasonBlocker(draft, series.id);
+      const upfront = blocked ? 0 : proposeSeason(draft, series.id).upfront;
+      if (blocked || draft.money - upfront < automationReserve(draft)) {
+        say(`${manager.name} did not sign season ${series.season + 1} of ${series.name}: ${reason(blocked)}.`);
+        continue;
+      }
+      const terms = proposeSeason(draft, series.id);
+      if (typeof signSeasonIn(draft, series.id) === 'string') say(`${manager.name} signed season ${series.season + 1} of ${series.name} again for ${formatEuro(terms.perAiring)} an airing.`);
+    }
+  }
+}
+
 /** Daily, once the day has turned and the offers are in: each manager who automates does their work. The Sales manager's work goes into the sales log (his report on the 1st, #603); the HR manager sends one mail of it. */
 export function runAutomation(draft: GameState): void {
   // The desks are worked out again: people may have left, retired or fallen ill today.
@@ -252,6 +339,8 @@ export function runAutomation(draft: GameState): void {
     const renewed = renewContracts(draft);
     if (renewed.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, renewed ${renewed.join('; ')}.`, 'routine', 'staff', undefined, 'staffNews');
   }
+  if (draft.automation.licenses) defendLicenses(draft, desked);
+  if (draft.automation.contentDeals) renewDeals(draft, desked);
   if (hr && draft.automation.promotions) {
     const promoted = promoteGrades(draft);
     if (promoted.length > 0) addMessage(draft, 'info', `${hr.name}, head of HR, promoted ${promoted.join('; ')}.`, 'routine', 'staff', undefined, 'staffNews');

@@ -168,27 +168,30 @@ export function buyRights(state: GameState, offerId: Id): ActionResult {
 
 /** Places (or replaces) the player's sealed bid. The money is only paid if the bid wins. */
 export function placeBid(state: GameState, auctionId: Id, channelId: Id, amount: number): ActionResult {
-  return act(state, (draft) => {
-    const auction = draft.auctions.find((a) => a.id === auctionId);
-    if (!auction) return fail('That auction has closed.');
-    const channel = draft.channels.find((c) => c.id === channelId);
-    if (!channel) return fail('Choose a channel for the license.');
-    if (channel.medium !== auction.medium) return fail(`This is a ${MEDIUM_NAMES[auction.medium]} license; choose a ${MEDIUM_NAMES[auction.medium]} channel.`);
-    const renewing = auction.holder?.channelId === channelId;
-    if (auction.holder?.ownerId === PLAYER && !renewing) return fail('Only the channel that holds this license can renew it.');
-    if (!renewing && !regionOpen(draft, auction.regionId)) return fail(`You can’t bid for a license outside ${regionsHeld(draft)} yet. ${lockedReason('regions')}`);
-    const tvBlocker = !renewing && channel.medium === 'tv' ? tvLicenseBlocker(draft, channelId) : null;
-    if (tvBlocker) return fail(tvBlocker);
-    if (!renewing && draft.licenses.some((l) => l.channelId === channelId && l.regionId === auction.regionId)) {
-      return fail(`${channel.name} already broadcasts in ${getRegion(auction.regionId).name}.`);
-    }
-    const barred = renewing ? undefined : barredUntil(draft, auction.medium, auction.regionId);
-    if (barred !== undefined) return fail(`The authority won’t give you a ${MEDIUM_NAMES[auction.medium]} license in ${getRegion(auction.regionId).name} until ${formatDate(barred)}.`);
-    const least = playerAuctionReserve(draft, auction);
-    if (!Number.isFinite(amount) || amount < least) return fail(least > auction.reserve ? `Bid at least ${formatEuro(least)}: the reserve of ${formatEuro(auction.reserve)}, and more for each radio license you hold.` : `Bid at least the reserve of ${formatEuro(auction.reserve)}.`);
-    if (amount > draft.money) return fail(`You can’t bid more than you have (${formatEuro(Math.floor(draft.money))}).`);
-    auction.bid = { channelId, amount: Math.round(amount) };
-  });
+  return act(state, (draft) => placeBidIn(draft, auctionId, channelId, amount));
+}
+
+/** The work of `placeBid` on a state being changed (0.25.0, #679: a channel manager bids through it too). Returns why the bid was not placed, if so. */
+export function placeBidIn(draft: GameState, auctionId: Id, channelId: Id, amount: number): { error: string } | void {
+  const auction = draft.auctions.find((a) => a.id === auctionId);
+  if (!auction) return fail('That auction has closed.');
+  const channel = draft.channels.find((c) => c.id === channelId);
+  if (!channel) return fail('Choose a channel for the license.');
+  if (channel.medium !== auction.medium) return fail(`This is a ${MEDIUM_NAMES[auction.medium]} license; choose a ${MEDIUM_NAMES[auction.medium]} channel.`);
+  const renewing = auction.holder?.channelId === channelId;
+  if (auction.holder?.ownerId === PLAYER && !renewing) return fail('Only the channel that holds this license can renew it.');
+  if (!renewing && !regionOpen(draft, auction.regionId)) return fail(`You can’t bid for a license outside ${regionsHeld(draft)} yet. ${lockedReason('regions')}`);
+  const tvBlocker = !renewing && channel.medium === 'tv' ? tvLicenseBlocker(draft, channelId) : null;
+  if (tvBlocker) return fail(tvBlocker);
+  if (!renewing && draft.licenses.some((l) => l.channelId === channelId && l.regionId === auction.regionId)) {
+    return fail(`${channel.name} already broadcasts in ${getRegion(auction.regionId).name}.`);
+  }
+  const barred = renewing ? undefined : barredUntil(draft, auction.medium, auction.regionId);
+  if (barred !== undefined) return fail(`The authority won’t give you a ${MEDIUM_NAMES[auction.medium]} license in ${getRegion(auction.regionId).name} until ${formatDate(barred)}.`);
+  const least = playerAuctionReserve(draft, auction);
+  if (!Number.isFinite(amount) || amount < least) return fail(least > auction.reserve ? `Bid at least ${formatEuro(least)}: the reserve of ${formatEuro(auction.reserve)}, and more for each radio license you hold.` : `Bid at least the reserve of ${formatEuro(auction.reserve)}.`);
+  if (amount > draft.money) return fail(`You can’t bid more than you have (${formatEuro(Math.floor(draft.money))}).`);
+  auction.bid = { channelId, amount: Math.round(amount) };
 }
 
 export function withdrawBid(state: GameState, auctionId: Id): ActionResult {

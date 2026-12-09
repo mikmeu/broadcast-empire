@@ -1272,6 +1272,7 @@ export const GAME_ARTICLES = {
           'What the Sales manager bought and signed is kept for his sales report on the 1st of the month ([[inbox]]).',
           `**Marketing:** a campaign no longer starts again: the same medium for the same target works less well for two years ([[marketing]]). A campaign that was running before 0.24.0 ran on as a small newspaper ad and ends with its time. A switch in the Marketing window has the manager propose campaigns, which you accept or decline there: nothing starts or is paid until you accept, and a proposal lapses after ${AUTOMATION.proposalDays} days. Each day he picks the channel or show with the most listeners and the least promotion left (one whose promotion is still above ${AUTOMATION.promotedBelow * 100}% is left alone, and so is one with a campaign running). For it he takes the medium that should bring the most listeners for the money, the full price of all the regions it broadcasts in, up to the most a day you set with the dial beside the switch, and a run of ${AUTOMATION.campaignWeeks} weeks, the peak week, so it ends before it wears out. The marketer who leads is the lowest grade who may lead that medium, and free juniors help. He proposes nothing that would leave less than ${AUTOMATION.reserveDays} days of running costs in the bank for the whole run: he lowers the budget first. He sends one mail a day of what he proposed. If you decline a proposal, that channel or show gets no new one for ${AUTOMATION.declineDays / 7} weeks.`,
           '**HR:** a switch in the Staff window takes on an agency temp, at the agency’s price, for everyone who is away with nobody in their place ([[staff]]). Not for someone whose temp you sent away, nor for a host whose back-up stands in.',
+          `**Channel managers** (since 0.25.0): a switch in the Licenses window and one in the Content window let a channel manager do two jobs, from a skill above ${AUTOMATION.skillAbove}, with a desk and at work as above. Both are off until you switch them on. **Licenses:** in a [[licenses|renewal round]] with a rival interested, the manager of that channel bids the most that no rival can beat, which is well above the reserve, so the license is kept for certain. He bids only if that leaves ${AUTOMATION.reserveDays} days of running costs in the bank; otherwise the reserve stands. With no rival interested he does nothing, since the reserve is paid anyway. **Contracts and seasons:** on the day a [[film-studios|film studio contract]] ends, your TV channel manager with the most skill signs it again, with the same studio, titles and months; a studio a rival took first is not signed, and he says so. The next season of a [[production-companies|series]] is signed too, if its last season drew at least ${percent(PRODUCTION.popularity.reference)} of the audience. Neither is signed if it would leave less than the reserve. He never places an order for a new season or a custom show. Each thing he does comes in a mail from the channel.`,
           'A switch keeps its setting while its manager is missing. The window says why the work waits.',
         ],
       },
@@ -1664,6 +1665,7 @@ export const GAME_ARTICLES = {
           `A license runs ${RENEWAL.termYears} years. You are warned a year before it ends, and for the last ${RENEWAL.auctionDays} days it is auctioned again. The lowest bid is what the license earns in advertising in about ${Math.round(RENEWAL.reserveYears * 12)} months, and never less than the list price.`,
           `As the holder you have an advantage: your bid counts for ${percent(RENEWAL.holderAdvantage)} more than it is. If you don’t bid, or a rival outbids you, the license and the region are gone, and you cannot buy a license for that medium there for ${RENEWAL.barYears} years.`,
           'The same goes for your rivals: when one of their licenses comes up, you can bid for it.',
+          'A channel manager can defend your licenses for you (since 0.25.0): see [[managers]]. His bid is the most that no rival can beat, so it costs more than the reserve.',
         ],
       },
       {
@@ -2111,6 +2113,7 @@ export const GAME_ARTICLES = {
           },
           `The prices are those of normal, for a first season of a series that drew an ordinary audience; the [[saving|difficulty]] and technology move them. A cartoon costs ${percent(PRODUCTION.cartoons)} of a series. Companies that make both give about a third of their series as cartoons.`,
           'One season in a slot airs reruns for two months, and a rerun loses [[freshness]] each day. Two seasons in a slot let the new episodes of one cover the reruns of the other: the title that airs is the fresher one, and the second season costs only its fee up front, because an airing costs the same either way.',
+          'A channel manager can sign the next season of a series for you when one ends, if its last season drew well and you switch it on (see [[managers]]).',
         ],
       },
       {
@@ -2198,6 +2201,7 @@ export const GAME_ARTICLES = {
             },
           },
           'The prices are those of normal, for the fewest titles; the [[saving|difficulty]] and technology move them. A bigger studio has more titles and better ones, and costs more.',
+          'A channel manager can sign a contract again on the day it ends, if you switch it on (see [[managers]]).',
         ],
       },
       {
