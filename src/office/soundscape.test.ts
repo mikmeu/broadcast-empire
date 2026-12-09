@@ -62,7 +62,8 @@ describe('footsteps (0.20.0)', () => {
     const heard = beats.filter((beat) => steps(beat).length > 0);
     expect(heard.length).toBeGreaterThan(0);
     expect(heard.length).toBeLessThan(beats.length / 2);
-    expect(steps(at(12))).toEqual([]);
+    // The journalists of the evening news come in just before noon, so the quiet is after that.
+    expect(steps(at(15))).toEqual([]);
     for (const beat of heard) for (const h of steps(beat)) expect(h.key).toContain(`:${beat}`);
   });
 

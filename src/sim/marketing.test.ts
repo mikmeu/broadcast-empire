@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hire, startCampaign, stopCampaign, type ActionResult } from './actions';
-import { autoPlaceFurniture, withoutRecordRooms } from './fixtures';
+import { hire, setRoomType, startCampaign, stopCampaign, type ActionResult } from './actions';
+import { autoPlaceFurniture, rentRoom, withoutRecordRooms } from './fixtures';
 import { simulateDay } from './broadcast';
 import { sensibleBot } from './bots';
 import { campaignForecast, campaignOutcome, campaignRng, campaignStrength, promotionFor, runCampaigns, seenBeforeFactor, wearOutFactor } from './marketing';
@@ -33,8 +33,14 @@ function withCandidate(state: GameState, person: Partial<Person> & Pick<Person, 
 function hireTest(state: GameState, person: Partial<Person> & Pick<Person, 'role'>): GameState & { lastId?: string } {
   const s = withCandidate(state, person);
   const id = s.lastId!;
-  const room = s.rooms.find((r) => r.type === deskRoomFor(person.role))!.roomId;
-  return Object.assign(ok(autoPlaceFurniture(ok(hire(s, id)), room, deskFor(person.role))), { lastId: id });
+  const hired = ok(hire(s, id));
+  for (const room of hired.rooms.filter((r) => r.type === deskRoomFor(person.role))) {
+    const placed = autoPlaceFurniture(hired, room.roomId, deskFor(person.role));
+    if (placed.ok) return Object.assign(ok(placed), { lastId: id });
+  }
+  // The office the bot built is full (its first crew has a desk each): another office takes the desk.
+  const more = ok(setRoomType(ok(rentRoom({ ...hired, money: 5_000_000, floorsUnlocked: 2 }, 'L')), 'L', 'office'));
+  return Object.assign(ok(autoPlaceFurniture(more, 'L', deskFor(person.role))), { lastId: id });
 }
 
 /** A campaign for the first channel, in all its regions, with the given team. */

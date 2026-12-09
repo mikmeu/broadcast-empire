@@ -891,7 +891,9 @@ function bookThemeWeeks(state: GameState): GameState {
 
 /** Phase 1 strategy: one channel in the Capital, revamps stale shows each month, never grows. */
 const sensibleBotMoves = (state: GameState): GameState => {
-  if (state.day === 0) return runCanteen(staffSupport(setUpFirstStation(state, true)), 60_000);
+  // The crew a show still lacks (a music slot of the first station, with its journalists hired) is hired after the canteen, so that its price
+  // does not decide whether there is money for the canteen (#700).
+  if (state.day === 0) return coverStaff(runCanteen(staffSupport(setUpFirstStation(state, true)), 60_000));
   const s = keepHosts(state);
   if (!isFirstOfMonth(s.day)) return s;
   return revampStaleShows(runCanteen(staffSupport(s), 60_000), 20_000);

@@ -69,7 +69,7 @@ function withNews(state: GameState): GameState & { tv: string; studio: string } 
   s = room(s, 'office');
   const office = s.lastId!;
   for (let n = 0; n < getGenre('tvNews').requiredStaff; n++) {
-    s = hirePerson(s, { role: 'production' });
+    s = hirePerson(s, { role: 'journalist', seniority: 'medior', beat: 'news' });
     staff.push(s.lastId!);
     s = ok(autoPlaceFurniture(s, office, 'workstation'));
   }

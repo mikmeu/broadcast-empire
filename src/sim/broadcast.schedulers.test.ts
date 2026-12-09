@@ -75,7 +75,10 @@ describe('music schedulers (R44)', () => {
     slots.forEach((group, slot) => {
       const before = listeners(base, channel.id, slot);
       const after = listeners(s, channel.id, slot);
-      if (group === 'Music') expect(after).toBeGreaterThan(before);
+      // A music slot still short of its crew airs a rerun, which a scheduler does not lift (the test player fills it the next day).
+      const aired = simulateDay(base).channels.find((c) => c.channelId === channel.id)!.slots[slot]!.showId;
+      if (group === 'Music' && aired) expect(after).toBeGreaterThan(before);
+      else if (group === 'Music') expect(after).toBeGreaterThanOrEqual(before);
       else expect(after).toBe(before);
     });
   });

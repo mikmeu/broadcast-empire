@@ -37,6 +37,9 @@ const moved = (s: GameState, roomId: string, change: Partial<RentedRoom>): GameS
 /** What a save looked like before rooms had a place of their own. */
 function oldSave(state: GameState) {
   const old = JSON.parse(JSON.stringify(toSaveFile(state, 0)));
+  // A save as old as that has no journalists (#700): its news crews are producers, whom migration 149 turns into journalists again.
+  old.state.employees = old.state.employees.map((e: { role: string }) => (e.role === 'journalist' ? { ...e, role: 'production' } : e));
+  old.state.candidates = old.state.candidates.filter((c: { role: string }) => c.role !== 'journalist');
   old.state.rooms = old.state.rooms.map(({ roomId, type, furniture, cleanliness, issue }: RentedRoom) => ({ roomId, type, furniture, cleanliness, issue }));
   return { ...old, version: 20 };
 }
@@ -214,7 +217,8 @@ describe('rooms in the save (Phase 13a)', () => {
       // (And a host has a contract once the save has one (0.24.0, #550); the migration spreads the ends.)
       // (And no notice is handed in once the save has one (0.24.0, #561); the migration gives everyone a null.)
       // (And an engineer has a task slot and a station promos once the save has them (0.25.0, #580); the migration gives them null and 0.)
-      employees: s.employees.map(({ conduct: _conduct, contract: _contract, quitting: _quitting, task: _task, ...e }) => e),
+      // (And a journalist's beat is that of the show the migration finds them on, which can differ from the one they were hired with (#700).)
+      employees: s.employees.map(({ conduct: _conduct, contract: _contract, quitting: _quitting, task: _task, beat: _beat, ...e }) => e),
       // (And a station has had no jingle pack once the save has the field (0.25.0, #581); the migration gives it a null.)
       channels: s.channels.map(({ promos: _promos, jinglesOn: _jinglesOn, ...c }) => c),
       // (A license has a record once the save has a migration for it (0.19.0); a new one has none until a complaint is upheld (#254).)
