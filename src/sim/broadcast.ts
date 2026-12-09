@@ -8,6 +8,7 @@ import {
   EXTRA_PRODUCER,
   FAME_APPEAL,
   JURY_FAME_WEIGHT,
+  JOURNALISTS,
   JURY_SIZE,
   MAX_SHOWS_PER_HOST,
   MAX_SHOWS_PER_PERSON,
@@ -68,7 +69,7 @@ import { airtimeChannels, effectiveSkill, skillAtWork } from './staff';
 import { soldIn } from './deals';
 import { presenterOf } from './backup';
 import { privateRoomOf } from './demands';
-import { PLAYER, type Channel, type ChannelDay, type DayResult, type Employee, type GameState, type Id, type RivalShow, type Role, type Show, type ShowSale, type SlotFactors, type Title } from './state';
+import { PLAYER, type Channel, type ChannelDay, type DayResult, type Employee, type GameState, type Id, type Person, type RivalShow, type Show, type ShowSale, type SlotFactors, type Title } from './state';
 import { cleanlinessFactor, moraleFactor } from './upkeep';
 import { awayWithoutTemp, isAway, isStriking, meetingFactor, onStrike } from './teams';
 import { licenseReach, licenseSignal } from './transmitters';
@@ -122,15 +123,26 @@ export function bestFreeHost(state: Pick<GameState, 'shows' | 'employees'>, genr
 }
 
 /**
+ * How well a journalist fits a show (0.25.0, #700): a junior works at JOURNALISTS.fit.junior on every beat, a medior or senior in full on the beat
+ * of the show and at JOURNALISTS.fit.offBeat on another. 1 for anyone else, and for a show without a beat.
+ */
+export function beatFit(person: Pick<Employee, 'role' | 'seniority' | 'beat'>, genre: Genre): number {
+  if (person.role !== 'journalist' || !genre.beat) return 1;
+  if (person.seniority === 'junior') return JOURNALISTS.fit.junior;
+  return person.beat === genre.beat ? JOURNALISTS.fit.inBeat : JOURNALISTS.fit.offBeat;
+}
+
+/**
  * The show's production staff who count for it: those with a desk, best first,
  * with the skill they work at today. The ratings and the staffing report
  * (sim/staffing.ts) both count by it, so they never disagree (0.17.0).
  */
 export function producersAtWork(state: GameState, show: Show, desked: Desks): { employee: Employee; skill: number }[] {
+  const genre = getGenre(show.genre);
   return show.staffIds
     .map((id) => state.employees.find((e) => e.id === id))
     .filter((e): e is Employee => e !== undefined && desked.has(e.id))
-    .map((e) => ({ employee: e, skill: effectiveSkill(state, e, desked) * meetingFactor(state, e) }))
+    .map((e) => ({ employee: e, skill: effectiveSkill(state, e, desked) * meetingFactor(state, e) * beatFit(e, genre) }))
     .sort((a, b) => b.skill - a.skill);
 }
 
@@ -484,12 +496,21 @@ export function showLoad(state: GameState, personId: Id): number {
   return state.shows.filter((s) => s.hostId === personId || onJury(s, personId) || s.staffIds.includes(personId) || s.writerIds.includes(personId) || s.editorIds.includes(personId)).length;
 }
 
-/** How many shows someone can be on: one for a host, more for production staff, writers and editors. */
-export const showLimit = (role: Role) => (role === 'host' ? MAX_SHOWS_PER_HOST : role === 'writer' ? WRITERS.showsEach : role === 'editor' ? EDITORS.showsEach : MAX_SHOWS_PER_PERSON);
+/** How many shows someone can be on: one for a host, more for production staff, writers and editors, and by grade for a journalist (0.25.0, #700; one without a grade counts as a junior). */
+export const showLimit = (person: Pick<Person, 'role' | 'seniority'>) =>
+  person.role === 'host'
+    ? MAX_SHOWS_PER_HOST
+    : person.role === 'writer'
+      ? WRITERS.showsEach
+      : person.role === 'editor'
+        ? EDITORS.showsEach
+        : person.role === 'journalist'
+          ? JOURNALISTS.showsEach[person.seniority ?? 'junior']
+          : MAX_SHOWS_PER_PERSON;
 
 export const hasCapacity = (state: GameState, personId: Id) => {
   const person = state.employees.find((e) => e.id === personId);
-  return person !== undefined && showLoad(state, personId) < showLimit(person.role);
+  return person !== undefined && showLoad(state, personId) < showLimit(person);
 };
 
 /** A channel specializes in a genre group when at least SPECIALIZATION.minSlots slots belong to it. */

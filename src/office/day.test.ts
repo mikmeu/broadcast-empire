@@ -61,7 +61,7 @@ describe('the slots of the schedule by the clock', () => {
 describe('working hours (Phase 11e)', () => {
   it('are nine to five for everyone but hosts and production staff', () => {
     const s = station();
-    const others = s.employees.filter((e) => e.role !== 'host' && e.role !== 'production');
+    const others = s.employees.filter((e) => e.role !== 'host' && e.role !== 'production' && e.role !== 'journalist');
     expect(others.length).toBeGreaterThan(1);
     for (const e of others) expect(shiftOf(s, e)).toEqual({ from: 9, to: 17, early: false });
   });

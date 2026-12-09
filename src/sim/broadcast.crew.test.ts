@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EXTRA_PRODUCER, ENGINEERS, FRESHNESS_DECAY, DECOR, DRESSING, EDITOR_CANDIDATES, EDITORS, WRITER_CANDIDATES, WRITERS } from '../config/balance';
-import { productionSkill, engineeredShows, isEngineered, showQuality, madeUpHosts, writingSkill } from './broadcast';
+import { EXTRA_PRODUCER, JOURNALISTS, JOURNALIST_CANDIDATES, ENGINEERS, FRESHNESS_DECAY, DECOR, DRESSING, EDITOR_CANDIDATES, EDITORS, WRITER_CANDIDATES, WRITERS } from '../config/balance';
+import { beatFit, showLimit, productionSkill, engineeredShows, isEngineered, showQuality, madeUpHosts, writingSkill } from './broadcast';
 import { sensibleBot, type Bot } from './bots';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
@@ -310,7 +310,7 @@ describe('version 0.14.0', () => {
       // They take no number from the game's counter, and their ids are their own.
       expect(pool.filter((p) => p.role === 'editor')).toHaveLength(EDITOR_CANDIDATES);
       // (Nor do the audio engineers, cooks and clerks of 0.15.0, drawn after them, the talent managers of 0.18.0 and the recruiters of 0.17.0.)
-      const side = pool.filter((p) => ['writer', 'editor', 'engineer', 'cook', 'clerk', 'talentManager', 'recruiter', 'scheduler', 'guard', 'lawyer', 'callAgent', 'reporter', 'meteorologist', 'psychologist'].includes(p.role) || p.department === 'hr' || p.department === 'facilities').length;
+      const side = pool.filter((p) => ['writer', 'editor', 'engineer', 'cook', 'clerk', 'talentManager', 'recruiter', 'scheduler', 'guard', 'lawyer', 'callAgent', 'reporter', 'meteorologist', 'psychologist', 'journalist'].includes(p.role) || p.department === 'hr' || p.department === 'facilities').length;
       expect(s.nextId - before).toBe(pool.length - side);
       expect(new Set(pool.map((p) => p.id)).size).toBe(pool.length);
       // Nobody in the pool is best at a genre that has no host.
@@ -485,3 +485,81 @@ describe('version 0.14.0', () => {
   });
 });
 }
+
+describe('journalists on news, sports and talk shows (#700)', () => {
+  const journalistsAt = (s: GameState) => {
+    const desked = employeesWithDesk(s);
+    return { desked, js: s.employees.filter((e) => e.role === 'journalist' && desked.has(e.id)) };
+  };
+  const newsShow = (staff: Employee[], genre: Show['genre'] = 'news'): Show => ({ id: 'x', name: 'x', genre, hostId: null, staffIds: staff.map((e) => e.id), writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal' });
+
+  it('a junior counts for less than a medior in their beat, a medior off their beat for less again', () => {
+    const news = getGenre('news');
+    expect(beatFit({ role: 'journalist', seniority: 'junior', beat: 'news' }, news)).toBe(JOURNALISTS.fit.junior);
+    expect(beatFit({ role: 'journalist', seniority: 'junior', beat: 'sport' }, news)).toBe(JOURNALISTS.fit.junior);
+    expect(beatFit({ role: 'journalist', seniority: 'medior', beat: 'news' }, news)).toBe(JOURNALISTS.fit.inBeat);
+    expect(beatFit({ role: 'journalist', seniority: 'senior', beat: 'sport' }, news)).toBe(JOURNALISTS.fit.offBeat);
+    // Anyone else, and a show without a beat, are not weighed.
+    expect(beatFit({ role: 'production', seniority: 'medior', beat: undefined }, news)).toBe(1);
+    expect(beatFit({ role: 'journalist', seniority: 'junior', beat: 'news' }, getGenre('top40'))).toBe(1);
+  });
+
+  it('the ratings and the staffing report weigh a journalist by their fit with the beat of the show', () => {
+    const s = structuredClone(company(40));
+    const { desked, js } = journalistsAt(s);
+    const crew = js.slice(0, 3);
+    expect(crew).toHaveLength(3);
+    for (const j of crew) Object.assign(j, { skill: 40, seniority: 'medior', beat: 'news' });
+    const inBeat = productionSkill(s, newsShow(crew), desked);
+    for (const j of crew) j.beat = 'sport';
+    expect(productionSkill(s, newsShow(crew), desked)).toBeCloseTo(inBeat * JOURNALISTS.fit.offBeat, 6);
+    for (const j of crew) j.seniority = 'junior';
+    expect(productionSkill(s, newsShow(crew), desked)).toBeCloseTo(inBeat * JOURNALISTS.fit.junior, 6);
+  });
+
+  it('a junior is on two shows at most, a medior or a senior on three', () => {
+    expect(showLimit({ role: 'journalist', seniority: 'junior' })).toBe(JOURNALISTS.showsEach.junior);
+    expect(showLimit({ role: 'journalist', seniority: 'medior' })).toBe(JOURNALISTS.showsEach.medior);
+    expect(showLimit({ role: 'journalist', seniority: 'senior' })).toBe(JOURNALISTS.showsEach.senior);
+    expect(JOURNALISTS.showsEach.junior).toBe(2);
+    expect(JOURNALISTS.showsEach.medior).toBe(3);
+    const s = structuredClone(company(40));
+    const first = s.employees.find((e) => e.role === 'journalist')!;
+    const person = (id: string, seniority: 'junior' | 'medior'): Employee => ({ ...structuredClone(first), id, seniority });
+    s.employees.push(person('jr', 'junior'), person('md', 'medior'));
+    const make = (state: GameState, id: string, n: number) => createShow(state, { name: `Talk ${n}`, genre: 'talk', hostId: null, staffIds: [id], studioId: null });
+    let junior = s;
+    for (let n = 1; n <= 2; n++) junior = ok(make(junior, 'jr', n));
+    const third = make(junior, 'jr', 3);
+    expect(third.ok).toBe(false);
+    expect(!third.ok && third.error).toMatch(/already works on 2 shows/);
+    let medior = s;
+    for (let n = 1; n <= 3; n++) medior = ok(make(medior, 'md', n));
+    const fourth = make(medior, 'md', 4);
+    expect(!fourth.ok && fourth.error).toMatch(/already works on 3 shows/);
+  });
+
+  it('news, sports and talk shows take journalists only, and other shows production staff only', () => {
+    const s = unlockAll(structuredClone(company(40)));
+    const journalist = s.employees.find((e) => e.role === 'journalist')!;
+    const producer = s.employees.find((e) => e.role === 'production')!;
+    for (const genre of ['news', 'tvNews', 'sportsCommentary', 'tvSports', 'talk', 'talkShow'] as const) {
+      const refused = createShow(s, { name: 'x', genre, hostId: null, staffIds: [producer.id], studioId: null });
+      expect(!refused.ok && refused.error).toBe('Only journalists can work on a news, sports or talk show.');
+    }
+    const music = createShow(s, { name: 'x', genre: 'top40', hostId: null, staffIds: [journalist.id], studioId: null });
+    expect(!music.ok && music.error).toBe('Only production staff can produce a show.');
+    // The podcast talk show keeps producers.
+    expect(getGenre('podcastTalk').beat).toBeUndefined();
+  });
+
+  it('journalists come into the hiring pool each month, with a beat, and the pool before them is the same', () => {
+    const s = createInitialState(1);
+    const pool = generateCandidates(s, new Rng(7), 1970);
+    const journalists = pool.filter((p) => p.role === 'journalist');
+    expect(journalists).toHaveLength(JOURNALIST_CANDIDATES);
+    expect(journalists.every((p) => p.beat !== undefined && p.seniority !== undefined)).toBe(true);
+    expect(pool.slice(-JOURNALIST_CANDIDATES).map((p) => p.role)).toEqual(journalists.map(() => 'journalist'));
+    expect(pool.filter((p) => p.role !== 'journalist').every((p) => p.beat === undefined)).toBe(true);
+  });
+});

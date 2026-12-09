@@ -1,6 +1,6 @@
 // A TV station and produced TV shows for the tests of broadcasting and recording: a rich company with a TV channel in the Capital.
 
-import type { GenreId } from '../config/genres';
+import { getGenre, type GenreId } from '../config/genres';
 import type { RoomType } from '../config/office';
 import { buyLicense, createChannel, createShow, hire, scheduleShow, setChannelManager, setRoomType, type ActionResult } from './actions';
 import { addMissingEquipment, autoPlaceFurniture, rentRoom, setUpMasterControl, setUpPostRoom } from './fixtures';
@@ -60,7 +60,9 @@ export function producedTvShow(
   const hostId = s.lastId!;
   const staffIds: string[] = [];
   for (let i = 0; i < staff; i++) {
-    s = hireWithDesk(s, { role: 'production' });
+    // News, sports and talk shows are crewed by journalists (#700), a medior of the show's beat.
+    const beat = getGenre(genre).beat;
+    s = hireWithDesk(s, beat ? { role: 'journalist', seniority: 'medior', beat } : { role: 'production' });
     staffIds.push(s.lastId!);
   }
   s = ok(createShow(s, { name: 'Produced', genre, hostId, staffIds, studioId: room }));

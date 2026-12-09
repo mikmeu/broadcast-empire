@@ -102,7 +102,7 @@ export function thoughtsOf(state: GameState, employee: Employee, context: Though
   const load = showLoad(state, employee.id);
   if (employee.contract?.held) say('held', 'good', 'You fired me, but the contract stands. I am paid to do nothing.', 'Paid to the end of the contract, and not a show to present.');
   else if (employee.role === 'host' && load === 0 && employee.talentUntil == null) say('noShow', 'bad', 'Nobody has given me a show.', 'I am a host with nothing to host.');
-  else if ((employee.role === 'production' || employee.role === 'writer' || employee.role === 'editor') && load === 0)
+  else if ((employee.role === 'production' || employee.role === 'journalist' || employee.role === 'writer' || employee.role === 'editor') && load === 0)
     say('noShow', 'bad', 'I am on no show at all. What am I here for?', 'No show needs me yet.');
   if (employee.role === 'channelManager' && !state.channels.some((c) => c.managerId === employee.id)) say('noChannel', 'bad', 'I manage no channel.', 'A channel manager without a channel. Odd.');
   const offer = state.poachOffers.find((o) => o.hostId === employee.id);

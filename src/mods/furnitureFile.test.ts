@@ -70,6 +70,16 @@ describe('the furniture file', () => {
     expect(JSON.parse(toFurnitureFile(piece())).format).toBe(FURNITURE_FORMAT);
   });
 
+  it('reads "journalist" in a boost of a format 1 file as the reporter, and in a format 2 file as the journalist (#700)', () => {
+    const role = (format: number) => {
+      const text = JSON.stringify({ ...JSON.parse(toFurnitureFile(piece())), format, spec: { ...piece().spec, boosts: [{ kind: 'skill', role: 'journalist', amount: 0.01 }] } });
+      const result = checkFurnitureFile(text);
+      return result.ok ? (result.piece.spec.boosts![0] as { role: string }).role : reason(result);
+    };
+    expect(role(1)).toBe('reporter');
+    expect(role(2)).toBe('journalist');
+  });
+
   it('holds every piece the game has', () => {
     for (const type of Object.keys(FURNITURE) as BuiltInFurniture[]) {
       const { name, about, note, cost, w, h, rooms, durable, comfort, boosts } = FURNITURE[type];

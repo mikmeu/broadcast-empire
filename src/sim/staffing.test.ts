@@ -3,7 +3,7 @@ import { EXTRA_PRODUCER } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { SLOTS } from '../config/world';
 import { growthBot, sensibleBot } from './bots';
-import { productionSkill } from './broadcast';
+import { beatFit, productionSkill } from './broadcast';
 import { createInitialState } from './newGame';
 import { scriptsPerDay } from './recording';
 import { producedTvShow, tvStation } from './tvFixtures';
@@ -46,7 +46,7 @@ function productionSkillBefore(state: GameState, show: Show, desked: Desks): num
   const skills = show.staffIds
     .map((id) => state.employees.find((e) => e.id === id))
     .filter((e): e is Employee => e !== undefined && desked.has(e.id))
-    .map((e) => effectiveSkill(state, e, desked) * meetingFactor(state, e))
+    .map((e) => effectiveSkill(state, e, desked) * meetingFactor(state, e) * beatFit(e, getGenre(show.genre)))
     .sort((a, b) => b - a);
   if (skills.length === 0) return 0;
   const needed = Math.max(1, getGenre(show.genre).requiredStaff);

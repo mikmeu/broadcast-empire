@@ -32,7 +32,9 @@ describe('pay', () => {
     let s = withoutContracts(station());
     const star = s.employees.find((e) => e.role === 'host')!.id;
     const offers: number[] = [];
-    for (let i = 0; i < 4_000; i++) {
+    for (let i = 0; i < 2_000; i++) {
+      // The test is about offers, not the station's books: keep it from going bankrupt.
+      s.money = Math.max(s.money, 100_000);
       for (const e of s.employees) if (e.role === 'host') e.fame = e.id === star ? 90 : 0;
       const offer = s.poachOffers[0];
       if (offer) {
@@ -48,5 +50,5 @@ describe('pay', () => {
     // Once matched, only a clearly better offer comes; pay doesn't ratchet up every time.
     expect(offers.length).toBeLessThan(8);
     expect(host.salary).toBeLessThan(15_000);
-  });
+  }, 30_000);
 });

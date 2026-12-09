@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, TV_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
+import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, TV_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
 import { CAN_LOW_DAYS, canSupply, type CanSupply } from '../../sim/recording';
-import { ACTS, FORMATS, GENRES, defaultFormat, getGenre, hasFormat, hasHost, lawsuitSource, type Format, type Genre } from '../../config/genres';
+import { ACTS, FORMATS, GENRES, defaultFormat, getGenre, hasFormat, hasHost, isJournalistShow, lawsuitSource, type Format, type Genre } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText, type RoomType } from '../../config/office';
 import { AUDIENCES, SLOT_NAMES, SLOTS, type Medium } from '../../config/world';
 import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, startShowJingles, startTvJingle, updateShow, type ShowInput } from '../../sim/actions';
@@ -12,7 +12,7 @@ import { showsLeft } from '../../sim/hostContracts';
 import { buyersFor, channelName, estimateSale, fightsYou, saleBlocker, saleOf } from '../../sim/deals';
 import { isUnlocked } from '../../sim/unlocks';
 import { standInFor } from '../../sim/backup';
-import { bestFreeHost, channelSpecialization, fitsGenre, hostSkill, hostTaken, isEdited, onJury, showLoad, showQuality, talksOnly } from '../../sim/broadcast';
+import { bestFreeHost, channelSpecialization, fitsGenre, hostSkill, hostTaken, isEdited, onJury, showLimit, showLoad, showQuality, talksOnly } from '../../sim/broadcast';
 import { airingsByGenre, hasRecords, isLicensed, libraryCapacity, recordsOf } from '../../sim/content';
 import { royaltyShare } from '../../sim/economy';
 import { isStudioReady, roomName } from '../../sim/office';
@@ -454,6 +454,7 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
       genre: next.id,
       studioId: next.studio === genre.studio && input.studioId ? input.studioId : onlyStudio(next),
       ...(next.kind === 'licensed' ? { hostId: null, staffIds: [] } : {}),
+      ...(isJournalistShow(next) !== isJournalistShow(genre) ? { staffIds: [] } : {}),
       ...(!hasHost(next) ? { hostId: null } : {}),
       ...(!next.writers ? { writerIds: [] } : {}),
       ...(!isEdited(next) ? { editorIds: [] } : {}),
@@ -480,7 +481,9 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
     const best = bestFreeHost(game, g.id, show?.id);
     return best ? ` · Best host: ${best.name} ${formatPercent(hostSkill(best, g.id))}` : ' · no host free';
   };
-  const staff = game.employees.filter((e) => e.role === 'production').sort((a, b) => b.skill - a.skill);
+  // News, sports and talk shows are staffed by journalists, the others by production staff (0.25.0, #700).
+  const journalists = isJournalistShow(genre);
+  const staff = game.employees.filter((e) => e.role === (journalists ? 'journalist' : 'production')).sort((a, b) => b.skill - a.skill);
   const writerPool = game.employees.filter((e) => e.role === 'writer').sort((a, b) => b.skill - a.skill);
   const writerIds = input.writerIds ?? [];
   const editorPool = game.employees.filter((e) => e.role === 'editor').sort((a, b) => b.skill - a.skill);
@@ -680,11 +683,12 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
               </fieldset>
             )}
             <fieldset>
-              <legend>Production staff ({input.staffIds.length} of the {genre.requiredStaff} it needs)</legend>
-              {staff.length === 0 && <span className="muted small">Hire production staff on the Staff screen.</span>}
+              <legend>{journalists ? 'Journalists' : 'Production staff'} ({input.staffIds.length} of the {genre.requiredStaff} it needs)</legend>
+              {staff.length === 0 && <span className="muted small">Hire {journalists ? 'journalists' : 'production staff'} on the Staff screen.</span>}
               {staff.map((p) => {
                 const checked = input.staffIds.includes(p.id);
-                const full = loadElsewhere(p.id) >= MAX_SHOWS_PER_PERSON;
+                const limit = showLimit(p);
+                const full = loadElsewhere(p.id) >= limit;
                 return (
                   <label key={p.id} className="checkbox">
                     <input
@@ -695,7 +699,7 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
                         set({ staffIds: checked ? input.staffIds.filter((id) => id !== p.id) : [...input.staffIds, p.id] })
                       }
                     />
-                    {p.name} · skill {p.skill} · {loadElsewhere(p.id)}/{MAX_SHOWS_PER_PERSON} shows
+                    {p.name} · skill {p.skill} · {loadElsewhere(p.id)}/{limit} shows
                   </label>
                 );
               })}

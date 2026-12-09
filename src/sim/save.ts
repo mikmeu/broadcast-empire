@@ -36,7 +36,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 149;
+export const SAVE_VERSION = 150;
 
 export interface SaveFile {
   version: number;
@@ -1586,6 +1586,21 @@ const MIGRATIONS: Record<number, Migration> = {
   148: (old) => {
     const s = structuredClone(old) as any;
     s.automation = { ...s.automation, licenses: false, contentDeals: false, ended: [] };
+    return s;
+  },
+  // Journalists (0.25.0, #700): news, sports and talk shows are staffed by journalists, not producers. A producer on one of them becomes a journalist,
+  // with the beat of the first such show; grade, skill and pay stay. If they were on a show without a beat too, they leave it. The beats are frozen here.
+  149: (old) => {
+    const s = structuredClone(old) as any;
+    const beats: Record<string, string> = { news: 'news', tvNews: 'news', sportsCommentary: 'sport', tvSports: 'sport', talk: 'entertainment', talkShow: 'entertainment' };
+    for (const employee of s.employees ?? []) {
+      if (employee.role !== 'production') continue;
+      const first = (s.shows ?? []).find((show: any) => beats[show.genre] && (show.staffIds ?? []).includes(employee.id));
+      if (!first) continue;
+      employee.role = 'journalist';
+      employee.beat = beats[first.genre];
+      for (const show of s.shows) if (!beats[show.genre]) show.staffIds = (show.staffIds ?? []).filter((id: string) => id !== employee.id);
+    }
     return s;
   },
 };

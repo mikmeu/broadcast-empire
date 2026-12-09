@@ -44,6 +44,8 @@ describe('save migrations', () => {
 
   it('gives everyone the grade their skill wants, at the pay they have, from version 107 (#558)', () => {
     const old = createInitialState(1);
+    // A game as old as that has no journalists (#700): migration 118 would rename them to reporters.
+    old.candidates = old.candidates.filter((c) => c.role !== 'journalist');
     for (const e of old.employees) delete e.seniority;
     for (const c of old.candidates) delete c.seniority;
     const { automation, ...rest } = old;

@@ -54,7 +54,7 @@ export function awayStaff(game: GameState): { employee: Employee; group: GroupId
 export const CONTROLS_FROM = 5;
 
 /** The roles whose number of shows means something: those on shows, and audio engineers for the radio shows they look after. */
-export const SHOW_ROLES: Role[] = ['host', 'production', 'writer', 'editor', 'engineer'];
+export const SHOW_ROLES: Role[] = ['host', 'production', 'journalist', 'writer', 'editor', 'engineer'];
 
 /** The sorts of a tab, by the roles on it: Shows where they are on shows, Fame for hosts. */
 export function sortsFor(roles: Role[]): StaffSort[] {
@@ -82,7 +82,7 @@ export function needsAttention(game: GameState, employee: Employee): boolean {
       game.awards.raises.some((request) => request.hostId === employee.id) ||
       employee.leaving !== null
     );
-  return (employee.role === 'production' || employee.role === 'writer' || employee.role === 'editor') && showLoad(game, employee.id) === 0;
+  return (employee.role === 'production' || employee.role === 'journalist' || employee.role === 'writer' || employee.role === 'editor') && showLoad(game, employee.id) === 0;
 }
 
 /**
@@ -170,7 +170,7 @@ export const GROUP_SUBS: Record<GroupId, { id: StaffSub; label: string }[]> = {
 /** The headings the kinds of staff are grouped under, in the staff list and in the hiring pool; every role is in exactly one. */
 export const GROUPS: { id: GroupId; label: string; roles: Role[] }[] = [
   { id: 'hosts', label: 'Hosts', roles: ['host'] },
-  { id: 'content', label: 'Content', roles: ['production', 'writer', 'editor', 'engineer', 'scheduler', 'reporter', 'meteorologist'] },
+  { id: 'content', label: 'Content', roles: ['production', 'writer', 'editor', 'engineer', 'scheduler', 'reporter', 'journalist', 'meteorologist'] },
   { id: 'management', label: 'Management', roles: ['channelManager', 'manager', 'talentManager'] },
   { id: 'business', label: 'Business', roles: ['sales', 'marketing', 'researcher'] },
   { id: 'support', label: 'Support', roles: ['cleaner', 'technician', 'maintenance', 'cook', 'clerk', 'guard', 'recruiter', 'lawyer', 'psychologist', 'callAgent'] },
@@ -180,6 +180,7 @@ export const GROUPS: { id: GroupId; label: string; roles: Role[] }[] = [
 export const TEAM_TABS: { id: string; label: string; roles: Role[]; none: string }[] = [
   { id: 'host', label: 'Hosts', roles: ['host'], none: 'No hosts yet.' },
   { id: 'production', label: 'Production', roles: ['production'], none: 'No production staff yet.' },
+  { id: 'journalist', label: 'Journalists', roles: ['journalist'], none: 'No journalists yet.' },
   { id: 'writer', label: 'Writers', roles: ['writer'], none: 'No writers yet.' },
   { id: 'editor', label: 'Editors', roles: ['editor'], none: 'No video editors yet.' },
   { id: 'engineer', label: 'Audio', roles: ['engineer'], none: 'No audio engineers yet.' },

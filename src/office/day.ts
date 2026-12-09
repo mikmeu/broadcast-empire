@@ -223,7 +223,7 @@ export function shiftOf(state: GameState, employee: Employee): Shift | null {
     return { from: early ? from : Math.min(from, event[0]), to: Math.max(to, event[1]), early };
   }
   if (employee.role === 'technician' && playing) return { from: event[0], to: event[1], early: false };
-  if (employee.role !== 'production') return { ...office, early: false };
+  if (employee.role !== 'production' && employee.role !== 'journalist') return { ...office, early: false };
   const shows = span(state, (show) => show.staffIds.includes(employee.id));
   if (!shows) return { ...office, early: false };
   const early = shows[0] - DAY.crewBefore < office.from;

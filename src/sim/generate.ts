@@ -1,5 +1,5 @@
-import { CALL_AGENT_CANDIDATES, CANDIDATE_POOL, CLERK_CANDIDATES, COOK_CANDIDATES, EDITOR_CANDIDATES, ENGINEER_CANDIDATES, FACILITY_CANDIDATES, GUARD_CANDIDATES, HR_CANDIDATES, REPORTER_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, OPENING_SHOWS, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, RIVAL_DIFFICULTY, RIVAL_ERA, RIVAL_QUALITY_CAP, RIVALRY, TV_HOST_CANDIDATES, RIVAL_START_REPUTATION, SCHEDULER_CANDIDATES, SKILL_RANGE, START_YEAR, TALENT_MANAGER_CANDIDATES, WRITER_CANDIDATES } from '../config/balance';
-import { GENRES, getGenre, hasHost, type GenreId } from '../config/genres';
+import { CALL_AGENT_CANDIDATES, CANDIDATE_POOL, CLERK_CANDIDATES, COOK_CANDIDATES, EDITOR_CANDIDATES, ENGINEER_CANDIDATES, FACILITY_CANDIDATES, GUARD_CANDIDATES, HR_CANDIDATES, JOURNALIST_CANDIDATES, REPORTER_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, OPENING_SHOWS, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, RIVAL_DIFFICULTY, RIVAL_ERA, RIVAL_QUALITY_CAP, RIVALRY, TV_HOST_CANDIDATES, RIVAL_START_REPUTATION, SCHEDULER_CANDIDATES, SKILL_RANGE, START_YEAR, TALENT_MANAGER_CANDIDATES, WRITER_CANDIDATES } from '../config/balance';
+import { GENRES, getGenre, hasHost, type Beat, type GenreId } from '../config/genres';
 import { LOGO_COLORS } from '../config/names';
 import { PERSONALITIES, type Personality, type RivalChannelSpec } from '../config/rivals';
 import type { Medium, RegionId } from '../config/world';
@@ -67,9 +67,12 @@ export function generatePerson(draft: GameState, rng: Rng, role: Role, year: num
   const personId = id ?? newId(draft, 'p');
   // They come at the grade their skill wants, and ask what it pays (0.24.0, #558). No random number is drawn for it.
   const seniority = wantedSeniority({ role, skill });
+  const name = personName(rng);
+  // A journalist covers a beat from the day they are hired (0.25.0, #700); drawn only for them, after the name, so no one else is any different.
+  const beat: Beat | undefined = role === 'journalist' ? rng.pick(BEATS) : undefined;
   return {
     id: personId,
-    name: personName(rng),
+    name,
     role,
     skill,
     salary: isHost ? hostAsking(draft, skill, fame) : seniority ? goingRate({ role, skill, fame, seniority }, draft) : salaryFor(role, skill, fame, draft),
@@ -79,8 +82,11 @@ export function generatePerson(draft: GameState, rng: Rng, role: Role, year: num
     // Their age comes from a hash of their id, not from the game's stream, so seeded games stay the same (0.20.0).
     bornOn: birthFor(draft, personId),
     ...(seniority && { seniority }),
+    ...(beat && { beat }),
   };
 }
+
+const BEATS: readonly Beat[] = ['news', 'sport', 'entertainment'];
 
 /**
  * `opening` is the first pool of a new game: its radio hosts are at home in the shows Penny plans (see OPENING_SHOWS).
@@ -138,6 +144,8 @@ export function generateCandidates(draft: GameState, rng: Rng, year: number, ope
   for (let i = 0; i < HR_CANDIDATES; i++) people.push({ ...generatePerson(draft, side, 'manager', year, 'radio', `p${draft.nextId}h${i}`), department: 'hr' });
   // The head of Facilities (0.25.0, #600) after him, for the same reason.
   for (let i = 0; i < FACILITY_CANDIDATES; i++) people.push({ ...generatePerson(draft, side, 'manager', year, 'radio', `p${draft.nextId}f${i}`), department: 'facilities' });
+  // Journalists (0.25.0, #700) after him, for the same reason.
+  for (let i = 0; i < JOURNALIST_CANDIDATES; i++) people.push(generatePerson(draft, side, 'journalist', year, 'radio', `p${draft.nextId}q${i}`));
   return people.map((p) => ({ ...p, foundFor: null }));
 }
 
@@ -148,7 +156,7 @@ function recruitedJobs(draft: GameState): Role[] {
 }
 
 /** Every job, in a fixed order, so that seeded pools stay the same. */
-const ROLES: readonly Role[] = ['host', 'production', 'channelManager', 'sales', 'marketing', 'researcher', 'manager', 'cleaner', 'technician', 'maintenance', 'writer', 'editor', 'engineer', 'cook', 'clerk', 'recruiter', 'scheduler', 'guard', 'lawyer', 'callAgent', 'reporter', 'meteorologist', 'psychologist'];
+const ROLES: readonly Role[] = ['host', 'production', 'channelManager', 'sales', 'marketing', 'researcher', 'manager', 'cleaner', 'technician', 'maintenance', 'writer', 'editor', 'engineer', 'cook', 'clerk', 'recruiter', 'scheduler', 'guard', 'lawyer', 'callAgent', 'reporter', 'meteorologist', 'psychologist', 'journalist'];
 
 /** Rivals get better over the decades (staff, formats, technology). */
 export const rivalEraQuality = (year: number) => Math.min(RIVAL_ERA.max, 1 + RIVAL_ERA.perYear * Math.max(0, year - START_YEAR));

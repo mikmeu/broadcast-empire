@@ -31,7 +31,10 @@ export type GenreId =
   | 'talentShow'
   | 'cartoons';
 
-export type GenreGroup = 'Music' | 'News & Talk' | 'Entertainment' | 'Fiction' | 'Sports' | 'Factual';
+/** What a journalist covers (0.25.0, #700): news, sport or entertainment. Each news, sports and talk show has one. */
+export type Beat = 'news' | 'sport' | 'entertainment';
+
+export type GenreGroup ='Music' | 'News & Talk' | 'Entertainment' | 'Fiction' | 'Sports' | 'Factual';
 
 /** Produced shows need a host, staff and a studio; licensed programs air titles bought on the content market. */
 export type GenreKind = 'produced' | 'licensed';
@@ -65,6 +68,8 @@ export interface Genre {
   slots?: readonly Slot[];
   /** A channel airs only one show of the genre (0.25.0, #585). */
   onePerChannel?: boolean;
+  /** The beat of the show (0.25.0, #700). A genre with one is staffed by journalists, not by production staff. */
+  beat?: Beat;
 }
 
 const H = 1;
@@ -152,6 +157,7 @@ export const GENRES: readonly Genre[] = [
     requiredStaff: 2,
     unlockYear: 1970,
     fit: { teens: L, students: M, families: M, workers: M, professionals: M, seniors: H },
+    beat: 'entertainment',
   },
   {
     id: 'news',
@@ -163,6 +169,7 @@ export const GENRES: readonly Genre[] = [
     requiredStaff: 3,
     unlockYear: 1970,
     fit: { teens: L, students: M, families: M, workers: M, professionals: H, seniors: H },
+    beat: 'news',
   },
   {
     id: 'sportsCommentary',
@@ -174,6 +181,7 @@ export const GENRES: readonly Genre[] = [
     requiredStaff: 2,
     unlockYear: 1970,
     fit: { teens: M, students: M, families: M, workers: H, professionals: M, seniors: M },
+    beat: 'sport',
   },
   {
     id: 'podcastTalk',
@@ -270,6 +278,7 @@ export const GENRES: readonly Genre[] = [
     unlockYear: 1970,
     fit: { teens: L, students: M, families: M, workers: M, professionals: H, seniors: M },
     set: 'set',
+    beat: 'entertainment',
   },
   {
     id: 'gameShow',
@@ -293,6 +302,7 @@ export const GENRES: readonly Genre[] = [
     requiredStaff: 4,
     unlockYear: 1970,
     fit: { teens: L, students: L, families: M, workers: M, professionals: H, seniors: H },
+    beat: 'news',
   },
   {
     id: 'tvSports',
@@ -305,6 +315,7 @@ export const GENRES: readonly Genre[] = [
     unlockYear: 1970,
     fit: { teens: M, students: M, families: M, workers: H, professionals: M, seniors: M },
     usesRights: true,
+    beat: 'sport',
   },
   {
     id: 'musicVideos',
@@ -370,6 +381,9 @@ export const GENRES: readonly Genre[] = [
 
 /** Whether a show of the genre has a host: every produced show but those its writers lead, which a cast plays. */
 export const hasHost = (genre: Genre) => genre.kind === 'produced' && !genre.writers?.lead;
+
+/** Whether journalists staff a show of the genre (0.25.0, #700): news, sports and talk shows, which take them in the place of production staff. */
+export const isJournalistShow = (genre: Genre) => genre.beat !== undefined;
 
 /** The five acts of a format (0.22.0, #260), in the order of the show. */
 export type ActId = 'exposition' | 'rising' | 'climax' | 'falling' | 'resolution';

@@ -60,7 +60,7 @@ export interface ShowCrew {
 export const noDesk = (who: Pick<Employee, 'role' | 'salesJob'>) => {
   const { role } = who;
   // A salesperson works at a workstation, or on the till or orders at a place of their own (0.21.0).
-  if (role === 'production' || role === 'marketing' || role === 'researcher' || (role === 'sales' && deskOf(who) === 'workstation')) return 'No workstation';
+  if (role === 'production' || role === 'journalist' || role === 'marketing' || role === 'researcher' || (role === 'sales' && deskOf(who) === 'workstation')) return 'No workstation';
   const room = inText(ROOM_TYPE_NAMES[deskRoomOf(who)]);
   return `No ${furnitureSpec(deskOf(who)).name.toLowerCase()} in ${/^[aeiou]/i.test(room) ? 'an' : 'a'} ${room}`;
 };
@@ -192,10 +192,10 @@ export interface FreeHand {
 
 /** Who could take on another show, by role, the best first: for when new people arrive and shows are shuffled. */
 export function freeHands(state: GameState): FreeHand[] {
-  const roles: Role[] = ['host', 'production', 'writer', 'editor'];
+  const roles: Role[] = ['host', 'production', 'journalist', 'writer', 'editor'];
   return state.employees
     .filter((e) => roles.includes(e.role) && !(e.role === 'host' && (e.talentUntil != null || e.leaving !== null || e.contract?.held)))
-    .map((employee) => ({ employee, room: showLimit(employee.role) - showLoad(state, employee.id) }))
+    .map((employee) => ({ employee, room: showLimit(employee) - showLoad(state, employee.id) }))
     .filter((f) => f.room > 0)
     .sort((a, b) => roles.indexOf(a.employee.role) - roles.indexOf(b.employee.role) || b.employee.skill - a.employee.skill);
 }
