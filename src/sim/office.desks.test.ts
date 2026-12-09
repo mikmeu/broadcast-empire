@@ -244,7 +244,9 @@ describe('who sits where (Phase 13f)', () => {
   });
 
   it('keeps who has which place in a save, and gives nobody one in an older save', () => {
-    const { s: before, second } = company();
+    const { s: bot, second } = company();
+    // An older save knows no journalists: migration 118 turns them into reporters, so leave them out.
+    const before = { ...bot, employees: bot.employees.filter((e) => e.role !== 'journalist') };
     const anna = staff(before, 'production')[0]!;
     const place = workplacesIn(findRoom(before, second)!)[1]!;
     const s = ok(assignDesk(before, anna.id, place.id));
