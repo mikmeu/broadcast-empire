@@ -5,7 +5,7 @@
 
 import type { Look } from '../config/looks';
 import type { CampaignMedium, Difficulty, MerchKind, OwnEventKind, ThemeWeekKind } from '../config/balance';
-import type { Format, GenreId } from '../config/genres';
+import type { Beat, Format, GenreId } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
 import type { Flavour, ProductionCompany, SeriesKind } from '../config/productionCompanies';
 import type { MapFile } from '../mods/mapFile';
@@ -96,6 +96,7 @@ export type Role =
   | 'lawyer'
   | 'callAgent'
   | 'reporter'
+  | 'journalist'
   | 'meteorologist'
   | 'psychologist';
 
@@ -180,6 +181,8 @@ export interface Person {
    * Missing for a job without grades, and for the people of old tests: they ask nothing and want nothing.
    */
   seniority?: Seniority;
+  /** Journalists only (0.25.0, #700): what they cover. It counts from medior up; a junior works the same on every beat. */
+  beat?: Beat;
   /**
    * The day they started their current work (0.24.0, #518, #560): a new show, station, sales job, campaign or grade starts it again. Boredom
    * counts from it (see sim/boredom.ts). Missing for the people of old tests: they never get bored.

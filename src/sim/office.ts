@@ -498,7 +498,7 @@ export function managerDeskCount(state: GameState): number {
 }
 
 /** Who gets a desk first when there aren't enough: lower numbers first. */
-const DESK_PRIORITY: Partial<Record<Role, number>> = { channelManager: 0, manager: 1, production: 2 };
+const DESK_PRIORITY: Partial<Record<Role, number>> = { channelManager: 0, manager: 1, production: 2, journalist: 2 };
 
 /** The desk an employee works at: a workstation, or for a manager a manager's desk. */
 export interface Desk {

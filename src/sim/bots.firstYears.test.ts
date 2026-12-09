@@ -276,9 +276,11 @@ describe('the TV bot airs sports and buys rights (#454)', () => {
 
   it('makes the show but buys and bids for nothing when the rights are left out', () => {
     const bare = without('sportsRights')(tvBot);
-    const aired = run(bare, prepared(), 62);
+    const start = prepared();
+    const aired = run(bare, start, 62);
     expect(aired.shows.some((x) => x.genre === 'tvSports')).toBe(true);
-    expect(aired.sportsRights.length).toBe(0);
+    // The plain bot that gets the state ready may already have bought some (when it sets the show up the day the channel opens, #700): the bare one buys no more.
+    expect(aired.sportsRights.length).toBe(start.sportsRights.length);
     const auction = { id: 'ra-test', eventId: 'worldCup', name: 'World Cup', reserve: 100_000, endsOn: aired.day + 30, interested: 1, bid: null };
     expect(bare({ ...aired, money: 2_000_000, rightsAuctions: [auction] }).rightsAuctions[0]!.bid).toBeNull();
   }, 120_000);
@@ -414,7 +416,7 @@ describe('the test players train, coach and promote (#455)', () => {
     const s = tryDays(growthBot, start, 40, (x) => !!headOf(x), [manager]);
     expect(headOf(s)?.id).toBe(best.id);
     const after = tryDays(growthBot, s, 5, () => false);
-    for (const show of after.shows) expect(show.staffIds.every((id) => after.employees.some((e) => e.id === id && e.role === 'production'))).toBe(true);
+    for (const show of after.shows) expect(show.staffIds.every((id) => after.employees.some((e) => e.id === id && (e.role === 'production' || e.role === 'journalist')))).toBe(true);
     const hired = tryDays(without('promotions')(growthBot), start, 40, (x) => !!headOf(x), [manager]);
     // A hired head, not the promoted one: a later pool may hold a better manager than the one set up here.
     expect(headOf(hired)).toBeDefined();

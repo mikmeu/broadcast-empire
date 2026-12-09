@@ -190,6 +190,14 @@ export const LAWYER_CANDIDATES = 2;
 export const CALL_AGENT_CANDIDATES = 2;
 /** Reporters in the hiring pool each month (0.20.0), drawn after the call agents. */
 export const REPORTER_CANDIDATES = 2;
+/** Journalists in the hiring pool each month (0.25.0, #700), drawn after the head of Facilities. */
+export const JOURNALIST_CANDIDATES = 6;
+/**
+ * Journalists (0.25.0, #700) staff news, sports and talk shows in the place of production staff. `showsEach`: the shows one can be on, by grade.
+ * `fit`: the share of their skill they work at: a junior at `junior` on every beat; a medior or senior at `inBeat` on the beat of the show and at
+ * `offBeat` on another. `juniorLibel`: what the chance of a libel case is multiplied by when a junior is on a talk show.
+ */
+export const JOURNALISTS = { showsEach: { junior: 2, medior: 3, senior: 3 }, fit: { junior: 0.85, inBeat: 1, offBeat: 0.7 }, juniorLibel: 2 };
 /** Meteorologists in the hiring pool each month (0.22.0), drawn after the reporters. */
 export const METEOROLOGIST_CANDIDATES = 2;
 /** Psychologists in the hiring pool each month (0.22.0, #259), drawn after the meteorologists. */
@@ -370,6 +378,7 @@ export const SALARY = {
   lawyer: { min: 1_800, max: 4_000 },
   callAgent: { min: 400, max: 800 },
   reporter: { min: 900, max: 2_500 },
+  journalist: { min: 850, max: 2_600 },
   meteorologist: { min: 800, max: 2_000 },
   psychologist: { min: 1_600, max: 3_600 },
   /**
@@ -1399,7 +1408,7 @@ export const BOREDOM = {
   max: 8,
   reliefDays: 90,
   relief: 0.5,
-  roles: ['production', 'writer', 'editor', 'engineer', 'sales', 'marketing'] as readonly string[],
+  roles: ['production', 'journalist', 'writer', 'editor', 'engineer', 'sales', 'marketing'] as readonly string[],
 };
 
 /**

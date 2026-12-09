@@ -1,10 +1,10 @@
 // The shows and their place in the schedule.
 
-import { JURY_SIZE, MAX_SHOWS_PER_HOST, MAX_SHOWS_PER_PERSON, REVAMP_COST, WRITERS, EDITORS, FORMAT, RECORDED, isRecorded } from '../../config/balance';
-import { ACTS, canAirIn, defaultFormat, getGenre, hasFormat, hasHost, validFormat, type Format, type GenreId } from '../../config/genres';
+import { JURY_SIZE, MAX_SHOWS_PER_HOST, REVAMP_COST, WRITERS, EDITORS, FORMAT, RECORDED, isRecorded } from '../../config/balance';
+import { ACTS, canAirIn, defaultFormat, getGenre, hasFormat, hasHost, isJournalistShow, validFormat, type Format, type GenreId } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText } from '../../config/office';
 import { SLOTS } from '../../config/world';
-import { isEdited, onJury, showLoad, showQuality } from '../broadcast';
+import { isEdited, onJury, showLimit, showLoad, showQuality } from '../broadcast';
 import { toCalendarDate } from '../calendar';
 import { isLicensed } from '../content';
 import { formatDate } from '../calendar';
@@ -87,8 +87,11 @@ function staffingError(draft: GameState, input: ShowInput, showId: Id | null): s
   if (new Set(input.staffIds).size !== input.staffIds.length) return 'The same person is listed twice.';
   for (const staffId of input.staffIds) {
     const staff = draft.employees.find((e) => e.id === staffId);
-    if (staff?.role !== 'production') return 'Only production staff can produce a show.';
-    if (load(staff.id) >= MAX_SHOWS_PER_PERSON) return `${staff.name} already works on ${MAX_SHOWS_PER_PERSON} shows.`;
+    if (isJournalistShow(genre)) {
+      if (staff?.role !== 'journalist') return 'Only journalists can work on a news, sports or talk show.';
+    } else if (staff?.role !== 'production') return 'Only production staff can produce a show.';
+    const limit = showLimit(staff);
+    if (load(staff.id) >= limit) return `${staff.name} already works on ${limit} shows.`;
   }
   const writerIds = input.writerIds ?? [];
   if (new Set(writerIds).size !== writerIds.length) return 'The same writer is listed twice.';

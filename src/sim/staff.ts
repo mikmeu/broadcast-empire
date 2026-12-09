@@ -61,6 +61,7 @@ const TRAINED_BY: Partial<Record<Role, { head: string; department?: Department }
   sales: { head: 'the head of Sales', department: 'sales' },
   marketing: { head: 'the head of Marketing', department: 'marketing' },
   researcher: { head: 'the head of Research', department: 'research' },
+  journalist: { head: 'the head of Production', department: 'production' },
   writer: { head: 'the head of Production', department: 'production' },
   editor: { head: 'the head of Production', department: 'production' },
 };
@@ -157,6 +158,7 @@ function executiveBlocker(state: GameState, employee: Employee): string | null {
 /** The department someone can be made head of, by their job (0.17.0): engineers are on the production team, so Production. */
 const PROMOTED_TO: Partial<Record<Role, Department>> = {
   production: 'production',
+  journalist: 'production',
   writer: 'production',
   editor: 'production',
   engineer: 'production',

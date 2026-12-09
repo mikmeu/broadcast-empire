@@ -84,6 +84,7 @@ const JOB_TITLES: Record<Role, string> = {
   lawyer: 'Lawyer',
   callAgent: 'Call agent',
   reporter: 'Reporter',
+  journalist: 'Journalist',
   meteorologist: 'Meteorologist',
   psychologist: 'Psychologist',
   talentManager: 'Talent manager',

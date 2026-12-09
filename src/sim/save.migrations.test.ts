@@ -1045,7 +1045,7 @@ describe('saves from before the journalist became the reporter (#617)', () => {
     expect(loaded.state.employees.find((e) => e.id === 'old-j')!.role).toBe('reporter');
     expect(loaded.state.candidates.find((c) => c.id === 'old-c')!.role).toBe('reporter');
     expect(loaded.state.messages.find((m) => m.id === 9_999)!.from.title).toBe('Reporter');
-    expect(JSON.stringify(loaded.state)).not.toContain('journalist');
+    expect(loaded.state.messages.some((m) => m.from.title === 'Journalist')).toBe(false);
   });
 });
 
@@ -1458,5 +1458,28 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.state.grace.switchBoards).toBeUndefined();
     expect(loaded.state.messages.filter((m) => /switch board/.test(m.text))).toHaveLength(0);
     expect(cablesToDraw(loaded.state)).toBe(0);
+  });
+
+  it('an older game turns the producers of its news, sports and talk shows into journalists (#700)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const person = (id: string, role: 'production' | 'journalist') => ({ ...structuredClone(state.employees[0]!), id, role });
+    const show = (id: string, genre: string, staffIds: string[]) => ({ ...structuredClone(state.shows[0] ?? ({} as Show)), id, genre, staffIds, writerIds: [], editorIds: [] }) as unknown as Show;
+    state.employees.push(person('on-news', 'production'), person('on-two', 'production'), person('on-none', 'production'), person('on-music', 'production'));
+    state.shows = [show('s-music', 'top40', ['on-two', 'on-music']), show('s-sport', 'sportsCommentary', ['on-two']), show('s-news', 'news', ['on-news', 'on-two'])];
+    state.candidates.push({ ...structuredClone(state.candidates[0]!), id: 'cand', role: 'production' as const });
+    const loaded = fromSaveFile({ version: 149, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const find = (id: string) => loaded.state.employees.find((e) => e.id === id)!;
+    expect(find('on-news').role).toBe('journalist');
+    expect(find('on-news').beat).toBe('news');
+    // On two shows with a beat: the beat of the first; the music show is left.
+    expect(find('on-two').role).toBe('journalist');
+    expect(find('on-two').beat).toBe('sport');
+    expect(loaded.state.shows.find((s) => s.id === 's-music')!.staffIds).toEqual(['on-music']);
+    expect(loaded.state.shows.find((s) => s.id === 's-news')!.staffIds).toEqual(['on-news', 'on-two']);
+    // Producers on no such show, and candidates, stay producers.
+    expect(find('on-none').role).toBe('production');
+    expect(find('on-music').role).toBe('production');
+    expect(loaded.state.candidates.find((c) => c.id === 'cand')!.role).toBe('production');
   });
 });

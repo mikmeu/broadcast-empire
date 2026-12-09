@@ -2,7 +2,7 @@
 // and the acceptance tests.
 
 import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, PRODUCTION, RECORDS, REVAMP_COST, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
-import { ACTS, FORMATS, getGenre, hasFormat, hasHost, lawsuitSource, type GenreId } from '../config/genres';
+import { ACTS, FORMATS, getGenre, hasFormat, hasHost, isJournalistShow, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, SEATS_PER_MEETING_TABLE, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
 import {
@@ -84,7 +84,7 @@ import {
 } from './actions';
 import { contractsToRenew, showsLeft } from './hostContracts';
 import { roomAdvice } from './roomAdvice';
-import { bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior, showQuality } from './broadcast';
+import { beatFit, bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior, showQuality } from './broadcast';
 import { isLicensed } from './content';
 import { FILM_STUDIO_LIST, type StudioGenre } from '../config/filmStudios';
 import { dealBlocker, playerDeals, proposeDeal, studiosFor, titleOptions } from './filmStudios';
@@ -162,6 +162,23 @@ function hireBest(state: GameState, role: Role, count: number, prefer?: (p: Pers
     .sort((a, b) => (prefer?.(b) ?? b.skill) - (prefer?.(a) ?? a.skill))
     .slice(0, count);
   return picks.reduce((s, p) => attempt(s, (x) => hire(x, p.id)), state);
+}
+
+/** The job that crews a show of a genre: journalists on news, sports and talk shows, production staff on the rest (#700). */
+const crewRole = (genre: GenreId): Role => (isJournalistShow(getGenre(genre)) ? 'journalist' : 'production');
+
+/** How much someone is worth on shows of these genres: their skill, weighed by their beat for a journalist. The best fit of the genres counts. */
+const crewValue = (genres: readonly GenreId[]) => (p: Person) => p.skill * Math.max(0, ...genres.map((g) => beatFit(p, getGenre(g))));
+
+/**
+ * How many journalists and producers a station of a plan hires: the plan's `production` crew, shared by the shows' jobs (#700), so that the number
+ * of hires stays what it was. Journalists cover two shows each, and at least as many as the widest show needs; a show left short is filled the next day.
+ */
+function crewCounts(station: StationPlan): { journalists: number; producers: number } {
+  const reporting = station.plan.map((g) => getGenre(g)).filter((g) => g.kind !== 'licensed' && isJournalistShow(g));
+  if (reporting.length === 0) return { journalists: 0, producers: station.production };
+  const journalists = Math.max(...reporting.map((g) => g.requiredStaff), Math.ceil(reporting.reduce((n, g) => n + g.requiredStaff, 0) / 2));
+  return { journalists, producers: Math.max(0, station.production - journalists) };
 }
 
 /**
@@ -335,12 +352,22 @@ function staffStation(state: GameState, channelId: Id, station: StationPlan, stu
   s = hireBest(s, 'channelManager', 1);
   s = hireBest(s, 'host', station.hosts, hostValue);
   // A radio station uses the production capacity the company has free before it hires more (#436): a producer works on two shows.
-  const spare = medium === 'radio' ? s.employees.filter((e) => e.role === 'production' && before.has(e.id) && hasCapacity(s, e.id)) : [];
-  s = hireBest(s, 'production', Math.max(0, station.production - spare.length));
+  const spareOf = (role: Role) => (medium === 'radio' ? s.employees.filter((e) => e.role === role && before.has(e.id) && hasCapacity(s, e.id)) : []);
+  const spare = spareOf('production');
+  const spareJournalists = spareOf('journalist');
+  // News, sports and talk shows take journalists, preferring those of the show's beat; the others take producers (#700).
+  const crews = crewCounts(station);
+  s = hireBest(s, 'production', Math.max(0, crews.producers - spare.length));
+  s = hireBest(
+    s,
+    'journalist',
+    Math.max(0, crews.journalists - spareJournalists.length),
+    crewValue(station.plan.filter((g) => crewRole(g) === 'journalist')),
+  );
   if (station.writers) s = hireBest(s, 'writer', station.writers);
   s = ensureDesks(s);
-  const spareIds = new Set(spare.map((e) => e.id));
-  const team = (role: Role) => s.employees.filter((e) => e.role === role && (!before.has(e.id) || (role === 'production' && spareIds.has(e.id))));
+  const spareIds = new Set([...spare, ...spareJournalists].map((e) => e.id));
+  const team = (role: Role) => s.employees.filter((e) => e.role === role && (!before.has(e.id) || ((role === 'production' || role === 'journalist') && spareIds.has(e.id))));
 
   const manager = team('channelManager')[0];
   if (manager) s = must(setChannelManager(s, channelId, manager.id));
@@ -356,8 +383,9 @@ function staffStation(state: GameState, channelId: Id, station: StationPlan, stu
     }
     const free = (role: Role) => team(role).filter((e) => hasCapacity(s, e.id));
     const host = hasHost(getGenre(genre)) ? free('host').sort((a, b) => hostSkill(b, genre) - hostSkill(a, genre))[0] : undefined;
-    const staff = free('production')
-      .sort((a, b) => b.skill - a.skill)
+    const value = crewValue([genre]);
+    const staff = free(crewRole(genre))
+      .sort((a, b) => value(b) - value(a))
       .slice(0, getGenre(genre).requiredStaff);
     const writers = free('writer')
       .sort((a, b) => b.skill - a.skill)
@@ -754,7 +782,8 @@ function coverStaff(state: GameState): GameState {
       return ids;
     };
     const hostless = hasHost(genre) && !show.hostId;
-    const staff = wanted('production', show.staffIds, genre.requiredStaff);
+    // A missing crew member is a journalist on a news, sports or talk show, a producer on the rest (#700).
+    const staff = wanted(crewRole(show.genre), show.staffIds, genre.requiredStaff, crewValue([show.genre]));
     const writers = wanted('writer', show.writerIds, genre.writers?.needed ?? 0);
     let hostId = show.hostId;
     if (hostless) {
@@ -1145,8 +1174,12 @@ function staffTakenOver(state: GameState, name: string): GameState {
     studios[type] = built.lastId!;
     s = built;
   }
-  const spare = s.employees.filter((e) => e.role === 'production' && hasCapacity(s, e.id)).length;
-  s = hireBest(s, 'production', Math.max(0, shows.reduce((n, x) => n + getGenre(x.genre).requiredStaff, 0) - spare));
+  // Journalists for its news, sports and talk shows, producers for the rest (#700).
+  for (const role of ['production', 'journalist'] as const) {
+    const mine = shows.filter((x) => crewRole(x.genre) === role);
+    const spare = s.employees.filter((e) => e.role === role && hasCapacity(s, e.id)).length;
+    s = hireBest(s, role, Math.max(0, mine.reduce((n, x) => n + getGenre(x.genre).requiredStaff, 0) - spare), crewValue(mine.map((x) => x.genre)));
+  }
   const writers = shows.reduce((n, x) => n + (getGenre(x.genre).writers?.needed ?? 0), 0);
   if (writers > 0) s = hireBest(s, 'writer', writers);
   const before = new Set(state.employees.map((e) => e.id));
@@ -1156,7 +1189,8 @@ function staffTakenOver(state: GameState, name: string): GameState {
   if (manager) s = attempt(s, (x) => setChannelManager(x, channel.id, manager.id));
   for (const show of shows) {
     const genre = getGenre(show.genre);
-    const staff = s.employees.filter((e) => e.role === 'production' && hasCapacity(s, e.id)).sort((a, b) => b.skill - a.skill).slice(0, genre.requiredStaff);
+    const value = crewValue([show.genre]);
+    const staff = s.employees.filter((e) => e.role === crewRole(show.genre) && hasCapacity(s, e.id)).sort((a, b) => value(b) - value(a)).slice(0, genre.requiredStaff);
     const writing = s.employees.filter((e) => e.role === 'writer' && hasCapacity(s, e.id)).sort((a, b) => b.skill - a.skill).slice(0, genre.writers?.needed ?? 0);
     s = attempt(s, (x) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: staff.map((e) => e.id), writerIds: writing.map((e) => e.id), studioId: studios[genre.studio] ?? null }));
   }
@@ -1432,7 +1466,7 @@ function promoteOrHire(state: GameState): GameState {
   const inside = leftOut('promotions')
     ? undefined
     : state.employees
-        .filter((e) => (e.role === 'production' || e.role === 'writer') && promotionBlocker(state, e) === null)
+        .filter((e) => (e.role === 'production' || e.role === 'journalist' || e.role === 'writer') && promotionBlocker(state, e) === null)
         .sort((a, b) => b.skill - a.skill)[0];
   if (inside && inside.skill >= manager.skill - PROMOTE_WITHIN) {
     const promoted = attempt(state, (x) => promote(x, inside.id));
@@ -1574,18 +1608,19 @@ function rotateStaff(state: GameState): GameState {
   if (leftOut('rotation') || !isFirstOfMonth(state.day)) return state;
   let s = state;
   const stale = (e: Employee) => e.sameWorkSince !== undefined && state.day - e.sameWorkSince >= BOREDOM.after;
-  const field = { production: 'staffIds', writer: 'writerIds', editor: 'editorIds' } as const;
+  const field = { production: 'staffIds', journalist: 'staffIds', writer: 'writerIds', editor: 'editorIds' } as const;
   const edit = (x: GameState, show: Show, key: (typeof field)[keyof typeof field], out: Id, into: Id) =>
     updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId, [key]: show[key].map((id) => (id === out ? into : id)) });
   for (const e of state.employees.filter(stale)) {
     const now = s.employees.find((x) => x.id === e.id);
     if (!now || !stale(now)) continue;
-    if (e.role === 'production' || e.role === 'writer' || e.role === 'editor') {
+    if (e.role === 'production' || e.role === 'journalist' || e.role === 'writer' || e.role === 'editor') {
       const key = field[e.role];
       const mine = s.shows.find((x) => !isLicensed(x.genre) && x[key].includes(e.id));
-      const other = s.shows.find((x) => x.id !== mine?.id && !isLicensed(x.genre) && !x[key].includes(e.id) && x[key].length > 0 && s.employees.some((p) => x[key].includes(p.id) && !mine?.[key].includes(p.id)));
+      // A journalist swaps with a journalist, a producer with a producer (#700).
+      const other = s.shows.find((x) => x.id !== mine?.id && !isLicensed(x.genre) && !x[key].includes(e.id) && x[key].length > 0 && s.employees.some((p) => p.role === e.role && x[key].includes(p.id) && !mine?.[key].includes(p.id)));
       if (!mine || !other) continue;
-      const partner = s.employees.find((p) => other[key].includes(p.id) && !mine[key].includes(p.id));
+      const partner = s.employees.find((p) => p.role === e.role && other[key].includes(p.id) && !mine[key].includes(p.id));
       if (!partner) continue;
       const first = attempt(s, (x) => edit(x, mine, key, e.id, partner.id));
       if (first === s) continue;
@@ -2173,11 +2208,11 @@ function setUpSports(state: GameState): GameState {
   const built = setUpStudio(state, 'tvNewsStudio');
   const before = new Set(built.employees.map((e) => e.id));
   let s = hireBest(built, 'host', 1, (p) => hostSkill(p, 'tvSports'));
-  s = hireBest(s, 'production', genre.requiredStaff);
+  s = hireBest(s, 'journalist', genre.requiredStaff, crewValue(['tvSports']));
   s = ensureDesks(s);
   const hired = (role: Role) => s.employees.filter((e) => e.role === role && !before.has(e.id) && hasCapacity(s, e.id));
   const host = hired('host')[0];
-  const staff = hired('production').slice(0, genre.requiredStaff);
+  const staff = hired('journalist').slice(0, genre.requiredStaff);
   if (!host || staff.length < genre.requiredStaff) return state;
   const made = attempt(s, (x) => createShow(x, { name: 'TV sports 1', genre: 'tvSports', hostId: host.id, staffIds: staff.map((e) => e.id), studioId: built.lastId! }));
   const show = sportsShow(made);

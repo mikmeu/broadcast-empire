@@ -10,7 +10,7 @@ import type { Employee, GameState, Person, Role, Seniority } from './state';
 const THREE: readonly Seniority[] = ['junior', 'medior', 'senior'];
 const TWO: readonly Seniority[] = ['junior', 'senior'];
 
-const THREE_GRADES: ReadonlySet<Role> = new Set<Role>(['production', 'sales', 'marketing']);
+const THREE_GRADES: ReadonlySet<Role> = new Set<Role>(['production', 'journalist', 'sales', 'marketing']);
 const TWO_GRADES: ReadonlySet<Role> = new Set<Role>(['writer', 'editor', 'engineer', 'reporter', 'meteorologist', 'scheduler', 'researcher', 'lawyer', 'callAgent']);
 
 /** A grade as the player reads it. */
