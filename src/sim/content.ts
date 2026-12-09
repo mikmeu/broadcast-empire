@@ -2,7 +2,7 @@
 // Titles live in the library; a licensed program airs the best available title
 // of its genre each day.
 
-import { CONTENT, RECORDS, ROYALTIES, SPORTS_RIGHTS, START_YEAR } from '../config/balance';
+import { CONTENT, isRecorded, RECORDS, ROYALTIES, SPORTS_RIGHTS, START_YEAR } from '../config/balance';
 import { toCalendarDate } from './calendar';
 import { GENRES, getGenre, type GenreId } from '../config/genres';
 import { TITLES_PER_RACK, TITLES_PER_SHELF } from '../config/office';
@@ -15,6 +15,18 @@ import { genreAvailable, techMultiplier } from './tech';
 import { addMessage, newId, PLAYER, type Furniture, type GameState, type Id, type RightsOffer, type Title, type TitleOffer } from './state';
 
 export const isLicensed = (genre: GenreId) => getGenre(genre).kind === 'licensed';
+
+export type ShowSource = 'live' | 'inHouse' | 'external';
+export type TitleSource = 'bought' | 'studio' | 'season' | 'ordered';
+
+/** Where a show comes from (0.25.0, #678): a licensed genre is external, one made in advance is in-house, every other produced show is live. */
+export const showSource = (show: { genre: GenreId }): ShowSource => (isLicensed(show.genre) ? 'external' : isRecorded(show.genre) ? 'inHouse' : 'live');
+
+/** Where a library title came from: bought on the market, a studio contract, a season deal, or a show ordered by the player. */
+export function titleSource(state: Pick<GameState, 'series'>, title: Pick<Title, 'dealId' | 'seriesId'>): TitleSource {
+  if (!title.seriesId) return title.dealId ? 'studio' : 'bought';
+  return state.series.find((s) => s.id === title.seriesId)?.orderedBy === PLAYER ? 'ordered' : 'season';
+}
 
 /** A licensed title's quality on air, after library technology. */
 export const titleQuality = (state: GameState, quality: number) => Math.min(1, quality * techMultiplier(state, 'licensedQuality'));

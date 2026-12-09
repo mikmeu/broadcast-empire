@@ -5,11 +5,11 @@ import { buyLicense, buyTitle, createChannel, createShow, hire, scheduleShow, se
 import { addMissingEquipment, autoPlaceFurniture, rentRoom, setUpMasterControl, setUpPostRoom } from './fixtures';
 import { showQuality, simulateDay } from './broadcast';
 import { sensibleBot } from './bots';
-import { libraryCapacity, refreshMarket } from './content';
+import { libraryCapacity, refreshMarket, showSource, titleSource } from './content';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { isManager } from './office';
-import type { GameState, Person, Title } from './state';
+import { PLAYER, type GameState, type Person, type Title } from './state';
 import { tick } from './tick';
 import { rivalEraQuality } from './generate';
 import { Rng } from './rng';
@@ -219,6 +219,27 @@ describe('titles improve with the era (#437)', () => {
       expect(modern[i]!.price).toBe(t.price);
     });
     expect(modern.some((t, i) => t.quality > old[i]!.quality + 0.05)).toBe(true);
+  });
+});
+
+describe('where a show and a title come from (#678)', () => {
+  it('a licensed genre is external, one made in advance in-house, the rest live', () => {
+    expect(showSource({ genre: 'movies' })).toBe('external');
+    expect(showSource({ genre: 'series' })).toBe('external');
+    expect(showSource({ genre: 'sitcom' })).toBe('inHouse');
+    expect(showSource({ genre: 'kids' })).toBe('inHouse');
+    expect(showSource({ genre: 'news' })).toBe('live');
+    expect(showSource({ genre: 'talk' })).toBe('live');
+  });
+
+  it('a title is bought, from a studio, a season deal or ordered', () => {
+    const s = createInitialState(1, 'normal');
+    const [a, b] = s.series;
+    a!.orderedBy = PLAYER;
+    expect(titleSource(s, {})).toBe('bought');
+    expect(titleSource(s, { dealId: 'd-1' })).toBe('studio');
+    expect(titleSource(s, { dealId: 'd-2', seriesId: b!.id })).toBe('season');
+    expect(titleSource(s, { dealId: 'd-3', seriesId: a!.id })).toBe('ordered');
   });
 });
 
