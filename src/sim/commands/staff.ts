@@ -1,6 +1,7 @@
 // The staff: hiring, training, meetings, desks, poaching and pay.
 
 import { EXECUTIVE_COURSE, HOST_CONTRACTS, LEGAL, LIFE, MORALE, POACH, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
+import type { Beat } from '../../config/genres';
 import { beginCommercial, commercialBlocker, freeEngineers } from '../commercials';
 import { coachBlocker, isUnsafe, startCoaching } from '../conduct';
 import { personName } from '../generate';
@@ -361,7 +362,8 @@ export function promoteGrade(state: GameState, employeeId: Id): ActionResult {
     if (!employee) return fail('That person doesn’t work here.');
     const blocked = raiseGrade(draft, employee);
     if (blocked) return fail(blocked);
-    addMessage(draft, 'good', `${employee.name} is promoted to ${employee.seniority}, at ${formatEuro(employee.salary)}/mo.`, undefined, 'staff');
+    const onBeat = employee.role === 'journalist' && employee.beat ? `, on the ${employee.beat} beat` : '';
+    addMessage(draft, 'good', `${employee.name} is promoted to ${employee.seniority}, at ${formatEuro(employee.salary)}/mo${onBeat}.`, undefined, 'staff');
   });
 }
 
@@ -369,7 +371,22 @@ export function promoteGrade(state: GameState, employeeId: Id): ActionResult {
 export function raiseGrade(draft: GameState, employee: Employee): string | null {
   const blocked = seniorityBlocker(employee);
   if (blocked) return blocked;
+  const wasJunior = employee.seniority === 'junior';
   employee.seniority = nextSeniority(employee)!;
+  // A junior journalist who becomes a medior takes the beat they have the most days on, if more than on their own (0.25.0, #702).
+  if (wasJunior && employee.role === 'journalist' && employee.beatXp) {
+    const days = employee.beatXp;
+    const own = employee.beat ? (days[employee.beat] ?? 0) : 0;
+    let best = employee.beat;
+    let most = own;
+    for (const [beat, n] of Object.entries(days) as [Beat, number][]) {
+      if (n > most) {
+        best = beat;
+        most = n;
+      }
+    }
+    employee.beat = best;
+  }
   if (!draft.record.gradeUps.includes(employee.seniority)) draft.record.gradeUps.push(employee.seniority);
   freshWork(draft, [employee.id]);
   employee.salary = Math.max(employee.salary, goingRate(employee, draft));

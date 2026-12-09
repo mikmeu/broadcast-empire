@@ -1,6 +1,7 @@
 // Department managers, effective skill and staff experience.
 
-import { ADS, BRANDS, EXECUTIVE_COURSE, MANAGER, SERVERS, TALENT, TRAINING, WORKSHOP, XP } from '../config/balance';
+import { ADS, BRANDS, EXECUTIVE_COURSE, JOURNALISTS, MANAGER, SERVERS, TALENT, TRAINING, WORKSHOP, XP } from '../config/balance';
+import { getGenre, type Beat } from '../config/genres';
 import { unservedPcs } from './servers';
 import { roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
@@ -373,6 +374,35 @@ export const xpForNextLevel = (level: number) => XP.perLevel * level;
  * Everyone who worked today earns XP: desk workers with a desk, hosts whose
  * show aired, and support staff. A level-up adds skill and raises the salary to match.
  */
+/**
+ * Journalists' days on a beat (0.25.0, #702). A journalist who works today (the rule of `gainExperience`) gets a day for each beat that has one of
+ * their shows on the air: two news shows are one news day. A junior gets `JOURNALISTS.experience.mentorFactor` days when a show of that beat has a
+ * medior or senior of the beat on it who works today too. No random numbers.
+ */
+export function gainBeatExperience(draft: GameState, desked: Desks, aired: ReadonlyMap<Id, number>): void {
+  const works = (e: Employee) => e.trainingUntil == null && !isAway(draft, e) && desked.has(e.id);
+  const { mentorFactor } = JOURNALISTS.experience;
+  const onAir = draft.shows.filter((s) => (aired.get(s.id) ?? 0) > 0 && getGenre(s.genre).beat !== undefined);
+  for (const e of draft.employees) {
+    if (e.role !== 'journalist' || !works(e)) continue;
+    const days = new Map<Beat, number>();
+    for (const show of onAir) {
+      if (!show.staffIds.includes(e.id)) continue;
+      const beat = getGenre(show.genre).beat!;
+      const mentored =
+        e.seniority === 'junior' &&
+        show.staffIds.some((id) => {
+          const m = draft.employees.find((x) => x.id === id);
+          return m !== undefined && m.role === 'journalist' && m.seniority !== 'junior' && m.beat === beat && works(m);
+        });
+      days.set(beat, Math.max(days.get(beat) ?? 0, mentored ? mentorFactor : 1));
+    }
+    if (days.size === 0) continue;
+    e.beatXp ??= {};
+    for (const [beat, n] of days) e.beatXp[beat] = (e.beatXp[beat] ?? 0) + n;
+  }
+}
+
 export function gainExperience(draft: GameState, rng: Rng, desked: Desks, hostsOnAir: ReadonlySet<Id>): void {
   for (const e of draft.employees) {
     // Whoever is away on a course learns there: the days of the stand-in are not theirs.

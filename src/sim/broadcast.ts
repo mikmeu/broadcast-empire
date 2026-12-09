@@ -125,10 +125,16 @@ export function bestFreeHost(state: Pick<GameState, 'shows' | 'employees'>, genr
 /**
  * How well a journalist fits a show (0.25.0, #700): a junior works at JOURNALISTS.fit.junior on every beat, a medior or senior in full on the beat
  * of the show and at JOURNALISTS.fit.offBeat on another. 1 for anyone else, and for a show without a beat.
+ * A junior's fit grows from JOURNALISTS.fit.junior to JOURNALISTS.experience.juniorMax with their days on the beat (0.25.0, #702).
  */
-export function beatFit(person: Pick<Employee, 'role' | 'seniority' | 'beat'>, genre: Genre): number {
+export function beatFit(person: Pick<Employee, 'role' | 'seniority' | 'beat'> & { beatXp?: Employee['beatXp'] }, genre: Genre): number {
   if (person.role !== 'journalist' || !genre.beat) return 1;
-  if (person.seniority === 'junior') return JOURNALISTS.fit.junior;
+  if (person.seniority === 'junior') {
+    // A junior grows with the days they worked on this beat (0.25.0, #702).
+    const { fullDays, juniorMax } = JOURNALISTS.experience;
+    const grown = Math.min(1, (person.beatXp?.[genre.beat] ?? 0) / fullDays);
+    return JOURNALISTS.fit.junior + (juniorMax - JOURNALISTS.fit.junior) * grown;
+  }
   return person.beat === genre.beat ? JOURNALISTS.fit.inBeat : JOURNALISTS.fit.offBeat;
 }
 

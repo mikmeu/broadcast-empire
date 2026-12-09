@@ -1482,4 +1482,11 @@ describe('saves from before switch boards (#631)', () => {
     expect(find('on-music').role).toBe('production');
     expect(loaded.state.candidates.find((c) => c.id === 'cand')!.role).toBe('production');
   });
+
+  it('an older game loads with no beat days on anyone (#702)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 150, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.employees.every((e) => e.beatXp === undefined)).toBe(true);
+  });
 });

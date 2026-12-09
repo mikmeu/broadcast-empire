@@ -1257,6 +1257,7 @@ export const GAME_ARTICLES = {
       ['A junior works at', `${percent(JOURNALISTS.fit.junior)} on every beat`],
       ['A medior or senior works at', `${percent(JOURNALISTS.fit.inBeat)} on their beat, ${percent(JOURNALISTS.fit.offBeat)} on another`],
       ['Libel on a talk show with a junior', `${JOURNALISTS.juniorLibel} times as likely`],
+      ['A junior’s full fit after', `${JOURNALISTS.experience.fullDays} days on the beat`],
       ['In the pool', `${JOURNALIST_CANDIDATES} a month`],
       ['Salary a month', `${euro(SALARY.journalist.min)}–${euro(SALARY.journalist.max)}`],
     ],
@@ -1286,6 +1287,15 @@ export const GAME_ARTICLES = {
             },
           },
           `These genres need as many journalists as production staff before, and journalists beyond that make the show a little better, up to ${EXTRA_PRODUCER.max} more, as producers do ([[genres]]).`,
+        ],
+      },
+      {
+        heading: 'Experience and mentoring',
+        body: [
+          `A journalist counts the days they work on a beat: each day a show of that beat is on the air with them on it, at a workstation and not away, is one day. Two news shows are still one news day. The days stay when they leave a show.`,
+          `A junior’s fit grows with their days on the beat of the show, from ${percent(JOURNALISTS.fit.junior)} towards ${percent(JOURNALISTS.experience.juniorMax)}, which they reach after ${JOURNALISTS.experience.fullDays} days. A fully grown junior still works below a medior on that medior’s own beat.`,
+          `When a medior or senior of the show’s beat works on the same show, a junior’s days count ${JOURNALISTS.experience.mentorFactor} times. Mediors and seniors count days too.`,
+          'A junior who is promoted to medior takes the beat they have the most days on, if that is more than on their own. A tie keeps the beat they have.',
         ],
       },
     ],

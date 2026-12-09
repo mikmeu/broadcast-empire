@@ -196,8 +196,15 @@ export const JOURNALIST_CANDIDATES = 6;
  * Journalists (0.25.0, #700) staff news, sports and talk shows in the place of production staff. `showsEach`: the shows one can be on, by grade.
  * `fit`: the share of their skill they work at: a junior at `junior` on every beat; a medior or senior at `inBeat` on the beat of the show and at
  * `offBeat` on another. `juniorLibel`: what the chance of a libel case is multiplied by when a junior is on a talk show.
+ * `experience` (#702): a journalist counts a day on a beat for each day a show of it airs with them on it. A junior's fit grows from `fit.junior`
+ * to `juniorMax` over `fullDays` such days; with a medior or senior of the beat on the same show a day counts `mentorFactor` times.
  */
-export const JOURNALISTS = { showsEach: { junior: 2, medior: 3, senior: 3 }, fit: { junior: 0.85, inBeat: 1, offBeat: 0.7 }, juniorLibel: 2 };
+export const JOURNALISTS = {
+  showsEach: { junior: 2, medior: 3, senior: 3 },
+  fit: { junior: 0.85, inBeat: 1, offBeat: 0.7 },
+  juniorLibel: 2,
+  experience: { fullDays: 360, juniorMax: 0.95, mentorFactor: 2 },
+};
 /** Meteorologists in the hiring pool each month (0.22.0), drawn after the reporters. */
 export const METEOROLOGIST_CANDIDATES = 2;
 /** Psychologists in the hiring pool each month (0.22.0, #259), drawn after the meteorologists. */
