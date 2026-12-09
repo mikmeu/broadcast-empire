@@ -14,7 +14,7 @@ import { eventContext } from '../sim/events';
 import { execFlies, rushShows } from '../sim/helicopter';
 import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
-import { tripHours } from '../sim/deliveryVan';
+import { driverOf, tripHours } from '../sim/deliveryVan';
 import { shiftOf as vanShiftOf, vanCovers, vanCrews } from '../sim/newsVans';
 import { buildingOf, employeesWithDesk, isBroken } from '../sim/office';
 import { brainstormRoom, channelMeetingLeader, channelTeamText, meetingLeader, meetingRoomsToday } from '../sim/morale';
@@ -74,6 +74,8 @@ export const DAY = {
   /** A car is in its bay this long before its owner is at the door, and stays this long after they have come out of it. */
   parkedBefore: 0.5,
   parkedAfter: 0.25,
+  /** The walk of the driver of your own delivery van (0.25.0, #662) between its bay and the door, hours on the clock: they are at the door this long after the van is in, and out of it this long before it leaves. */
+  vanWalk: 0.1,
 } as const;
 
 /**
@@ -274,8 +276,10 @@ export function carPlan(state: GameState, day: number): CarPlan {
   for (const e of state.employees) if (e.parkingBay != null && open.some((b) => b.id === e.parkingBay) && ![...own.values()].includes(e.parkingBay)) own.set(e.id, e.parkingBay);
   const reserved = new Set(own.values());
   const bays = open.filter((b) => !reserved.has(b.id));
+  // The driver of your own van (#662) comes and goes with the van, not in a car of their own.
+  const driver = vanDriverDay(state, day)?.id;
   const wishes = [...state.employees, ceoOf(state)].flatMap((person) => {
-    if (travelOf(person, day) !== 'car') return [];
+    if (travelOf(person, day) !== 'car' || person.id === driver) return [];
     const shift = person.role === 'ceo' ? CEO_SHIFT : shiftOf(state, person);
     if (!shift) return [];
     const from = (doorTime(shift, 'car') ?? OFFICE_DAY.from) - DAY.parkedBefore;
@@ -343,6 +347,8 @@ export interface Trip {
   at: number;
   /** For those who come by car (0.20.0): the car of the day, the same on the way in and the way out, and the bay it stands in (parking.ts). */
   car?: { key: string; bay: number };
+  /** For the driver of your own delivery van (0.25.0, #662): the car is the van, which the street moves by its visits (`stepDeliveries`), so the walk neither orders, parks nor sends it off by itself. */
+  van?: true;
 }
 
 /** A made-up name, the same every time for the same key: for the people who come here but don't work here. */
@@ -444,9 +450,19 @@ export function tripsOf(state: GameState, day: number, audiences: { studioId: st
   const trips: Trip[] = [];
   const cars = carPlan(state, day);
   const busWalk = busWalkFor(state);
+  const driving = vanDriverDay(state, day);
   for (const person of [...state.employees, ceoOf(state)]) {
     const shift = person.role === 'ceo' ? CEO_SHIFT : shiftOf(state, person);
     if (!shift) continue;
+    // The driver of your own van (#662) walks to the door from the van and back to it, for each of its visits, and has no commute.
+    if (driving && person.id === driving.id) {
+      driving.visits.forEach((visit, n) => {
+        const car = { key: visit.key, bay: visit.bay };
+        trips.push({ key: `${day}:${person.id}:van${n}:in`, id: person.id, name: person.name, way: 'in', travel: 'car', at: visit.in + DAY.vanWalk, car, van: true });
+        trips.push({ key: `${day}:${person.id}:van${n}:out`, id: person.id, name: person.name, way: 'out', travel: 'car', at: visit.out - DAY.vanWalk, car, van: true });
+      });
+      continue;
+    }
     const travel = travelFor(state, person, day);
     const bay = travel === 'car' ? cars.get(person.id) : undefined;
     const car = bay === undefined ? {} : { car: { key: `${day}:${person.id}`, bay } };
@@ -561,6 +577,8 @@ export interface DeliveryTrip {
   bay: number;
   in: number;
   out: number;
+  /** The clerk who drives it, when it is your own van (0.25.0, #662); never the hired courier. */
+  driver?: { id: Id; name: string };
 }
 
 /**
@@ -574,13 +592,43 @@ export function deliveryTripsOf(state: GameState, day: number): DeliveryTrip[] {
   const news = vanTripsOf(state, day);
   const bays = vanBays(buildingOf(state), state.floorsUnlocked, layoutOf(siteOfGame(state)));
   // Your own van (0.25.0, #611) comes at the hours you set when a driver is at work; else the hired courier at his two.
-  const { hours } = tripHours(state, employeesWithDesk(state));
+  const desked = employeesWithDesk(state);
+  const { hours, own } = tripHours(state, desked);
+  const clerk = own ? driverOf(state, desked) : null;
+  const driver = clerk ? { driver: { id: clerk.id, name: clerk.name } } : {};
   return hours.flatMap((from, n): DeliveryTrip[] => {
     const to = from + DELIVERY.stay;
     const bay = bays.find((b) => news.every((t) => t.bay !== b.id || (t.out !== null && t.out <= from && (t.back === null || t.back >= to))));
-    return bay ? [{ key: `${day}:delivery:${n}`, bay: bay.id, in: from, out: to }] : [];
+    return bay ? [{ key: `${day}:delivery:${n}`, bay: bay.id, in: from, out: to, ...driver }] : [];
   });
 }
+
+/** The driver of your own delivery van on a day it drives (0.25.0, #662), with the visits they come to the building for. */
+export interface VanDriverDay {
+  id: Id;
+  name: string;
+  visits: DeliveryTrip[];
+}
+
+const driverCache = new WeakMap<GameState, { day: number; plan: VanDriverDay | null }>();
+
+/**
+ * Who drives your own van on a day, or null on a day it does not drive (no van, no driver, no gift shop or goods, no bay free for any visit):
+ * then the clerk keeps their normal day. A driver is on the road with the van, so they are in the building only while it stands unloaded:
+ * from `DAY.vanWalk` after it is in to `DAY.vanWalk` before it leaves, for each visit that is drawn. The town only reads the game.
+ */
+export function vanDriverDay(state: GameState, day: number): VanDriverDay | null {
+  const cached = driverCache.get(state);
+  if (cached && cached.day === day) return cached.plan;
+  const visits = deliveryTripsOf(state, day);
+  const first = visits[0]?.driver;
+  const plan = first ? { ...first, visits } : null;
+  driverCache.set(state, { day, plan });
+  return plan;
+}
+
+/** The hours the driver of a van day is in the building: from the van's walk to the door to the walk back out, for each visit. */
+export const vanStays = (plan: VanDriverDay): [from: number, to: number][] => plan.visits.map((v) => [v.in + DAY.vanWalk, v.out - DAY.vanWalk]);
 
 /**
  * When the traffic helicopter of the company flies (0.22.0, #395), by the clock of the office day: the hours of each rush slot
@@ -620,8 +668,9 @@ export function mealPlan(state: GameState, day: number, seats: number): Meal[] {
   const meals: Meal[] = [];
   const busWalk = busWalkFor(state);
   const free = (seat: number, from: number, to: number) => !meals.some((meal) => meal.seat === seat && meal.from < to && from < meal.to);
+  const driver = vanDriverDay(state, day)?.id;
   const wishes = state.employees.flatMap((employee) => {
-    if (employee.role === 'host') return [];
+    if (employee.role === 'host' || employee.id === driver) return [];
     const shift = shiftOf(state, employee);
     if (!shift) return [];
     const door = doorTime(shift, travelOf(employee, day), busWalk) ?? shift.from;

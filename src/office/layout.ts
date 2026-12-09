@@ -8,7 +8,7 @@ import { visitsToday } from '../sim/conduct';
 import { onTill } from '../sim/staff';
 import { furnitureSpec, mountOf, AUDIENCE_PER_SEATING, BUILDINGS, CORE, FLOOR, RECEPTION, ROOM_TYPE_NAMES, coreFrame, coreOf, inText, largestPart, partsOf, serviceRoomsOf, type Building, type FurnitureType, type RoomLayout, type RoomShape } from '../config/office';
 import { OFFICE_DAY, SLOTS, SLOT_HOURS } from '../config/world';
-import { CEO_ID, CEO_SHIFT, DAY, studioHours, studioSlots, atWork, audienceName, busWalkFor, castName, ceoOf, chance, contestantName, doorTime, eventAudience, eventPhase, eventPlays, eventSeat, eventServer, SERVED, serverName, consultantId, consultantStays, guestId, meetingSessions, guestName, guestStays, mealPlan, receptionistName, shiftOf, travelFor, travelOf, type Meal, type Shift, type Travel } from './day';
+import { CEO_ID, CEO_SHIFT, DAY, studioHours, studioSlots, atWork, audienceName, busWalkFor, castName, ceoOf, chance, contestantName, doorTime, eventAudience, eventPhase, eventPlays, eventSeat, eventServer, SERVED, serverName, consultantId, consultantStays, guestId, meetingSessions, guestName, guestStays, mealPlan, receptionistName, shiftOf, travelFor, travelOf, vanDriverDay, vanStays, type Meal, type Shift, type Travel } from './day';
 import { formatDate, formatHour, hourAt, monthNumber } from '../sim/calendar';
 import { SUPPORT_ROLES, buildingOf, doorways, tvControlRooms, borrowedDesks, deskOf, deskRoomOf, employeesWithDesk, findRoom, floorPlan, footprint, inOrder, isBroken, isFurnished, isManager, needsDesk, roomName, type BorrowedDesk } from '../sim/office';
 import { presenterOf } from '../sim/backup';
@@ -598,11 +598,15 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
 
   const people = new Map<Id, Person>();
   const busWalk = busWalkFor(state);
+  const driving = routine ? vanDriverDay(state, day) : null;
   for (const e of state.employees) {
     // Whoever is on strike stays away (0.15.0), and so does whoever is on leave or ill with nobody in their place (0.20.0).
     if (notWorking(state, e)) continue;
     const shift = routine ? shiftOf(state, e) : null;
-    if (routine && !atWork(shift, travelOf(e, day), hour, busWalk)) continue;
+    // The driver of your own van (#662) is in the building only while the van stands unloaded.
+    if (driving && e.id === driving.id) {
+      if (!vanStays(driving).some(([from, to]) => hour >= from && hour < to)) continue;
+    } else if (routine && !atWork(shift, travelOf(e, day), hour, busWalk)) continue;
     const working = placeOf(e);
     const place = working.status === 'onAir' ? working : (toParty() ?? working);
     // A temp sits at the desk of the one they stand in for, as the character their own name gives.
@@ -1053,6 +1057,11 @@ export function whereaboutsOf(state: GameState, id: Id, beat: number): string {
   if (employee && onStrike(state, employee)) return `On strike until ${formatDate(state.unrest[teamOf(employee.role)!]!.strikeUntil!)}: at home.`;
   if (employee && isAway(state, employee)) return `${employee.away!.reason === 'leave' ? 'On leave' : 'Ill'} until ${formatDate(employee.away!.until - 1)}: at home.`;
   const day = Math.floor(beat / DAY_BEATS);
+  const driving = employee ? vanDriverDay(state, day) : null;
+  if (driving && driving.id === id) {
+    const next = vanStays(driving).find(([from]) => from > hourOfBeat(beat));
+    return next ? `Out with the delivery van: back at ${formatHour(next[0])}.` : 'Gone home with the delivery van.';
+  }
   const shift = employee ? shiftOf(state, employee) : CEO_SHIFT;
   if (!shift) return 'At home: no show of theirs is on the air today.';
   const travel = travelFor(state, employee ?? ceoOf(state), day);
