@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { Fragment, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { channelName, saleOf } from '../../sim/deals';
 import { canAirIn, getGenre } from '../../config/genres';
 import { AUDIENCES, SLOT_HOURS, SLOT_NAMES, SLOTS } from '../../config/world';
@@ -10,10 +10,10 @@ import { BRAINSTORM } from '../../config/balance';
 import { formatDate } from '../../sim/calendar';
 import { isUnlocked } from '../../sim/unlocks';
 import { channelOffAirReason, channelRegions, channelSpecialization, scheduledChannels, showQuality, simulateDay } from '../../sim/broadcast';
-import type { Channel, GameState, Id, Show } from '../../sim/state';
+import { PLAYER, type Channel, type GameState, type Id, type Show } from '../../sim/state';
 import { reach } from '../../sim/world';
 import { SPECIALIZATION } from '../../config/balance';
-import { isLicensed, mayAir, pickTitles } from '../../sim/content';
+import { isLicensed, mayAir, pickTitles, showSource, titleSource, type ShowSource, type TitleSource } from '../../sim/content';
 import { REGULATOR } from '../../config/balance';
 import { bestGenres, channelAudience, channelGroups, slotAudience, suitability, titleSupply, TITLES_LOW_DAYS, type Suitability } from '../../sim/insight';
 import { CAN_LOW_DAYS, canSupply } from '../../sim/recording';
@@ -52,6 +52,28 @@ export function ScheduleScreen() {
   return <ChannelSchedule key={channel.id} game={game} channel={channel} />;
 }
 
+const SOURCE_NAMES: Record<ShowSource, string> = { live: 'Live', inHouse: 'In-house', external: 'External' };
+
+/** Where the titles of a library program came from, and the orders of its kind still in production (0.25.0, #678). */
+function ExternalBreakdown({ game, genre }: { game: GameState; genre: Show['genre'] }) {
+  const titles = game.library.filter((t) => t.genre === genre);
+  const count = (source: TitleSource) => titles.filter((t) => titleSource(game, t) === source).length;
+  const parts = [
+    [count('bought'), 'bought'],
+    [count('studio'), 'on a studio contract'],
+    [count('season'), count('season') === 1 ? 'season on deal' : 'seasons on deal'],
+    [count('ordered'), 'ordered'],
+  ].filter(([n]) => (n as number) > 0).map(([n, what]) => `${n} ${what}`);
+  const orders = game.productionOrders.filter((o) => o.ownerId === PLAYER && o.kind === genre);
+  if (parts.length === 0 && orders.length === 0) return <span className="muted small">{getGenre(genre).name}: no titles yet</span>;
+  return (
+    <span className="muted small">
+      {getGenre(genre).name}: {parts.join(', ') || 'none in the library'}
+      {orders.map((o) => ` · “${o.name}” in production, ready ${formatDate(o.readyDay)}`).join('')}
+    </span>
+  );
+}
+
 function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel }) {
   const run = useGameStore((s) => s.run);
   const offAir = channelOffAirReason(game, channel);
@@ -78,6 +100,12 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
   /** The shows of this medium that are in no slot, and those in a slot of another channel. */
   const unplaced = shows.filter((s) => !onAirSomewhere(s.id));
   const elsewhere = shows.filter((s) => onAirSomewhere(s.id) && !channel.schedule.includes(s.id));
+  // The filter by source (0.25.0, #678): only when the shows come from more than one place. It starts on All and sorts the chips, not the slots.
+  const [source, setSource] = useState<ShowSource | null>(null);
+  const sources = [...new Set(shows.map(showSource))];
+  const wanted = (s: Show) => source === null || showSource(s) === source;
+  const unplacedShown = unplaced.filter(wanted);
+  const elsewhereShown = elsewhere.filter(wanted);
 
   const startDrag = (showId: Id) => (e: DragEvent) => {
     e.dataTransfer.setData('text/plain', showId);
@@ -130,7 +158,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
   };
   // For the tutorial: the show that is waiting for a slot, and the slot that is waiting for a show. Penny points at
   // the first show in no slot, in the order they were made, and then at its slot, whatever show is pressed.
-  const waiting = unplaced[0];
+  const waiting = unplacedShown[0];
   // Where the tutorial points: the first free slot on radio, where the day starts with the morning; on television the
   // evening while that is free, because that is when people watch.
   const EVENING = SLOTS.indexOf('evening');
@@ -164,11 +192,18 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
       onDragStart={startDrag(s.id)}
       onDragEnd={endDrag}
       onClick={() => press(s.id)}
-      title={`${getGenre(s.genre).name}${getGenre(s.genre).kind === 'licensed' ? ' (library)' : ''}`}
+      title={`${getGenre(s.genre).name} · ${SOURCE_NAMES[showSource(s)]}`}
     >
       {s.name}
       {where && <span className="muted small"> · {where}</span>}
     </button>
+  );
+  /** A chip, and under External a line on where the titles of its library program came from. */
+  const trayItem = (s: Show, where?: string) => (
+    <Fragment key={s.id}>
+      {chip(s, where)}
+      {source === 'external' && showSource(s) === 'external' && <ExternalBreakdown game={game} genre={s.genre} />}
+    </Fragment>
   );
 
   return (
@@ -230,14 +265,23 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
                 : `${SPECIALIZATION.minSlots} slots of one kind (music, fiction, news and talk…) make those shows ${formatPercent(SPECIALIZATION.bonus - 1)} more appealing.`}
             {' '}Press a show to see how well it suits each slot.
           </p>
+          {sources.length > 1 && (
+            <div className="segmented" role="tablist" aria-label="Where the shows come from">
+              {([null, 'live', 'inHouse', 'external'] as const).map((id) => (
+                <button key={id ?? 'all'} type="button" role="tab" aria-selected={source === id} className={source === id ? 'active' : undefined} onClick={() => setSource(id)}>
+                  {id === null ? 'All' : SOURCE_NAMES[id]} ({id === null ? shows.length : shows.filter((s) => showSource(s) === id).length})
+                </button>
+              ))}
+            </div>
+          )}
           {shows.length > 0 && (
             <div className={over === 'tray' ? 'show-tray drag-over' : 'show-tray'} onDragOver={allow('tray')} onDragLeave={() => setOver(null)} onDrop={dropOnTray}>
               <span className="muted small">
                 {unplaced.length > 0 ? 'In no slot yet. Drag a show into a slot, or press it and then its slot; drag it back here to take it off the air:' : 'Every show is in a slot. Drag one back here to take it off the air.'}
               </span>
-              {unplaced.map((s) => chip(s))}
-              {elsewhere.length > 0 && <span className="muted small">On your other channels:</span>}
-              {elsewhere.map((s) => chip(s, game.channels.find((c) => c.schedule.includes(s.id))?.name ?? (saleOf(game, s.id) ? `sold to ${channelName(game, saleOf(game, s.id)!)}` : undefined)))}
+              {unplacedShown.map((s) => trayItem(s))}
+              {elsewhereShown.length > 0 && <span className="muted small">On your other channels:</span>}
+              {elsewhereShown.map((s) => trayItem(s,game.channels.find((c) => c.schedule.includes(s.id))?.name ?? (saleOf(game, s.id) ? `sold to ${channelName(game, saleOf(game, s.id)!)}` : undefined)))}
             </div>
           )}
           {drawn.length > 0 && (
@@ -298,6 +342,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
                       >
                         {show.name}
                       </button>
+                      <span className="muted small">{SOURCE_NAMES[showSource(show)]}</span>
                       <button type="button" className="link" onClick={() => takeOff(show.id)} aria-label={`Take “${show.name}” off the air`} title="Take off the air">
                         Take off
                       </button>
