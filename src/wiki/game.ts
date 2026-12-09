@@ -2089,12 +2089,13 @@ export const GAME_ARTICLES = {
   'production-companies': {
     title: 'Production companies',
     category: 'air',
-    summary: 'Series and cartoons, signed one season at a time from fifteen companies (since 0.25.0).',
+    summary: 'Series and cartoons, signed one season at a time from about fifteen companies that come and go (since 0.25.0).',
     sections: [
       {
         body: [
           lockLine('content'),
-          `Series and cartoons come from a **production company**, not from the [[content-market]]. The Production companies panel on the Content page of the On air window has a card for each of the fifteen, with its series. You sign one series for one **season**: it brings ${PRODUCTION.episodesPerSeason} new episodes, and the title leaves the library after ${PRODUCTION.seasonMonths} months. A company that makes a kind you can’t air yet can’t be signed.`,
+          `Series and cartoons come from a **production company**, not from the [[content-market]]. The Production companies panel on the Content page of the On air window has a card for each company, with its series. There are fifteen at the start. You sign one series for one **season**: it brings ${PRODUCTION.episodesPerSeason} new episodes, and the title leaves the library after ${PRODUCTION.seasonMonths} months. A company that makes a kind you can’t air yet can’t be signed.`,
+          'The companies at the start:',
           {
             table: {
               head: ['Company', 'Size', 'Makes', 'Series', 'Price per airing'],
@@ -2115,6 +2116,14 @@ export const GAME_ARTICLES = {
         body: [
           `A company stops a series when its season draws under ${percent(PRODUCTION.order.stopBelow)} of the audience, and about ${percent(PRODUCTION.order.startStopped)} of the series are stopped at the start. You can’t sign a stopped series, but you can **order** its next season at ${PRODUCTION.order.seasonMarkup}× the price. A season that does well enough brings the series back.`,
           `You can also **order a show** from a company: you pick the kind, the flavour and ${PRODUCTION.order.episodes.join(', ')} episodes, and the company names it and sets its quality. It costs ${PRODUCTION.order.customMarkup}× the tier price for each airing. ${percent(PRODUCTION.order.upfrontShare)} of the whole is paid when you order it. A season takes ${PRODUCTION.order.seasonDays} days to make, a custom show ${PRODUCTION.order.showDays}. It then comes as a normal season, by the morning van and the post room. An order takes a place in the library while it is made. You can cancel it, but the money paid up front is not refunded. Only you can sign the later seasons of a show you ordered.`,
+        ],
+      },
+      {
+        heading: 'Companies come and go',
+        body: [
+          `Once a month a company can start going under: about one a year in all. A small one is twice as likely to, and twice as likely again when half of its series are stopped. Nothing fails in the first ${PRODUCTION.turnover.graceMonths} months of a game, and there is always a maker of series and a maker of cartoons. A new company opens now and then, small or medium, with a few series at their first season, and there are never fewer than ${PRODUCTION.turnover.minOpen} open. The news and your mail say what happens.`,
+          `A company going under is **for sale** for ${PRODUCTION.turnover.forSaleDays} days, and signs nothing new: no season, no order. Seasons you already hold run to their end. If nobody buys it, it closes, and the orders you had with it are cancelled and the money paid up front comes back. Only you can buy a company.`,
+          `Buying one costs ${percent(PRODUCTION.turnover.buyShare)} of what its seasons cost new: about €15,000 for a small company and about €100,000 for a big one, on normal. Its whole **library** comes into yours at once: a title for each season its series have made, with ${PRODUCTION.episodesPerSeason} airings each and no cost per airing. They are reruns, and they leave when their airings run out. The library needs room for all of them, or the company can’t be bought. A bought company is gone: it makes no more seasons.`,
         ],
       },
       {

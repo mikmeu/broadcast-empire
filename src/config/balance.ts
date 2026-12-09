@@ -729,6 +729,26 @@ export const PRODUCTION = {
     showDays: 60,
     episodes: [13, 26, 39, 52] as readonly number[],
   },
+  /**
+   * Companies come and go (0.25.0, #696). On the 1st of a month an open company starts failing with `failChance` (× `smallFactor` for a
+   * small one, × `stoppedFactor` when half of its series are stopped); not in the first `graceMonths` of a game. It is for sale for
+   * `forSaleDays`, then closes. A new one opens with `openChance` while fewer than `maxOpen` are open, and always while fewer than
+   * `minOpen`. Its library costs `buyShare` of what its seasons cost new. `newcomerSmall` of the newcomers are small, the rest medium.
+   */
+  turnover: {
+    failChance: 0.004,
+    smallFactor: 2,
+    stoppedFactor: 2,
+    graceMonths: 12,
+    forSaleDays: 90,
+    openChance: 0.1,
+    maxOpen: 15,
+    minOpen: 12,
+    buyShare: 0.35,
+    newcomerSmall: 2 / 3,
+    /** An e-mail goes out this many days before the sale ends. */
+    warnDays: 30,
+  },
 };
 
 /** Produced TV shows cost this much per episode (sets, costumes, crew) on each day they air. */

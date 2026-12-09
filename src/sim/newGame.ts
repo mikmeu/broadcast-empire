@@ -5,6 +5,7 @@ import { buildingFor } from '../config/office';
 import type { MapFile } from '../mods/mapFile';
 import type { RegionId } from '../config/world';
 import { refreshMarket } from './content';
+import { PRODUCTION_COMPANIES } from '../config/productionCompanies';
 import { createSeries } from './productions';
 import { generateCandidates, generateRivals } from './generate';
 import { initialIssued } from './licenses';
@@ -94,6 +95,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     relations: {},
     sportsRights: [],
     studioDeals: [],
+    companies: PRODUCTION_COMPANIES.map((c) => structuredClone(c)),
     series: createSeries(seed),
     seasonDeals: [],
     productionOrders: [],

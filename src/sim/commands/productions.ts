@@ -4,6 +4,10 @@ import { PRODUCTION } from '../../config/balance';
 import { getCompany, getFlavour, type Flavour, type SeriesKind } from '../../config/productionCompanies';
 import { spend } from '../economy';
 import {
+  archiveTitles,
+  buyBlocker,
+  closeCompany,
+  salePrice,
   finishSeason,
   getSeries,
   orderBlocker,
@@ -18,7 +22,7 @@ import {
 import { seedOf } from '../legal';
 import { Rng } from '../rng';
 import { titleName } from '../content';
-import { addMessage, newId, PLAYER, type GameState, type Id, type ProductionOrder } from '../state';
+import { addHeadline, addMessage, newId, PLAYER, type GameState, type Id, type ProductionOrder } from '../state';
 import { type ActionResult, act, fail, formatEuro } from './core';
 
 /**
@@ -49,7 +53,7 @@ export function endSeason(state: GameState, dealId: Id): ActionResult {
     draft.merch.deliveries.titles = draft.merch.deliveries.titles.filter((l) => l.dealId !== deal.id);
     draft.seasonDeals = draft.seasonDeals.filter((d) => d !== deal);
     const series = getSeries(draft, deal.seriesId)!;
-    addMessage(draft, 'info', `You ended ${series.name}, season ${deal.season}, with ${getCompany(series.companyId).name} early for ${formatEuro(penalty)}. The season counts as made, and its title left the library.`, undefined, undefined, 'production');
+    addMessage(draft, 'info', `You ended ${series.name}, season ${deal.season}, with ${getCompany(draft, series.companyId).name} early for ${formatEuro(penalty)}. The season counts as made, and its title left the library.`, undefined, undefined, 'production');
   });
 }
 
@@ -90,7 +94,7 @@ export function orderShow(state: GameState, companyId: string, kind: SeriesKind,
   return act(state, (draft) => {
     const blocked = orderShowBlocker(draft, companyId, kind, flavour, episodes);
     if (blocked) return fail(blocked);
-    const company = getCompany(companyId);
+    const company = getCompany(draft, companyId);
     const terms = orderShowTerms(draft, companyId, kind, episodes);
     spend(draft, terms.upfront, 'titles');
     const id = newId(draft, 'po');
@@ -124,6 +128,26 @@ export function cancelOrder(state: GameState, orderId: Id): ActionResult {
     const order = draft.productionOrders.find((o) => o.id === orderId && o.ownerId === PLAYER);
     if (!order) return fail('That order doesn’t exist.');
     draft.productionOrders = draft.productionOrders.filter((o) => o !== order);
-    addMessage(draft, 'info', `You cancelled ${order.name}, season ${order.season}, with ${getCompany(order.companyId).name}. The ${formatEuro(order.upfront)} paid up front is not refunded.`, undefined, undefined, 'production');
+    addMessage(draft, 'info', `You cancelled ${order.name}, season ${order.season}, with ${getCompany(draft, order.companyId).name}. The ${formatEuro(order.upfront)} paid up front is not refunded.`, undefined, undefined, 'production');
+  });
+}
+
+/**
+ * Buys a company that is going under (0.25.0, #696): its price is paid, the company closes, and a title for each season its series made comes
+ * into your library at once, as reruns with no cost per airing. All or nothing: the library needs room for all of them.
+ */
+export function buyCompany(state: GameState, companyId: string): ActionResult {
+  return act(state, (draft) => {
+    const blocked = buyBlocker(draft, companyId);
+    if (blocked) return fail(blocked);
+    const company = getCompany(draft, companyId);
+    const price = salePrice(draft, company);
+    const titles = archiveTitles(draft, company);
+    spend(draft, price, 'titles');
+    draft.library.push(...titles);
+    closeCompany(draft, company, PLAYER);
+    addHeadline(draft, `${draft.companyName} buys ${company.name} and its library.`);
+    addMessage(draft, 'good', `You bought ${company.name} for ${formatEuro(price)}. Its ${titles.length} titles are in your library as reruns, with no cost per airing. It makes no new seasons.`, undefined, undefined, 'production');
+    return company.id;
   });
 }

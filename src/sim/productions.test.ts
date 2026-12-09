@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PRODUCTION } from '../config/balance';
-import { PRODUCTION_COMPANIES, flavourFit, getFlavour } from '../config/productionCompanies';
+import { PRODUCTION_COMPANIES, flavourFit, getCompany, getFlavour } from '../config/productionCompanies';
 import { GENRES } from '../config/genres';
-import { cancelOrder, endSeason, orderSeason, orderShow, signSeason, type ActionResult } from './actions';
-import { libraryUsed, pickTitles, refreshMarket, updateLibrary } from './content';
+import { toDay } from './calendar';
+import { buyCompany, cancelOrder, endSeason, orderSeason, orderShow, signSeason, type ActionResult } from './actions';
+import { libraryCapacity, libraryUsed, pickTitles, refreshMarket, updateLibrary } from './content';
 import { sensibleBot } from './bots';
 import { Rng } from './rng';
 import { advance } from './tick';
 import { createInitialState } from './newGame';
 import { DUE } from './guide';
-import { createSeries, closeSeasons, deliverOrders, dealEndDay, finishSeason, orderBlocker, orderSeasonTerms, orderShowBlocker, orderShowTerms, showFlavours, nextSeasonEstimate, popularityMultiplier, proposeSeason, warnAboutSeasons, recordSeasonAirings, seasonAppeal, seasonBlocker, seasonDays, seasonPenalty } from './productions';
+import { buyBlocker, companyPrice, libraryAirings, libraryTitleCount, runCompanyTurnover, createSeries, closeSeasons, deliverOrders, dealEndDay, finishSeason, orderBlocker, orderSeasonTerms, orderShowBlocker, orderShowTerms, showFlavours, nextSeasonEstimate, popularityMultiplier, proposeSeason, warnAboutSeasons, recordSeasonAirings, seasonAppeal, seasonBlocker, seasonDays, seasonPenalty } from './productions';
 import { fromSaveFile, toSaveFile } from './save';
 import type { DayResult, GameState } from './state';
 import { unlockAll } from './unlocks';
@@ -421,5 +422,184 @@ describe('ordering a season or a custom show (#695)', () => {
     const { state } = fromSaveFile(old);
     expect(state.productionOrders).toEqual([]);
     expect(state.series.filter((x) => x.stopped).map((x) => x.id)).toEqual(createSeries(s.seed).filter((x) => x.stopped).map((x) => x.id));
+  });
+});
+
+describe('companies come and go (#696)', () => {
+  const firstOfMonth = (year: number, month: number) => toDay(year, month, 1);
+  /** A game past the grace period, with a small company that makes the kind put up for sale. */
+  const forSale = (kind: 'series' | 'cartoons' = 'series') => {
+    const s = company();
+    s.day = firstOfMonth(1972, 3);
+    const c = s.companies.find((x) => x.tier === 'small' && x.kinds.includes(kind))!;
+    c.status = 'forSale';
+    c.forSaleUntil = s.day + PRODUCTION.turnover.forSaleDays;
+    c.price = companyPrice(s, c);
+    return { s, c };
+  };
+  /** Fills the library with titles until `room` places are left. */
+  const fill = (s: GameState, room: number) => {
+    s.library = s.library.filter((t) => !t.id.startsWith('fill'));
+    const free = libraryCapacity(s) - libraryUsed(s);
+    for (let i = 0; i < free - room; i++) s.library.push({ id: `fill${i}`, name: 'Filler', genre: 'movies', quality: 0.5, airingsLeft: 10, freshness: 1, fee: 0, perAiring: 0 });
+  };
+
+  it('a new game has the fifteen companies open, and getCompany reads them', () => {
+    const s = createInitialState(3);
+    expect(s.companies).toHaveLength(15);
+    expect(s.companies.every((c) => c.status === 'open')).toBe(true);
+    expect(getCompany(s, 'netflicks').name).toBe('Netflicks');
+    expect(() => getCompany(s, 'nobody')).toThrow();
+  });
+
+  it('turnover is the same for the same seed and day', () => {
+    const a = company();
+    a.day = firstOfMonth(1975, 6);
+    const b = structuredClone(a);
+    for (let i = 0; i < 40; i++) {
+      a.day += 30;
+      b.day += 30;
+      runCompanyTurnover(a);
+      runCompanyTurnover(b);
+    }
+    expect(a.companies).toEqual(b.companies);
+    expect(a.series).toEqual(b.series);
+  });
+
+  it('nothing fails in the grace period; over the years companies fail and open, and a maker of each kind stays', () => {
+    const s = company();
+    s.day = 0;
+    for (let i = 0; i < PRODUCTION.turnover.graceMonths - 1; i++) {
+      s.day += 30;
+      runCompanyTurnover(s);
+    }
+    expect(s.companies.filter((c) => c.status === 'forSale')).toHaveLength(0);
+    for (let i = 0; i < 12 * 40; i++) {
+      s.day += 30;
+      runCompanyTurnover(s);
+      const open = s.companies.filter((c) => c.status === 'open');
+      expect(open.some((c) => c.kinds.includes('series'))).toBe(true);
+      expect(open.some((c) => c.kinds.includes('cartoons'))).toBe(true);
+    }
+    expect(s.companies.some((c) => c.status === 'closed')).toBe(true);
+    expect(s.companies.length).toBeGreaterThan(15);
+    expect(new Set(s.series.map((x) => x.id)).size).toBe(s.series.length);
+  });
+
+  it('a sale that runs out closes the company, and its orders are refunded', () => {
+    const { s, c } = forSale();
+    const series = s.series.find((x) => x.companyId === c.id)!;
+    series.stopped = true;
+    c.status = 'open';
+    const ordered = ok(orderSeason(s, series.id));
+    const paid = ordered.productionOrders[0]!.upfront;
+    const money = ordered.money;
+    const co = ordered.companies.find((x) => x.id === c.id)!;
+    co.status = 'forSale';
+    co.forSaleUntil = ordered.day;
+    runCompanyTurnover(ordered);
+    expect(co.status).toBe('closed');
+    expect(ordered.productionOrders).toHaveLength(0);
+    expect(ordered.money).toBe(money + paid);
+    expect(ordered.headlines.some((h) => h.text === `${c.name} closes its doors.`)).toBe(true);
+    expect(ordered.messages.some((m) => m.text.includes('has closed') && m.text.includes('cancelled'))).toBe(true);
+  });
+
+  it('a newcomer opens below the minimum, small or medium, with series at season 1', () => {
+    const s = company();
+    s.day = firstOfMonth(1980, 1);
+    for (const c of s.companies.slice(0, 5)) c.status = 'closed';
+    const before = s.companies.length;
+    runCompanyTurnover(s);
+    const fresh = s.companies[before]!;
+    expect(s.companies).toHaveLength(before + 1);
+    expect(fresh).toMatchObject({ status: 'open', opened: s.day });
+    expect(['small', 'medium']).toContain(fresh.tier);
+    const own = s.series.filter((x) => x.companyId === fresh.id);
+    expect(own).toHaveLength(PRODUCTION.seriesPerCompany[fresh.tier]);
+    expect(own.every((x) => x.season === 1)).toBe(true);
+    expect(s.headlines.some((h) => h.text.startsWith(`${fresh.name} opens`))).toBe(true);
+  });
+
+  it('a company for sale has a price and a library of one title for each season', () => {
+    const { s, c } = forSale();
+    const own = s.series.filter((x) => x.companyId === c.id);
+    const seasons = own.reduce((n, x) => n + x.season, 0);
+    expect(libraryTitleCount(s, c)).toBe(seasons);
+    expect(libraryAirings(s, c)).toBe(seasons * PRODUCTION.episodesPerSeason);
+    const listed = own.reduce((n, x) => n + x.season * PRODUCTION.episodesPerSeason * PRODUCTION.pricePerEpisode.small * (x.kind === 'cartoons' ? PRODUCTION.cartoons : 1), 0);
+    expect(Math.abs(companyPrice(s, c) - listed * PRODUCTION.turnover.buyShare)).toBeLessThan(1_000);
+  });
+
+  it('buying pays the price, closes the company and puts its seasons in the library as free reruns', () => {
+    const { s, c } = forSale();
+    const used = libraryUsed(s);
+    const money = s.money;
+    const bought = ok(buyCompany(s, c.id));
+    const titles = libraryTitleCount(s, c);
+    expect(bought.money).toBe(money - c.price!);
+    expect(bought.companies.find((x) => x.id === c.id)).toMatchObject({ status: 'closed', boughtBy: 'player' });
+    expect(libraryUsed(bought)).toBe(used + titles);
+    const added = bought.library.filter((t) => t.seriesId !== undefined && s.series.find((x) => x.id === t.seriesId)!.companyId === c.id);
+    expect(added).toHaveLength(titles);
+    for (const t of added) expect(t).toMatchObject({ perAiring: 0, fee: 0, airingsLeft: PRODUCTION.episodesPerSeason });
+    for (const t of added) expect(t.dealId).toBeUndefined();
+    expect(bought.headlines.some((h) => h.text.includes(`buys ${c.name}`))).toBe(true);
+    expect(buyBlocker(bought, c.id)).toMatch(/not for sale/);
+  });
+
+  it('is refused when the library lacks room or the money, or the company is not for sale', () => {
+    const { s, c } = forSale();
+    const titles = libraryTitleCount(s, c);
+    fill(s, titles - 1);
+    expect(buyBlocker(s, c.id)).toBe(`Your library has room for ${titles - 1} of its ${titles} titles.`);
+    expect(buyCompany(s, c.id).ok).toBe(false);
+    fill(s, titles);
+    expect(buyBlocker(s, c.id)).toBeNull();
+    s.money = 0;
+    expect(buyBlocker(s, c.id)).toMatch(/Not enough money/);
+    s.money = 50_000_000;
+    s.day = c.forSaleUntil! + 1;
+    expect(buyBlocker(s, c.id)).toMatch(/not for sale/);
+    expect(buyBlocker(s, s.companies.find((x) => x.status === 'open')!.id)).toMatch(/not for sale/);
+  });
+
+  it('a company for sale or closed signs and takes nothing new', () => {
+    const { s, c } = forSale('series');
+    const series = s.series.find((x) => x.companyId === c.id && x.kind === 'series')!;
+    expect(seasonBlocker(s, series.id)).toBe(`${c.name} is going under: it signs nothing new.`);
+    series.stopped = true;
+    expect(orderBlocker(s, series.id)).toMatch(/going under/);
+    expect(orderShowBlocker(s, c.id, 'series', showFlavours(c, 'series')[0]!, 13)).toMatch(/going under/);
+    c.status = 'closed';
+    expect(seasonBlocker(s, series.id)).toBe(`${c.name} has closed.`);
+    expect(orderShowBlocker(s, c.id, 'series', showFlavours(c, 'series')[0]!, 13)).toBe(`${c.name} has closed.`);
+  });
+
+  it('a season under a deal runs to its end when the company closes', () => {
+    const s = company();
+    const series = aSeries(s, 'small');
+    const signed = ok(signSeason(s, series.id));
+    const deal = signed.seasonDeals[0]!;
+    const co = signed.companies.find((x) => x.id === series.companyId)!;
+    co.status = 'forSale';
+    co.forSaleUntil = 0;
+    signed.day = firstOfMonth(1975, 1);
+    runCompanyTurnover(signed);
+    expect(co.status).toBe('closed');
+    expect(signed.seasonDeals).toHaveLength(1);
+    expect(signed.library.some((t) => t.dealId === deal.id)).toBe(true);
+    expect(signed.messages.some((m) => m.text.includes('to the end'))).toBe(true);
+  });
+
+  it('is saved, and an older save gets the fifteen companies open', () => {
+    const { s } = forSale();
+    expect(fromSaveFile(toSaveFile(s, 0)).state.companies).toEqual(s.companies);
+    const old = structuredClone(toSaveFile(s, 0)) as unknown as { version: number; state: Record<string, unknown> };
+    old.version = 147;
+    delete old.state.companies;
+    const { state } = fromSaveFile(old);
+    expect(state.companies).toEqual(PRODUCTION_COMPANIES);
+    expect(state.series).toEqual(s.series);
   });
 });

@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { GENRES, getGenre, type GenreId } from '../../config/genres';
 import { EVENTS, FILM_STUDIOS, PRODUCTION, RECORDS, SPORTS_RIGHTS } from '../../config/balance';
 import { FILM_STUDIO_LIST, getFilmStudio, type FilmStudio } from '../../config/filmStudios';
-import { PRODUCTION_COMPANIES, getCompany, getFlavour, type ProductionCompany, type SeriesKind } from '../../config/productionCompanies';
-import { airingPrice, buyRecords, buyRights, buyTitle, cancelOrder, endSeason, endStudio, orderSeason, orderShow, signSeason, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid } from '../../sim/actions';
+import { getCompany, getFlavour, openCompanies, type ProductionCompany, type SeriesKind } from '../../config/productionCompanies';
+import { airingPrice, buyCompany, buyRecords, buyRights, buyTitle, cancelOrder, endSeason, endStudio, orderSeason, orderShow, signSeason, recordsPrice, discardTitle, placeRightsBid, rightsPrice, signStudio, titlePrice, withdrawRightsBid } from '../../sim/actions';
 import { sortBlocker } from '../../sim/deliveries';
 import { employeesWithDesk } from '../../sim/office';
 import { dealBlocker, dealWhere, daysLeft, endPenalty, playerDeals, proposeDeal, titleOptions } from '../../sim/filmStudios';
-import { dealEndDay, dealOfSeries, getSeries, nextSeasonEstimate, orderBlocker, orderOfSeries, orderSeasonTerms, orderShowBlocker, orderShowTerms, playerSeasons, proposeSeason, seasonAppeal, seasonBlocker, seasonDaysLeft, seasonPenalty, showFlavours } from '../../sim/productions';
+import { buyBlocker, dealEndDay, dealOfSeries, getSeries, libraryAirings, libraryTitleCount, salePrice, nextSeasonEstimate, orderBlocker, orderOfSeries, orderSeasonTerms, orderShowBlocker, orderShowTerms, playerSeasons, proposeSeason, seasonAppeal, seasonBlocker, seasonDaysLeft, seasonPenalty, showFlavours } from '../../sim/productions';
 import { settledFreshness } from '../../sim/insight';
 import { formatDate } from '../../sim/calendar';
 import { hasRecords, libraryCapacity, libraryUsed, playsRecords, postRoomNeeded, recordsBlocker } from '../../sim/content';
@@ -176,10 +176,12 @@ function ProductionPanel({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const [kind, setKind] = useState<SeriesKind>('series');
   const mine = playerSeasons(game);
-  const ofKind = game.series.filter((s) => s.kind === kind);
-  const companies = PRODUCTION_COMPANIES.filter((c) => ofKind.some((s) => s.companyId === c.id));
+  const trading = openCompanies(game);
+  const ofKind = game.series.filter((s) => s.kind === kind && trading.some((c) => c.id === s.companyId));
+  const companies = trading.filter((c) => ofKind.some((s) => s.companyId === c.id));
+  const forSale = game.companies.filter((c) => c.status === 'forSale');
   // A kind you can't air yet shows why, from the first of its series.
-  const lead = ofKind[0];
+  const lead = ofKind.find((s) => getCompany(game, s.companyId).status === 'open');
   const notYet = lead && !genreAvailable(game, kind) ? seasonBlocker(game, lead.id) : null;
   return (
     <Panel title="Production companies" help="production-companies">
@@ -194,7 +196,7 @@ function ProductionPanel({ game }: { game: GameState }) {
             <div key={order.id} className="series-row">
               <div className="row">
                 <strong>{order.name}, season {order.season}</strong>
-                <span className="muted small">{getCompany(order.companyId).name} · ready on {formatDate(order.readyDay)}</span>
+                <span className="muted small">{getCompany(game, order.companyId).name} · ready on {formatDate(order.readyDay)}</span>
                 <button
                   className="link danger"
                   onClick={() => window.confirm(`The upfront ${formatMoney(order.upfront)} is not refunded.`) && run((s) => cancelOrder(s, order.id))}
@@ -221,7 +223,7 @@ function ProductionPanel({ game }: { game: GameState }) {
               <div key={deal.id} className="series-row">
                 <div className="row">
                   <strong>{series.name}, season {deal.season}</strong>
-                  <span className="muted small">{getCompany(series.companyId).name} · {formatMoney(deal.perAiring)} an airing</span>
+                  <span className="muted small">{getCompany(game, series.companyId).name} · {formatMoney(deal.perAiring)} an airing</span>
                   <button
                     className="link danger"
                     onClick={() =>
@@ -246,6 +248,16 @@ function ProductionPanel({ game }: { game: GameState }) {
           })}
         </div>
       )}
+      {forSale.length > 0 && (
+        <div>
+          <h3 className="small">For sale</h3>
+          <div className="studio-cards">
+            {forSale.map((company) => (
+              <SaleCard key={company.id} game={game} company={company} />
+            ))}
+          </div>
+        </div>
+      )}
       <div className="segmented" role="tablist" aria-label="Kind">
         {(['series', 'cartoons'] as const).map((k) => (
           <button key={k} role="tab" data-guide={`companies-${k}`} aria-selected={k === kind} className={k === kind ? 'active' : undefined} onClick={() => setKind(k)}>
@@ -263,6 +275,38 @@ function ProductionPanel({ game }: { game: GameState }) {
   );
 }
 
+/** A company going under (0.25.0, #696): its price, what its library brings, and a Buy button. */
+function SaleCard({ game, company }: { game: GameState; company: ProductionCompany }) {
+  const run = useGameStore((s) => s.run);
+  const price = salePrice(game, company);
+  const titles = libraryTitleCount(game, company);
+  const blocker = buyBlocker(game, company.id);
+  return (
+    <article className="deal-card">
+      <header>
+        <h3>{company.name}</h3>
+        <Tag>{TIER_NAMES[company.tier]}</Tag>
+      </header>
+      <div className="small">For sale until {formatDate(company.forSaleUntil ?? game.day)}</div>
+      <div className="small">{formatMoney(price)}</div>
+      <div className="muted small">
+        Its library: {titles} titles, {libraryAirings(game, company)} airings, no cost per airing
+      </div>
+      <div className="row">
+        <button
+          className="primary"
+          data-guide="buy-company"
+          disabled={blocker !== null}
+          onClick={() => window.confirm(`Buy ${company.name} for ${formatMoney(price)}? Its ${titles} titles come into your library.`) && run((s) => buyCompany(s, company.id))}
+        >
+          Buy
+        </button>
+      </div>
+      {blocker && <p className="muted small">{blocker}</p>}
+    </article>
+  );
+}
+
 function CompanyCard({ game, company, kind }: { game: GameState; company: ProductionCompany; kind: SeriesKind }) {
   const run = useGameStore((s) => s.run);
   const list = game.series.filter((s) => s.companyId === company.id && s.kind === kind);
@@ -272,6 +316,7 @@ function CompanyCard({ game, company, kind }: { game: GameState; company: Produc
       <header>
         <h3>{company.name}</h3>
         <Tag>{TIER_NAMES[company.tier]}</Tag>
+        {company.status === 'forSale' && <Tag>Going under</Tag>}
       </header>
       <div className="muted small">Makes {flavours.toLowerCase()}</div>
       <span className="stat small">

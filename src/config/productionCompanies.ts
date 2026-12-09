@@ -43,7 +43,8 @@ export function flavourFit(fit: Record<AudienceId, number>, flavour: Flavour): R
   return Object.fromEntries(Object.entries(fit).map(([audience, value]) => [audience, value * (lean[audience as AudienceId] ?? 1)])) as Record<AudienceId, number>;
 }
 
-export interface ProductionCompany {
+/** What a company is before it has a history: its name, its tier, what it makes. */
+export interface CompanyProfile {
   id: string;
   name: string;
   tier: CompanyTier;
@@ -55,7 +56,22 @@ export interface ProductionCompany {
   quality: readonly [number, number];
 }
 
-export const PRODUCTION_COMPANIES: readonly ProductionCompany[] = [
+/** A production company in the game (0.25.0, #696): companies fail and open, so they live in the saved game. */
+export interface ProductionCompany extends CompanyProfile {
+  /** Open, up for sale (it signs nothing new) or closed (it stays in the list so the seasons it made keep their maker). */
+  status: 'open' | 'forSale' | 'closed';
+  /** The day it opened: 0 for the companies of the start. */
+  opened: number;
+  /** The last day it can be bought, while it is for sale. */
+  forSaleUntil?: number;
+  /** What it costs while it is for sale. */
+  price?: number;
+  closedDay?: number;
+  /** Who bought it: PLAYER. A company nobody bought just closes. */
+  boughtBy?: string;
+}
+
+const STARTING_PROFILES: readonly CompanyProfile[] = [
   { id: 'netflicks', name: 'Netflicks', tier: 'big', kinds: ['series'], flavours: ['drama', 'scifi', 'detective', 'comedy'], quality: [0.6, 0.95] },
   { id: 'dizzy', name: 'Dizzy', tier: 'big', kinds: ['series', 'cartoons'], flavours: ['family', 'comedy', 'adventure', 'slapstick', 'preschool'], quality: [0.6, 0.95] },
   { id: 'bbsee', name: 'BBSee', tier: 'big', kinds: ['series'], flavours: ['drama', 'detective', 'comedy', 'hospital'], quality: [0.6, 0.9] },
@@ -73,8 +89,42 @@ export const PRODUCTION_COMPANIES: readonly ProductionCompany[] = [
   { id: 'sundanceKidd', name: 'Sundance Kidd', tier: 'small', kinds: ['series'], flavours: ['drama', 'scifi'], quality: [0.4, 0.65] },
 ];
 
-export const getCompany = (id: string): ProductionCompany => {
-  const company = PRODUCTION_COMPANIES.find((c) => c.id === id);
+/** The companies of a new game, all open. */
+export const PRODUCTION_COMPANIES: readonly ProductionCompany[] = STARTING_PROFILES.map((c) => ({ ...c, status: 'open' as const, opened: 0 }));
+
+/** The names a newcomer takes, with what it makes. A name can come back once the company that had it has closed. */
+export const NEWCOMER_NAMES: readonly Pick<CompanyProfile, 'name' | 'kinds' | 'flavours'>[] = [
+  { name: 'Hulu-Hoop', kinds: ['series'], flavours: ['comedy', 'family'] },
+  { name: 'Apple Tree Plus', kinds: ['series'], flavours: ['drama', 'scifi'] },
+  { name: 'Amazin Studios', kinds: ['series', 'cartoons'], flavours: ['scifi', 'adventure', 'comedy'] },
+  { name: 'Paramount Hill', kinds: ['series'], flavours: ['drama', 'hospital'] },
+  { name: 'Lionsgate Keepers', kinds: ['series'], flavours: ['detective', 'drama'] },
+  { name: 'Warmer Brothers', kinds: ['series', 'cartoons'], flavours: ['comedy', 'slapstick', 'family'] },
+  { name: 'Hallmarked', kinds: ['series'], flavours: ['family', 'drama'] },
+  { name: 'Granada Telly', kinds: ['series'], flavours: ['drama', 'detective'] },
+  { name: 'Endemolish', kinds: ['series'], flavours: ['comedy', 'hospital'] },
+  { name: 'Aardvark Animations', kinds: ['cartoons'], flavours: ['adventure', 'slapstick'] },
+  { name: 'Hanna-Barbecue', kinds: ['cartoons'], flavours: ['slapstick', 'adventure'] },
+  { name: 'Toon Boom Bap', kinds: ['cartoons'], flavours: ['preschool', 'slapstick'] },
+  { name: 'Mr Bean Counters', kinds: ['series'], flavours: ['comedy'] },
+  { name: 'Fremantle Fun', kinds: ['series'], flavours: ['family', 'comedy', 'hospital'] },
+  { name: 'Lucasfilm Nights', kinds: ['series'], flavours: ['scifi', 'drama'] },
+  { name: 'Bad Robot Vacuum', kinds: ['series'], flavours: ['scifi', 'detective'] },
+  { name: 'Sesame Seedlings', kinds: ['cartoons'], flavours: ['preschool'] },
+  { name: 'Wallace & Grommet Co.', kinds: ['cartoons'], flavours: ['adventure', 'preschool'] },
+  { name: 'Mediaset Go', kinds: ['series', 'cartoons'], flavours: ['drama', 'comedy', 'slapstick'] },
+  { name: 'Canal Plus Minus', kinds: ['series'], flavours: ['detective', 'comedy'] },
+];
+
+/** The range of quality a newcomer's series are drawn from, by tier. */
+export const NEWCOMER_QUALITY: Record<'medium' | 'small', readonly [number, number]> = { medium: [0.45, 0.8], small: [0.35, 0.65] };
+
+/** A company of the game by id; companies that have closed stay in the list. */
+export const getCompany = (state: { companies: readonly ProductionCompany[] }, id: string): ProductionCompany => {
+  const company = state.companies.find((c) => c.id === id);
   if (!company) throw new Error(`Unknown production company: ${id}`);
   return company;
 };
+
+/** The companies that make shows today: those open and those up for sale. */
+export const openCompanies = (state: { companies: readonly ProductionCompany[] }): ProductionCompany[] => state.companies.filter((c) => c.status !== 'closed');
