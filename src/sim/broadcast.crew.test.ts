@@ -494,18 +494,18 @@ describe('journalists on news, sports and talk shows (#700)', () => {
   const newsShow = (staff: Employee[], genre: Show['genre'] = 'news'): Show => ({ id: 'x', name: 'x', genre, hostId: null, staffIds: staff.map((e) => e.id), writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal' });
 
   it('a junior counts for less than a medior in their beat, a medior off their beat for less again', () => {
-    const news = getGenre('news');
+    const news = getGenre('news').beat;
     expect(beatFit({ role: 'journalist', seniority: 'junior', beat: 'news' }, news)).toBe(JOURNALISTS.fit.junior);
     expect(beatFit({ role: 'journalist', seniority: 'junior', beat: 'sport' }, news)).toBe(JOURNALISTS.fit.junior);
     expect(beatFit({ role: 'journalist', seniority: 'medior', beat: 'news' }, news)).toBe(JOURNALISTS.fit.inBeat);
     expect(beatFit({ role: 'journalist', seniority: 'senior', beat: 'sport' }, news)).toBe(JOURNALISTS.fit.offBeat);
     // Anyone else, and a show without a beat, are not weighed.
     expect(beatFit({ role: 'production', seniority: 'medior', beat: undefined }, news)).toBe(1);
-    expect(beatFit({ role: 'journalist', seniority: 'junior', beat: 'news' }, getGenre('top40'))).toBe(1);
+    expect(beatFit({ role: 'journalist', seniority: 'junior', beat: 'news' }, getGenre('top40').beat)).toBe(1);
   });
 
   it('a junior grows towards the top with their days on the beat of the show (#702)', () => {
-    const news = getGenre('news');
+    const news = getGenre('news').beat;
     const { fullDays, juniorMax } = JOURNALISTS.experience;
     const junior = (beatXp?: Employee['beatXp']) => ({ role: 'journalist' as const, seniority: 'junior' as const, beat: 'news' as const, beatXp });
     expect(beatFit(junior(), news)).toBe(JOURNALISTS.fit.junior);

@@ -1497,4 +1497,37 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.investigations).toEqual([]);
   });
+
+  it('an older game gives its news, talk and sports shows default segments, with the staff spread over them (#717)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const show = (id: string, genre: string, staffIds: string[]) => ({ ...structuredClone(state.shows[0] ?? ({} as Show)), id, genre, staffIds, writerIds: [], editorIds: [] }) as unknown as Show;
+    state.shows = [
+      show('s-news', 'news', ['a', 'b', 'c', 'd', 'e']),
+      show('s-tv', 'tvNews', ['a', 'b']),
+      show('s-bare', 'news', []),
+      show('s-talk', 'talkShow', ['a', 'b', 'c']),
+      show('s-sport', 'sportsCommentary', ['a']),
+      show('s-music', 'top40', ['a']),
+    ];
+    const loaded = fromSaveFile({ version: 152, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const of = (id: string) => loaded.state.shows.find((s) => s.id === id)!;
+    expect(of('s-news').segments).toEqual([
+      { genre: 'politics', journalistIds: ['a', 'e'] },
+      { genre: 'economy', journalistIds: ['b'] },
+      { genre: 'crime', journalistIds: ['c'] },
+      { genre: 'investigative', journalistIds: ['d'] },
+    ]);
+    // Fewer journalists than segments: they sit on several.
+    expect(of('s-tv').segments!.map((x) => x.journalistIds)).toEqual([['a'], ['b'], ['a'], ['b']]);
+    expect(of('s-bare').segments!.map((x) => x.journalistIds)).toEqual([[], [], [], []]);
+    expect(of('s-talk').segments).toEqual([{ genre: 'entertainment', journalistIds: ['a', 'c'] }, { genre: 'culture', journalistIds: ['b'] }]);
+    expect(of('s-sport').segments).toEqual([{ genre: 'sports', journalistIds: ['a'] }]);
+    expect(of('s-music').segments).toBeUndefined();
+    // Their staff and the weather and traffic report stay as they were.
+    expect(of('s-news').staffIds).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(of('s-news').weatherOn).toBeUndefined();
+    expect(of('s-news').trafficOn).toBeUndefined();
+    expect(of('s-news').segmentsChangedOn).toBeUndefined();
+  });
 });
