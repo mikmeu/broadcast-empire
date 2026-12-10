@@ -1,7 +1,8 @@
 // Event rights, licenses and channels.
 
 import { ACTIVE_REGIONS, ADS, MAX_PLAYER_CHANNELS, TAKEOVER } from '../../config/balance';
-import { defaultFormat, getGenre, hasFormat, hasHost } from '../../config/genres';
+import { defaultFormat, getGenre, hasFormat, hasHost, segmentsOf } from '../../config/genres';
+import { defaultSegments } from './shows';
 import { SLOTS, getRegion, type Medium, type RegionId } from '../../config/world';
 import { barPlayer } from '../auctions';
 import { freshWork } from '../boredom';
@@ -180,6 +181,7 @@ export function takeOverRival(state: GameState, rivalId: Id, keep: Id[]): Action
           editorIds: [],
           studioId: null,
           ...(hasFormat(rs.genre) ? { format: defaultFormat(rs.genre), formatChangedOn: draft.day } : {}),
+          ...(segmentsOf(rs.genre) ? { segments: defaultSegments(rs.genre, []) } : {}),
           freshness: 1,
           tone: 'normal',
           fans: 0,

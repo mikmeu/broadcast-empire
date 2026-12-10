@@ -6,7 +6,7 @@
 
 import { ADS, AUCTION, BREAKING, EVENTS, START_YEAR } from '../config/balance';
 import { RECESSIONS, SPORTS_EVENTS, type SportsEventKind } from '../config/events';
-import type { Genre } from '../config/genres';
+import { hasSwappableSegments, type Genre, type StoryGenre } from '../config/genres';
 import { TECHS } from '../config/tech';
 import { COUNTRY } from '../config/world';
 import { AD_LAW_DAY, AD_LAW_NEWS_DAY } from './adMinutes';
@@ -17,7 +17,7 @@ import { chargeRival, growthLimit, pushed } from './rivalMoney';
 import type { Rng } from './rng';
 import { isNewsGenre, leadStory, runBreakingNews, startStory, storyLift } from './breakingNews';
 import { SPORTS_DRAMAS } from '../config/breakingNews';
-import { PLAYER, addHeadline, addMessage, newId, type BreakingStory, type GameState, type Id, type Rival } from './state';
+import { PLAYER, addHeadline, addMessage, newId, type BreakingStory, type GameState, type Id, type Rival, type Show } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -98,12 +98,17 @@ export function eventContext(state: GameState): EventContext {
  * Appeal multiplier from today's events for a show of this genre: news during
  * an election campaign; sports during a World Cup or Olympics, on radio for
  * everyone and on TV only for the holder of the event's rights.
+ * A news or talk show with segments (0.25.0, #717) gains from an election only with a politics segment, and from a sports event
+ * only with a sports segment (the full lift, and on TV only with the rights too).
  */
-export function eventAppeal(context: EventContext, genre: Genre, ownerId: Id): number {
+export function eventAppeal(context: EventContext, genre: Genre, ownerId: Id, segments?: Show['segments']): number {
   let multiplier = 1;
-  if (context.election && isNewsGenre(genre)) multiplier *= EVENTS.electionNewsAppeal;
+  const swappable = segments !== undefined && hasSwappableSegments(genre.id);
+  const covers = (story: StoryGenre) => !swappable || (segments ?? []).some((s) => s.genre === story);
+  const hasRights = genre.medium === 'radio' || context.holderId === ownerId;
+  if (context.election && (isNewsGenre(genre) || swappable) && covers('politics')) multiplier *= EVENTS.electionNewsAppeal;
   if (context.breaking && isNewsGenre(genre)) multiplier *= storyLift(context.breaking);
-  if (context.sports && genre.group === 'Sports' && (genre.medium === 'radio' || context.holderId === ownerId)) multiplier *= EVENTS.sportsAppeal;
+  if (context.sports && hasRights && (genre.group === 'Sports' || (swappable && covers('sports')))) multiplier *= EVENTS.sportsAppeal;
   return multiplier;
 }
 

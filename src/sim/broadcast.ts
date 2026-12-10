@@ -41,9 +41,10 @@ import {
   SPONSOR_TERMS,
   GRADES,
   RECORDED,
+  SEGMENTS,
   isRecorded,
 } from '../config/balance';
-import { getGenre, hasHost, hasSignature, lawsuitSource, type Genre, type GenreGroup, type GenreId } from '../config/genres';
+import { getGenre, getStoryGenre, hasHost, hasSignature, lawsuitSource, segmentsOf, type Beat, type Genre, type GenreGroup, type GenreId, type StoryGenre } from '../config/genres';
 import { furnitureSpec, type FurnitureType } from '../config/office';
 import { roomBoostAmount } from './boosts';
 import { AUDIENCES, SLOTS, type AudienceId, type Medium, type RegionId } from '../config/world';
@@ -129,15 +130,39 @@ export function bestFreeHost(state: Pick<GameState, 'shows' | 'employees'>, genr
  * of the show and at JOURNALISTS.fit.offBeat on another. 1 for anyone else, and for a show without a beat.
  * A junior's fit grows from JOURNALISTS.fit.junior to JOURNALISTS.experience.juniorMax with their days on the beat (0.25.0, #702).
  */
-export function beatFit(person: Pick<Employee, 'role' | 'seniority' | 'beat'> & { beatXp?: Employee['beatXp'] }, genre: Genre): number {
-  if (person.role !== 'journalist' || !genre.beat) return 1;
+export function beatFit(person: Pick<Employee, 'role' | 'seniority' | 'beat'> & { beatXp?: Employee['beatXp'] }, beat: Beat | undefined): number {
+  if (person.role !== 'journalist' || !beat) return 1;
   if (person.seniority === 'junior') {
     // A junior grows with the days they worked on this beat (0.25.0, #702).
     const { fullDays, juniorMax } = JOURNALISTS.experience;
-    const grown = Math.min(1, (person.beatXp?.[genre.beat] ?? 0) / fullDays);
+    const grown = Math.min(1, (person.beatXp?.[beat] ?? 0) / fullDays);
     return JOURNALISTS.fit.junior + (juniorMax - JOURNALISTS.fit.junior) * grown;
   }
-  return person.beat === genre.beat ? JOURNALISTS.fit.inBeat : JOURNALISTS.fit.offBeat;
+  return person.beat === beat ? JOURNALISTS.fit.inBeat : JOURNALISTS.fit.offBeat;
+}
+
+/** A journalist's fit on a show (0.25.0, #717): the average of `beatFit` over the beats of the segments they are on; on no segment, the show's own beat. */
+export function showBeatFit(person: Pick<Employee, 'id' | 'role' | 'seniority' | 'beat'> & { beatXp?: Employee['beatXp'] }, show: Pick<Show, 'segments'>, genre: Genre): number {
+  const own = (show.segments ?? []).filter((s) => s.journalistIds.includes(person.id));
+  if (own.length === 0) return beatFit(person, genre.beat);
+  return own.reduce((sum, s) => sum + beatFit(person, getStoryGenre(s.genre).beat), 0) / own.length;
+}
+
+/**
+ * The fit of a show with its segments (0.25.0, #717): each audience's fit is lifted by SEGMENTS.preferred times the share of segments in the
+ * story genre it prefers, and SEGMENTS.everyone times the share in the genres everyone likes, divided by the same lift of the genre's default
+ * segments. A show on its defaults, and a genre without segments, keeps `fit` as it is.
+ */
+export function segmentFit(fit: Record<AudienceId, number>, segments: Show['segments'], genreId: GenreId): Record<AudienceId, number> {
+  const spec = segmentsOf(genreId);
+  if (!spec || !segments || segments.length === 0) return fit;
+  const lift = (genres: readonly StoryGenre[], audience: AudienceId) => {
+    const prefers = AUDIENCES.find((a) => a.id === audience)!.prefers;
+    const share = (test: (g: StoryGenre) => boolean) => genres.filter(test).length / genres.length;
+    return 1 + SEGMENTS.preferred * share((g) => g === prefers) + SEGMENTS.everyone * share((g) => getStoryGenre(g).everyone);
+  };
+  const genres = segments.map((s) => s.genre);
+  return Object.fromEntries(Object.entries(fit).map(([audience, value]) => [audience, value * (lift(genres, audience as AudienceId) / lift(spec.defaults, audience as AudienceId))])) as Record<AudienceId, number>;
 }
 
 /**
@@ -151,7 +176,7 @@ export function producersAtWork(state: GameState, show: Show, desked: Desks): { 
     .map((id) => state.employees.find((e) => e.id === id))
     .filter((e): e is Employee => e !== undefined && desked.has(e.id))
     // A medior on an investigation works at half strength on their shows (0.25.0, #703).
-    .map((e) => ({ employee: e, skill: effectiveSkill(state, e, desked) * meetingFactor(state, e) * beatFit(e, genre) * (onInvestigation(state, e.id) ? INVESTIGATIONS.mediorWork : 1) }))
+    .map((e) => ({ employee: e, skill: effectiveSkill(state, e, desked) * meetingFactor(state, e) * showBeatFit(e, show, genre) * (onInvestigation(state, e.id) ? INVESTIGATIONS.mediorWork : 1) }))
     .sort((a, b) => b.skill - a.skill);
 }
 
@@ -751,13 +776,14 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         name: title ? `${show.name}: ${title.name}` : report ? `${show.name}: ${report.topic}` : canned?.rerun ? `${show.name} (rerun)` : show.name,
         quality,
         // A season's flavour bends the audiences' fit (0.25.0, #693).
-        fit: title?.flavour ? flavourFit(genre.fit, title.flavour) : genre.fit,
+        // The story genres of a news, sports or talk show's segments bend it too (0.25.0, #717).
+        fit: segmentFit(title?.flavour ? flavourFit(genre.fit, title.flavour) : genre.fit, show.segments, show.genre),
         // A temp at the microphone brings no fame (0.20.0).
         fame: showFame(state, show),
         // The station's jingle pack makes everything on it sound fresher, bought titles too (0.25.0, #581).
         // The jingles made for the show itself come on top (0.25.0, #582), and a TV show's jingle (#583).
         freshness: report ? 1 : Math.min(1, (title ? title.freshness : show.freshness) + jingleLift(state, channel) + showJingleLift(state, show, channel) + tvJingleLift(state, show)),
-        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * (show.genre === 'hitList' ? requests : 1) * prestige * eventAppeal(events, genre, PLAYER) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * liveAppeal(show, engineerSkill, !!title, live) * helicopterAppeal(state, show.genre, slot, !title) * toneAppeal(show) * formatAppeal(show) * bulletinLift * (report ? INVESTIGATIONS.appeal : 1) * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
+        bonus: (genre.group === specialization ? SPECIALIZATION.bonus : 1) * (genre.group === 'Music' ? scheduled : 1) * (takesCallIns(show.genre) ? callIns : 1) * (show.genre === 'hitList' ? requests : 1) * prestige * eventAppeal(events, genre, PLAYER, show.segments) * themeWeekAppeal(state, channel.id, genre) * vanAppeal(state, vans, genre, slot, events) * weatherAppeal(state, desked, show, weather) * liveAppeal(show, engineerSkill, !!title, live) * helicopterAppeal(state, show.genre, slot, !title && show.trafficOn !== false) * toneAppeal(show) * formatAppeal(show) * bulletinLift * (report ? INVESTIGATIONS.appeal : 1) * adLiking * stringsLift * eventBroadcastLift(state, channel.id, slot),
         promotedIds: [channel.id, show.id],
         cpmMultiplier: contract?.cpmMultiplier ?? 1,
         ...(contract?.length === 'long' && { premiumCap: contract.minListeners * SPONSOR_TERMS.length.premiumCap }),
@@ -797,10 +823,10 @@ function soldProgram(state: GameState, sale: ShowSale, desked: Desks, events: Ev
     titleId: null,
     name: canned?.rerun ? `${show.name} (rerun)` : show.name,
     quality,
-    fit: genre.fit,
+    fit: segmentFit(genre.fit, show.segments, show.genre),
     fame: showFame(state, show),
     freshness: show.freshness,
-    bonus: rightsBonus(state, genre) * eventAppeal(events, genre, PLAYER) * toneAppeal(show) * formatAppeal(show),
+    bonus: rightsBonus(state, genre) * eventAppeal(events, genre, PLAYER, show.segments) * toneAppeal(show) * formatAppeal(show),
     promotedIds: [show.id],
     cpmMultiplier: 1,
     preferredAudience: null,

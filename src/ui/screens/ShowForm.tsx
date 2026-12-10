@@ -486,7 +486,7 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
   // News, sports and talk shows are staffed by journalists, the others by production staff (0.25.0, #700).
   const journalists = isJournalistShow(genre);
   // Journalists are sorted by skill times fit, as the test players pick them; production staff by skill.
-  const crewValue = (e: Employee) => (journalists ? e.skill * beatFit(e, genre) : e.skill);
+  const crewValue = (e: Employee) => (journalists ? e.skill * beatFit(e, genre.beat) : e.skill);
   const staff = game.employees.filter((e) => e.role === (journalists ? 'journalist' : 'production')).sort((a, b) => crewValue(b) - crewValue(a));
   // The medior or senior of the show's beat, picked too, who a picked junior learns from (0.25.0, #702).
   const mentorOf = (p: Employee) =>
@@ -714,7 +714,7 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
                     {journalists && (
                       <>
                         {' · '}
-                        {beatFit(p, genre) < 1 ? <Tag tone="warning">{Math.round(beatFit(p, genre) * 100)}% here</Tag> : `${Math.round(beatFit(p, genre) * 100)}% here`}
+                        {beatFit(p, genre.beat) < 1 ? <Tag tone="warning">{Math.round(beatFit(p, genre.beat) * 100)}% here</Tag> : `${Math.round(beatFit(p, genre.beat) * 100)}% here`}
                       </>
                     )}
                     {' '}· skill {p.skill} · {loadElsewhere(p.id)}/{limit} shows

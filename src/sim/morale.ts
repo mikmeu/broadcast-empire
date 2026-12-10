@@ -3,6 +3,7 @@
 // production staff of a channel meet with its channel manager (0.17.0).
 
 import { BRAINSTORM, MEETINGS, STRIKES } from '../config/balance';
+import { hasSwappableSegments } from '../config/genres';
 import { SEATS_PER_MEETING_TABLE } from '../config/office';
 import { roomBoost, roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
@@ -194,12 +195,12 @@ export function runMeetings(draft: GameState, desked: Desks): void {
 
 // --- Brainstorms (0.21.0, #252) ---
 
-/** The shows a brainstorm for a channel makes fresh: those you made yourself in its slots that have lost some freshness. Bought titles get fresh by resting. */
+/** The shows a brainstorm for a channel makes fresh: those you made yourself in its slots that have lost some freshness. Bought titles get fresh by resting; news and talk shows by swapping a segment (0.25.0, #717). */
 export function brainstormShows(state: GameState, channelId: Id): Show[] {
   const channel = state.channels.find((c) => c.id === channelId);
   if (!channel) return [];
   const ids = new Set(channel.schedule);
-  return state.shows.filter((s) => ids.has(s.id) && !isLicensed(s.genre) && s.freshness < 1);
+  return state.shows.filter((s) => ids.has(s.id) && !isLicensed(s.genre) && !hasSwappableSegments(s.genre) && s.freshness < 1);
 }
 
 /** What a brainstorm for a channel costs: the consultant, and each show it makes fresh. */

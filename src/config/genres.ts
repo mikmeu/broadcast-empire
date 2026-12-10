@@ -391,6 +391,57 @@ export const BEAT_NAMES: Record<Beat, string> = { news: 'News', sport: 'Sport', 
 /** What the crew of a show of the genre is called: "journalist" on news, sports and talk shows, else "producer" (0.25.0, #701). */
 export const crewWord = (genre: Genre) => (isJournalistShow(genre) ? 'journalist' : 'producer');
 
+/** What a segment of a news, sports or talk show is about (0.25.0, #717). */
+export type StoryGenre = 'economy' | 'politics' | 'sports' | 'culture' | 'entertainment' | 'crime' | 'investigative';
+
+export interface StoryGenreInfo {
+  id: StoryGenre;
+  name: string;
+  /** The beat a journalist needs to work a segment of it in full. */
+  beat: Beat;
+  /** Interesting to every audience, whoever else prefers it. */
+  everyone: boolean;
+}
+
+export const STORY_GENRES: readonly StoryGenreInfo[] = [
+  { id: 'economy', name: 'Economy', beat: 'news', everyone: false },
+  { id: 'politics', name: 'Politics', beat: 'news', everyone: false },
+  { id: 'sports', name: 'Sports', beat: 'sport', everyone: false },
+  { id: 'culture', name: 'Culture', beat: 'entertainment', everyone: false },
+  { id: 'entertainment', name: 'Entertainment', beat: 'entertainment', everyone: true },
+  { id: 'crime', name: 'Crime', beat: 'news', everyone: true },
+  { id: 'investigative', name: 'Investigative', beat: 'news', everyone: true },
+];
+
+export function getStoryGenre(id: StoryGenre): StoryGenreInfo {
+  const info = STORY_GENRES.find((g) => g.id === id);
+  if (!info) throw new Error(`Unknown story genre ${id}`);
+  return info;
+}
+
+/** The segments of a show (0.25.0, #717): a story genre and the journalists on it. */
+export interface Segment {
+  genre: StoryGenre;
+  journalistIds: string[];
+}
+
+/**
+ * The segments a show of the genre has: the story genre of each as a new show starts, which are the ones the show's fit is measured against.
+ * A news show has four, a talk show two, a sports show one (always sports). Any other genre has none: `null`.
+ */
+export function segmentsOf(id: GenreId): { count: number; defaults: readonly StoryGenre[]; fixed: boolean } | null {
+  if (id === 'news' || id === 'tvNews') return { count: 4, defaults: ['politics', 'economy', 'crime', 'investigative'], fixed: false };
+  if (id === 'talk' || id === 'talkShow') return { count: 2, defaults: ['entertainment', 'culture'], fixed: false };
+  if (id === 'sportsCommentary' || id === 'tvSports') return { count: 1, defaults: ['sports'], fixed: true };
+  return null;
+}
+
+/** Whether a news or talk show: its segments are swapped to freshen it, not revamped. A sports show has nothing to swap. */
+export const hasSwappableSegments = (id: GenreId) => {
+  const spec = segmentsOf(id);
+  return spec !== null && !spec.fixed;
+};
+
 /** The five acts of a format (0.22.0, #260), in the order of the show. */
 export type ActId = 'exposition' | 'rising' | 'climax' | 'falling' | 'resolution';
 

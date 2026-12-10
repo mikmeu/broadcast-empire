@@ -53,8 +53,9 @@ export function weatherRate(state: GameState, desked: Desks, weatherId: Id): num
 }
 
 /** The lift of a show: only a news show made in a studio with a weather studio and a meteorologist at it. 1 for anything else. */
-export function weatherAppeal(state: GameState, desked: Desks, show: Pick<Show, 'genre' | 'studioId'>, pairs: ReadonlyMap<string, RentedRoom> = weatherPairs(state)): number {
-  if (!show.studioId || !(WEATHER.newsGenres as readonly string[]).includes(show.genre)) return 1;
+export function weatherAppeal(state: GameState, desked: Desks, show: Pick<Show, 'genre' | 'studioId' | 'weatherOn'>, pairs: ReadonlyMap<string, RentedRoom> = weatherPairs(state)): number {
+  // The weather report can be switched off on the show (0.25.0, #717).
+  if (!show.studioId || show.weatherOn === false || !(WEATHER.newsGenres as readonly string[]).includes(show.genre)) return 1;
   const room = pairs.get(show.studioId);
   if (!room) return 1;
   // The camera of the weather studio has to be wired to the video mixer of the news studio (0.24.0, #516); without one nothing is lifted.

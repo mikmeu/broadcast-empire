@@ -3,7 +3,7 @@
 // can be made, last month's audience against the month before, and what is left of the hosts' contracts. A channel without a manager gets no e-mail.
 
 import { CHANNEL_ADVICE, REVAMP_COST } from '../config/balance';
-import { crewWord, getGenre, hasFormat } from '../config/genres';
+import { crewWord, getGenre, hasFormat, hasSwappableSegments } from '../config/genres';
 import { formatDate, toCalendarDate, toDay } from './calendar';
 import { isLicensed } from './content';
 import { fromChannel } from './inbox';
@@ -74,9 +74,13 @@ function advicePoints(state: GameState, channel: Channel, shows: Show[], desked:
   const stale = shows.filter((s) => s.freshness < CHANNEL_ADVICE.staleBelow).sort((a, b) => a.freshness - b.freshness);
   if (stale.length > 0) {
     const names = stale.map((s) => `“${s.name}” (${Math.round(s.freshness * 100)}% fresh)`);
-    const fix = stale.some((s) => hasFormat(s.genre))
+    const swaps = stale.some((s) => hasSwappableSegments(s.genre));
+    const rest = stale.filter((s) => !hasSwappableSegments(s.genre));
+    const revamp = rest.some((s) => hasFormat(s.genre))
       ? `A revamp costs ${euro(REVAMP_COST)}; a show its writers lead needs a rewrite of its format instead.`
       : `A revamp costs ${euro(REVAMP_COST)} a show.`;
+    // A news or talk show is freshened by swapping a segment, not by a revamp (0.25.0, #717).
+    const fix = !swaps ? revamp : rest.length === 0 ? 'A news or talk show needs a segment swapped instead of a revamp.' : `${revamp} A news or talk show needs a segment swapped instead.`;
     points.push(`Refresh ${plural(stale.length, 'this show', 'these shows')}, ${plural(stale.length, 'which has', 'which have')} gone stale: ${listed(names)}. ${fix}`);
   }
 
