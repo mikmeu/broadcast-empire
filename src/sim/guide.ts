@@ -24,7 +24,7 @@ import { toCalendarDate } from './calendar';
 import { hasPostRoom, hasServerRack, libraryCapacity, libraryUsed } from './content';
 import { dividendDue, dividendReserve, runningResult } from './economy';
 import { isNewsGenre, storiesRunning } from './breakingNews';
-import { electionOn, recessionIn, sportsEventOn } from './events';
+import { electionOn, eventRightsHolder, recessionIn, sportsEventOn } from './events';
 import { freeLicenses, licensePrice, playerLicensePrice } from './licenses';
 import { sortBlocker, titlesToSort } from './deliveries';
 import { buildingOf, employeesWithDesk, isFurnished, isManager, isStudioReady, needsDesk, wearsOut } from './office';
@@ -216,6 +216,19 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   // A news or talk show is not revamped but gets a segment swapped (0.25.0, #717).
   stale: (s) => s.shows.some((show) => show.freshness < 0.8 && !hasFormat(show.genre) && !hasSwappableSegments(show.genre)),
   'stale-format': (s) => s.shows.some((show) => show.freshness < 0.8 && hasFormat(show.genre)),
+  // A news or talk show that is going stale gets a segment swapped (0.25.0, #718).
+  'stale-segments': (s) => s.shows.some((show) => show.freshness < 0.8 && hasSwappableSegments(show.genre)),
+  // An election or a sports event is on, and a news or talk show of yours has no segment it would lift (0.25.0, #718). A sports event on TV counts only with the rights.
+  'event-segments': (s) => {
+    const sports = sportsEventOn(s.day);
+    const election = electionOn(s);
+    return s.shows.some((show) => {
+      if (!hasSwappableSegments(show.genre) || !show.segments) return false;
+      const covers = (genre: string) => show.segments!.some((g) => g.genre === genre);
+      const sportsLifts = sports !== null && (getGenre(show.genre).medium === 'radio' || eventRightsHolder(s, sports) === PLAYER);
+      return (election && !covers('politics')) || (sportsLifts && !covers('sports'));
+    });
+  },
   'titles-low': (s) => titleSupply(s).some((x) => x.perDay > 0 && x.left > 0 && x.days <= TITLES_LOW_DAYS),
   'canned-low': (s) => canSupply(s).some((x) => x.airsPerWeek > 0 && x.days <= CAN_LOW_DAYS),
   'stale-titles': (s) =>

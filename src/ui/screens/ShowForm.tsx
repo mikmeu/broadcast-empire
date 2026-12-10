@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, TV_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, INVESTIGATIONS, JOURNALISTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
 import { CAN_LOW_DAYS, canSupply, type CanSupply } from '../../sim/recording';
 import { SENIORITY_NAMES } from '../../sim/grades';
-import { ACTS, BEAT_NAMES, FORMATS, GENRES, crewWord, defaultFormat, getGenre, hasFormat, hasHost, isJournalistShow, lawsuitSource, type Format, type Genre } from '../../config/genres';
+import { ACTS, BEAT_NAMES, FORMATS, GENRES, crewWord, defaultFormat, getGenre, hasFormat, hasHost, hasSwappableSegments, isJournalistShow, lawsuitSource, segmentsOf, type Format, type Genre, type Segment } from '../../config/genres';
+import { staffOfSegments, startSegments } from '../segmentRows';
+import { SegmentRows, ShowSegments } from './SegmentRows';
 import { ROOM_TYPE_NAMES, inText, type RoomType } from '../../config/office';
 import { AUDIENCES, SLOT_NAMES, SLOTS, type Medium } from '../../config/world';
 import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, startShowJingles, startTvJingle, updateShow, type ShowInput } from '../../sim/actions';
@@ -332,6 +334,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
       <ShowEarnings game={game} show={show} />
       <ToneChoice genre={genre} value={show.tone} onChange={(tone) => run((s) => setShowTone(s, show.id, tone))} />
       {hasFormat(show.genre) && <ShowFormat game={game} show={show} />}
+      {segmentsOf(show.genre) && <ShowSegments game={game} show={show} />}
       {licensed && <ShowTitles game={game} show={show} />}
       {supply && <ShowCan game={game} show={show} />}
       <ShowAppeal game={game} show={show} />
@@ -341,7 +344,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
       <TvJingle game={game} show={show} />
       <footer className="row">
         <button onClick={onEdit}><Icon name="edit" size={13} /> Edit</button>
-        {!licensed && !hasFormat(show.genre) && (
+        {!licensed && !hasFormat(show.genre) && !hasSwappableSegments(show.genre) && (
           <button
             onClick={() => run((s) => revampShow(s, show.id))}
             disabled={show.freshness >= 1}
@@ -440,11 +443,11 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
   /** The sorts on offer: the one asked for, or every sort of the show's medium. */
   const sorts = show ? SORTS.filter((x) => x.medium === getGenre(show.genre).medium) : SORTS.filter((x) => x.id === (only ?? 'radio'));
   const [input, setInput] = useState<ShowInput>(() => {
-    if (show) return { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId, tone: show.tone };
+    if (show) return { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId, tone: show.tone, segments: startSegments(show.genre, show), weatherOn: show.weatherOn, trafficOn: show.trafficOn };
     // A new show starts on the first genre of its sort that can be made today.
     const inSort = GENRES.filter(sorts[0]!.has);
     const first = inSort.find((g) => genreBlocker(game, g) === null) ?? inSort[0]!;
-    return { name: '', genre: first.id, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: onlyStudio(first), tone: 'normal' };
+    return { name: '', genre: first.id, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: onlyStudio(first), tone: 'normal', segments: startSegments(first.id) };
   });
   const genre = getGenre(input.genre);
   const [sortId, setSortId] = useState(() => sortOf(genre).id);
@@ -463,7 +466,11 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
       jury: next.id === 'talentShow' ? (input.jury ?? []) : undefined,
       // Each genre has its own options, so the format starts again.
       format: defaultFormat(next.id),
+      // Each genre has its own segments (0.25.0, #718), and the staff is the journalists on them.
+      segments: startSegments(next.id, show),
+      ...(segmentsOf(next.id) ? { staffIds: staffOfSegments(startSegments(next.id, show) ?? []) } : {}),
     });
+  const setSegments = (segments: Segment[]) => set({ segments, staffIds: staffOfSegments(segments) });
 
   const inSort = GENRES.filter(sort.has);
   const offered = inSort.filter((g) => genreBlocker(game, g) === null);
@@ -691,6 +698,21 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
                 <span className="muted small">Without one it goes on the air all the same; a good editor makes it up to {formatPercent(EDITORS.bonus)} better.{hasHost(genre) ? ` A host made up in a dressing room adds ${formatPercent(DRESSING.bonus)}.` : ''}</span>
               </fieldset>
             )}
+            {input.segments && segmentsOf(genre.id) ? (
+              <SegmentRows
+                game={game}
+                genreId={genre.id}
+                segments={input.segments}
+                onChange={setSegments}
+                staff={staff}
+                loadElsewhere={loadElsewhere}
+                fixedGenres={show !== null && show.genre === genre.id ? true : segmentsOf(genre.id)!.fixed}
+                fixedNote={show !== null && show.genre === genre.id && hasSwappableSegments(genre.id) ? 'swap it on the show’s card' : undefined}
+                studioId={input.studioId}
+                switches={{ weatherOn: input.weatherOn, trafficOn: input.trafficOn }}
+                onSwitches={(patch) => set(patch)}
+              />
+            ) : (
             <fieldset>
               <legend>{journalists ? 'Journalists' : 'Production staff'} ({input.staffIds.length} of the {genre.requiredStaff} it needs)</legend>
               {staff.length === 0 && <span className="muted small">Hire {journalists ? 'journalists' : 'production staff'} on the Staff screen.</span>}
@@ -730,6 +752,7 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
               )}
               <span className="muted small">Every one beyond the {genre.requiredStaff} makes the show a little better, up to {EXTRA_PRODUCER.max} more.</span>
             </fieldset>
+            )}
             <ToneChoice genre={genre} value={input.tone ?? 'normal'} onChange={(tone) => set({ tone })} />
             {/* A show's format is picked when it is made; after that it is rewritten on its card. */}
             {!show && hasFormat(genre.id) && <FormatChoice genre={genre} value={input.format ?? defaultFormat(genre.id)!} onChange={(format) => set({ format })} />}

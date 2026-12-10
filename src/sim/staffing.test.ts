@@ -223,6 +223,28 @@ describe('the news of a show short of producers (0.17.0)', () => {
     expect(crewWord(getGenre('morningShow'))).toBe('producer');
   });
 
+  it('names the segments each person is on, and the segments nobody at work is on (#718)', () => {
+    const s = station();
+    const show = producedShow(s);
+    const desked = withProducers(s, show, [50, 50]);
+    const [a, b] = show.staffIds.slice(-2) as [string, string];
+    show.genre = 'talk';
+    show.staffIds = [a, b];
+    show.segments = [{ genre: 'entertainment', journalistIds: [a] }, { genre: 'culture', journalistIds: [a, b] }];
+    const crew = showCrew(s, show, desked);
+    expect(crew.producers.people.find((p) => p.employee.id === a)!.segments).toEqual(['entertainment', 'culture']);
+    expect(crew.producers.people.find((p) => p.employee.id === b)!.segments).toEqual(['culture']);
+    expect(crew.unstaffed).toEqual([]);
+    // The one who is on a segment alone loses their desk: that segment has nobody at work.
+    const without = new Map(desked);
+    without.delete(a);
+    show.segments = [{ genre: 'entertainment', journalistIds: [a] }, { genre: 'culture', journalistIds: [b] }];
+    expect(showCrew(s, show, without).unstaffed).toEqual(['entertainment']);
+    // A show without segments has none to name.
+    delete show.segments;
+    expect(showCrew(s, show, desked).unstaffed).toEqual([]);
+  });
+
   it('a show in no slot is not on the air, and is not told about', () => {
     const { s, show } = shortStation();
     for (const c of s.channels) c.schedule = c.schedule.map((id) => (id === show.id ? null : id));

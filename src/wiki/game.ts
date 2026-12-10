@@ -142,6 +142,7 @@ import {
   PSYCHOLOGIST_CANDIDATES,
   PSYCHOLOGY,
   WEATHER,
+  SEGMENTS,
   LIVE_ROOM,
   NEWS_VAN,
   EXEC_HELICOPTER,
@@ -190,7 +191,8 @@ import {
 import { countryPopulation } from '../sim/world';
 import { formatPrice } from '../sim/streaming';
 import { ELECTIONS, RECESSIONS, SPORTS_EVENTS } from '../config/events';
-import { ACTS, BEAT_NAMES, FORMATS, GENRES, crewWord, getGenre, type Beat, type Genre } from '../config/genres';
+import { ACTS, BEAT_NAMES, FORMATS, GENRES, STORY_GENRES, crewWord, getGenre, segmentsOf, type Beat, type Genre } from '../config/genres';
+import { audiencesPreferring } from '../ui/segmentRows';
 import { SENIORITY_NAMES } from '../sim/grades';
 import { STEPS } from '../config/guide';
 import { FILM_STUDIO_LIST } from '../config/filmStudios';
@@ -1275,7 +1277,7 @@ export const GAME_ARTICLES = {
         heading: 'Grades',
         body: [
           `A journalist has a grade by skill, as production staff do: **${SENIORITY_NAMES.junior.toLowerCase()}** under skill ${GRADES.three.medior}, **${SENIORITY_NAMES.medior.toLowerCase()}** from ${GRADES.three.medior}, **${SENIORITY_NAMES.senior.toLowerCase()}** from ${GRADES.three.senior} ([[staff]]).`,
-          `A junior works at ${percent(JOURNALISTS.fit.junior)} of their skill on every beat, and on ${JOURNALISTS.showsEach.junior} shows at most. A medior or senior works in full on the beat they are good at and at ${percent(JOURNALISTS.fit.offBeat)} on another, and on ${JOURNALISTS.showsEach.medior} shows at most. The show’s form says how well each journalist fits it.`,
+          `A junior works at ${percent(JOURNALISTS.fit.junior)} of their skill on every beat, and on ${JOURNALISTS.showsEach.junior} shows at most. A medior or senior works in full on the beat they are good at and at ${percent(JOURNALISTS.fit.offBeat)} on another, and on ${JOURNALISTS.showsEach.medior} shows at most. The show’s form says how well each journalist fits it. On a news, sports or talk show the fit is counted for each **segment** a journalist is on, by the beat of its story genre, and averaged over their segments ([[segments]]).`,
           `A show’s production counts each journalist by their fit, so a skilled medior on the wrong beat can be worse than a junior ([[ratings]]). A junior on a talk show also makes a libel case ${JOURNALISTS.juniorLibel} times as likely ([[lawsuits]]).`,
         ],
       },
@@ -1762,7 +1764,7 @@ export const GAME_ARTICLES = {
         heading: 'Where shows are made',
         body: [
           'Shows are made on the [[schedule]] of a channel: in On air, press “Schedule” on the channel. A radio channel’s schedule has a button for a radio show and one for a radio talk show; a TV channel’s for a produced TV show and one for a program from the library. A new show starts in no slot.',
-          'Press a show, on the schedule or beside it, to see it in full: its quality, what it is made of and its sponsor. That is where it is changed, revamped or, for a show its writers make, rewritten ([[freshness]]), and cancelled.',
+          'Press a show, on the schedule or beside it, to see it in full: its quality, what it is made of and its sponsor. That is where it is changed, revamped or, for a show its writers make, rewritten, or, for a news or talk show, swapped ([[freshness]]), and cancelled.',
         ],
       },
       {
@@ -1895,7 +1897,7 @@ export const GAME_ARTICLES = {
         body: [
           {
             list: [
-              '**Freshness:** a show goes stale a little every day; a revamp makes it new, and a rewrite of its format does for a show its writers make ([[freshness]]). Bought titles go stale with every airing and need rest between airings ([[content-market]]).',
+              '**Freshness:** a show goes stale a little every day; a revamp makes it new, a rewrite of its format does for a show its writers make, and a swap of segments for a news or talk show ([[freshness]]). Bought titles go stale with every airing and need rest between airings ([[content-market]]).',
               '**Reputation:** a channel’s reputation moves towards the average quality of all five slots, so reruns and weak shows pull every slot down ([[reputation]]).',
               '**Rivals:** every quarter each rival channel replaces its weakest show, rivals get better every year, and they move into new regions ([[rivals]]).',
               '**Marketing** lifts a show or a channel while it runs, and fades after ([[marketing]]).',
@@ -2031,21 +2033,22 @@ export const GAME_ARTICLES = {
   freshness: {
     title: 'Freshness',
     category: 'air',
-    summary: 'Shows wear out; a revamp, or a rewrite of the format, makes them new.',
+    summary: 'Shows wear out; a revamp, a rewrite of the format or a swap of segments makes them new.',
     facts: [
       ['A show loses', `${(FRESHNESS_DECAY * 100).toFixed(2)}% a day on air`],
       ['After a year on air', percent(Math.max(FRESHNESS_MIN, 1 - 365 * FRESHNESS_DECAY))],
       ['Lowest', percent(FRESHNESS_MIN)],
       ['A revamp', euro(REVAMP_COST)],
       ['A rewrite of one act', `+${percent(FORMAT.perAct)} at most, every ${FORMAT.cooldownDays} days, free`],
+      ['A swap of all segments', `+${percent(SEGMENTS.swapFull)} at most, every ${SEGMENTS.cooldownDays} days, free`],
       ['A brainstorm, per channel', `${euro(BRAINSTORM.consultant)} and ${euro(BRAINSTORM.perShow)} a show, up to ${BRAINSTORM.maxDays} days, once a month`],
     ],
     sections: [
       {
         body: [
           `A new show is 100% fresh. Every day it airs it loses ${(FRESHNESS_DECAY * 100).toFixed(2)}%: after two months it is at ${percent(1 - 60 * FRESHNESS_DECAY)}, and after a year just under half. The lowest is ${percent(FRESHNESS_MIN)}, which it reaches in ${Math.round((1 - FRESHNESS_MIN) / FRESHNESS_DECAY)} days. Freshness multiplies a show’s appeal ([[ratings]]), so an old show draws up to ${percent(1 - FRESHNESS_MIN)} less than it did.`,
-          `A **revamp** makes a show fully fresh again for ${euro(REVAMP_COST)}: press the show on its channel’s schedule. Changing a show’s genre does the same. A sitcom, a soap opera and reality TV, which their writers make, cannot be revamped: they are **rewritten** instead, by changing the acts of their format ([[writers]]), which brings back ${percent(FORMAT.perAct)} for each act changed at most, once every ${FORMAT.cooldownDays} days, and costs nothing.`,
-          `From level ${UNLOCKS.brainstorms.level}, a **brainstorm** makes every show of yours on a channel fresh at once: a consultant leads it in a meeting room, for ${euro(BRAINSTORM.consultant)} and ${euro(BRAINSTORM.perShow)} for each show that has lost some freshness. From three stale shows up that costs less than separate revamps. Press “Brainstorm” on the channel’s schedule and pay at once. It runs a day for each show it covers, up to ${BRAINSTORM.maxDays} days: from ${BRAINSTORM.from}:00 to ${BRAINSTORM.to}:00 the channel’s production team meets the consultant at the table of a meeting room, and you can watch them go in and out. Each day it takes a meeting room, like a meeting ([[morale]]), so monthly meetings may find every room taken, and the team gets ${percent(MEETINGS.workOnTheDay)} of its work done. The shows are fresh when it is over, not before, and a show that has left the channel by then is not. A channel can have one every ${BRAINSTORM.every} days. Bought titles are left out.`,
+          `A **revamp** makes a show fully fresh again for ${euro(REVAMP_COST)}: press the show on its channel’s schedule. Changing a show’s genre does the same. A sitcom, a soap opera and reality TV, which their writers make, cannot be revamped: they are **rewritten** instead, by changing the acts of their format ([[writers]]), which brings back ${percent(FORMAT.perAct)} for each act changed at most, once every ${FORMAT.cooldownDays} days, and costs nothing. A news show and a talk show cannot be revamped either: their **segments** are swapped instead ([[segments]]).`,
+          `From level ${UNLOCKS.brainstorms.level}, a **brainstorm** makes every show of yours on a channel fresh at once: a consultant leads it in a meeting room, for ${euro(BRAINSTORM.consultant)} and ${euro(BRAINSTORM.perShow)} for each show that has lost some freshness. From three stale shows up that costs less than separate revamps. Press “Brainstorm” on the channel’s schedule and pay at once. It runs a day for each show it covers, up to ${BRAINSTORM.maxDays} days: from ${BRAINSTORM.from}:00 to ${BRAINSTORM.to}:00 the channel’s production team meets the consultant at the table of a meeting room, and you can watch them go in and out. Each day it takes a meeting room, like a meeting ([[morale]]), so monthly meetings may find every room taken, and the team gets ${percent(MEETINGS.workOnTheDay)} of its work done. The shows are fresh when it is over, not before, and a show that has left the channel by then is not. A channel can have one every ${BRAINSTORM.every} days. Bought titles, news shows and talk shows are left out: those swap segments.`,
           `A radio show an **audio engineer** looks after wears more slowly: up to ${percent(ENGINEERS.slower)} less a day, by how good the engineer is ([[writers]]). Once a year the engineer can make a **jingle pack** for their station: for ${JINGLES.fade} days every programme on it airs up to ${percent(JINGLES.lift)} fresher, whatever its own freshness, and the lift fades day by day. A show you sold to a rival does not get it. A TV show you make can have a **jingle** too: up to ${percent(TV_JINGLES.lift)} fresher, fading over ${TV_JINGLES.fade / 365} years.`,
           `The engineer can also make **show jingles** for one radio show on their station, in ${taskDays('showJingles', 50) === 1 ? 'a day' : `${taskDays('showJingles', 50)} days`} of work and for nothing: for ${SHOW_JINGLES.fade} days that show airs up to ${percent(SHOW_JINGLES.lift)} fresher, or ${percent(SHOW_JINGLES.musicLift)} on a station that specialises in music, fading day by day. It stacks with the jingle pack, never above full freshness. A show can have new jingles every ${SHOW_JINGLES.every} days. Bought titles are left out.`,
         ],
@@ -2057,7 +2060,65 @@ export const GAME_ARTICLES = {
         ],
       },
     ],
-    seeAlso: ['ratings', 'shows', 'content-market'],
+    seeAlso: ['ratings', 'shows', 'content-market', 'segments'],
+  },
+
+  segments: {
+    title: 'Segments',
+    category: 'air',
+    summary: 'What a news, sports or talk show is about: a story genre for each part of it, and the journalists on it.',
+    facts: [
+      ['A news show has', `${segmentsOf('news')!.count} segments`],
+      ['A talk show has', `${segmentsOf('talk')!.count} segments`],
+      ['A sports show has', `${segmentsOf('sportsCommentary')!.count} segment, always sports`],
+      ['A segment in the genre an audience prefers', `+${percent(SEGMENTS.preferred)} for that audience, for every segment of the show`],
+      ['A segment in a genre everyone likes', `+${percent(SEGMENTS.everyone)} for every audience, for every segment of the show`],
+      ['A swap of all segments', `+${percent(SEGMENTS.swapFull)} freshness at most, every ${SEGMENTS.cooldownDays} days, free`],
+      ['An investigative segment needs', `a ${SEGMENTS.investigativeNeeds} or a senior journalist`],
+      ['An election campaign lifts', `a news or talk show with a politics segment ×${EVENTS.electionNewsAppeal}`],
+      ['A sports event lifts', `a news or talk show with a sports segment ×${EVENTS.sportsAppeal}`],
+    ],
+    sections: [
+      {
+        body: [
+          `A news show, a sports show and a talk show are made of **segments** (since 0.25.0). Each segment has a **story genre** and one or more [[journalists]] on it. A news show has ${segmentsOf('news')!.count} segments, a talk show ${segmentsOf('talk')!.count}, and a sports show one, which is always sports. A new show starts on its genre’s usual segments: politics, economy, crime and investigative for the news; entertainment and culture for a talk show.`,
+          'Pick the story genre and the journalists of each segment in the show’s form. A journalist can be on more than one segment, but a show’s load for them counts once. A segment with nobody on it shows on the Staffing screen.',
+        ],
+      },
+      {
+        heading: 'Story genres',
+        body: [
+          'Each story genre belongs to a beat ([[journalists]]), and every audience prefers one. Crime, entertainment and investigative stories interest everyone.',
+          {
+            table: {
+              head: ['Story genre', 'Beat', 'Who likes it'],
+              rows: STORY_GENRES.map((g) => [g.name, BEAT_NAMES[g.beat], g.everyone ? 'Everyone' : audiencesPreferring(g.id).join(', ')]),
+            },
+          },
+          `Each audience likes a show more the more of its segments are in the genre it prefers, up to ${percent(SEGMENTS.preferred)} more, and every audience likes it more the more of its segments are in a genre everyone likes, up to ${percent(SEGMENTS.everyone)} more. A show on its usual segments draws as it always has ([[audiences]]).`,
+          `A journalist works a segment in full on the beat of its story genre, and as their fit says on any other ([[journalists]]). An **investigative** segment needs a medior or a senior journalist on it.`,
+        ],
+      },
+      {
+        heading: 'Events',
+        body: [
+          `During an election campaign a news or talk show draws ${percent(EVENTS.electionNewsAppeal - 1)} more, but only with a politics segment. During a World Cup or the Olympics a news or talk show with a sports segment draws ${percent(EVENTS.sportsAppeal - 1)} more; on TV that needs the rights to the event too ([[sports-rights]]). Swap the segment in when it begins, and back when it is over ([[history]]).`,
+        ],
+      },
+      {
+        heading: 'Weather and traffic',
+        body: [
+          'A news show can have the **weather** and the **traffic** on top of its segments. The weather appears once you have a weather studio next to the show’s studio, and the traffic once you own the helicopter. Each has a switch, on unless you turn it off; the lift they give works as it always has ([[weather-studio]], [[helicopter]]), and the traffic counts only in the rush-hour slots.',
+        ],
+      },
+      {
+        heading: 'Swapping',
+        body: [
+          `A news or talk show cannot be revamped. To freshen it, **swap** its segments: press the show, change the story genre of one or more segments, and press Swap. It costs nothing. Each segment you change brings back its share of ${percent(SEGMENTS.swapFull)}, more with skilled journalists on it, and you can swap once every ${SEGMENTS.cooldownDays} days. The story genres of a show change only through a swap, not in the show’s form, which changes who is on the segments. A sports show has nothing to swap, and keeps its revamp ([[freshness]]).`,
+        ],
+      },
+    ],
+    seeAlso: ['journalists', 'freshness', 'history'],
   },
 
   television: {
