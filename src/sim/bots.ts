@@ -1,7 +1,7 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, PRODUCTION, RECORDS, REVAMP_COST, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, INVESTIGATIONS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, PRODUCTION, RECORDS, REVAMP_COST, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, getGenre, hasFormat, hasHost, isJournalistShow, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, SEATS_PER_MEETING_TABLE, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
@@ -103,6 +103,8 @@ import { demandFor, kindBlocker, kindsOfShow, ordersBlocker, roomLeft, seasonsAi
 import { createBlocker, findItem } from './commands/merch';
 import { adAppeal, adLimit, unsoldShare } from './adMinutes';
 import { breakInBlocker } from './breakingNewsBooking';
+import { investigationOf } from './investigations';
+import { startInvestigation } from './commands/investigations';
 import { isNewsGenre, leadStory } from './breakingNews';
 import { freeMarketer, freeMarketers } from './marketing';
 import { isSenior, meetsGrade, salesJobFactor, seniorityBlocker, wantedSeniority } from './grades';
@@ -494,6 +496,8 @@ export const LEAVE_OUT = {
   sportsRights: { what: 'buying sports rights and bidding for the World Cup and the Olympics (the sports show stays)', usedBy: ['tv', 'stream'] },
   training: { what: 'courses, the workshop and the talent programme (weak hosts are still replaced from the hiring pool)', usedBy: GROWERS },
   grades: { what: 'promoting staff to the grade their skill wants (they lose morale and want it)', usedBy: GROWERS },
+  mentoring: { what: 'putting a junior journalist on a show with a medior or senior of its beat', usedBy: GROWERS },
+  investigations: { what: 'investigative reports led by a senior journalist, with mediors from the smaller shows', usedBy: GROWERS },
   rotation: { what: 'giving staff new work every two years (they get bored, fall ill and hand in their notice)', usedBy: GROWERS },
   promotions: { what: 'promoting a head of production from inside (one is hired instead)', usedBy: GROWERS },
   coaching: { what: 'a psychologist to coach an unsafe host (the host is let go instead)', usedBy: GROWERS },
@@ -1579,7 +1583,7 @@ function promoteGrades(state: GameState): GameState {
  * Monthly: when a channel's best-slot show has no senior producer and another show has one, one producer of each swap places (#559), the
  * way a player would on the show's page. Kept only when both shows still stand; `leftOut('grades')` turns it off.
  */
-function seniorsToBestSlot(state: GameState): GameState {
+export function seniorsToBestSlot(state: GameState): GameState {
   if (leftOut('grades') || !isFirstOfMonth(state.day)) return state;
   let s = state;
   const staffOf = (st: GameState, show: Show) => st.employees.filter((e) => show.staffIds.includes(e.id));
@@ -1587,16 +1591,86 @@ function seniorsToBestSlot(state: GameState): GameState {
     const bestId = s.channels.find((c) => c.id === channel.id)?.schedule[bestSlotOf(s, channel)];
     const best = s.shows.find((x) => x.id === bestId);
     if (!best || isLicensed(best.genre) || !lacksSenior(s, best)) continue;
-    const donor = s.shows.find((x) => x.id !== best.id && !isLicensed(x.genre) && staffOf(s, x).some((e) => e.seniority === 'senior') && staffOf(s, x).some((e) => !isSenior(e)));
+    // One job only (#704): a journalist show swaps journalists, any other show producers, as updateShow allows nothing else.
+    const job = crewRole(best.genre);
+    const beat = getGenre(best.genre).beat;
+    const crew = (st: GameState, show: Show) => staffOf(st, show).filter((e) => e.role === job);
+    const donor = s.shows.find((x) => x.id !== best.id && !isLicensed(x.genre) && crew(s, x).some((e) => e.seniority === 'senior') && crew(s, x).some((e) => !isSenior(e)));
     if (!donor) continue;
-    const senior = staffOf(s, donor).find((e) => e.seniority === 'senior')!;
-    const junior = staffOf(s, best)[0]!;
+    // A senior journalist of the show's beat comes first.
+    const seniors = crew(s, donor).filter((e) => e.seniority === 'senior');
+    const senior = seniors.find((e) => e.beat === beat) ?? seniors[0]!;
+    const junior = crew(s, best).find((e) => !isSenior(e));
+    if (!junior) continue;
     if (best.staffIds.includes(senior.id) || donor.staffIds.includes(junior.id)) continue;
     const swap = (x: GameState, show: Show, out: Id, into: Id) => updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds.map((id) => (id === out ? into : id)), writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId });
     const first = attempt(s, (x) => swap(x, best, junior.id, senior.id));
     if (first === s) continue;
     const second = attempt(first, (x) => swap(x, first.shows.find((y) => y.id === donor.id)!, senior.id, junior.id));
     if (second !== first) s = second;
+  }
+  return s;
+}
+
+/** Whether a journalist is a mentor on a show: a medior or senior of the show's beat (#702). */
+const mentors = (e: Employee, beat: ReturnType<typeof getGenre>['beat']) => e.role === 'journalist' && e.seniority !== 'junior' && e.beat === beat;
+
+/**
+ * Monthly (#704): a junior journalist on a show with no medior or senior of its beat swaps places with a mentor of another show of the same
+ * beat that has two, so the junior learns twice as fast (#702) and the other show still has one. Kept only when both shows still stand.
+ * `leftOut('mentoring')` turns it off.
+ */
+export function pairJuniors(state: GameState): GameState {
+  if (leftOut('mentoring') || !isFirstOfMonth(state.day)) return state;
+  let s = state;
+  const edit = (x: GameState, show: Show, out: Id, into: Id) =>
+    updateShow(x, show.id, { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds.map((id) => (id === out ? into : id)), writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId });
+  const crew = (st: GameState, show: Show) => st.employees.filter((e) => e.role === 'journalist' && show.staffIds.includes(e.id));
+  for (const show of state.shows) {
+    const beat = getGenre(show.genre).beat;
+    if (!beat || isLicensed(show.genre)) continue;
+    const here = s.shows.find((x) => x.id === show.id)!;
+    const junior = crew(s, here).find((e) => e.seniority === 'junior');
+    if (!junior || crew(s, here).some((e) => mentors(e, beat))) continue;
+    const other = s.shows.find((x) => x.id !== here.id && !isLicensed(x.genre) && getGenre(x.genre).beat === beat && !x.staffIds.includes(junior.id) && crew(s, x).filter((e) => mentors(e, beat)).length >= 2);
+    if (!other) continue;
+    const mentor = crew(s, other).find((e) => mentors(e, beat) && !here.staffIds.includes(e.id));
+    if (!mentor) continue;
+    const first = attempt(s, (x) => edit(x, here, junior.id, mentor.id));
+    if (first === s) continue;
+    const second = attempt(first, (x) => edit(x, first.shows.find((y) => y.id === other.id)!, mentor.id, junior.id));
+    if (second !== first) s = second;
+  }
+  return s;
+}
+
+/**
+ * Monthly (#704): each senior journalist who leads no report starts one on the player's news show with the most listeners yesterday that has no report open, with up to
+ * INVESTIGATIONS.mediorsMax mediors from shows outside a channel's best slot, so the half strength falls on the smaller shows. Needs 150k in hand.
+ * `leftOut('investigations')` turns it off.
+ */
+export function startInvestigations(state: GameState): GameState {
+  if (leftOut('investigations') || !isFirstOfMonth(state.day) || state.money < TRAINING_RESERVE) return state;
+  const listeners = new Map<Id, number>();
+  for (const channel of state.lastDay?.channels ?? []) {
+    if (!channel.isPlayer) continue;
+    for (const slot of channel.slots) if (slot.showId) listeners.set(slot.showId, (listeners.get(slot.showId) ?? 0) + slot.listeners);
+  }
+  const news = state.shows
+    .filter((x) => isNewsGenre(getGenre(x.genre)) && state.channels.some((c) => c.schedule.includes(x.id)))
+    .sort((a, b) => (listeners.get(b.id) ?? 0) - (listeners.get(a.id) ?? 0));
+  const bestShows = new Set(state.channels.map((c) => c.schedule[bestSlotOf(state, c)]));
+  let s = state;
+  for (const lead of state.employees.filter((e) => e.role === 'journalist' && e.seniority === 'senior')) {
+    if (investigationOf(s, lead.id)) continue;
+    // One report a show at a time: a second one for the same show would air the same day and take its place in vain.
+    const target = news.find((x) => !s.investigations.some((i) => i.showId === x.id));
+    if (!target) break;
+    const spare = s.employees.filter(
+      (e) => e.role === 'journalist' && e.seniority === 'medior' && !investigationOf(s, e.id) && !s.shows.some((x) => bestShows.has(x.id) && x.staffIds.includes(e.id)),
+    );
+    const next = attempt(s, (x) => startInvestigation(x, lead.id, spare.slice(0, INVESTIGATIONS.mediorsMax).map((e) => e.id), target.id));
+    if (next !== s) s = next;
   }
   return s;
 }
@@ -1824,7 +1898,7 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   // The TV bots wait for their TV channel before they build a workshop (saveFor is empty once it is on the air, or left out).
   if (support) s = trainStaff(useTalentProgramme(replaceWeakHost(runWorkshop(s, saveFor.length > 0))));
   if (support) s = setTones(openSocialAccounts(s));
-  s = rotateStaff(seniorsToBestSlot(promoteGrades(s)));
+  s = startInvestigations(pairJuniors(rotateStaff(seniorsToBestSlot(promoteGrades(s)))));
 
   const month = Math.round(s.day / 30.44);
   s = revampStaleShows(s, 40_000 * regionCostFactor(s));

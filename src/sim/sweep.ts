@@ -70,6 +70,13 @@ export interface YearRecord {
   channelFigures?: ChannelFigures[];
   /** TV slot by slot, bought titles against own productions, with costs, title quality and the rival channels (#467). Missing without a TV channel and in older sweep files. */
   tvBreakdown?: TvFigures;
+  /** Investigative reports that aired in the year (#704); the script counts them with `reportsAired`. Older sweep files have no such field. */
+  reports?: number;
+}
+
+/** How many investigative reports aired on the day that took `before` to `after` (#704): the ones that had an air day and are gone. Dropped reports never had an air day. */
+export function reportsAired(before: GameState, after: GameState): number {
+  return before.investigations.filter((i) => i.airsOn !== undefined && !after.investigations.some((x) => x.id === i.id)).length;
 }
 
 // --- Each channel's own figures (#436) ---
