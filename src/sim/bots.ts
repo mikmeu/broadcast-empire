@@ -1645,7 +1645,7 @@ export function pairJuniors(state: GameState): GameState {
 }
 
 /**
- * Monthly (#704): each senior journalist who leads no report starts one on the player's news show with the most listeners yesterday, with up to
+ * Monthly (#704): each senior journalist who leads no report starts one on the player's news show with the most listeners yesterday that has no report open, with up to
  * INVESTIGATIONS.mediorsMax mediors from shows outside a channel's best slot, so the half strength falls on the smaller shows. Needs 150k in hand.
  * `leftOut('investigations')` turns it off.
  */
@@ -1658,16 +1658,18 @@ export function startInvestigations(state: GameState): GameState {
   }
   const news = state.shows
     .filter((x) => isNewsGenre(getGenre(x.genre)) && state.channels.some((c) => c.schedule.includes(x.id)))
-    .sort((a, b) => (listeners.get(b.id) ?? 0) - (listeners.get(a.id) ?? 0))[0];
-  if (!news) return state;
+    .sort((a, b) => (listeners.get(b.id) ?? 0) - (listeners.get(a.id) ?? 0));
   const bestShows = new Set(state.channels.map((c) => c.schedule[bestSlotOf(state, c)]));
   let s = state;
   for (const lead of state.employees.filter((e) => e.role === 'journalist' && e.seniority === 'senior')) {
     if (investigationOf(s, lead.id)) continue;
+    // One report a show at a time: a second one for the same show would air the same day and take its place in vain.
+    const target = news.find((x) => !s.investigations.some((i) => i.showId === x.id));
+    if (!target) break;
     const spare = s.employees.filter(
       (e) => e.role === 'journalist' && e.seniority === 'medior' && !investigationOf(s, e.id) && !s.shows.some((x) => bestShows.has(x.id) && x.staffIds.includes(e.id)),
     );
-    const next = attempt(s, (x) => startInvestigation(x, lead.id, spare.slice(0, INVESTIGATIONS.mediorsMax).map((e) => e.id), news.id));
+    const next = attempt(s, (x) => startInvestigation(x, lead.id, spare.slice(0, INVESTIGATIONS.mediorsMax).map((e) => e.id), target.id));
     if (next !== s) s = next;
   }
   return s;
