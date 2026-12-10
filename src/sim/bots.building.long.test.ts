@@ -26,12 +26,15 @@ describe('Penny, the test bot and the wiki (Phase 13g)', () => {
       const s = sensibleBot(createInitialState(1));
       const rooms = s.rooms.filter((r) => !r.fixed);
       // And its own office, since 0.16.0, and a post room and a library for its records, since 0.18.0.
-      expect(rooms.map((r) => r.name).sort()).toEqual(['CEO’s office', 'Canteen 1', 'Library 1', 'Management office 1', 'Master control room 1', 'Office 1', 'Post room 1', 'Radio studio 1', 'Radio talk studio 1']);
+      // The first studio is more than 15 tiles from master control, so it also builds a switch room (#631, #721).
+      expect(rooms.map((r) => r.name).sort()).toEqual(['CEO’s office', 'Canteen 1', 'Library 1', 'Management office 1', 'Master control room 1', 'Office 1', 'Post room 1', 'Radio studio 1', 'Radio talk studio 1', 'Switch room 1']);
       for (const room of rooms) {
         // No letters any more: every room got its id from the game when it was built, and has the usual size.
         expect(room.roomId).toMatch(/^r\d+$/);
-        expect({ w: room.w, h: room.h }).toEqual(ROOM_SIZES[room.type!]);
         expect(room.floor).toBe(1);
+        // The switch room is put in by the test fixture (`withSwitchRooms`), in the nearest free place, not by the bot: it may stand in a side lane and take that lane's depth.
+        if (room.type === 'switchRoom') continue;
+        expect({ w: room.w, h: room.h }).toEqual(ROOM_SIZES[room.type!]);
         // In one of the two rows along the hall, with its door on it.
         expect([0, FLOOR.corridorY + 1]).toContain(room.y);
         expect(room.door.z === FLOOR.corridorY || room.door.z === FLOOR.corridorY + 1).toBe(true);
