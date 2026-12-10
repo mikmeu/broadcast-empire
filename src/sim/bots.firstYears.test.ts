@@ -7,8 +7,9 @@ import { buyOutCost } from './deals';
 import { reach } from './world';
 import { AUDIENCES } from '../config/world';
 import type { GenreId } from '../config/genres';
-import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, sensibleBot, SEASON_RULE, signSeasonsFor, signStudioFor, tvSlotsOf, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
-import { ACTIVE_REGIONS, TAKEOVER, WHOLE_TAKEOVER } from '../config/balance';
+import { bestSlotOf } from './broadcast';
+import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, pairJuniors, sensibleBot, seniorsToBestSlot, SEASON_RULE, startInvestigations, signSeasonsFor, signStudioFor, tvSlotsOf, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
+import { ACTIVE_REGIONS, INVESTIGATIONS, TAKEOVER, WHOLE_TAKEOVER } from '../config/balance';
 import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { takeoverPrice, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { unlockAll } from './unlocks';
@@ -975,4 +976,65 @@ describe('the test players sign seasons of series (#697)', () => {
     const signed = signSeasonsFor(s, 'series', 1);
     expect(playerSeasons(signed).length).toBeGreaterThan(0);
   });
+});
+
+describe('the test players mentor juniors and start investigations (#704)', () => {
+  /** The growth bot's company at the first of a month, with a news show on air and journalists made to order. */
+  const newsroom = (crew: { id: string; seniority: 'junior' | 'medior' | 'senior'; beat?: 'news' | 'sport' | 'entertainment' }[], money = 1_000_000) => {
+    let s = createInitialState(1);
+    while (s.day < 500 && !s.bankrupt) s = tick(growthBot({ ...s, money: s.day > 300 ? Math.max(s.money, money) : s.money }));
+    while (!isFirstOfMonth(s.day)) s = tick(s);
+    const model = s.employees.find((e) => e.role === 'journalist')!;
+    const news = s.shows.find((x) => x.genre === 'news' && s.channels.some((c) => c.schedule.includes(x.id)))!;
+    const people = crew.map(({ id, seniority, beat }) => ({ ...model, id, name: id, seniority, beat: beat ?? 'news', skill: 85 }) as Employee);
+    return { s: { ...s, money, employees: [...s.employees.filter((e) => e.role !== 'journalist'), ...people] } as GameState, news };
+  };
+  const crewOf = (s: GameState, showId: string) => s.shows.find((x) => x.id === showId)!.staffIds;
+
+  it('swaps a mentor onto a junior’s show from a show that has two', () => {
+    const { s: base, news } = newsroom([{ id: 'j1', seniority: 'junior' }, { id: 'm1', seniority: 'medior' }, { id: 'm2', seniority: 'medior' }]);
+    const hostId = base.shows.find((x) => x.id !== news.id && x.hostId)!.hostId;
+    const other = { ...news, id: 'news-b', name: 'News B', hostId, staffIds: ['m1', 'm2'] };
+    const s = { ...base, shows: [...base.shows.map((x) => (x.id === news.id ? { ...x, staffIds: ['j1'] } : x)), other] };
+    const paired = pairJuniors(s);
+    expect(crewOf(paired, news.id)).toHaveLength(1);
+    expect(['m1', 'm2']).toContain(crewOf(paired, news.id)[0]);
+    expect(crewOf(paired, 'news-b')).toContain('j1');
+    // Nothing happens when the junior already has a mentor, or in the middle of a month.
+    const mentored = { ...s, shows: s.shows.map((x) => (x.id === news.id ? { ...x, staffIds: ['j1', 'm1'] } : x.id === 'news-b' ? { ...x, staffIds: ['m2'] } : x)) };
+    expect(crewOf(pairJuniors(mentored), news.id)).toEqual(['j1', 'm1']);
+    expect(crewOf(pairJuniors({ ...s, day: s.day + 1 }), news.id)).toEqual(['j1']);
+  }, 120_000);
+
+  it('starts a report on a news show with a senior and mediors who are not in a best slot', () => {
+    const { s: base, news } = newsroom([{ id: 's1', seniority: 'senior' }, { id: 'm1', seniority: 'medior' }, { id: 'm2', seniority: 'medior' }, { id: 'm3', seniority: 'medior' }]);
+    const channel = base.channels.find((c) => c.schedule.includes(news.id))!;
+    const best = base.shows.find((x) => x.id === channel.schedule[bestSlotOf(base, channel)])!;
+    // m1 works the best-slot show, the others the news show.
+    const s = { ...base, shows: base.shows.map((x) => (x.id === best.id ? { ...x, staffIds: ['m1'] } : x.id === news.id && x.id !== best.id ? { ...x, staffIds: ['s1', 'm2', 'm3'] } : x)) };
+    const started = startInvestigations(s);
+    expect(started.investigations).toHaveLength(1);
+    const report = started.investigations[0]!;
+    expect(report.leadId).toBe('s1');
+    expect(report.showId).toBe(news.id);
+    if (best.id !== news.id) expect(report.mediorIds).not.toContain('m1');
+    expect(report.mediorIds.length).toBeLessThanOrEqual(INVESTIGATIONS.mediorsMax);
+    // A second pass starts nothing more: the senior leads already. Nothing without a senior or without cash.
+    expect(startInvestigations(started).investigations).toHaveLength(1);
+    expect(startInvestigations({ ...s, employees: s.employees.filter((e) => e.id !== 's1') }).investigations).toHaveLength(0);
+    expect(startInvestigations({ ...s, money: 1000 }).investigations).toHaveLength(0);
+    expect(startInvestigations({ ...s, shows: s.shows.filter((x) => x.genre !== 'news' && x.genre !== 'tvNews') }).investigations).toHaveLength(0);
+  }, 120_000);
+
+  it('moves a senior journalist onto a news show in a best slot', () => {
+    const { s: base, news } = newsroom([{ id: 's1', seniority: 'senior' }, { id: 'j1', seniority: 'junior' }, { id: 'j2', seniority: 'junior' }]);
+    const channel = base.channels.find((c) => c.schedule.includes(news.id))!;
+    const hostId = base.shows.find((x) => x.id !== news.id && x.hostId)!.hostId;
+    // The news show is in the best slot with a junior and no senior; another news show has the senior and a junior.
+    const slot = bestSlotOf(base, channel);
+    const donor = { ...news, id: 'news-b', name: 'News B', hostId, staffIds: ['s1', 'j2'] };
+    const s = { ...base, channels: base.channels.map((c) => (c.id === channel.id ? { ...c, schedule: c.schedule.map((id, i) => (i === slot ? news.id : id === news.id ? null : id)) } : c)), shows: [...base.shows.map((x) => (x.id === news.id ? { ...x, staffIds: ['j1'] } : x)), donor] };
+    expect(crewOf(seniorsToBestSlot(s), news.id)).toEqual(['s1']);
+    expect(crewOf(seniorsToBestSlot(s), 'news-b')).toContain('j1');
+  }, 120_000);
 });

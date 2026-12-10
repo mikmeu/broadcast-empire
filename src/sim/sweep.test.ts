@@ -4,7 +4,7 @@ import { createInitialState } from './newGame';
 import type { DayResult, GameState, MonthlyReport, SlotResult } from './state';
 import { EPISODE_COST } from '../config/balance';
 import type { RegionId } from '../config/world';
-import { channelResult, channelWages, FEATURE_PURCHASE, lateMoneySummary, median, paybackSummary, purchasesMade, summarise, summaryTable, takeChannelFigures, takenFromOthers, takeTvFigures, tallyChannelDay, tallyPurchase, tallyTvDay, tvSummary, yearRecord, type ChannelTallies, type GameRecord, type TvTallies, type YearRecord } from './sweep';
+import { channelResult, channelWages, FEATURE_PURCHASE, lateMoneySummary, median, paybackSummary, purchasesMade, reportsAired, summarise, summaryTable, takeChannelFigures, takenFromOthers, takeTvFigures, tallyChannelDay, tallyPurchase, tallyTvDay, tvSummary, yearRecord, type ChannelTallies, type GameRecord, type TvTallies, type YearRecord } from './sweep';
 import { tick } from './tick';
 
 const report = (year: number, month: number, over: Partial<MonthlyReport>): MonthlyReport => ({ ...createInitialState(1).ledger, year, month, net: 0, balance: 0, ...over });
@@ -48,6 +48,15 @@ describe('the sweep: a year of a game (#441)', () => {
     expect(y.hostSkill).toBe(41);
     state.employees = [];
     expect(yearRecord(state)!.hostSkill).toBe(0);
+  });
+
+  it('counts the reports that aired on a day, not the ones dropped (#704)', () => {
+    const before = createInitialState(1);
+    const inv = (id: string, airsOn?: number) => ({ id, leadId: 'l', mediorIds: [], showId: 's', topic: 't', startedOn: 0, daysDone: 30, ...(airsOn === undefined ? {} : { airsOn, quality: 0.8 }) });
+    before.investigations = [inv('a', 5), inv('b', 5), inv('c')];
+    const after = structuredClone(before);
+    after.investigations = [inv('b', 5)];
+    expect(reportsAired(before, after)).toBe(1);
   });
 
   it('holds the average reputation of the channels at the year\'s end (#458)', () => {
