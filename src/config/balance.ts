@@ -131,6 +131,14 @@ export const REVAMP_COST = 3_000;
  */
 export const FORMAT = { perAct: 0.06, cooldownDays: 28, signature: 1.05 };
 /**
+ * Segments (0.25.0, #717): the story genres of a news, sports or talk show. An audience's fit is lifted by `preferred` times the share of
+ * segments in the genre it prefers, and by `everyone` times the share in the genres every audience likes, measured against the genre's
+ * default segments (so a show on its defaults airs as it always did). Swapping segments is free and brings back `swapFull` of freshness when
+ * every segment changes (scaled by the journalists' skill), at most every `cooldownDays`. An investigative segment needs a journalist of
+ * grade `investigativeNeeds` or above.
+ */
+export const SEGMENTS = { preferred: 0.2, everyone: 0.08, swapFull: 1, cooldownDays: FORMAT.cooldownDays, investigativeNeeds: 'medior' as const };
+/**
  * A consultant's brainstorm for a whole channel (0.21.0, #252): a fee, and a price for each of the channel's shows it makes fresh.
  * Since 0.25.0 (#601) it takes a day for each show, `maxDays` at most, in a meeting room from `from` to `to` o'clock, and a channel has one every `every` days.
  */

@@ -28,7 +28,7 @@ import { electionOn, recessionIn, sportsEventOn } from './events';
 import { freeLicenses, licensePrice, playerLicensePrice } from './licenses';
 import { sortBlocker, titlesToSort } from './deliveries';
 import { buildingOf, employeesWithDesk, isFurnished, isManager, isStudioReady, needsDesk, wearsOut } from './office';
-import { getGenre, hasFormat } from '../config/genres';
+import { getGenre, hasFormat, hasSwappableSegments } from '../config/genres';
 import { channelOffAirReason, channelRegions, isMusicStation, talksOnly } from './broadcast';
 import { eventHosts, firstEventDay, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
 import { titleSupply, TITLES_LOW_DAYS } from './insight';
@@ -213,7 +213,8 @@ export const HINT_NEEDS: Record<string, Feature> = {
 export const DUE: Record<string, (state: GameState) => boolean> = {
   red: (s) => s.negativeMonths > 0 || s.money < 0,
   bailout: (s) => s.bailedOut,
-  stale: (s) => s.shows.some((show) => show.freshness < 0.8 && !hasFormat(show.genre)),
+  // A news or talk show is not revamped but gets a segment swapped (0.25.0, #717).
+  stale: (s) => s.shows.some((show) => show.freshness < 0.8 && !hasFormat(show.genre) && !hasSwappableSegments(show.genre)),
   'stale-format': (s) => s.shows.some((show) => show.freshness < 0.8 && hasFormat(show.genre)),
   'titles-low': (s) => titleSupply(s).some((x) => x.perDay > 0 && x.left > 0 && x.days <= TITLES_LOW_DAYS),
   'canned-low': (s) => canSupply(s).some((x) => x.airsPerWeek > 0 && x.days <= CAN_LOW_DAYS),

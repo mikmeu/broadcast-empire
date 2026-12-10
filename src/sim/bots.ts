@@ -2,7 +2,7 @@
 // and the acceptance tests.
 
 import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, INVESTIGATIONS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, PRODUCTION, RECORDS, REVAMP_COST, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
-import { ACTS, FORMATS, getGenre, hasFormat, hasHost, isJournalistShow, lawsuitSource, type GenreId } from '../config/genres';
+import { ACTS, FORMATS, STORY_GENRES, getGenre, getStoryGenre, hasFormat, hasHost, hasSwappableSegments, isJournalistShow, lawsuitSource, type GenreId } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, SEATS_PER_MEETING_TABLE, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
 import type { RegionId } from '../config/world';
 import {
@@ -61,6 +61,7 @@ import {
   upgradeEquipment,
   revampShow,
   rewriteShow,
+  swapSegments,
   scheduleShow,
   settleCase,
   sueRival,
@@ -170,7 +171,7 @@ function hireBest(state: GameState, role: Role, count: number, prefer?: (p: Pers
 const crewRole = (genre: GenreId): Role => (isJournalistShow(getGenre(genre)) ? 'journalist' : 'production');
 
 /** How much someone is worth on shows of these genres: their skill, weighed by their beat for a journalist. The best fit of the genres counts. */
-const crewValue = (genres: readonly GenreId[]) => (p: Person) => p.skill * Math.max(0, ...genres.map((g) => beatFit(p, getGenre(g))));
+const crewValue = (genres: readonly GenreId[]) => (p: Person) => p.skill * Math.max(0, ...genres.map((g) => beatFit(p, getGenre(g).beat)));
 
 /**
  * How many journalists and producers a station of a plan hires: the plan's `production` crew, shared by the shows' jobs (#700), so that the number
@@ -560,15 +561,33 @@ function setUpFirstStation(state: GameState, scheduleShows: boolean): GameState 
   return scheduleShows ? stockRecords(station, first.plan) : station;
 }
 
-/** The shows its writers lead are rewritten, not revamped (0.22.0, #260): see `rewriteStaleShows`. */
+/**
+ * A news or talk show under 80% swaps its last segment to the next story genre on the same beat (0.25.0, #717): a stopgap until the test players
+ * play segments for real (#719). The same beat keeps the journalists of that segment working in full, so it never needs a new hire.
+ */
+function swapStaleSegments(state: GameState): GameState {
+  return state.shows
+    .filter((show) => show.freshness < 0.8 && hasSwappableSegments(show.genre) && show.segments)
+    .reduce((s, show) => {
+      const segments = show.segments!.map((x) => ({ genre: x.genre, journalistIds: [...x.journalistIds] }));
+      const last = segments[segments.length - 1]!;
+      const sameBeat = STORY_GENRES.filter((g) => g.beat === getStoryGenre(last.genre).beat);
+      last.genre = sameBeat[(sameBeat.findIndex((g) => g.id === last.genre) + 1) % sameBeat.length]!.id;
+      const result = swapSegments(s, show.id, segments);
+      return result.ok ? result.state : s;
+    }, state);
+}
+
+/** The shows its writers lead are rewritten, not revamped (0.22.0, #260): see `rewriteStaleShows`; news and talk shows swap a segment. */
 function revampStaleShows(state: GameState, reserve: number): GameState {
+  const swapped = swapStaleSegments(state);
   return rewriteStaleShows(
-    state.shows
-      .filter((show) => show.freshness < 0.8 && !hasFormat(show.genre))
+    swapped.shows
+      .filter((show) => show.freshness < 0.8 && !hasFormat(show.genre) && !hasSwappableSegments(show.genre))
       .reduce((s, show) => {
         const result = revampShow(s, show.id);
         return result.ok && result.state.money > reserve ? result.state : s;
-      }, state),
+      }, swapped),
   );
 }
 

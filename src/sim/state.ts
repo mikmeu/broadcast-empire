@@ -5,7 +5,7 @@
 
 import type { Look } from '../config/looks';
 import type { CampaignMedium, Difficulty, MerchKind, OwnEventKind, ThemeWeekKind } from '../config/balance';
-import type { Beat, Format, GenreId } from '../config/genres';
+import type { Beat, Format, GenreId, StoryGenre } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
 import type { Flavour, ProductionCompany, SeriesKind } from '../config/productionCompanies';
 import type { MapFile } from '../mods/mapFile';
@@ -499,6 +499,13 @@ export interface Show {
   bufferNews?: 'low' | 'dry';
   /** The day the engineer last finished jingles for this show (0.25.0, #582); null before the first. See sim/jingles.ts. */
   jingleOn?: number | null;
+  /** The segments of a news, sports or talk show (0.25.0, #717; see `segmentsOf` in config/genres.ts): a story genre and the journalists on it. `staffIds` is all of them together. */
+  segments?: { genre: StoryGenre; journalistIds: Id[] }[];
+  /** The day the segments were last swapped (a new show: the day it was made). */
+  segmentsChangedOn?: number;
+  /** The weather and the traffic report on a news show (0.25.0, #717): on if missing. The weather studio and the helicopter lift the show only while they are on. */
+  weatherOn?: boolean;
+  trafficOn?: boolean;
 }
 
 /**

@@ -65,6 +65,21 @@ describe('brainstorms (0.21.0, #252; they take days, #601)', () => {
     expect(BRAINSTORM.consultant + 2 * BRAINSTORM.perShow).toBeGreaterThan(2 * REVAMP_COST - 1);
   });
 
+  it('leaves out news and talk shows, which freshen by swapping a segment (#717)', () => {
+    const s = stale();
+    const channel = s.channels[0]!;
+    const news = s.shows.find((x) => x.genre === 'news' && channel.schedule.includes(x.id))!;
+    expect(news.freshness).toBe(0.5);
+    const covered = brainstormShows(s, channel.id);
+    expect(covered.map((x) => x.id)).not.toContain(news.id);
+    expect(covered.some((x) => x.genre === 'top40' || x.genre === 'rock')).toBe(true);
+    expect(brainstormCost(s, channel.id)).toBe(BRAINSTORM.consultant + BRAINSTORM.perShow * covered.length);
+    const talk = { ...structuredClone(news), id: 'talk', genre: 'talk' as const, freshness: 0.5 };
+    s.shows.push(talk);
+    channel.schedule[0] = talk.id;
+    expect(brainstormShows(s, channel.id).map((x) => x.id)).not.toContain('talk');
+  });
+
   it('makes the shows fresh, pays under revamps and leaves out fresh shows, other channels and bought titles', () => {
     const s = stale();
     const channel = s.channels[0]!;

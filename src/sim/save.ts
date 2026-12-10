@@ -36,7 +36,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 152;
+export const SAVE_VERSION = 153;
 
 export interface SaveFile {
   version: number;
@@ -1609,6 +1609,28 @@ const MIGRATIONS: Record<number, Migration> = {
   151: (old) => {
     const s = structuredClone(old) as any;
     s.investigations ??= [];
+    return s;
+  },
+  // Segments (0.25.0, #717): a news, talk or sports show gets its genre's default segments, with its staff spread over them in turn (each segment one
+  // journalist when there are enough, and a journalist on several when there are fewer). The weather and the traffic report stay on (missing). Frozen here.
+  152: (old) => {
+    const s = structuredClone(old) as any;
+    const defaults: Record<string, string[]> = {
+      news: ['politics', 'economy', 'crime', 'investigative'],
+      tvNews: ['politics', 'economy', 'crime', 'investigative'],
+      talk: ['entertainment', 'culture'],
+      talkShow: ['entertainment', 'culture'],
+      sportsCommentary: ['sports'],
+      tvSports: ['sports'],
+    };
+    for (const show of s.shows ?? []) {
+      const genres = defaults[show.genre];
+      if (!genres || show.segments) continue;
+      const staff: string[] = show.staffIds ?? [];
+      show.segments = genres.map((genre) => ({ genre, journalistIds: [] as string[] }));
+      staff.forEach((id, i) => show.segments[i % genres.length].journalistIds.push(id));
+      if (staff.length > 0 && staff.length < genres.length) show.segments.forEach((seg: any, i: number) => { if (seg.journalistIds.length === 0) seg.journalistIds.push(staff[i % staff.length]); });
+    }
     return s;
   },
 };

@@ -1,7 +1,7 @@
 // The shows and their place in the schedule.
 
-import { JURY_SIZE, MAX_SHOWS_PER_HOST, REVAMP_COST, WRITERS, EDITORS, FORMAT, RECORDED, isRecorded } from '../../config/balance';
-import { ACTS, canAirIn, defaultFormat, getGenre, hasFormat, hasHost, isJournalistShow, validFormat, type Format, type GenreId } from '../../config/genres';
+import { JURY_SIZE, MAX_SHOWS_PER_HOST, REVAMP_COST, WRITERS, EDITORS, FORMAT, RECORDED, SEGMENTS, isRecorded } from '../../config/balance';
+import { ACTS, STORY_GENRES, canAirIn, defaultFormat, getGenre, hasFormat, hasHost, hasSwappableSegments, isJournalistShow, segmentsOf, validFormat, type Format, type GenreId, type Segment } from '../../config/genres';
 import { ROOM_TYPE_NAMES, inText } from '../../config/office';
 import { SLOTS } from '../../config/world';
 import { isEdited, onJury, showLimit, showLoad, showQuality } from '../broadcast';
@@ -18,7 +18,7 @@ import { employeesWithDesk, findRoom } from '../office';
 import { endMakegoodsOf, exclusivityRefusal, settleContract } from '../sales';
 import { heldBlocker } from '../staff';
 import { genreAvailable } from '../tech';
-import { newId, type Channel, type GameState, type Id, type Show, type Tone } from '../state';
+import { newId, type Channel, type GameState, type Id, type Seniority, type Show, type Tone } from '../state';
 import { type ActionResult, act, fail, pay } from './core';
 
 export interface ShowInput {
@@ -37,18 +37,75 @@ export interface ShowInput {
   tone?: Tone;
   /** The format of a show its writers lead (0.22.0, #260), when it is made; the first option of each act if left out. A show's format changes only through `rewriteShow`. */
   format?: Format;
+  /**
+   * The segments of a news, sports or talk show (0.25.0, #717): a story genre and the journalists on each. When they are given, the show's staff is all of
+   * them together and `staffIds` is ignored. Left out, a new show gets its genre's default segments with the staff spread over them in turn, and an edited
+   * show keeps its segments (a genre change resets them), with the staff it has now.
+   */
+  segments?: Segment[];
 }
+
+/** The story genres a show of a genre starts with, and `staffIds` spread over them in turn: each segment gets one journalist when there are enough, and a journalist sits on several segments when there are fewer. */
+export function defaultSegments(genre: GenreId, staffIds: readonly Id[]): Segment[] | undefined {
+  const spec = segmentsOf(genre);
+  if (!spec) return undefined;
+  const segments: Segment[] = spec.defaults.map((g) => ({ genre: g, journalistIds: [] }));
+  staffIds.forEach((id, i) => segments[i % segments.length]!.journalistIds.push(id));
+  if (staffIds.length > 0 && staffIds.length < segments.length) segments.forEach((s, i) => { if (s.journalistIds.length === 0) s.journalistIds.push(staffIds[i % staffIds.length]!); });
+  return segments;
+}
+
+/** A show's segments after its staff changed and nothing else was said: the same story genres, without those who left, and with the new people on the thinnest segments. */
+function reconcileSegments(segments: readonly Segment[], staffIds: readonly Id[]): Segment[] {
+  const next = segments.map((s) => ({ genre: s.genre, journalistIds: s.journalistIds.filter((id) => staffIds.includes(id)) }));
+  for (const id of staffIds) {
+    if (next.some((s) => s.journalistIds.includes(id))) continue;
+    next.reduce((thin, s) => (s.journalistIds.length < thin.journalistIds.length ? s : thin)).journalistIds.push(id);
+  }
+  return next;
+}
+
+/** The people on a set of segments, each once, in order. */
+const segmentStaff = (segments: readonly Segment[]): Id[] => [...new Set(segments.flatMap((s) => s.journalistIds))];
+
+/** Whether the segments are the right number, with story genres the show's genre allows (a sports show only covers sport). */
+function segmentsShapeError(genre: GenreId, segments: readonly Segment[]): string | null {
+  const spec = segmentsOf(genre);
+  if (!spec) return 'This kind of show has no segments.';
+  if (segments.length !== spec.count) return `A ${getGenre(genre).name.toLowerCase()} has ${spec.count} ${spec.count === 1 ? 'segment' : 'segments'}.`;
+  if (segments.some((s) => !STORY_GENRES.some((g) => g.id === s.genre))) return 'Pick a story genre for each segment.';
+  if (spec.fixed && segments.some((s) => !spec.defaults.includes(s.genre))) return 'A sports show only covers sport.';
+  if (segments.some((s) => new Set(s.journalistIds).size !== s.journalistIds.length)) return 'The same journalist is listed twice on a segment.';
+  return null;
+}
+
+/** Whether the investigative segments that are new or changed (against the show's segments now) each have a medior or a senior. */
+function investigativeError(draft: GameState, segments: readonly Segment[], before: readonly Segment[] | undefined): string | null {
+  const needs = GRADES_ORDER.indexOf(SEGMENTS.investigativeNeeds);
+  for (const [i, segment] of segments.entries()) {
+    if (segment.genre !== 'investigative') continue;
+    const old = before?.[i];
+    if (old && old.genre === 'investigative' && old.journalistIds.length === segment.journalistIds.length && old.journalistIds.every((id) => segment.journalistIds.includes(id))) continue;
+    const people = segment.journalistIds.map((id) => draft.employees.find((e) => e.id === id));
+    if (!people.some((p) => p && GRADES_ORDER.indexOf(p.seniority ?? 'junior') >= needs)) return 'An investigative segment needs a medior or a senior journalist.';
+  }
+  return null;
+}
+
+const GRADES_ORDER: readonly Seniority[] = ['junior', 'medior', 'senior'];
 
 /**
  * Licensed programs air library titles: they have no host, staff, writers,
  * editor or studio. A show its writers lead has no host, a genre nobody writes
  * no writers, and only a produced TV show an editor.
  */
-function normalize(input: ShowInput): Required<Omit<ShowInput, 'tone' | 'format' | 'jury'>> & Pick<ShowInput, 'tone' | 'format' | 'jury'> {
+function normalize(input: ShowInput): Required<Omit<ShowInput, 'tone' | 'format' | 'jury' | 'segments'>> & Pick<ShowInput, 'tone' | 'format' | 'jury' | 'segments'> {
   const { jury, ...rest } = input;
-  if (isLicensed(input.genre)) return { ...rest, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null };
+  if (isLicensed(input.genre)) return { ...rest, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, segments: undefined };
   const genre = getGenre(input.genre);
-  return { ...rest, ...(genre.id === 'talentShow' && { jury: jury ?? [] }), hostId: hasHost(genre) ? input.hostId : null, writerIds: genre.writers ? (input.writerIds ?? []) : [], editorIds: isEdited(genre) ? (input.editorIds ?? []) : [] };
+  // A genre without segments has none, and given segments are the show's staff.
+  const segments = segmentsOf(genre.id) ? input.segments : undefined;
+  return { ...rest, segments, staffIds: segments ? segmentStaff(segments) : input.staffIds, ...(genre.id === 'talentShow' && { jury: jury ?? [] }), hostId: hasHost(genre) ? input.hostId : null, writerIds: genre.writers ? (input.writerIds ?? []) : [], editorIds: isEdited(genre) ? (input.editorIds ?? []) : [] };
 }
 
 /** Checks a show's host, staff and studio. `showId` is the show being edited, if any. */
@@ -163,14 +220,20 @@ export function createShow(state: GameState, showInput: ShowInput): ActionResult
     if (!name) return fail('Give the show a name.');
     const error = staffingError(draft, input, null);
     if (error) return fail(error);
-    const { format, ...rest } = input;
+    const { format, segments: given, ...rest } = input;
     if (format && !validFormat(input.genre, format)) return fail('Pick one option for each act of the format.');
+    if (given) {
+      const bad = segmentsShapeError(input.genre, given) ?? investigativeError(draft, given, undefined);
+      if (bad) return fail(bad);
+    }
+    // A news, sports or talk show starts on its genre's default segments, with its staff spread over them (0.25.0, #717).
+    const segments = given ?? defaultSegments(input.genre, input.staffIds);
     const id = newId(draft, 's');
     // A new show is fresh, so its format starts on the cooldown.
     const written = hasFormat(input.genre) ? { format: format ?? defaultFormat(input.genre), formatChangedOn: draft.day } : {};
     // A show made in advance starts with some scripts, so it can shoot on its first day (0.25.0, #589).
     const recorded = isRecorded(input.genre) ? { scripts: RECORDED.startScripts, canned: { episodes: 0, quality: 0 } } : {};
-    draft.shows.push({ id, ...rest, ...written, ...recorded, name, freshness: 1, tone: input.tone ?? 'normal', fans: 0 });
+    draft.shows.push({ id, ...rest, ...written, ...recorded, ...(segments && { segments }), name, freshness: 1, tone: input.tone ?? 'normal', fans: 0 });
     freshWork(draft, [...input.staffIds, ...input.writerIds, ...input.editorIds]);
     return id;
   });
@@ -189,7 +252,13 @@ export function updateShow(state: GameState, showId: Id, showInput: ShowInput): 
     if (error) return fail(error);
     const wasGenre = show.genre;
     // Changing the kind of show makes it a new show for the audience.
-    const { format: _format, ...rest } = input;
+    const { format: _format, segments: given, ...rest } = input;
+    if (given) {
+      const bad = segmentsShapeError(input.genre, given) ?? investigativeError(draft, given, input.genre === show.genre ? show.segments : undefined);
+      if (bad) return fail(bad);
+    }
+    // The segments follow the staff (0.25.0, #717): those given, the same ones with the staff as it is now, or a changed genre's defaults.
+    const segments = given ?? (input.genre !== show.genre ? defaultSegments(input.genre, input.staffIds) : show.segments && segmentsOf(input.genre) ? reconcileSegments(show.segments, input.staffIds) : defaultSegments(input.genre, input.staffIds));
     // Whoever is new on the show has new work; so has everyone on it when its genre changes.
     const before = new Set([...show.staffIds, ...show.writerIds, ...show.editorIds]);
     freshWork(draft, [...input.staffIds, ...input.writerIds, ...input.editorIds].filter((id) => input.genre !== show.genre || !before.has(id)));
@@ -212,6 +281,13 @@ export function updateShow(state: GameState, showId: Id, showInput: ShowInput): 
     // A show that stops being a talent show loses its jury.
     if (!rest.jury) delete show.jury;
     Object.assign(show, { ...rest, name, tone: input.tone ?? show.tone });
+    if (segments) show.segments = segments;
+    else delete show.segments;
+    if (!segments || input.genre !== wasGenre) {
+      delete show.segmentsChangedOn;
+      delete show.weatherOn;
+      delete show.trafficOn;
+    }
     const conflict = slotConflict(draft, show);
     if (conflict) return fail(conflict);
     // A show that becomes a hit list may not join another one on its station.
@@ -278,6 +354,7 @@ export function revampShow(state: GameState, showId: Id): ActionResult {
     const show = draft.shows.find((s) => s.id === showId);
     if (!show) return fail('That show doesn’t exist.');
     if (hasFormat(show.genre)) return fail('Its writers make this show: change its format instead.');
+    if (hasSwappableSegments(show.genre)) return fail('Swap a segment instead.');
     if (show.freshness >= 1) return fail('This show is already fresh.');
     const paid = pay(draft, REVAMP_COST, 'revamps');
     if (paid) return paid;
@@ -312,6 +389,72 @@ export function rewriteShow(state: GameState, showId: Id, format: Format): Actio
     show.freshness = Math.min(1, show.freshness + gain);
     show.format = { ...format };
     show.formatChangedOn = draft.day;
+  });
+}
+
+/** How many segments change story genre, and what swapping them brings back: `changed / count` of SEGMENTS.swapFull, half to all of it by the skill of the journalists on them (0.25.0, #717). */
+export function swapGain(state: GameState, show: Show, segments: readonly Segment[]): { changed: number; gain: number } {
+  const spec = segmentsOf(show.genre);
+  const old = show.segments ?? defaultSegments(show.genre, []) ?? [];
+  if (!spec) return { changed: 0, gain: 0 };
+  const swapped = segments.filter((s, i) => old[i]?.genre !== s.genre);
+  const skills = swapped.flatMap((s) => s.journalistIds).map((id) => (state.employees.find((e) => e.id === id)?.skill ?? 0) / 100);
+  const skill = skills.length ? skills.reduce((a, b) => a + b, 0) / skills.length : 0;
+  const gain = Math.min((swapped.length / spec.count) * SEGMENTS.swapFull * (0.5 + 0.5 * skill), 1 - show.freshness);
+  return { changed: swapped.length, gain: Math.max(0, gain) };
+}
+
+/** The day a show's segments can be swapped again, or null if it can be now. */
+export function nextSwap(show: Pick<Show, 'segmentsChangedOn'>): number | null {
+  return show.segmentsChangedOn == null ? null : show.segmentsChangedOn + SEGMENTS.cooldownDays;
+}
+
+/**
+ * Swaps the segments of a news or talk show (0.25.0, #717): the story genre of each and the journalists on it. It costs no money; freshness comes back by what
+ * changed (see `swapGain`), at most every `cooldownDays`. Each segment needs a journalist who works on the show already or has a free hand, and an investigative one
+ * a medior or a senior. The show's staff becomes the journalists on the segments.
+ */
+export function swapSegments(state: GameState, showId: Id, segments: Segment[]): ActionResult {
+  return act(state, (draft) => {
+    const show = draft.shows.find((s) => s.id === showId);
+    if (!show) return fail('That show doesn’t exist.');
+    const spec = segmentsOf(show.genre);
+    if (!spec) return fail('This show has no segments.');
+    if (spec.fixed) return fail('A sports show only covers sport.');
+    const bad = segmentsShapeError(show.genre, segments);
+    if (bad) return fail(bad);
+    const { changed, gain } = swapGain(draft, show, segments);
+    if (changed === 0) return fail('Change the story genre of at least one segment first.');
+    const next = nextSwap(show);
+    if (next !== null && draft.day < next) return fail(`You can swap again on ${formatDate(next)}.`);
+    for (const segment of segments) {
+      if (segment.journalistIds.length === 0) return fail('Every segment needs a journalist.');
+      for (const id of segment.journalistIds) {
+        const person = draft.employees.find((e) => e.id === id);
+        if (person?.role !== 'journalist') return fail('Only journalists can work on a segment.');
+        const limit = showLimit(person);
+        if (!show.staffIds.includes(id) && showLoad(draft, id) >= limit) return fail(`${person.name} already works on ${limit} shows.`);
+      }
+    }
+    const investigative = investigativeError(draft, segments, show.segments);
+    if (investigative) return fail(investigative);
+    const staffIds = segmentStaff(segments);
+    freshWork(draft, staffIds.filter((id) => !show.staffIds.includes(id)));
+    show.segments = segments.map((s) => ({ genre: s.genre, journalistIds: [...s.journalistIds] }));
+    show.staffIds = staffIds;
+    show.freshness = Math.min(1, show.freshness + gain);
+    show.segmentsChangedOn = draft.day;
+  });
+}
+
+/** Turns the weather and the traffic report of a news show on or off (0.25.0, #717). It costs nothing. */
+export function setShowSwitches(state: GameState, showId: Id, switches: { weatherOn?: boolean; trafficOn?: boolean }): ActionResult {
+  return act(state, (draft) => {
+    const show = draft.shows.find((s) => s.id === showId);
+    if (!show) return fail('That show doesn’t exist.');
+    if (show.genre !== 'news' && show.genre !== 'tvNews') return fail('Only a news show has a weather and traffic report.');
+    if (switches.weatherOn !== undefined) show.weatherOn = switches.weatherOn;
+    if (switches.trafficOn !== undefined) show.trafficOn = switches.trafficOn;
   });
 }
 

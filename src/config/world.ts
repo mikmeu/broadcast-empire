@@ -1,5 +1,7 @@
 // Regions, audiences and time slots (prompt.md section 4). The country and its regions are described in lore.md.
 
+import type { StoryGenre } from './genres';
+
 /** The fictional country the game is set in. */
 export const COUNTRY = 'Etheria';
 
@@ -40,15 +42,17 @@ export interface Audience {
   share2030: number;
   /** Multiplier on ad revenue from this audience. */
   sponsorValue: number;
+  /** The story genre this audience likes best in a news, sports or talk show (0.25.0, #717). */
+  prefers: StoryGenre;
 }
 
 export const AUDIENCES: readonly Audience[] = [
-  { id: 'teens', name: 'Teens', share: 0.12, share2030: 0.09, sponsorValue: 0.8 },
-  { id: 'students', name: 'Students', share: 0.08, share2030: 0.1, sponsorValue: 0.7 },
-  { id: 'families', name: 'Families', share: 0.25, share2030: 0.21, sponsorValue: 1.2 },
-  { id: 'workers', name: 'Workers', share: 0.25, share2030: 0.22, sponsorValue: 1.0 },
-  { id: 'professionals', name: 'Professionals', share: 0.12, share2030: 0.16, sponsorValue: 1.5 },
-  { id: 'seniors', name: 'Seniors', share: 0.18, share2030: 0.22, sponsorValue: 0.9 },
+  { id: 'teens', name: 'Teens', share: 0.12, share2030: 0.09, sponsorValue: 0.8, prefers: 'sports' },
+  { id: 'students', name: 'Students', share: 0.08, share2030: 0.1, sponsorValue: 0.7, prefers: 'culture' },
+  { id: 'families', name: 'Families', share: 0.25, share2030: 0.21, sponsorValue: 1.2, prefers: 'entertainment' },
+  { id: 'workers', name: 'Workers', share: 0.25, share2030: 0.22, sponsorValue: 1.0, prefers: 'sports' },
+  { id: 'professionals', name: 'Professionals', share: 0.12, share2030: 0.16, sponsorValue: 1.5, prefers: 'economy' },
+  { id: 'seniors', name: 'Seniors', share: 0.18, share2030: 0.22, sponsorValue: 0.9, prefers: 'politics' },
 ];
 
 export type Medium = 'radio' | 'tv';

@@ -187,6 +187,15 @@ describe('The weather studio (0.22.0, #394)', () => {
       expect(weatherAppeal(staffed, desked, { genre: 'tvNews', studioId: null })).toBe(1);
       expect(weatherAppeal(staffed, desked, { genre: 'tvNews', studioId: weather })).toBe(1);
     });
+
+    it('lifts a news show only while its weather report is on (#717)', () => {
+      const { s, tv } = street();
+      const staffed = withMeteorologist(weatherStudio(s, 17), 50);
+      const desked = employeesWithDesk(staffed);
+      expect(weatherAppeal(staffed, desked, { genre: 'tvNews', studioId: tv })).toBeGreaterThan(1);
+      expect(weatherAppeal(staffed, desked, { genre: 'tvNews', studioId: tv, weatherOn: true })).toBeGreaterThan(1);
+      expect(weatherAppeal(staffed, desked, { genre: 'tvNews', studioId: tv, weatherOn: false })).toBe(1);
+    });
   });
 
   describe('placing', () => {

@@ -46,7 +46,7 @@ function productionSkillBefore(state: GameState, show: Show, desked: Desks): num
   const skills = show.staffIds
     .map((id) => state.employees.find((e) => e.id === id))
     .filter((e): e is Employee => e !== undefined && desked.has(e.id))
-    .map((e) => effectiveSkill(state, e, desked) * meetingFactor(state, e) * beatFit(e, getGenre(show.genre)))
+    .map((e) => effectiveSkill(state, e, desked) * meetingFactor(state, e) * beatFit(e, getGenre(show.genre).beat))
     .sort((a, b) => b - a);
   if (skills.length === 0) return 0;
   const needed = Math.max(1, getGenre(show.genre).requiredStaff);
