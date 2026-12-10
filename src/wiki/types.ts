@@ -52,6 +52,7 @@ export const ARTICLE_IDS = [
   'ratings',
   'reputation',
   'freshness',
+  'segments',
   'television',
   'content-market',
   'film-studios',
