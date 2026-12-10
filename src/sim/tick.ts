@@ -29,6 +29,7 @@ import { eventContext, runEvents } from './events';
 import { payTrips } from './newsVans';
 import { payExecFlight, payFlight } from './helicopter';
 import { settleBreakIns } from './breakingNews';
+import { settleReports, workOnInvestigations } from './investigations';
 import { runOwnEvents, staffEvents } from './ownEventBooking';
 import { runThemeWeeks } from './themeWeekBooking';
 import { fileLawsuits, hearLawsuits } from './legal';
@@ -108,6 +109,7 @@ export function tick(state: GameState): GameState {
   afternoonVan(draft, result, desked);
   trackContracts(draft, result, salesDigest);
   settleBreakIns(draft, result);
+  settleReports(draft, result);
   workOnRelations(draft, desked, salesDigest);
   const aired = showListeners(result);
   for (const sale of result.sold ?? []) aired.set(sale.showId, Math.max(aired.get(sale.showId) ?? 0, sale.listeners));
@@ -115,6 +117,7 @@ export function tick(state: GameState): GameState {
   runDeals(draft, result, rng, salesDigest);
   gainExperience(draft, rng, desked, hostsOnAir);
   gainBeatExperience(draft, desked, aired);
+  workOnInvestigations(draft, desked);
   finishTraining(draft, rng);
   // An event in its last weeks gets its team and stand-ins before a social media account takes a free marketer (#568); `draft.day + 1` is the day that begins.
   staffEvents(draft, desked, draft.day + 1);

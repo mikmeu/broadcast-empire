@@ -8,11 +8,11 @@ Everything Uncle Tabby and Penny Cash say in the tutorial, in the order a player
 - **The text on screen is the text below, word for word.** If you change a word while recording, tell me and I change the line to match.
 - **Only the quoted text is spoken.** The numbered how-to list a step shows under it is read, not heard.
 - **Nothing names the player or the company**, and no line has a figure that could change with the game’s balance, so a recording stays right.
-- **126 lines in all**: 4 for Uncle Tabby (127 words, about 1 min), 112 for Penny Cash (4286 words, about 31 min) and 10 for the awards night (109 words, about 1 min).
+- **127 lines in all**: 4 for Uncle Tabby (127 words, about 1 min), 113 for Penny Cash (4348 words, about 31 min) and 10 for the awards night (109 words, about 1 min).
 
 ## To record
 
-15 lines wait for a recording. Until a file is in, the line is shown and not heard: `canned-low.mp3` (new), `studio-ending.mp3` (new), `season-ending.mp3` (new), `studio-clerk.mp3` (new), `switchboard.mp3` (new), `servers.mp3` (new), `demands.mp3` (new), `dressing-room.mp3` (new), `party.mp3` (new), `news-van.mp3` (new words), `live-room.mp3` (new), `breaking.mp3` (new words), `security.mp3` (new words), `robbery.mp3` (new), `tv-titles.mp3` (new words). Each is marked below.
+16 lines wait for a recording. Until a file is in, the line is shown and not heard: `canned-low.mp3` (new), `studio-ending.mp3` (new), `season-ending.mp3` (new), `studio-clerk.mp3` (new), `switchboard.mp3` (new), `servers.mp3` (new), `demands.mp3` (new), `dressing-room.mp3` (new), `party.mp3` (new), `news-van.mp3` (new words), `live-room.mp3` (new), `breaking.mp3` (new words), `investigation.mp3` (new), `security.mp3` (new words), `robbery.mp3` (new), `tv-titles.mp3` (new words). Each is marked below.
 
 ## The four voices
 
@@ -269,7 +269,7 @@ File: `finish.mp3`
 
 ## Penny Cash: hints
 
-Each is said once, the first time it matters. A game does not have to reach all of them. 69 lines, 2743 words, about 20 min.
+Each is said once, the first time it matters. A game does not have to reach all of them. 70 lines, 2805 words, about 20 min.
 
 ### 1. In the red
 
@@ -619,14 +619,22 @@ Said: The first time a news story breaks while the company has a channel.
 
 > Something has happened, and the whole country wants to hear about it. Your news shows draw more while the story runs, and more still with a van and a reporter. You can also break in on a channel: one slot gives way to a bulletin, which draws a crowd and a little reputation, but loses part of its ads, and the sponsor of that show counts the day as missed. It is in the Channels window.
 
-### 49. A nomination
+### 49. An investigation
+
+File: `investigation.mp3`  
+Said: The first time the company has a senior journalist and a news show.  
+**To record: a new line.**
+
+> Your senior journalists can dig into a story of their own. Give one a few weeks and up to two mediors, and the report fills a news show of your choosing for a day, with far more viewers than the usual bulletin. The mediors learn from it, but do their own shows at half strength meanwhile. It is in the Staffing window.
+
+### 50. A nomination
 
 File: `awards.mp3`  
 Said: The first time one of the company’s shows or hosts is nominated for a radio or TV award.
 
 > You have a nomination. Now and then this business hands itself awards, and this time you are in the running. A nomination earns prestige. A win earns more, and a host who wins will knock on your door for a raise. The nominees are in the Milestones window.
 
-### 50. Fans at the door
+### 51. Fans at the door
 
 File: `security.mp3`  
 Said: The first time a host is famous enough for fans to come after them, while no guard works at a security desk.  
@@ -634,7 +642,7 @@ Said: The first time a host is famous enough for fans to come after them, while 
 
 > One of your hosts is famous now, and fame brings fans to the door. Not all of them are friendly. Build a security room, put a desk in it, hire a guard, hang cameras and wire them to a wall of monitors.
 
-### 51. Light fingers
+### 52. Light fingers
 
 File: `robbery.mp3`  
 Said: The first time the insurer has paid for a piece stolen from a studio (0.25.0, #609).  
@@ -642,126 +650,126 @@ Said: The first time the insurer has paid for a piece stolen from a studio (0.25
 
 > Someone in the audience walked off with a piece of your set. Insurance pays half, never all. A camera in the studio that a guard is watching would have caught them. Mind the seating.
 
-### 52. Pay to vote
+### 53. Pay to vote
 
 File: `calls.mp3`  
 Said: The first time a game show or a reality show is on the air while Premium-rate lines is researched.
 
 > Viewers will pay to vote now. A call centre with agents takes the calls, and every vote answered is money. Too few agents and the calls go unanswered, and the regulator hears about it.
 
-### 53. A contract is nearly up
+### 54. A contract is nearly up
 
 File: `host-contract.mp3`  
 Said: The first time a host’s contract comes up for renewal.
 
 > A host’s contract is nearly up. Renew it, most likely for more pay, or let it run out and they leave at no cost. It is on the Staff screen.
 
-### 54. You are being sued
+### 55. You are being sued
 
 File: `lawsuit.mp3`  
 Said: The first time one of the company’s shows is sued.
 
 > One of your shows is being sued. You can settle now, for less than the claim, or go to court and take the chance. A lawyer on the staff lowers the chance of losing, and makes settling cheaper. The case is on the Finance screen.
 
-### 55. A contract case
+### 56. A contract case
 
 File: `contract-case.mp3`  
 Said: The first time a host contract ends up in court: a fired host sues you, or a rival lures a host away and you can sue it.
 
 > A broken contract can end in court. A host you fired early may sue you: settle, or take the chance. And when a rival lures a host away, a lawyer at a desk can sue it for you. Both are on the Finance screen.
 
-### 56. A host is hard to work with
+### 57. A host is hard to work with
 
 File: `unsafe-host.mp3`  
 Said: The first time one of your hosts turns unsafe to work with.
 
 > One of your hosts is making the studio a hard place to work, and the crew feel it. Let them go, or have a psychologist coach them. Leave it, and the papers will hear.
 
-### 57. A complaint
+### 58. A complaint
 
 File: `regulator.mp3`  
 Said: The first time a complaint about one of the company’s channels comes in.
 
 > A complaint about your channel. The broadcasting authority writes the rules: no adult films before late night, one slot of teleshopping a day, every paid vote counted, and ad breaks within the limit. A fine hurts. A record hurts more at the renewal.
 
-### 58. The ad breaks
+### 59. The ad breaks
 
 File: `ad-minutes.mp3`  
 Said: After two monthly reports, once the company has a channel.
 
 > You choose how long the ad breaks are, channel by channel. Longer breaks bring in more money today, and listeners drift away for it. The law says how long is too long.
 
-### 59. Shorter ad breaks
+### 60. Shorter ad breaks
 
 File: `ad-law.mp3`  
 Said: From the first of December 1971, a month before the shorter limit on ad breaks.
 
 > Parliament has shortened the ad breaks, from the new year. Keep them long if you like. The authority fines those it catches, and a fine goes on the record.
 
-### 60. Unsold ad breaks
+### 61. Unsold ad breaks
 
 File: `unsold-airtime.mp3`  
 Said: The first time a channel leaves a fifth or more of its ad minutes unsold for a week.
 
 > Not every ad break sells. Advertisers pay for big audiences and a good name. Shorter breaks cost you nothing they wouldn’t buy anyway, and a salesperson on airtime finds them buyers.
 
-### 61. Everyone is on their phone
+### 62. Everyone is on their phone
 
 File: `social-media.mp3`  
 Said: The first time Social media is researched while the company has a marketer.
 
 > Everyone is on their phone now. A marketer can run an account for each of your channels: it costs little, grows slowly, and keeps the young listeners coming back long after a campaign would have faded.
 
-### 62. Your uncle’s share
+### 63. Your uncle’s share
 
 File: `dividend.mp3`  
 Said: The first December in which the owners will take a dividend.
 
 > December. On the first of January your uncle takes his share: part of the cash you hold above a year of running costs. Whatever you put back into the company before then stays in the company.
 
-### 63. A second floor
+### 64. A second floor
 
 File: `second-floor.mp3`  
 Said: When the company has grown a level and can build on the second floor.
 
 > The company has grown a level: the next floor is yours to build on. More rooms: more studios, more desks, and somewhere to put that canteen.
 
-### 64. The top floor
+### 65. The top floor
 
 File: `top-floor.mp3`  
 Said: When the company has grown enough to build on the top floor of its building, from the third floor up.
 
 > The top floor is yours. There is no floor above it, so plan it well: a studio takes more room than you think, and the writers want a room of their own.
 
-### 65. Who sits where
+### 66. Who sits where
 
 File: `places.mp3`  
 Said: When the company has a second office.
 
 > A second office. Until now your people sat wherever a desk was free. You can give them a place of their own: a whole department in one room, with its manager next door. The panel of an office shows who sits where.
 
-### 66. A rival has noticed you
+### 67. A rival has noticed you
 
 File: `rivalry.mp3`  
 Said: Once a rival watches you (0.23.0, #410).
 
 > A rival has noticed you. You are big enough now to be in its way, and it will not forget it. The Competition panel shows how closely each one watches you, and how much it has to spend.
 
-### 67. Rivals will sell
+### 68. Rivals will sell
 
 File: `takeovers.mp3`  
 Said: Once takeovers are open, a rival channel has a region for sale and the company has its price over the dividend reserve (0.23.0, #476).
 
 > Rivals will sell now. Buy a rival’s licence in one region and part of its listeners come with it. The price is in the Competition panel, and it rises the more the rival minds you and the richer it is. EPB is not for sale.
 
-### 68. A stronger signal
+### 69. A stronger signal
 
 File: `transmitters.mp3`  
 Said: Once transmitters are open, tier 1 is researched and a step costs less than the cash over the dividend reserve (0.23.0, #478).
 
 > Your licences can carry further now. A stronger transmitter reaches more people in its region, and they like what they hear a little more. Each step is in Licences, next to the licence. The one in your home town stands where you can see it.
 
-### 69. A third TV channel
+### 70. A third TV channel
 
 File: `third-tv.mp3`  
 Said: Once a third TV channel is open, two TV channels are on air and a TV licence is free or at auction (0.23.0, #479).

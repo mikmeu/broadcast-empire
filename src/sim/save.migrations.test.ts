@@ -1489,4 +1489,12 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.employees.every((e) => e.beatXp === undefined)).toBe(true);
   });
+
+  it('an older game loads with no investigations (#703)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as Record<string, unknown>;
+    delete state.investigations;
+    const loaded = fromSaveFile({ version: 151, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.investigations).toEqual([]);
+  });
 });

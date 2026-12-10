@@ -36,7 +36,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 151;
+export const SAVE_VERSION = 152;
 
 export interface SaveFile {
   version: number;
@@ -1605,6 +1605,12 @@ const MIGRATIONS: Record<number, Migration> = {
   },
   // Beat experience (0.25.0, #702): `Employee.beatXp`, the days on each beat; missing on everyone, so every junior starts at the base fit.
   150: (old) => structuredClone(old),
+  // Investigative reports (0.25.0, #703): `GameState.investigations`.
+  151: (old) => {
+    const s = structuredClone(old) as any;
+    s.investigations ??= [];
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */

@@ -12,6 +12,7 @@ import { boredom } from '../../sim/boredom';
 import { demandsOf } from '../../sim/demands';
 import { SENIORITY_NAMES, goingRate, nextSeniority, seniorityBlocker } from '../../sim/grades';
 import { TASK_NAMES } from '../../sim/engineers';
+import { investigationOf } from '../../sim/investigations';
 import { engineeredShows, hostSkill, scheduledChannels, showLoad } from '../../sim/broadcast';
 import { sameSlot, standInFor } from '../../sim/backup';
 import { SHIFT_NAMES, vanCrews } from '../../sim/newsVans';
@@ -1302,6 +1303,7 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
           {employee.beat ? `${BEAT_NAMES[employee.beat]} · ` : ''}
           {employee.seniority === 'junior' ? `${Math.round(juniorFit * 100)}% · ` : ''}
           {load}/{JOURNALISTS.showsEach[employee.seniority ?? 'junior']} shows
+          {investigationOf(game, employee.id) ? ' · investigating' : ''}
         </Tag>
       );
     }

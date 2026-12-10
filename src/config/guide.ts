@@ -13,7 +13,7 @@ export type Speaker = 'tabby' | 'penny';
 export type Presenter = 'lotta' | 'sonny';
 
 /** The window, and for the broadcasting window the section, that a line is about. */
-export type GuideDestination = 'floor' | 'catalog' | 'staff' | 'sales' | 'marketing' | 'events' | 'research' | 'finance' | 'milestones' | 'licenses' | 'broadcast:channels' | 'broadcast:schedule' | 'broadcast:content' | 'broadcast:ratings' | 'broadcast:streaming' | 'broadcast:planner' | 'garage';
+export type GuideDestination = 'floor' | 'catalog' | 'staff' | 'sales' | 'marketing' | 'events' | 'research' | 'finance' | 'milestones' | 'licenses' | 'broadcast:channels' | 'broadcast:schedule' | 'broadcast:content' | 'broadcast:ratings' | 'broadcast:streaming' | 'broadcast:planner' | 'broadcast:staffing' | 'garage';
 
 export interface Line<Who extends string = Speaker> {
   id: string;
@@ -814,6 +814,15 @@ export const HINTS: readonly Line[] = [
     title: 'Breaking news',
     say: 'Something has happened, and the whole country wants to hear about it. Your news shows draw more while the story runs, and more still with a van and a reporter. You can also break in on a channel: one slot gives way to a bulletin, which draws a crowd and a little reputation, but loses part of its ads, and the sponsor of that show counts the day as missed. It is in the Channels window.',
     to: 'broadcast:channels',
+  },
+  {
+    id: 'investigation',
+    wiki: 'journalists',
+    speaker: 'penny',
+    when: 'The first time the company has a senior journalist and a news show.',
+    title: 'An investigation',
+    say: 'Your senior journalists can dig into a story of their own. Give one a few weeks and up to two mediors, and the report fills a news show of your choosing for a day, with far more viewers than the usual bulletin. The mediors learn from it, but do their own shows at half strength meanwhile. It is in the Staffing window.',
+    to: 'broadcast:staffing',
   },
   {
     id: 'awards',

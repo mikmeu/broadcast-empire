@@ -41,7 +41,7 @@ export const MAIL_GROUPS: { id: MailGroup; label: string; description: string }[
   { id: 'salesOffers', label: 'Sales offers', description: 'Sales has found new sponsor offers. The dot on Sales still shows when offers wait.' },
   { id: 'salesReports', label: 'Sales reports', description: 'Contracts that end well, better terms with a sponsor, deals and merchandise. With a head of Sales, one report a month.' },
   { id: 'staffNews', label: 'HR: employee updates', description: 'Illness, leave, retirement and death, and who stands in. A retirement is still coming whether you read of it or not. With a head of HR, one report a month.' },
-  { id: 'breakingNews', label: 'Breaking news', description: 'News stories that lift your news shows, and how your bulletins did.' },
+  { id: 'breakingNews', label: 'Breaking news', description: 'News stories that lift your news shows, how your bulletins did, and your investigations.' },
   { id: 'milestones', label: 'Milestones', description: 'Uncle Tabby’s thanks for a milestone or a level. The pop-up stays.' },
   { id: 'audience', label: 'Audience reports', description: 'The weekly ratings, shows losing listeners, and who leads the market.' },
   { id: 'minutes', label: 'Minutes', description: 'The minutes of team meetings. Each team keeps its own setting for when this is on again.' },

@@ -8,6 +8,7 @@ import type { Employee, GameState, Role } from '../../sim/state';
 import { Empty, Panel, Tag } from '../components';
 import { useOnAir } from '../onAir';
 import { useGame } from '../store';
+import { InvestigationsPanel } from './InvestigationsPanel';
 
 /** What a group of free people is called. */
 const FREE_ROLES: Partial<Record<Role, string>> = { host: 'Hosts without a show', production: 'Producers', journalist: 'Journalists', writer: 'Writers', editor: 'Video editors' };
@@ -128,6 +129,7 @@ export function StaffingScreen() {
           )}
         </Panel>
       </div>
+      <InvestigationsPanel />
     </div>
   );
 }

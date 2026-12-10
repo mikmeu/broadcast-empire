@@ -6,6 +6,7 @@ import { unservedPcs } from './servers';
 import { roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
 import { goingRate, salesJobFactor } from './grades';
+import { leaveInvestigations } from './investigations';
 import { clearItemsOf } from './merchClear';
 import { employeesWithDesk, findRoom, isFurnished, needsDesk, type Desks } from './office';
 import type { Rng } from './rng';
@@ -334,6 +335,8 @@ export function unassign(draft: GameState, employeeId: Id): void {
     if (channel.managerId === employeeId) channel.managerId = null;
     if (channel.engineerId === employeeId) channel.engineerId = null;
   }
+  // A medior who leaves is off the investigation; a lead who leaves ends it (0.25.0, #703).
+  leaveInvestigations(draft, employeeId);
   const leaver = draft.employees.find((e) => e.id === employeeId);
   if (leaver) leaver.task = null;
   // A dressing room set for someone who leaves or is promoted is for everyone again (0.25.0, #672).
