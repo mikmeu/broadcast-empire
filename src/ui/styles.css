@@ -3113,6 +3113,34 @@ button.place-number {
   grid-template-columns: repeat(auto-fill, minmax(min(120px, 45%), 1fr));
 }
 
+/* A segment of a news, sports or talk show (0.25.0, #718): its story genre on the left, its journalists on the right; above each other on a narrow window. */
+.segment-row {
+  display: grid;
+  grid-template-columns: minmax(min(180px, 100%), 1fr) minmax(0, 2fr);
+  gap: 8px 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.segment-row .segment-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 760px) {
+  .segment-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.segment-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
 .choice {
   display: flex;
   flex-direction: column;

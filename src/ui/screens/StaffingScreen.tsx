@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { isRecorded } from '../../config/balance';
-import { crewWord, getGenre } from '../../config/genres';
+import { crewWord, getGenre, getStoryGenre } from '../../config/genres';
 import { SLOT_NAMES, SLOTS } from '../../config/world';
 import { employeesWithDesk } from '../../sim/office';
 import { crewReport, freeHands, studioDays, type Crew, type ShowCrew, type StudioDay } from '../../sim/staffing';
@@ -230,6 +230,14 @@ function CrewCard({ game, crew }: { game: GameState; crew: ShowCrew }) {
           </li>
         )}
         <CrewLines label={crewWord(genre) === 'journalist' ? 'Journalist' : 'Producer'} crew={crew.producers} />
+        {crew.unstaffed.length > 0 && (
+          <li>
+            <span className="muted small">No journalist at work on: </span>
+            {crew.unstaffed.map((g) => (
+              <Tag key={g} tone="danger">{getStoryGenre(g).name}</Tag>
+            ))}
+          </li>
+        )}
         {crew.writers && <CrewLines label="Writer" crew={crew.writers} />}
         {crew.editors && <CrewLines label="Editor" crew={crew.editors} />}
       </ul>
@@ -261,6 +269,7 @@ function CrewLines({ label, crew }: { label: string; crew: Crew }) {
           <li>
             <span className="muted small">{label}: </span>
             <Person employee={p.employee} note={p.missing ?? (p.addsNothing ? 'Adds nothing' : null)} />
+            {p.segments.length > 0 && <span className="muted small"> · {p.segments.map((g) => getStoryGenre(g).name).join(', ')}</span>}
           </li>
           {i === crew.people.length - 1 && crew.working < crew.needed && (
             <li className="muted small">

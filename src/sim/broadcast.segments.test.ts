@@ -275,3 +275,37 @@ describe('the weather and the traffic report switches (#717)', () => {
     expect(error(setShowSwitches(talk, talk.lastId!, { weatherOn: false }))).toMatch(/Only a news show/);
   });
 });
+
+describe('segments in the show form (#718)', () => {
+  const input = (segments: Segment[], extra: Partial<Parameters<typeof createShow>[1]> = {}) => ({ name: 'The Evening News', genre: 'news' as GenreId, hostId: null, staffIds: [], segments, studioId: null, ...extra });
+
+  it('the weather and traffic switches are made and edited with a news show, and left off any other', () => {
+    const { s, show, crew } = withNews();
+    const rows = show().segments!.map((x, i) => ({ genre: x.genre, journalistIds: [crew[i]!] }));
+    const made = ok(createShow(s, input(rows, { weatherOn: false, trafficOn: true })));
+    expect(made.shows.find((x) => x.id === made.lastId)).toMatchObject({ weatherOn: false, trafficOn: true });
+    const edited = ok(updateShow(made, made.lastId!, input(rows, { weatherOn: true, trafficOn: false })));
+    expect(edited.shows.find((x) => x.id === made.lastId)).toMatchObject({ weatherOn: true, trafficOn: false });
+    // Left out, they stay as they were.
+    const same = ok(updateShow(edited, made.lastId!, input(rows)));
+    expect(same.shows.find((x) => x.id === made.lastId)).toMatchObject({ weatherOn: true, trafficOn: false });
+    const talk = ok(createShow(s, { name: 'Talk', genre: 'talk', hostId: null, staffIds: [], segments: segs('entertainment', 'culture').map((x, i) => ({ ...x, journalistIds: [crew[i]!] })), studioId: null, weatherOn: false }));
+    expect(talk.shows.find((x) => x.id === talk.lastId)!.weatherOn).toBeUndefined();
+  });
+
+  it('the journalists move through the form, but the story genres change only through a swap', () => {
+    const { s, show, crew } = withNews();
+    const rows = show().segments!.map((x) => ({ genre: x.genre, journalistIds: [...x.journalistIds] }));
+    // A journalist moves to another segment.
+    const moved = rows.map((x, i) => (i === 0 ? { ...x, journalistIds: [crew[0]!, crew[1]!] } : i === 1 ? { ...x, journalistIds: [crew[2]!] } : x));
+    const ok1 = ok(updateShow(s, show().id, input(moved)));
+    expect(ok1.shows.find((x) => x.id === show().id)!.segments![0]!.journalistIds).toEqual([crew[0], crew[1]]);
+    // A new story genre is refused, with the swap's cooldown not skipped.
+    const aimed = rows.map((x, i) => (i === 0 ? { ...x, genre: 'sports' as StoryGenre } : x));
+    expect(error(updateShow(s, show().id, input(aimed)))).toBe('Swap segments on the show’s card.');
+    expect(s.shows.find((x) => x.id === show().id)!.segments![0]!.genre).toBe('politics');
+    // A change of genre still starts the segments over.
+    const talk = ok(updateShow(s, show().id, { name: 'Talk', genre: 'talk', hostId: null, staffIds: [], segments: segs('sports', 'culture').map((x, i) => ({ ...x, journalistIds: [crew[i]!] })), studioId: null }));
+    expect(talk.shows.find((x) => x.id === show().id)!.segments!.map((x) => x.genre)).toEqual(['sports', 'culture']);
+  });
+});

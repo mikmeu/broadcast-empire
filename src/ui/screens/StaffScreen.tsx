@@ -13,6 +13,7 @@ import { demandsOf } from '../../sim/demands';
 import { SENIORITY_NAMES, goingRate, nextSeniority, seniorityBlocker } from '../../sim/grades';
 import { TASK_NAMES } from '../../sim/engineers';
 import { investigationOf } from '../../sim/investigations';
+import { segmentsLine, segmentsWorked } from '../segmentRows';
 import { engineeredShows, hostSkill, scheduledChannels, showLoad } from '../../sim/broadcast';
 import { sameSlot, standInFor } from '../../sim/backup';
 import { SHIFT_NAMES, vanCrews } from '../../sim/newsVans';
@@ -1298,11 +1299,14 @@ function AssignmentTag({ game, employee, load, manages }: { game: GameState; emp
       const { fullDays, juniorMax } = JOURNALISTS.experience;
       const mostDays = Math.max(0, ...Object.values(employee.beatXp ?? {}));
       const juniorFit = JOURNALISTS.fit.junior + (juniorMax - JOURNALISTS.fit.junior) * Math.min(1, mostDays / fullDays);
+      // The story genres of the segments they work (0.25.0, #718).
+      const segments = segmentsLine(segmentsWorked(game.shows, employee.id));
       return (
         <Tag tone={load === 0 ? 'warning' : undefined}>
           {employee.beat ? `${BEAT_NAMES[employee.beat]} · ` : ''}
           {employee.seniority === 'junior' ? `${Math.round(juniorFit * 100)}% · ` : ''}
           {load}/{JOURNALISTS.showsEach[employee.seniority ?? 'junior']} shows
+          {segments ? ` · ${segments}` : ''}
           {investigationOf(game, employee.id) ? ' · investigating' : ''}
         </Tag>
       );

@@ -4,7 +4,7 @@
 // the air were short yesterday, so that the player hears when one falls short.
 
 import { EXTRA_PRODUCER, isRecorded } from '../config/balance';
-import { crewWord, getGenre, hasHost } from '../config/genres';
+import { crewWord, getGenre, hasHost, type StoryGenre } from '../config/genres';
 import { furnitureSpec, ROOM_TYPE_NAMES, inText, isStudioType } from '../config/office';
 import { SLOTS } from '../config/world';
 import { fitsGenre, isEdited, producersAtWork, showLimit, showLoad } from './broadcast';
@@ -24,6 +24,8 @@ export interface CrewMember {
   missing: string | null;
   /** A producer at work beyond those that still make the show better (see EXTRA_PRODUCER). */
   addsNothing: boolean;
+  /** The story genres of the segments they are on, on a news, sports or talk show (0.25.0, #718); none on any other. */
+  segments: StoryGenre[];
 }
 
 /** One kind of people on a show: how many it needs, and who is on it. */
@@ -47,6 +49,8 @@ export interface ShowCrew {
   producers: Crew;
   /** Producers at work beyond the genre's need who make it better, up to EXTRA_PRODUCER.max. */
   extra: number;
+  /** The story genres of the segments nobody at work is on (0.25.0, #718). */
+  unstaffed: StoryGenre[];
   /** Producers at work beyond those. */
   idle: number;
   /** For a genre with writers. */
@@ -72,7 +76,7 @@ function crewOf(state: GameState, ids: readonly Id[], needed: number, desked: De
   const people = ids
     .map((id) => person(state, id))
     .filter((e): e is Employee => e !== undefined)
-    .map((e) => ({ employee: e, missing: desked.has(e.id) ? null : strike ? 'On strike' : noDesk(e), addsNothing: false }))
+    .map((e) => ({ employee: e, missing: desked.has(e.id) ? null : strike ? 'On strike' : noDesk(e), addsNothing: false, segments: [] }))
     .sort((a, b) => Number(a.missing !== null) - Number(b.missing !== null) || b.employee.skill - a.employee.skill);
   return { needed, working: people.filter((p) => !p.missing).length, people };
 }
@@ -91,14 +95,17 @@ export function showCrew(state: GameState, show: Show, desked: Desks): ShowCrew 
   const extra = Math.min(EXTRA_PRODUCER.max, Math.max(0, atWork.length - needed));
   const idle = Math.max(0, atWork.length - needed - EXTRA_PRODUCER.max);
   const away = show.staffIds.map((id) => person(state, id)).filter((e): e is Employee => e !== undefined && !desked.has(e.id));
+  const segmentsOn = (id: Id): StoryGenre[] => (show.segments ?? []).filter((s) => s.journalistIds.includes(id)).map((s) => s.genre);
   const producers: Crew = {
     needed,
     working: atWork.length,
     people: [
-      ...atWork.map((employee, i) => ({ employee, missing: null, addsNothing: i >= needed + EXTRA_PRODUCER.max })),
-      ...away.map((employee) => ({ employee, missing: strike ? 'On strike' : awayWithoutTemp(state, employee) ? 'Away' : noDesk(employee), addsNothing: false })),
+      ...atWork.map((employee, i) => ({ employee, missing: null, addsNothing: i >= needed + EXTRA_PRODUCER.max, segments: segmentsOn(employee.id) })),
+      ...away.map((employee) => ({ employee, missing: strike ? 'On strike' : awayWithoutTemp(state, employee) ? 'Away' : noDesk(employee), addsNothing: false, segments: segmentsOn(employee.id) })),
     ],
   };
+  const working = new Set(atWork.map((e) => e.id));
+  const unstaffed = (show.segments ?? []).filter((s) => !s.journalistIds.some((id) => working.has(id))).map((s) => s.genre);
   const hosted = hasHost(genre);
   const host = hosted ? person(state, show.hostId) : undefined;
   const presenter = host ? presenterOf(state, show) : undefined;
@@ -110,6 +117,7 @@ export function showCrew(state: GameState, show: Show, desked: Desks): ShowCrew 
     hosted,
     producers,
     extra,
+    unstaffed,
     idle,
     writers: genre.writers ? crewOf(state, show.writerIds, genre.writers.needed, desked, strike) : null,
     editors: isEdited(genre) ? crewOf(state, show.editorIds, 1, desked, strike) : null,

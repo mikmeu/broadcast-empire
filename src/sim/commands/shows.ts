@@ -43,7 +43,13 @@ export interface ShowInput {
    * show keeps its segments (a genre change resets them), with the staff it has now.
    */
   segments?: Segment[];
+  /** The weather and traffic switches of a news show (0.25.0, #718); on if left out, and dropped for any other genre. */
+  weatherOn?: boolean;
+  trafficOn?: boolean;
 }
+
+/** Whether a show has a weather and traffic report on top: only a news show. */
+const hasTopSegments = (genre: GenreId) => genre === 'news' || genre === 'tvNews';
 
 /** The story genres a show of a genre starts with, and `staffIds` spread over them in turn: each segment gets one journalist when there are enough, and a journalist sits on several segments when there are fewer. */
 export function defaultSegments(genre: GenreId, staffIds: readonly Id[]): Segment[] | undefined {
@@ -99,10 +105,11 @@ const GRADES_ORDER: readonly Seniority[] = ['junior', 'medior', 'senior'];
  * editor or studio. A show its writers lead has no host, a genre nobody writes
  * no writers, and only a produced TV show an editor.
  */
-function normalize(input: ShowInput): Required<Omit<ShowInput, 'tone' | 'format' | 'jury' | 'segments'>> & Pick<ShowInput, 'tone' | 'format' | 'jury' | 'segments'> {
-  const { jury, ...rest } = input;
+function normalize(input: ShowInput): Required<Omit<ShowInput, 'tone' | 'format' | 'jury' | 'segments' | 'weatherOn' | 'trafficOn'>> & Pick<ShowInput, 'tone' | 'format' | 'jury' | 'segments' | 'weatherOn' | 'trafficOn'> {
+  const { jury, weatherOn, trafficOn, ...rest } = input;
   if (isLicensed(input.genre)) return { ...rest, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, segments: undefined };
   const genre = getGenre(input.genre);
+  if (hasTopSegments(genre.id)) Object.assign(rest, { ...(weatherOn !== undefined && { weatherOn }), ...(trafficOn !== undefined && { trafficOn }) });
   // A genre without segments has none, and given segments are the show's staff.
   const segments = segmentsOf(genre.id) ? input.segments : undefined;
   return { ...rest, segments, staffIds: segments ? segmentStaff(segments) : input.staffIds, ...(genre.id === 'talentShow' && { jury: jury ?? [] }), hostId: hasHost(genre) ? input.hostId : null, writerIds: genre.writers ? (input.writerIds ?? []) : [], editorIds: isEdited(genre) ? (input.editorIds ?? []) : [] };
@@ -256,6 +263,8 @@ export function updateShow(state: GameState, showId: Id, showInput: ShowInput): 
     if (given) {
       const bad = segmentsShapeError(input.genre, given) ?? investigativeError(draft, given, input.genre === show.genre ? show.segments : undefined);
       if (bad) return fail(bad);
+      // The story genres of a show change only through a swap, with its cooldown (0.25.0, #718).
+      if (input.genre === show.genre && show.segments && given.some((s, i) => s.genre !== show.segments![i]?.genre)) return fail('Swap segments on the show’s card.');
     }
     // The segments follow the staff (0.25.0, #717): those given, the same ones with the staff as it is now, or a changed genre's defaults.
     const segments = given ?? (input.genre !== show.genre ? defaultSegments(input.genre, input.staffIds) : show.segments && segmentsOf(input.genre) ? reconcileSegments(show.segments, input.staffIds) : defaultSegments(input.genre, input.staffIds));
@@ -280,14 +289,14 @@ export function updateShow(state: GameState, showId: Id, showInput: ShowInput): 
     }
     // A show that stops being a talent show loses its jury.
     if (!rest.jury) delete show.jury;
-    Object.assign(show, { ...rest, name, tone: input.tone ?? show.tone });
-    if (segments) show.segments = segments;
-    else delete show.segments;
     if (!segments || input.genre !== wasGenre) {
       delete show.segmentsChangedOn;
       delete show.weatherOn;
       delete show.trafficOn;
     }
+    Object.assign(show, { ...rest, name, tone: input.tone ?? show.tone });
+    if (segments) show.segments = segments;
+    else delete show.segments;
     const conflict = slotConflict(draft, show);
     if (conflict) return fail(conflict);
     // A show that becomes a hit list may not join another one on its station.
