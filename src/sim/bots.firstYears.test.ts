@@ -8,8 +8,11 @@ import { reach } from './world';
 import { AUDIENCES } from '../config/world';
 import type { GenreId } from '../config/genres';
 import { bestSlotOf } from './broadcast';
-import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, pairJuniors, sensibleBot, seniorsToBestSlot, SEASON_RULE, startInvestigations, signSeasonsFor, signStudioFor, tvSlotsOf, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
-import { ACTIVE_REGIONS, INVESTIGATIONS, TAKEOVER, WHOLE_TAKEOVER } from '../config/balance';
+import { brainstormShows } from './morale';
+import { nextSportsEvent } from './events';
+import { defaultSegments } from './actions';
+import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, pairJuniors, planSegments, sensibleBot, seniorsToBestSlot, SEASON_RULE, startInvestigations, signSeasonsFor, signStudioFor, tvSlotsOf, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
+import { ACTIVE_REGIONS, INVESTIGATIONS, SEGMENTS, TAKEOVER, WHOLE_TAKEOVER } from '../config/balance';
 import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { takeoverPrice, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { unlockAll } from './unlocks';
@@ -20,10 +23,10 @@ import { signStudio } from './actions';
 import { advance } from './tick';
 import { standInFor } from './backup';
 import { isFirstOfMonth, toCalendarDate } from './calendar';
-import { getGenre, hasFormat, lawsuitSource } from '../config/genres';
+import { getGenre, hasFormat, hasSwappableSegments, lawsuitSource } from '../config/genres';
 import { createInitialState } from './newGame';
 import { workshops } from './staff';
-import type { Employee, GameState } from './state';
+import { PLAYER, type Employee, type GameState, type Show } from './state';
 import { tick } from './tick';
 import type { TechId } from '../config/tech';
 
@@ -1037,4 +1040,122 @@ describe('the test players mentor juniors and start investigations (#704)', () =
     expect(crewOf(seniorsToBestSlot(s), news.id)).toEqual(['s1']);
     expect(crewOf(seniorsToBestSlot(s), 'news-b')).toContain('j1');
   }, 120_000);
+});
+
+describe('the test players swap segments (#719)', () => {
+  /** The growth bot's company on the first of a month, with journalists made to order and a news and a talk show of our own that are fresh. */
+  const room = () => {
+    let s = createInitialState(1);
+    while (s.day < 500 && !s.bankrupt) s = tick(growthBot(s));
+    while (!isFirstOfMonth(s.day)) s = tick(s);
+    const model = s.employees.find((e) => e.role === 'journalist')!;
+    const person = (id: string, beat: 'news' | 'sport' | 'entertainment') => ({ ...model, id, name: id, seniority: 'medior', beat, skill: 100 }) as Employee;
+    const crew = [person('n1', 'news'), person('n2', 'news'), person('n3', 'news'), person('n4', 'news'), person('e1', 'entertainment'), person('p1', 'sport'), person('f1', 'news')];
+    const template = s.shows.find((x) => x.genre === 'news')!;
+    const own = (id: string, genre: 'news' | 'tvNews' | 'talk', staffIds: string[]): Show => ({ ...template, id, name: id, genre, staffIds, freshness: 1, segments: defaultSegments(genre, staffIds), segmentsChangedOn: undefined });
+    const shows = [own('radio-news', 'news', ['n1', 'n2', 'n3', 'n4']), own('tv-news', 'tvNews', ['n1', 'n2', 'n3', 'n4']), own('talk-a', 'talk', ['e1'])];
+    // f1 and p1 work on no show: free hands.
+    return { ...s, employees: [...crew, ...s.employees], shows: [...s.shows, ...shows] } as GameState;
+  };
+  const show = (s: GameState, id: string) => s.shows.find((x) => x.id === id)!;
+  const genres = (segments: { genre: string }[] | null) => segments?.map((x) => x.genre);
+  /** A state a given number of days before the campaign or the next sports event starts, with nothing else going on. */
+  const quiet = (s: GameState): GameState => ({ ...s, politics: { ...s.politics, nextElection: s.day + 600 } });
+  const beforeCup = (s: GameState, days = 10): GameState => {
+    const event = nextSportsEvent(s.day);
+    return quiet({ ...s, day: event.startDay - days });
+  };
+
+  it('keeps a fresh show as it is when nothing is going on', () => {
+    const s = quiet(room());
+    const clear = beforeCup(s, SEGMENTS.cooldownDays + 100);
+    expect(planSegments(clear, show(clear, 'radio-news'))).toBeNull();
+    expect(planSegments(clear, show(clear, 'talk-a'))).toBeNull();
+  }, 120_000);
+
+  it('gives a talk show politics before a campaign, but only with a news journalist who can work on it', () => {
+    const s = beforeCup(quiet(room()), 300);
+    const soon = { ...s, politics: { ...s.politics, nextElection: s.day + 45 } };
+    const planned = planSegments(soon, show(soon, 'talk-a'));
+    expect(genres(planned)).toEqual(['entertainment', 'politics']);
+    // A news journalist with a free hand joins the segment.
+    expect(planned![1]!.journalistIds.some((id) => soon.employees.find((e) => e.id === id)!.beat === 'news')).toBe(true);
+    // Nobody of the news beat on the show or free: it stays as it is.
+    const nobody = { ...soon, employees: soon.employees.filter((e) => e.beat !== 'news') };
+    expect(planSegments(nobody, show(nobody, 'talk-a'))).toBeNull();
+    // A news show has politics already and leaves it.
+    expect(planSegments(soon, show(soon, 'radio-news'))).toBeNull();
+    // A news show that lost it gets it back, in the place of its economy segment (here the culture segment took the first place).
+    const lost = { ...soon, shows: soon.shows.map((x) => (x.id === 'radio-news' ? { ...x, segments: x.segments!.map((g) => (g.genre === 'politics' ? { ...g, genre: 'culture' as const } : g)) } : x)) };
+    expect(genres(planSegments(lost, show(lost, 'radio-news')))).toEqual(['culture', 'politics', 'crime', 'investigative']);
+  }, 120_000);
+
+  it('gives a radio news show sports before a World Cup, and a TV news show only with the rights', () => {
+    const s = beforeCup(room());
+    const planned = planSegments(s, show(s, 'radio-news'));
+    expect(genres(planned)).toEqual(['politics', 'sports', 'crime', 'investigative']);
+    // The sport journalist with a free hand joins it.
+    expect(planned![1]!.journalistIds).toContain('p1');
+    expect(planSegments(s, show(s, 'tv-news'))).toBeNull();
+    const event = nextSportsEvent(s.day);
+    const rights = { ...s, eventRights: [{ eventId: event.id, holderId: PLAYER }] };
+    expect(genres(planSegments(rights, show(rights, 'tv-news')))).toEqual(['politics', 'sports', 'crime', 'investigative']);
+    // Far from the event nothing is planned.
+    const far = { ...s, day: event.startDay - SEGMENTS.cooldownDays - 60 };
+    expect(planSegments(far, show(far, 'radio-news'))).toBeNull();
+  }, 120_000);
+
+  it('takes sports in the place of the spare segment of a talk show, and not politics in a campaign', () => {
+    const s = beforeCup(room());
+    const talk = { ...s, shows: s.shows.map((x) => (x.id === 'talk-a' ? { ...x, segments: [{ genre: 'politics' as const, journalistIds: ['f1'] }, { genre: 'culture' as const, journalistIds: ['e1'] }], staffIds: ['f1', 'e1'] } : x)), politics: { ...s.politics, nextElection: s.day + 20 } };
+    expect(genres(planSegments(talk, show(talk, 'talk-a')))).toEqual(['politics', 'sports']);
+  }, 120_000);
+
+  it('swaps an event segment back after the event', () => {
+    const s = room();
+    const event = nextSportsEvent(s.day);
+    const over = quiet({ ...s, day: event.endDay + 5 });
+    const sports = { ...over, shows: over.shows.map((x) => (x.id === 'radio-news' ? { ...x, segments: x.segments!.map((g) => (g.genre === 'economy' ? { ...g, genre: 'sports' as const } : g)) } : x)) };
+    const back = genres(planSegments(sports, show(sports, 'radio-news')))!;
+    expect(back).not.toContain('sports');
+    expect(back[0]).toBe('politics');
+    expect(new Set(back).size).toBe(4);
+    // On cooldown it waits.
+    const waiting = { ...sports, shows: sports.shows.map((x) => (x.id === 'radio-news' ? { ...x, segmentsChangedOn: sports.day - 3 } : x)) };
+    expect(planSegments(waiting, show(waiting, 'radio-news'))).toBeNull();
+  }, 120_000);
+
+  it('changes the fewest segments a stale show needs and never doubles a genre', () => {
+    const s = quiet(beforeCup(room(), 300));
+    const stale = (freshness: number) => ({ ...s, shows: s.shows.map((x) => (x.id === 'radio-news' ? { ...x, freshness } : x)) });
+    const changed = (state: GameState) => {
+      const planned = planSegments(state, show(state, 'radio-news'))!;
+      expect(new Set(genres(planned)).size).toBe(planned.length);
+      return planned.filter((g, i) => g.genre !== show(state, 'radio-news').segments![i]!.genre).length;
+    };
+    // A segment brings back about a quarter with journalists at 100 skill.
+    expect(changed(stale(0.78))).toBe(1);
+    expect(changed(stale(0.6))).toBe(2);
+    expect(changed(stale(0.2))).toBe(4);
+    // Fresh enough: nothing.
+    expect(planSegments(stale(0.85), show(stale(0.85), 'radio-news'))).toBeNull();
+  }, 120_000);
+
+  it('swaps only the last segment when it leaves segments out, and leaves news and talk shows out of a brainstorm', () => {
+    const base = room();
+    const state = { ...base, shows: base.shows.map((x) => (x.id === 'radio-news' ? { ...x, freshness: 0.5 } : x)) };
+    const before = show(state, 'radio-news').segments!.map((g) => g.genre);
+    const plain = show(without('segments')(growthBot)(state), 'radio-news');
+    expect(plain.segments!.map((g) => g.genre).slice(0, 3)).toEqual(before.slice(0, 3));
+    expect(plain.segments![3]!.genre).not.toBe(before[3]);
+    // Whatever is scheduled, a stale news or talk show is never counted.
+    const channel = state.channels.find((c) => c.schedule.some((id) => id && hasSwappableSegments(show(state, id).genre))) ?? state.channels[0]!;
+    const stalest = { ...state, shows: state.shows.map((x) => ({ ...x, freshness: Math.min(x.freshness, 0.5) })) };
+    expect(brainstormShows(stalest, channel.id).every((x) => !hasSwappableSegments(x.genre))).toBe(true);
+  }, 240_000);
+
+  it('names the feature for the growers and not the phase-1 bots', () => {
+    expect(leaveOutProblem('segments', 'growth')).toBeNull();
+    expect(leaveOutProblem('segments', 'sensible')).not.toBeNull();
+  });
 });
