@@ -10,6 +10,7 @@ import { DAYS_PER_YEAR, START_YEAR, STREAMING } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { toCalendarDate } from './calendar';
 import { canAir, titleQuality } from './content';
+import { reportFreshness, reportsInCatalogue } from './reportPublishing';
 import { streamingRacks } from './servers';
 import { addHeadline, addMessage, type GameState, type Id, type Title } from './state';
 import { countryPopulation } from './world';
@@ -26,6 +27,8 @@ export interface Catalogue {
   /** Shows that went out yesterday: the TV shows, and the radio shows once Podcasting is researched. */
   shows: number;
   titles: number;
+  /** Reports put out as podcasts (0.25.0, #621). */
+  reports: number;
   size: number;
   /** Their average quality and freshness, 0 for an empty catalogue. */
   quality: number;
@@ -46,12 +49,15 @@ export function streamingCatalogue(state: GameState): Catalogue {
   }
   const shows = state.shows.filter((s) => aired.has(s.id) && (getGenre(s.genre).medium === 'tv' || podcasts));
   const titles = onDemandTitles(state);
+  // The reports put out as podcasts (0.25.0, #621) count by their own quality and freshness, and cost nothing a month.
+  const reports = reportsInCatalogue(state);
   const items = [
     ...shows.map((s) => ({ quality: aired.get(s.id)!, freshness: s.freshness })),
+    ...reports.map((r) => ({ quality: r.quality, freshness: reportFreshness(state, r) })),
     ...titles.map((t) => ({ quality: titleQuality(state, t.quality), freshness: t.freshness })),
   ];
   const average = (pick: (item: (typeof items)[number]) => number) => (items.length > 0 ? items.reduce((sum, item) => sum + pick(item), 0) / items.length : 0);
-  return { shows: shows.length, titles: titles.length, size: items.length, quality: average((i) => i.quality), freshness: average((i) => i.freshness) };
+  return { shows: shows.length, titles: titles.length, reports: reports.length, size: items.length, quality: average((i) => i.quality), freshness: average((i) => i.freshness) };
 }
 
 /** Server racks in the company's libraries: each serves its subscribers by its tier, unless it is broken. */

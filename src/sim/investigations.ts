@@ -12,6 +12,7 @@ import { isNewsGenre, onStory } from './breakingNews';
 import { formatDate } from './calendar';
 import type { Desks } from './office';
 import { isAway } from './teams';
+import { expireReports, publishReport } from './reportPublishing';
 import { addMessage, type DayResult, type Employee, type GameState, type Id, type Investigation } from './state';
 
 /** A report still being dug: the lead has not worked all its days. */
@@ -157,5 +158,7 @@ export function settleReports(draft: GameState, result: DayResult): void {
     show.hype = Math.min(1, (show.hype ?? MERCH.hype.start) + INVESTIGATIONS.hype);
     draft.investigations = draft.investigations.filter((i) => i.id !== inv.id);
     addMessage(draft, 'good', `“${inv.topic}” aired on ${show.name} and drew ${Math.round(listeners).toLocaleString('en-IE')} listeners. The show is the talk of the day.`, undefined, undefined, 'penny', 'breakingNews');
+    publishReport(draft, inv, inv.quality ?? 0);
   }
+  expireReports(draft);
 }

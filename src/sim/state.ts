@@ -1070,6 +1070,19 @@ export interface Investigation {
   airsOn?: number;
   /** Ready, but no show of it is on a schedule; the day it began to wait. */
   waitingSince?: number;
+  /** Where it goes once it has aired (0.25.0, #621): a documentary in the library, a podcast in the streaming catalogue, or both. Changeable until it airs. */
+  publish?: PublishKind[];
+}
+
+export type PublishKind = 'documentary' | 'podcast';
+
+/** A report put out as a podcast (0.25.0, #621): in the streaming catalogue for 24 months, less fresh as it ages. */
+export interface PublishedReport {
+  id: Id;
+  topic: string;
+  /** The report's quality. */
+  quality: number;
+  publishedOn: number;
 }
 
 /** Someone in office (0.18.0): made up per game, for reading only. */
@@ -1699,6 +1712,8 @@ export interface GameState {
   breakingNews: BreakingNews;
   /** Investigative reports under way or waiting to air (0.25.0, #703). */
   investigations: Investigation[];
+  /** Reports put out as podcasts (0.25.0, #621). */
+  publishedReports: PublishedReport[];
   poachOffers: PoachOffer[];
   /** The radio and TV awards, every five years (0.18.0). */
   awards: Awards;

@@ -1546,4 +1546,12 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.state.breakingNews.breakIns[0]).toMatchObject({ channelIds: ['c1'], slot: 2, lift: 1.3, scale: 1 });
     expect(loaded.state.breakingNews.breakIns[0]).not.toHaveProperty('channelId');
   });
+
+  it('an older game has no podcasts from reports (#621)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    delete (state as Partial<GameState>).publishedReports;
+    const loaded = fromSaveFile({ version: 154, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.publishedReports).toEqual([]);
+  });
 });

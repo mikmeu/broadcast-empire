@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { INVESTIGATIONS } from '../../config/balance';
-import { dropInvestigation, setInvestigationShow, startInvestigation } from '../../sim/actions';
+import { publishBlocker } from '../../sim/reportPublishing';
+import { dropInvestigation, setInvestigationPublish, setInvestigationShow, startInvestigation } from '../../sim/actions';
 import { isNewsGenre } from '../../sim/breakingNews';
 import { formatDate } from '../../sim/calendar';
 import { inProgress, investigationBlocker, investigationOf } from '../../sim/investigations';
@@ -10,6 +11,7 @@ import { Empty, Panel, Tag } from '../components';
 import { useGame, useGameStore } from '../store';
 
 const NONE = '';
+const PUBLISH_KINDS = ['documentary', 'podcast'] as const;
 
 /** What a report is up to, in a few words. */
 function status(game: GameState, inv: Investigation): string {
@@ -62,7 +64,28 @@ export function InvestigationsPanel() {
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
                 </select>
-              </label>{' '}
+              </label>
+              <div className="small">
+                Also publish as{' '}
+                {PUBLISH_KINDS.map((kind) => {
+                  const on = inv.publish?.includes(kind) ?? false;
+                  const blocked = publishBlocker(game, kind);
+                  return (
+                    <label key={kind} title={blocked ?? undefined}>
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        disabled={inv.airsOn !== undefined && inv.airsOn <= game.day}
+                        onChange={() => run((s) => setInvestigationPublish(s, inv.id, on ? (inv.publish ?? []).filter((k) => k !== kind) : [...(inv.publish ?? []), kind]))}
+                      />{' '}
+                      {kind}{' '}
+                    </label>
+                  );
+                })}
+                {(inv.publish ?? []).map((kind) => publishBlocker(game, kind)).filter((b): b is string => b !== null).map((b) => (
+                  <div key={b} className="muted small">{b}</div>
+                ))}
+              </div>
               <button onClick={() => run((s) => dropInvestigation(s, inv.id))}>Drop</button>
             </li>
           ))}

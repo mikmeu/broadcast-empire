@@ -3,7 +3,7 @@
 import { beginInvestigation, dropReport, investigationBlocker, inProgress } from '../investigations';
 import { isNewsGenre } from '../breakingNews';
 import { getGenre } from '../../config/genres';
-import { type GameState, type Id, newId } from '../state';
+import { type GameState, type Id, type PublishKind, newId } from '../state';
 import { type ActionResult, act, fail } from './core';
 
 /** A senior journalist leads, up to two mediors join; the report airs on a news show of yours. */
@@ -28,6 +28,16 @@ export function setInvestigationShow(state: GameState, id: Id, showId: Id): Acti
     inv.showId = showId;
     // A ready report finds its day again in the next tick.
     if (!inProgress(inv)) delete inv.airsOn;
+  });
+}
+
+/** Chooses where a report goes once it has aired (0.25.0, #621): a documentary, a podcast, both or neither. Until it airs. */
+export function setInvestigationPublish(state: GameState, id: Id, publish: PublishKind[]): ActionResult {
+  return act(state, (draft) => {
+    const inv = draft.investigations.find((i) => i.id === id);
+    if (!inv) return fail('There is no such investigation.');
+    if (inv.airsOn !== undefined && inv.airsOn <= draft.day) return fail('The report airs today.');
+    inv.publish = (['documentary', 'podcast'] as const).filter((k) => publish.includes(k));
   });
 }
 

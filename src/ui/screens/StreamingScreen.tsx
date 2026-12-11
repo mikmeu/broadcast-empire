@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { STREAMING } from '../../config/balance';
 import { closeStreaming, openStreaming, setStreamingPrice } from '../../sim/actions';
 import { formatDate, toCalendarDate } from '../../sim/calendar';
+import { reportMonthsLeft, reportsInCatalogue } from '../../sim/reportPublishing';
 import { formatPrice, priceError, roundPrice, serverRacks, streamingBlocker, streamingCosts, streamingTarget, subscriptionIncome, type StreamingTarget } from '../../sim/streaming';
 import type { GameState } from '../../sim/state';
 import { Meter, Panel } from '../components';
@@ -100,7 +101,7 @@ function Draws({ game, target }: { game: GameState; target: StreamingTarget }) {
       <dl className="facts">
         <dt>Catalogue</dt>
         <dd>
-          <span className="stat"><Meter value={target.size / STREAMING.maxSize} /> {catalogue.shows} shows, {catalogue.titles} titles</span>
+          <span className="stat"><Meter value={target.size / STREAMING.maxSize} /> {catalogue.shows} shows, {catalogue.titles} titles, {catalogue.reports} reports</span>
         </dd>
         <dt>Quality</dt>
         <dd>
@@ -115,6 +116,15 @@ function Draws({ game, target }: { game: GameState; target: StreamingTarget }) {
           <span className="stat"><Meter value={target.price} /> {formatPrice(game.streaming?.price ?? STREAMING.price.start)} against a fair {formatPrice(Math.round(target.fair * 100) / 100)}</span>
         </dd>
       </dl>
+      {catalogue.reports > 0 && (
+        <ul className="crew-list">
+          {reportsInCatalogue(game).map((r) => (
+            <li key={r.id}>
+              <strong>{r.topic}</strong> <span className="muted small">podcast, {reportMonthsLeft(game, r)} months left</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <h3>Who people stream from</h3>
       <dl className="facts">
         <dt>{game.streaming ? 'Your service' : 'Yours, if it opened'}</dt>
