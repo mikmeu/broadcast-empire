@@ -219,7 +219,23 @@ export const JOURNALISTS = {
  * the usual; the show gains `hype`. Meanwhile a medior works at `mediorWork` of their skill on their shows, and each day on the report is worth
  * `mediorXp` more days of experience, and a day in their own beat. A ready report with no news show on a schedule waits `waitDays`, then is dropped.
  */
-export const INVESTIGATIONS = { days: 30, mediorsMax: 2, mediorWork: 0.5, mediorLift: 0.1, mediorXp: 1, appeal: 1.8, hype: 0.2, waitDays: 30 };
+export const INVESTIGATIONS = {
+  days: 30,
+  mediorsMax: 2,
+  mediorWork: 0.5,
+  mediorLift: 0.1,
+  mediorXp: 1,
+  appeal: 1.8,
+  hype: 0.2,
+  waitDays: 30,
+  /**
+   * A report that has aired can also go out as a documentary and a podcast (0.25.0, #621). A documentary is priced as a custom show from a small
+   * production company (`PRODUCTION.order`) of `episodes` episodes: half up front, the rest an airing at a time, and it is a title in the library
+   * (so it is on the streaming service too). A podcast is free with an audio engineer at an audio desk, otherwise it costs `podcastFee` (in 1970
+   * money, after technology and difficulty). It is in the streaming catalogue for `keepMonths` months, going from fresh to `CONTENT.minFreshness` over the first `freshMonths`.
+   */
+  publish: { episodes: 13, podcastFee: 500, freshMonths: 12, keepMonths: 24 },
+};
 /** Meteorologists in the hiring pool each month (0.22.0), drawn after the reporters. */
 export const METEOROLOGIST_CANDIDATES = 2;
 /** Psychologists in the hiring pool each month (0.22.0, #259), drawn after the meteorologists. */

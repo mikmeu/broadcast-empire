@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { INVESTIGATIONS, MERCH, XP } from '../config/balance';
+import { CONTENT, INVESTIGATIONS, MERCH, PRODUCTION, XP } from '../config/balance';
+import { documentaryTerms, expireReports, podcastFee, publishBlocker, reportFreshness, reportMonthsLeft } from './reportPublishing';
+import { streamingCatalogue, streamingCosts } from './streaming';
 import { INVESTIGATION_TOPICS, investigationTopic } from '../config/investigations';
-import { dropInvestigation, setInvestigationShow, startInvestigation, type ActionResult } from './actions';
+import { dropInvestigation, setInvestigationPublish, setInvestigationShow, startInvestigation, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { inProgress, investigationBlocker, leaveInvestigations, reportFor, reportQuality, settleReports, workOnInvestigations } from './investigations';
 import { createInitialState } from './newGame';
@@ -205,5 +207,117 @@ describe('investigative reports (#703)', () => {
     const dropped = ok(dropInvestigation(started, started.investigations[0]!.id));
     expect(dropped.investigations).toHaveLength(0);
     expect(error(dropInvestigation(dropped, 'inv-none'))).toMatch(/no such/);
+  });
+});
+
+describe('a report as a documentary and a podcast (#621)', () => {
+  /** A report that has aired today, with what the player chose, on a station with money, Podcasting and a library with room. */
+  function aired(publish: ('documentary' | 'podcast')[], tweak: (s: GameState) => void = () => {}) {
+    const { s } = newsroom();
+    s.money = 1_000_000;
+    if (!s.techs.includes('podcasting')) s.techs.push('podcasting');
+    s.library = [];
+    s.records = [];
+    s.productionOrders = [];
+    tweak(s);
+    const begun = ok(startInvestigation(s, 'lead', [], 'news1'));
+    const started = ok(setInvestigationPublish(begun, begun.investigations[0]!.id, publish));
+    for (let i = 0; i < INVESTIGATIONS.days; i++) workOnInvestigations(started, desks('lead'));
+    started.day += 1;
+    const result = { day: started.day, channels: [{ channelId: started.channels[0]!.id, slots: [{ showId: 'news1', listeners: 1000 }] }] } as unknown as DayResult;
+    return { started, settle: () => settleReports(started, result) };
+  }
+  const noEngineer = (s: GameState) => {
+    s.employees = s.employees.filter((e) => e.role !== 'engineer');
+  };
+
+  it('you can choose both, and change it until the report airs', () => {
+    const started = ok(startInvestigation(newsroom().s, 'lead', [], 'news1'));
+    const id = started.investigations[0]!.id;
+    expect(ok(setInvestigationPublish(started, id, ['podcast', 'documentary'])).investigations[0]!.publish).toEqual(['documentary', 'podcast']);
+    started.investigations[0]!.airsOn = started.day;
+    expect(error(setInvestigationPublish(started, id, []))).toMatch(/airs today/);
+    expect(error(setInvestigationPublish(started, 'inv-none', []))).toMatch(/no such/);
+  });
+
+  it('a podcast is free with an audio engineer at an audio desk, and has a fee without', () => {
+    // An engineer with no desk to work at does not make it free.
+    const deskless = aired(['podcast'], (s) => {
+      s.employees.push({ ...structuredClone(s.employees[0]!), id: 'eng', role: 'engineer' } as Employee);
+    });
+    expect(podcastFee(deskless.started)).toBeGreaterThan(0);
+    expect(podcastFee(deskless.started, true)).toBe(0);
+    const fee = aired(['podcast'], noEngineer);
+    const before = fee.started.money;
+    fee.settle();
+    expect(before - fee.started.money).toBe(podcastFee(fee.started));
+    expect(fee.started.publishedReports).toHaveLength(1);
+    expect(fee.started.messages.at(-1)!.text).toMatch(/podcast/);
+  });
+
+  it('a podcast needs the research Podcasting and money, and Penny says why when it cannot go out', () => {
+    const noTech = aired(['podcast'], (s) => {
+      s.techs = s.techs.filter((t) => t !== 'podcasting');
+    });
+    expect(publishBlocker(noTech.started, 'podcast')).toMatch(/Podcasting/);
+    noTech.settle();
+    expect(noTech.started.publishedReports).toHaveLength(0);
+    expect(noTech.started.messages.some((m) => /could not go out as a podcast/.test(m.text))).toBe(true);
+    const poor = aired(['podcast'], noEngineer);
+    poor.started.money = 0;
+    expect(publishBlocker(poor.started, 'podcast')).toMatch(/Not enough money/);
+  });
+
+  it('a documentary is a library title priced as a custom show, and needs room in a library', () => {
+    const full = aired(['documentary'], (s) => {
+      s.rooms = s.rooms.filter((r) => r.type !== 'library');
+    });
+    expect(publishBlocker(full.started, 'documentary')).toMatch(/library/);
+    full.settle();
+    expect(full.started.library).toHaveLength(0);
+    expect(full.started.money).toBe(1_000_000);
+
+    const { started, settle } = aired(['documentary']);
+    expect(publishBlocker(started, 'documentary')).toBeNull();
+    const terms = documentaryTerms(started);
+    const before = started.money;
+    settle();
+    expect(before - started.money).toBe(terms.upfront);
+    const title = started.library.find((t) => t.genre === 'documentary')!;
+    expect(title).toMatchObject({ airingsLeft: terms.episodes, perAiring: terms.perAiring });
+    expect(title.quality).toBeGreaterThan(0);
+  });
+
+  it('a podcast counts in the streaming catalogue, and loses its freshness over a year', () => {
+    const { started, settle } = aired(['podcast'], noEngineer);
+    const base = streamingCatalogue(started);
+    settle();
+    const catalogue = streamingCatalogue(started);
+    expect(catalogue.reports).toBe(1);
+    expect(catalogue.size).toBe(base.size + 1);
+    const report = started.publishedReports[0]!;
+    expect(reportFreshness(started, report)).toBe(1);
+    started.day += Math.round((INVESTIGATIONS.publish.freshMonths * PRODUCTION.daysPerMonth) / 2);
+    expect(reportFreshness(started, report)).toBeLessThan(1);
+    expect(reportFreshness(started, report)).toBeGreaterThan(CONTENT.minFreshness);
+    started.day += Math.round(INVESTIGATIONS.publish.freshMonths * PRODUCTION.daysPerMonth);
+    expect(reportFreshness(started, report)).toBeCloseTo(CONTENT.minFreshness);
+    expect(reportMonthsLeft(started, report)).toBeGreaterThan(0);
+  });
+
+  it('a podcast leaves the catalogue after 24 months', () => {
+    const { started, settle } = aired(['podcast'], noEngineer);
+    settle();
+    started.day += Math.ceil(INVESTIGATIONS.publish.keepMonths * PRODUCTION.daysPerMonth) + 1;
+    expect(streamingCatalogue(started).reports).toBe(0);
+    expireReports(started);
+    expect(started.publishedReports).toHaveLength(0);
+  });
+
+  it('a podcast costs nothing a month in the streaming service', () => {
+    const { started, settle } = aired(['podcast'], noEngineer);
+    const before = streamingCosts(started);
+    settle();
+    expect(streamingCosts(started)).toEqual(before);
   });
 });

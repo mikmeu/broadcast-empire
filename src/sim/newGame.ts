@@ -110,6 +110,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     executiveHelicopter: null,
     breakingNews: { stories: [], told: [], breakIns: [] },
     investigations: [],
+    publishedReports: [],
     poachOffers: [],
     awards: { nominations: null, past: [], raises: [] },
     lastPoachDay: null,

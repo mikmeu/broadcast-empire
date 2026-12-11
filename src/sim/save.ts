@@ -37,7 +37,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 154;
+export const SAVE_VERSION = 155;
 
 export interface SaveFile {
   version: number;
@@ -1652,6 +1652,12 @@ const MIGRATIONS: Record<number, Migration> = {
       breakIn.lift ??= breakIn.major ? 1.3 : 1.1;
       breakIn.scale ??= 1;
     }
+    return s;
+  },
+  // Reports as documentaries and podcasts (0.25.0, #621): `GameState.publishedReports`; `Investigation.publish` is optional.
+  154: (old) => {
+    const s = structuredClone(old) as any;
+    s.publishedReports ??= [];
     return s;
   },
 };
