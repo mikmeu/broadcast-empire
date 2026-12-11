@@ -1,10 +1,10 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, INVESTIGATIONS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, PRODUCTION, RECORDS, REVAMP_COST, SEASON, SECURITY, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
-import { ACTS, FORMATS, STORY_GENRES, getGenre, getStoryGenre, hasFormat, hasHost, hasSwappableSegments, isJournalistShow, lawsuitSource, type GenreId } from '../config/genres';
+import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, INVESTIGATIONS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, PRODUCTION, RECORDS, REVAMP_COST, SEASON, SECURITY, SEGMENTS, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTS, FORMATS, STORY_GENRES, getGenre, getStoryGenre, hasFormat, hasHost, hasSwappableSegments, isJournalistShow, lawsuitSource, type Beat, type GenreId, type Segment, type StoryGenre } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, SEATS_PER_MEETING_TABLE, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
-import type { RegionId } from '../config/world';
+import { AUDIENCES, type RegionId } from '../config/world';
 import {
   acceptOffer,
   assignVan,
@@ -62,6 +62,8 @@ import {
   revampShow,
   rewriteShow,
   swapSegments,
+  swapGain,
+  nextSwap,
   scheduleShow,
   settleCase,
   sueRival,
@@ -85,7 +87,10 @@ import {
 } from './actions';
 import { contractsToRenew, showsLeft } from './hostContracts';
 import { roomAdvice } from './roomAdvice';
-import { beatFit, bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior, showQuality } from './broadcast';
+import { beatFit, bestSlotOf, callInSlots, channelRegions, channelSpecialization, hasCapacity, hostSkill, lacksSenior, segmentFit, showLimit, showLoad, showQuality } from './broadcast';
+import { slotAudience } from './insight';
+import { campaignStart } from './politics';
+import { eventRightsHolder, nextSportsEvent } from './events';
 import { isLicensed } from './content';
 import { FILM_STUDIO_LIST, type StudioGenre } from '../config/filmStudios';
 import { dealBlocker, playerDeals, proposeDeal, studiosFor, titleOptions } from './filmStudios';
@@ -499,6 +504,7 @@ export const LEAVE_OUT = {
   grades: { what: 'promoting staff to the grade their skill wants (they lose morale and want it)', usedBy: GROWERS },
   mentoring: { what: 'putting a junior journalist on a show with a medior or senior of its beat', usedBy: GROWERS },
   investigations: { what: 'investigative reports led by a senior journalist, with mediors from the smaller shows', usedBy: GROWERS },
+  segments: { what: 'aiming segments at the audience and swapping them for elections and sports events (a stale show swaps its last segment along its beat instead)', usedBy: [...GROWERS, 'nosupport'] },
   rotation: { what: 'giving staff new work every two years (they get bored, fall ill and hand in their notice)', usedBy: GROWERS },
   promotions: { what: 'promoting a head of production from inside (one is hired instead)', usedBy: GROWERS },
   coaching: { what: 'a psychologist to coach an unsafe host (the host is let go instead)', usedBy: GROWERS },
@@ -561,26 +567,149 @@ function setUpFirstStation(state: GameState, scheduleShows: boolean): GameState 
   return scheduleShows ? stockRecords(station, first.plan) : station;
 }
 
+const copySegments = (segments: readonly Segment[]): Segment[] => segments.map((x) => ({ genre: x.genre, journalistIds: [...x.journalistIds] }));
+
+/** The genres an event segment takes the place of, in the order: never politics, sports or investigative. */
+const SPARE_SEGMENTS: readonly StoryGenre[] = ['economy', 'culture', 'entertainment', 'crime'];
+
+/** A journalist of a beat (a medior or senior) who works on the show already or has a free hand, the one on the show and then the most skilled first (#719). */
+function journalistFor(state: GameState, show: Show, beat: Beat): Id | null {
+  const people = state.employees.filter((e) => mentors(e, beat) && (show.staffIds.includes(e.id) || showLoad(state, e.id) < showLimit(e)));
+  people.sort((a, b) => Number(show.staffIds.includes(b.id)) - Number(show.staffIds.includes(a.id)) || b.skill - a.skill);
+  return people[0]?.id ?? null;
+}
+
 /**
- * A news or talk show under 80% swaps its last segment to the next story genre on the same beat (0.25.0, #717): a stopgap until the test players
- * play segments for real (#719). The same beat keeps the journalists of that segment working in full, so it never needs a new hire.
+ * The segments a news or talk show should have today (0.25.0, #719), or null to keep what it has; the growers swap to them, in this order:
+ * 1. An election campaign is on or starts within a cooldown: the show has a politics segment. A talk show turns a spare segment to politics only with a
+ *    news journalist on the show or with a free hand (off the beat a journalist works at 0.7, as much as the lift adds on two segments).
+ * 2. The same for a World Cup or the Olympics and a sports segment, on radio, or on TV with the rights. It takes the place of a spare segment, never politics
+ *    or an investigative one, and a sport journalist with a free hand joins it.
+ * 3. An event segment with no event near swaps back.
+ * 4. Under 80% the fewest segments whose swap brings the freshness back, each to the story genre of its beat or another that the slot's audience likes most,
+ *    never one the show has already, and never the ones steps 1 and 2 protect.
  */
-function swapStaleSegments(state: GameState): GameState {
+export function planSegments(state: GameState, show: Show): Segment[] | null {
+  if (!show.segments || !hasSwappableSegments(show.genre)) return null;
+  const again = nextSwap(show);
+  if (again !== null && state.day < again) return null;
+  const genre = getGenre(show.genre);
+  const news = isNewsGenre(genre);
+  const soon = state.day + SEGMENTS.cooldownDays;
+  const electionSoon = state.day < state.politics.nextElection && campaignStart(state.politics) <= soon;
+  const event = nextSportsEvent(state.day);
+  const sportsSoon = event.startDay <= soon && (genre.medium === 'radio' || eventRightsHolder(state, event) === PLAYER);
+  const person = (id: Id) => state.employees.find((e) => e.id === id);
+
+  // Who is tuned in, once: a show out of the schedule counts every audience alike.
+  const channel = state.channels.find((c) => c.schedule.includes(show.id));
+  const audience = channel ? slotAudience(state, channel, channel.schedule.indexOf(show.id)) : AUDIENCES.map((a) => ({ audience: a.id, people: 1, value: 1 }));
+  const weight = audience.reduce((sum, a) => sum + a.people * a.value, 0);
+  const score = (segments: Segment[]) => {
+    const fit = segmentFit(genre.fit, segments, show.genre);
+    const heard = weight > 0 ? audience.reduce((sum, a) => sum + a.people * a.value * fit[a.audience], 0) / weight : 0;
+    const work = segments.reduce((sum, s) => {
+      const people = s.journalistIds.map(person).filter((e): e is Employee => e !== undefined);
+      const beat = getStoryGenre(s.genre).beat;
+      return sum + (people.length ? people.reduce((a, e) => a + beatFit(e, beat), 0) / people.length : 1);
+    }, 0) / segments.length;
+    return heard * work;
+  };
+  // A segment turned to a story genre: a journalist of its beat joins it when nobody on it works the beat in full.
+  const turned = (segments: Segment[], i: number, to: StoryGenre): Segment[] => {
+    const beat = getStoryGenre(to).beat;
+    const ids = [...segments[i]!.journalistIds];
+    if (!ids.some((id) => { const e = person(id); return e !== undefined && mentors(e, beat); })) {
+      const helper = journalistFor(state, show, beat);
+      if (helper && !ids.includes(helper)) ids.push(helper);
+    }
+    return segments.map((s, at) => (at === i ? { genre: to, journalistIds: ids } : s));
+  };
+
+  let segments = copySegments(show.segments);
+  const locked = new Set<number>();
+  // 1 and 2: the segments an event wants.
+  const place = (want: StoryGenre) => {
+    let at = segments.findIndex((s) => s.genre === want);
+    if (at < 0) {
+      at = SPARE_SEGMENTS.map((g) => segments.findIndex((s, i) => s.genre === g && !locked.has(i))).find((i) => i >= 0) ?? -1;
+      if (at < 0) return;
+      if (want === 'politics' && !news && !journalistFor(state, show, getStoryGenre(want).beat)) return;
+      segments = turned(segments, at, want);
+    }
+    locked.add(at);
+  };
+  if (electionSoon) place('politics');
+  if (sportsSoon) place('sports');
+
+  // The story genres the show may take: sports only for a sports event, and politics on a talk show only for an election.
+  const allowed = (g: StoryGenre) => (g !== 'sports' || sportsSoon) && (g !== 'politics' || news || electionSoon);
+  const bestFor = (i: number): { to: StoryGenre; score: number } | null => {
+    const used = new Set(segments.map((s) => s.genre));
+    let best: { to: StoryGenre; score: number } | null = null;
+    for (const { id } of STORY_GENRES) {
+      if (used.has(id) || !allowed(id)) continue;
+      const trial = turned(segments, i, id);
+      if (id === 'investigative' && !trial[i]!.journalistIds.some((j) => (person(j)?.seniority ?? 'junior') !== 'junior')) continue;
+      const value = score(trial);
+      if (!best || value > best.score) best = { to: id, score: value };
+    }
+    return best;
+  };
+
+  // 3: an event segment with no event near swaps back.
+  segments.forEach((s, i) => {
+    const eventSegment = s.genre === 'sports' || (s.genre === 'politics' && !news);
+    if (locked.has(i) || !eventSegment || allowed(s.genre)) return;
+    const to = bestFor(i);
+    if (to) segments = turned(segments, i, to.to);
+    locked.add(i);
+  });
+
+  // 4: under 80%, the fewest segments that bring the freshness back.
+  if (show.freshness < 0.8) {
+    const missing = 1 - show.freshness;
+    while (swapGain(state, show, segments).gain < missing - 1e-9) {
+      let pick: { i: number; to: StoryGenre; score: number } | null = null;
+      for (let i = 0; i < segments.length; i++) {
+        const to = locked.has(i) ? null : bestFor(i);
+        if (to && (!pick || to.score > pick.score)) pick = { i, ...to };
+      }
+      if (!pick) break;
+      segments = turned(segments, pick.i, pick.to);
+      locked.add(pick.i);
+    }
+  }
+  return segments.some((s, i) => s.genre !== show.segments![i]?.genre) ? segments : null;
+}
+
+/**
+ * A news or talk show under 80% swaps its last segment to the next story genre on the same beat (0.25.0, #717): what the phase-1 bots do, and the growers
+ * with `without('segments')`. The same beat keeps the journalists of that segment working in full, so it never needs a new hire. The growers plan their
+ * segments with `planSegments` instead (0.25.0, #719).
+ */
+function swapStaleSegments(state: GameState, plan: boolean): GameState {
   return state.shows
-    .filter((show) => show.freshness < 0.8 && hasSwappableSegments(show.genre) && show.segments)
+    .filter((show) => hasSwappableSegments(show.genre) && show.segments && (plan || show.freshness < 0.8))
     .reduce((s, show) => {
-      const segments = show.segments!.map((x) => ({ genre: x.genre, journalistIds: [...x.journalistIds] }));
-      const last = segments[segments.length - 1]!;
-      const sameBeat = STORY_GENRES.filter((g) => g.beat === getStoryGenre(last.genre).beat);
-      last.genre = sameBeat[(sameBeat.findIndex((g) => g.id === last.genre) + 1) % sameBeat.length]!.id;
+      const here = s.shows.find((x) => x.id === show.id)!;
+      let segments: Segment[] | null;
+      if (plan) segments = planSegments(s, here);
+      else {
+        segments = copySegments(here.segments!);
+        const last = segments[segments.length - 1]!;
+        const sameBeat = STORY_GENRES.filter((g) => g.beat === getStoryGenre(last.genre).beat);
+        last.genre = sameBeat[(sameBeat.findIndex((g) => g.id === last.genre) + 1) % sameBeat.length]!.id;
+      }
+      if (!segments) return s;
       const result = swapSegments(s, show.id, segments);
       return result.ok ? result.state : s;
     }, state);
 }
 
 /** The shows its writers lead are rewritten, not revamped (0.22.0, #260): see `rewriteStaleShows`; news and talk shows swap a segment. */
-function revampStaleShows(state: GameState, reserve: number): GameState {
-  const swapped = swapStaleSegments(state);
+function revampStaleShows(state: GameState, reserve: number, plan = false): GameState {
+  const swapped = swapStaleSegments(state, plan && !leftOut('segments'));
   return rewriteStaleShows(
     swapped.shows
       .filter((show) => show.freshness < 0.8 && !hasFormat(show.genre) && !hasSwappableSegments(show.genre))
@@ -1920,7 +2049,7 @@ function growRadio(state: GameState, support = true, second: StationPlan = SECON
   s = startInvestigations(pairJuniors(rotateStaff(seniorsToBestSlot(promoteGrades(s)))));
 
   const month = Math.round(s.day / 30.44);
-  s = revampStaleShows(s, 40_000 * regionCostFactor(s));
+  s = revampStaleShows(s, 40_000 * regionCostFactor(s), true);
   const has = (role: Role, department?: string) =>
     s.employees.some((e) => e.role === role && (!department || e.department === department));
 
