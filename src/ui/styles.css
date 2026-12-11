@@ -3216,7 +3216,7 @@ button.place-number {
 
 .choice:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
+  cursor: var(--cursor-not-allowed);
 }
 
 .choice .small {
