@@ -70,8 +70,9 @@ describe('a first licence at home outside Coaxia (#428, #429, #487)', () => {
   };
   const THREE_YEARS = 3 * 365;
 
-  it.each(HOMES)('the sensible bot lives through 1970–1971 in %s (seeds 42, 13)', (home) => {
-    for (const seed of [42, 13]) expect(playAt(home, seed).bankrupt).toBe(false);
+  // One game a test: two two-year games in one test ran 8 to 15 seconds on CI, and timed out in heartland on a busy worker (#722; no game code changed).
+  it.each(HOMES.flatMap((home) => [42, 13].map((seed) => [home, seed] as const)))('the sensible bot lives through 1970–1971 in %s (seed %i)', (home, seed) => {
+    expect(playAt(home, seed).bankrupt).toBe(false);
   });
 
   it.each(HOMES)('the sensible bot has a profitable month within 12 months in %s (seeds 42, 13)', (home) => {
