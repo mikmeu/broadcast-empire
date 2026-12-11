@@ -49,11 +49,13 @@ import { growthLimit } from '../../sim/rivalMoney';
 import { moveNote, rivalPurse, rivalStance, rivalValue, rivalryWaits, shareAgainst } from '../../sim/rivals';
 import { population } from '../../sim/world';
 import { Empty, LogoBadge, Meter, Panel, Tag } from '../components';
-import { formatCompact, formatMoney, formatPercent } from '../format';
+import { formatCompact, formatCount, formatMoney, formatPercent } from '../format';
+import { channelRows, shownChannel, type ChannelRow } from '../channelList';
+import { RecordCells, TransmitterRow } from './LicensesScreen';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { useGame, useGameStore } from '../store';
-import { useOnAir } from '../onAir';
+import { useOnAir, type ChannelTab } from '../onAir';
 
 export function ChannelScreen() {
   const game = useGame();
@@ -63,10 +65,13 @@ export function ChannelScreen() {
   const [only, setOnly] = useState<Medium | null>(null);
   const both = game.channels.some((c) => c.medium === 'radio') && game.channels.some((c) => c.medium === 'tv');
   const shown = game.channels.filter((c) => !both || !only || c.medium === only);
+  // A channel's own page, when one is open; a channel that was closed or lost with another game leaves the list.
+  const open = shownChannel(game, useOnAir((s) => s.openChannelId));
 
   return (
     <div className="two-col">
       <div className="stack">
+        {open ? <ChannelPage key={open.id} game={game} channel={open} /> : <>
         <BreakingStrip game={game} />
         {game.channels.length === 0 && !creating && (
           <Panel title="Your channels" help="channels">
@@ -95,9 +100,16 @@ export function ChannelScreen() {
             ))}
           </div>
         )}
-        {shown.map((channel) => (
-          <ChannelPanel key={channel.id} game={game} channel={channel} />
-        ))}
+        {shown.length > 0 && (
+          <Panel title="Your channels" help="channels">
+            <div className="channel-list">
+              {channelRows(game, shown).map((row) => (
+                <ChannelRowView key={row.channel.id} row={row} />
+              ))}
+            </div>
+          </Panel>
+        )}
+        </>}
       </div>
       <div className="stack">
         <AuctionsPanel game={game} />
@@ -312,7 +324,12 @@ function NewChannelPanel({ medium, onDone }: { medium: Medium; onDone: () => voi
         className="stack-sm"
         onSubmit={(e) => {
           e.preventDefault();
-          if (run((s) => createChannel(s, { name, logo: { ...logo, initials }, medium }))) onDone();
+          if (run((s) => createChannel(s, { name, logo: { ...logo, initials }, medium }))) {
+            onDone();
+            // The new channel's page opens on Settings, where its manager is picked.
+            const made = useGameStore.getState().game?.channels.at(-1);
+            if (made) useOnAir.getState().open(made.id);
+          }
         }}
       >
         <label>
@@ -389,12 +406,123 @@ function AdDial({ game, channel }: { game: GameState; channel: Channel }) {
   );
 }
 
-function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) {
+/** One row of the list: the channel's logo and name, whether it is on air, its manager, last week's audience and licences. Clicking it opens its page. */
+function ChannelRowView({ row }: { row: ChannelRow }) {
+  const { channel, offAir, manager, audience, licenses } = row;
+  const people = channel.medium === 'tv' ? 'viewers' : 'listeners';
+  return (
+    <div className="channel-row" data-guide={`channel-row-${channel.id}`}>
+      <button type="button" className="channel-row-open" onClick={() => useOnAir.getState().open(channel.id)} title={`Open ${channel.name}`}>
+        <span className="channel-title">
+          <LogoBadge logo={channel.logo} size={32} /> <strong>{channel.name}</strong> <Tag>{channel.medium === 'tv' ? 'TV' : 'Radio'}</Tag>
+        </span>
+        <span className="channel-row-facts small">
+          {offAir ? <Tag tone="danger">Off air: {offAir}</Tag> : <Tag tone="good">On air</Tag>}
+          <span className={manager ? undefined : 'muted'}>{manager ?? 'No manager'}</span>
+          <span title={`Average ${people} per slot in the latest weekly report`}>{audience === null ? '–' : formatCount(Math.round(audience))} {people}</span>
+          <span>{licenses} {licenses === 1 ? 'license' : 'licenses'}</span>
+        </span>
+      </button>
+      <button type="button" data-guide={`open-schedule-${channel.id}`} onClick={() => useOnAir.getState().show('schedule', channel.id)}>
+        <Icon name="schedule" size={16} /> Schedule
+      </button>
+    </div>
+  );
+}
+
+const CHANNEL_TABS: { id: ChannelTab; label: string }[] = [
+  { id: 'settings', label: 'Settings' },
+  { id: 'licences', label: 'Licences' },
+];
+
+/** A channel's own page: back to the list, its header and Schedule button, and the tabs Settings and Licences. */
+function ChannelPage({ game, channel }: { game: GameState; channel: Channel }) {
+  const tab = useOnAir((s) => s.channelTab);
+  const offAir = channelOffAirReason(game, channel);
+  return (
+    <div className="stack">
+      <div className="schedule-bar">
+        <button type="button" onClick={() => useOnAir.getState().closeChannel()}>‹ All channels</button>
+      </div>
+      <Panel
+        title={
+          <span className="channel-title">
+            <LogoBadge logo={channel.logo} size={36} /> {channel.name} <Tag>{channel.medium === 'tv' ? 'TV' : 'Radio'}</Tag>
+          </span>
+        }
+        help="channels"
+        actions={offAir ? <Tag tone="danger">Off air: {offAir}</Tag> : <Tag tone="good">On air</Tag>}
+      >
+        <div className="channel-schedule-row">
+          <button className="primary" data-guide={`open-schedule-${channel.id}`} onClick={() => useOnAir.getState().show('schedule', channel.id)}>
+            <Icon name="schedule" size={18} /> Schedule
+          </button>
+          <span className="muted small">
+            {channel.schedule.filter(Boolean).length} of {SLOTS.length} slots have a show of their own. Shows are made, changed and put in a slot there.
+          </span>
+        </div>
+        <div className="segmented" role="tablist" aria-label={`${channel.name} page`}>
+          {CHANNEL_TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              className={tab === t.id ? 'active' : undefined}
+              data-guide={`channel-tab-${t.id}-${channel.id}`}
+              onClick={() => useOnAir.setState({ channelTab: t.id })}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'settings' ? <ChannelSettings game={game} channel={channel} /> : <ChannelLicenses game={game} channel={channel} />}
+      </Panel>
+    </div>
+  );
+}
+
+/** The Licences tab: where the channel broadcasts and could, and the record of each licence it holds. */
+function ChannelLicenses({ game, channel }: { game: GameState; channel: Channel }) {
+  const own = game.licenses.filter((l) => l.channelId === channel.id);
+  return (
+    <>
+      <RegionTable game={game} channel={channel} />
+      {own.length > 0 && (
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">License</th>
+                <th scope="col">Transmitter</th>
+                <th scope="col">Upheld this term</th>
+                <th scope="col">Advantage at renewal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {own.map((license) => (
+                <tr key={license.id}>
+                  <th scope="row">
+                    {getRegion(license.regionId).name}
+                    <div className="muted small">until {formatDate(license.expiresOn).slice(4)}</div>
+                  </th>
+                  <td>{isUnlocked(game, 'transmitters') ? <TransmitterRow game={game} license={license} /> : <span className="muted small">Not yet</span>}</td>
+                  <RecordCells license={license} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="muted small">Switching licenses to renew by themselves, and the broadcasting authority’s rules and complaints, are under Licenses.</p>
+    </>
+  );
+}
+
+function ChannelSettings({ game, channel }: { game: GameState; channel: Channel }) {
   const run = useGameStore((s) => s.run);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(channel.name);
   const [logo, setLogo] = useState(channel.logo);
-  const offAir = channelOffAirReason(game, channel);
   const specialization = channelSpecialization(game, channel);
   const scheduler = scheduledChannels(game, employeesWithDesk(game)).get(channel.id);
   const episodes = dailyEpisodeCost(game, channel.schedule);
@@ -407,27 +535,10 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
   const liveShow = channel.medium === 'radio' ? game.shows.find((s) => channel.schedule.includes(s.id) && s.studioId && livePaired.has(s.studioId) && isLiveShow(s)) : undefined;
   const liveEngineer = channel.engineerId && desked.has(channel.engineerId) ? engineers.find((e) => e.id === channel.engineerId) : undefined;
   const liveLift = liveShow ? liveAppeal(liveShow, liveEngineer ? effectiveSkill(game, liveEngineer, desked) : 0, false, livePaired) - 1 : 0;
-  const filled = channel.schedule.filter(Boolean).length;
   const nextWeek = nextThemeWeek(game, channel.id);
 
   return (
-    <Panel
-      title={
-        <span className="channel-title">
-          <LogoBadge logo={channel.logo} size={36} /> {channel.name} <Tag>{channel.medium === 'tv' ? 'TV' : 'Radio'}</Tag>
-        </span>
-      }
-      help="channels"
-      actions={offAir ? <Tag tone="danger">Off air: {offAir}</Tag> : <Tag tone="good">On air</Tag>}
-    >
-      <div className="channel-schedule-row">
-        <button className="primary" data-guide={`open-schedule-${channel.id}`} onClick={() => useOnAir.getState().show('schedule', channel.id)}>
-          <Icon name="schedule" size={18} /> Schedule
-        </button>
-        <span className="muted small">
-          {filled} of {SLOTS.length} slots have a show of their own. Shows are made, changed and put in a slot there.
-        </span>
-      </div>
+    <>
       <div className="field">
         <span className="field-label">Channel manager</span>
         {managers.length === 0 ? (
@@ -551,8 +662,6 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
         )}
       </dl>
 
-      <RegionTable game={game} channel={channel} />
-
       {editing ? (
         <form
           className="stack-sm"
@@ -585,7 +694,7 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
           </button>
         </div>
       )}
-    </Panel>
+    </>
   );
 }
 

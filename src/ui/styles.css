@@ -6611,6 +6611,42 @@ button.home-item.active:hover:not(:disabled) {
   margin-bottom: 12px;
 }
 
+/* The list of channels (0.25.0, #733): a row opens the channel's page; the facts wrap under the name on a narrow window. */
+.channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.channel-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.channel-row-open {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) 3fr;
+  align-items: center;
+  gap: 8px 16px;
+  text-align: left;
+  padding: 8px 10px;
+}
+
+.channel-row-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+@media (max-width: 700px) {
+  .channel-row-open {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* A newer version on the home screen (0.13.0): the menu item stands out, and its changelog reads like the website's. */
 .home-item.new-version small {
   color: var(--good-text);
