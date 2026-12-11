@@ -8,7 +8,7 @@ import { onInvestigation } from '../../sim/investigations';
 import { nextSwap, setShowSwitches, swapGain, swapSegments } from '../../sim/actions';
 import { weatherStudioOf } from '../../sim/weather';
 import type { Employee, GameState, Show } from '../../sim/state';
-import { Tag } from '../components';
+import { PeoplePicker, Tag } from '../components';
 import { formatPercent } from '../format';
 import { useGameStore } from '../store';
 import { genreNote, lacksSeniorInvestigator, setSegmentGenre, startSegments, staffOfSegments, toggleJournalist, topRows } from '../segmentRows';
@@ -106,27 +106,31 @@ export function SegmentRows({
               {lacksSeniorInvestigator(segment, gradeOf) && <Tag tone="warning">Needs a medior or a senior</Tag>}
             </div>
             <div className="stack-sm">
-              {staff.map((p) => {
-                const checked = segment.journalistIds.includes(p.id);
-                const limit = showLimit(p);
-                const full = loadElsewhere(p.id) >= limit && !onShow.includes(p.id);
-                const fit = beatFit(p, info.beat);
-                const mentor =
-                  p.seniority === 'junior' && checked ? staff.find((m) => m.seniority !== 'junior' && m.beat === info.beat && segment.journalistIds.includes(m.id)) : undefined;
-                return (
-                  <label key={p.id} className="checkbox">
-                    <input type="checkbox" checked={checked} disabled={!checked && full} onChange={() => onChange(toggleJournalist(segments, index, p.id))} />
-                    {p.name}
-                    {p.seniority && ` · ${SENIORITY_NAMES[p.seniority]}`}
-                    {p.beat && ` · ${BEAT_NAMES[p.beat]}`}
-                    {' · '}
-                    {fit < 1 ? <Tag tone="warning">{Math.round(fit * 100)}% here</Tag> : `${Math.round(fit * 100)}% here`}
-                    {' '}· skill {p.skill} · {loadElsewhere(p.id) + (onShow.includes(p.id) ? 1 : 0)}/{limit} shows
-                    {mentor && <span className="muted"> · learns from {mentor.name}</span>}
-                    {onInvestigation(game, p.id) && <Tag tone="warning">on an investigation, {Math.round(INVESTIGATIONS.mediorWork * 100)}% here</Tag>}
-                  </label>
-                );
-              })}
+              <PeoplePicker
+                label={`Journalists of segment ${index + 1}`}
+                people={staff.map((p) => {
+                  const checked = segment.journalistIds.includes(p.id);
+                  const limit = showLimit(p);
+                  const fit = beatFit(p, info.beat);
+                  const mentor =
+                    p.seniority === 'junior' && checked ? staff.find((m) => m.seniority !== 'junior' && m.beat === info.beat && segment.journalistIds.includes(m.id)) : undefined;
+                  return {
+                    id: p.id,
+                    name: p.name,
+                    full: loadElsewhere(p.id) >= limit && !onShow.includes(p.id),
+                    picked: checked,
+                    guide: `crew-${p.id}`,
+                    lines: [
+                      [p.seniority && SENIORITY_NAMES[p.seniority], p.beat && BEAT_NAMES[p.beat]].filter(Boolean).join(' · '),
+                      fit < 1 ? <Tag tone="warning">{Math.round(fit * 100)}% here</Tag> : `${Math.round(fit * 100)}% here`,
+                      `skill ${p.skill} · ${loadElsewhere(p.id) + (onShow.includes(p.id) ? 1 : 0)}/${limit} shows`,
+                      ...(mentor ? [`learns from ${mentor.name}`] : []),
+                      ...(onInvestigation(game, p.id) ? [<Tag tone="warning">on an investigation, {Math.round(INVESTIGATIONS.mediorWork * 100)}% here</Tag>] : []),
+                    ].filter(Boolean),
+                  };
+                })}
+                onPick={(id) => onChange(toggleJournalist(segments, index, id))}
+              />
             </div>
           </div>
         );

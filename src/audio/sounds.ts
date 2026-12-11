@@ -191,6 +191,7 @@ export function clickSound(control: Control): SoundId | null {
   if (label === 'Close' || label === 'Hide') return 'close';
   if (label === 'Minimize' || label === 'Maximize') return 'toggle';
   if (control.inDock || has('settings-button')) return 'open';
+  if (role === 'checkbox') return 'toggle';
   if (role === 'tab' || role === 'radio' || has('tab') || has('catalog-entry') || has('map-region')) return 'tab';
   if (has('primary')) return 'confirm';
   return 'click';

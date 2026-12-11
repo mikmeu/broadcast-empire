@@ -23,7 +23,7 @@ import { genreAvailable } from '../../sim/tech';
 import { unlockingTech } from '../../config/tech';
 import { isAway, onStrike } from '../../sim/teams';
 import type { Employee, GameState, Show, Tone } from '../../sim/state';
-import { Empty, Meter, Panel, Tag } from '../components';
+import { Empty, Meter, Panel, PeoplePicker, Tag } from '../components';
 import { formatMoney, formatPercent } from '../format';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
@@ -664,21 +664,18 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
                   Writers ({writerIds.length} of the {genre.writers.needed} {genre.writers.lead ? 'it needs' : 'it can use'})
                 </legend>
                 {writerPool.length === 0 && <span className="muted small">Hire writers on the Staff screen, and give them places in a writers’ room.</span>}
-                {writerPool.map((w) => {
-                  const checked = writerIds.includes(w.id);
-                  const full = loadElsewhere(w.id) >= WRITERS.showsEach;
-                  return (
-                    <label key={w.id} className="checkbox">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={!checked && full}
-                        onChange={() => set({ writerIds: checked ? writerIds.filter((id) => id !== w.id) : [...writerIds, w.id] })}
-                      />
-                      {w.name} · skill {w.skill} · {loadElsewhere(w.id)}/{WRITERS.showsEach} shows
-                    </label>
-                  );
-                })}
+                <PeoplePicker
+                  label="Writers"
+                  people={writerPool.map((w) => ({
+                    id: w.id,
+                    name: w.name,
+                    full: loadElsewhere(w.id) >= WRITERS.showsEach,
+                    picked: writerIds.includes(w.id),
+                    guide: `writer-${w.id}`,
+                    lines: [`skill ${w.skill}`, `${loadElsewhere(w.id)}/${WRITERS.showsEach} shows`],
+                  }))}
+                  onPick={(id) => set({ writerIds: writerIds.includes(id) ? writerIds.filter((x) => x !== id) : [...writerIds, id] })}
+                />
                 <span className="muted small">
                   {genre.writers.lead
                     ? `A ${genre.name.toLowerCase()} has no host: a cast plays it, and its writers count where a host would.`
@@ -690,16 +687,19 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
               <fieldset>
                 <legend>Video editor ({editorIds.length === 0 ? 'none' : 'one'})</legend>
                 {editorPool.length === 0 && <span className="muted small">Hire a video editor on the Staff screen, and give them an editing desk in an editing room.</span>}
-                {editorPool.map((ed) => {
-                  const checked = editorIds.includes(ed.id);
-                  const full = loadElsewhere(ed.id) >= EDITORS.showsEach;
-                  return (
-                    <label key={ed.id} className="checkbox">
-                      <input type="checkbox" checked={checked} disabled={!checked && full} onChange={() => set({ editorIds: checked ? [] : [ed.id] })} />
-                      {ed.name} · skill {ed.skill} · {loadElsewhere(ed.id)}/{EDITORS.showsEach} shows
-                    </label>
-                  );
-                })}
+                <PeoplePicker
+                  label="Video editor"
+                  one
+                  people={editorPool.map((ed) => ({
+                    id: ed.id,
+                    name: ed.name,
+                    full: loadElsewhere(ed.id) >= EDITORS.showsEach,
+                    picked: editorIds.includes(ed.id),
+                    guide: `editor-${ed.id}`,
+                    lines: [`skill ${ed.skill}`, `${loadElsewhere(ed.id)}/${EDITORS.showsEach} shows`],
+                  }))}
+                  onPick={(id) => set({ editorIds: editorIds.includes(id) ? [] : [id] })}
+                />
                 <span className="muted small">Without one it goes on the air all the same; a good editor makes it up to {formatPercent(EDITORS.bonus)} better.{hasHost(genre) ? ` A host made up in a dressing room adds ${formatPercent(DRESSING.bonus)}.` : ''}</span>
               </fieldset>
             )}
@@ -721,35 +721,29 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
             <fieldset>
               <legend>{journalists ? 'Journalists' : 'Production staff'} ({input.staffIds.length} of the {genre.requiredStaff} it needs)</legend>
               {staff.length === 0 && <span className="muted small">Hire {journalists ? 'journalists' : 'production staff'} on the Staff screen.</span>}
-              {staff.map((p) => {
-                const checked = input.staffIds.includes(p.id);
-                const limit = showLimit(p);
-                const full = loadElsewhere(p.id) >= limit;
-                return (
-                  <label key={p.id} className="checkbox">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={!checked && full}
-                      onChange={() =>
-                        set({ staffIds: checked ? input.staffIds.filter((id) => id !== p.id) : [...input.staffIds, p.id] })
-                      }
-                    />
-                    {p.name}
-                    {journalists && p.seniority && ` · ${SENIORITY_NAMES[p.seniority]}`}
-                    {journalists && p.beat && ` · ${BEAT_NAMES[p.beat]}`}
-                    {journalists && (
-                      <>
-                        {' · '}
-                        {beatFit(p, genre.beat) < 1 ? <Tag tone="warning">{Math.round(beatFit(p, genre.beat) * 100)}% here</Tag> : `${Math.round(beatFit(p, genre.beat) * 100)}% here`}
-                      </>
-                    )}
-                    {' '}· skill {p.skill} · {loadElsewhere(p.id)}/{limit} shows
-                    {mentorOf(p) && <span className="muted"> · learns from {mentorOf(p)!.name}</span>}
-                    {journalists && onInvestigation(game, p.id) && <Tag tone="warning">on an investigation, {Math.round(INVESTIGATIONS.mediorWork * 100)}% here</Tag>}
-                  </label>
-                );
-              })}
+              <PeoplePicker
+                label={journalists ? 'Journalists' : 'Production staff'}
+                people={staff.map((p) => {
+                  const limit = showLimit(p);
+                  const fit = beatFit(p, genre.beat);
+                  const mentor = mentorOf(p);
+                  return {
+                    id: p.id,
+                    name: p.name,
+                    full: loadElsewhere(p.id) >= limit,
+                    picked: input.staffIds.includes(p.id),
+                    guide: `crew-${p.id}`,
+                    lines: [
+                      ...(journalists && (p.seniority || p.beat) ? [[p.seniority && SENIORITY_NAMES[p.seniority], p.beat && BEAT_NAMES[p.beat]].filter(Boolean).join(' · ')] : []),
+                      ...(journalists ? [fit < 1 ? <Tag tone="warning">{Math.round(fit * 100)}% here</Tag> : `${Math.round(fit * 100)}% here`] : []),
+                      `skill ${p.skill} · ${loadElsewhere(p.id)}/${limit} shows`,
+                      ...(mentor ? [`learns from ${mentor.name}`] : []),
+                      ...(journalists && onInvestigation(game, p.id) ? [<Tag tone="warning">on an investigation, {Math.round(INVESTIGATIONS.mediorWork * 100)}% here</Tag>] : []),
+                    ],
+                  };
+                })}
+                onPick={(id) => set({ staffIds: input.staffIds.includes(id) ? input.staffIds.filter((x) => x !== id) : [...input.staffIds, id] })}
+              />
               {journalists && (
                 <span className="muted small">
                   A junior works at {Math.round(JOURNALISTS.fit.junior * 100)}% on every beat; a medior or senior in full on their own beat, {Math.round(JOURNALISTS.fit.offBeat * 100)}% on another. A junior grows towards {Math.round(JOURNALISTS.experience.juniorMax * 100)}% on a beat with practice, {JOURNALISTS.experience.mentorFactor === 2 ? 'twice' : `${JOURNALISTS.experience.mentorFactor} times`} as fast with a medior or senior of the beat on the show.

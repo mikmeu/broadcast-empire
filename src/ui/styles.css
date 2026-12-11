@@ -3209,6 +3209,16 @@ button.place-number {
   height: 44px;
 }
 
+/* The people of a list (0.25.0, #737): three lines of text fit, two buttons to a row on a narrow window; one with no room is dimmed. */
+.choices.people {
+  grid-template-columns: repeat(auto-fill, minmax(min(120px, 45%), 1fr));
+}
+
+.choice:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .choice .small {
   font-weight: var(--weight-text);
   opacity: 0.85;
@@ -4725,19 +4735,9 @@ button.place-number {
 }
 
 .breaking-crew {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 160px;
+  max-height: 220px;
   overflow-y: auto;
   margin-bottom: 6px;
-}
-
-.breaking-person {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
 }
 
 .newspaper-minor {
