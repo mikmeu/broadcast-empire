@@ -2675,7 +2675,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'The race',
         body: [
-          `Your rivals that have a news show each run the story on a day of their own, from the second day on; the stronger ones sooner. You get there with journalists: tick them in the strip at the top of the Channels window. Each adds up to ${percent(BREAKING.progressPerDay)} of the story a day at skill 100, and ${BREAKING.inGenreFit} times that when their beat matches the story’s genre (a medior or senior only; see [[journalists]]). A journalist on a story works at ${percent(BREAKING.storyWork)} of their skill on their own shows, and an investigation they lead or join is paused until the story is over.`,
+          `Your rivals that have a news show each run the story on a day of their own, from the second day on; the stronger ones sooner. You get there with journalists: pick them in the strip at the top of the Channels window. Each adds up to ${percent(BREAKING.progressPerDay)} of the story a day at skill 100, and ${BREAKING.inGenreFit} times that when their beat matches the story’s genre (a medior or senior only; see [[journalists]]). A journalist on a story works at ${percent(BREAKING.storyWork)} of their skill on their own shows, and an investigation they lead or join is paused until the story is over.`,
           `The strip shows how far the story is, and how many rivals have run it.`,
         ],
       },

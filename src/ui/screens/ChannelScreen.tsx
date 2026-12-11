@@ -48,7 +48,7 @@ import { rivalWants } from '../../sim/auctions';
 import { growthLimit } from '../../sim/rivalMoney';
 import { moveNote, rivalPurse, rivalStance, rivalValue, rivalryWaits, shareAgainst } from '../../sim/rivals';
 import { population } from '../../sim/world';
-import { Empty, LogoBadge, Meter, Panel, Tag } from '../components';
+import { Empty, LogoBadge, Meter, Panel, PeoplePicker, Tag } from '../components';
 import { formatCompact, formatCount, formatMoney, formatPercent } from '../format';
 import { channelRows, shownChannel, type ChannelRow } from '../channelList';
 import { RecordCells, TransmitterRow } from './LicensesScreen';
@@ -160,18 +160,28 @@ function BreakingStrip({ game }: { game: GameState }) {
           <p className="small"><strong>Journalists on it</strong> (they work at {Math.round(BREAKING.storyWork * 100)}% on their shows meanwhile; an investigation is paused)</p>
           {journalists.length === 0 && <p className="muted small">You have no journalists. Hire some in Staff.</p>}
           <div className="breaking-crew">
-            {journalists.map((j) => {
-              const match = j.seniority !== 'junior' && j.beat === genre.beat;
-              return (
-                <label key={j.id} className="breaking-person">
-                  <input type="checkbox" checked={story.journalistIds.includes(j.id)} onChange={(e) => toggle(j.id, e.target.checked)} />
-                  <span>{j.name}</span>
-                  <Tag>{j.seniority ?? 'junior'} · {j.beat ?? 'news'}</Tag>
-                  {match && <Tag tone="good">knows {genre.name.toLowerCase()}</Tag>}
-                  {investigationOf(game, j.id) && <Tag tone="warning">on an investigation</Tag>}
-                </label>
-              );
-            })}
+            {/* The story has no limit on shows, so free here is not on an investigation. */}
+            <PeoplePicker
+              label="Journalists on the story"
+              people={journalists.map((j) => {
+                const match = j.seniority !== 'junior' && j.beat === genre.beat;
+                const busy = investigationOf(game, j.id);
+                return {
+                  id: j.id,
+                  name: j.name,
+                  full: !!busy,
+                  disabled: false,
+                  picked: story.journalistIds.includes(j.id),
+                  guide: `crew-${j.id}`,
+                  lines: [
+                    <Tag>{j.seniority ?? 'junior'} · {j.beat ?? 'news'}</Tag>,
+                    ...(match ? [<Tag tone="good">knows {genre.name.toLowerCase()}</Tag>] : []),
+                    ...(busy ? [<Tag tone="warning">on an investigation</Tag>] : []),
+                  ],
+                };
+              })}
+              onPick={(id) => toggle(id, !story.journalistIds.includes(id))}
+            />
           </div>
           <p className="small">
             <strong>Break it in the </strong>

@@ -1,7 +1,9 @@
 import { Icon } from './Icon';
 import type { Feature } from '../config/unlocks';
 import { lockedReason } from '../sim/unlocks';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Avatar } from './Avatar';
+import { pickerList, type PickerFilter } from './staffPicker';
 import type { Logo } from '../sim/state';
 import { LOGO_ART, LOGO_FONT_CLASS } from './logo';
 import type { ArticleId } from '../wiki/types';
@@ -136,6 +138,67 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function Tag({ children, tone }: { children: ReactNode; tone?: 'good' | 'warning' | 'danger' }) {
   return <span className={tone ? `tag ${tone}` : 'tag'}>{children}</span>;
+}
+
+/** One person on a picker: what the button says, and whether they have room for another show. */
+export interface PickerPerson {
+  id: string;
+  name: string;
+  /** No room for another show: greyed out, and left out under Free, unless picked. */
+  full: boolean;
+  picked: boolean;
+  /** Whether the button is greyed out when not picked; it is when full, unless this says otherwise. */
+  disabled?: boolean;
+  /** The tutorial's target, as `host-<id>` is. */
+  guide?: string;
+  title?: string;
+  /** The small lines under the name. */
+  lines: ReactNode[];
+}
+
+/**
+ * The people of a list as avatar buttons, as hosts are picked (0.25.0, #737), with a Free/All switch on top: free people first, the full ones greyed out.
+ * `one` is for a pick of one out of several (the video editor). The switch is the picker's own and starts on Free.
+ */
+export function PeoplePicker({ people, label, one, onPick }: { people: PickerPerson[]; label: string; one?: boolean; onPick: (id: string) => void }) {
+  const [filter, setFilter] = useState<PickerFilter>('free');
+  if (people.length === 0) return null;
+  const shown = pickerList(people, { isFree: (p) => !p.full, picked: (p) => p.picked, filter });
+  return (
+    <div className="stack-sm">
+      <div className="segmented" role="tablist" aria-label={`${label}: who to show`}>
+        {(['free', 'all'] as const).map((f) => (
+          <button key={f} type="button" role="tab" aria-selected={filter === f} className={filter === f ? 'active' : undefined} onClick={() => setFilter(f)}>
+            {f === 'free' ? 'Free' : 'All'}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 && <span className="muted small">Nobody free. Show all to see who is full.</span>}
+      <div className="choices hosts people" role={one ? 'radiogroup' : 'group'} aria-label={label}>
+        {shown.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role={one ? 'radio' : 'checkbox'}
+            aria-checked={p.picked}
+            className={p.picked ? 'choice active' : 'choice'}
+            data-guide={p.guide}
+            disabled={(p.disabled ?? p.full) && !p.picked}
+            title={p.title}
+            onClick={() => onPick(p.id)}
+          >
+            <Avatar name={p.name} />
+            <strong>{p.name}</strong>
+            {p.lines.map((line, i) => (
+              <span key={i} className="small">
+                {line}
+              </span>
+            ))}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** What stands where something is not open yet: a lock, and the milestone that opens it. */

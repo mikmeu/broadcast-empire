@@ -264,7 +264,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Your first show',
     say: 'A license, and nothing to play. Let us fix that. Make a morning show. It takes a host, two producers and your studio. Give it the host who is best at it.',
-    how: ['In On air, press “Schedule” on your channel, then “+ Radio show”.', 'Name it and choose the genre “Morning show”.', 'Pick a host: a ★ marks the ones whose genre it is. Tick two production staff; your studio is chosen already.', 'Press “Create show”.'],
+    how: ['In On air, press “Schedule” on your channel, then “+ Radio show”.', 'Name it and choose the genre “Morning show”.', 'Pick a host: a ★ marks the ones whose genre it is. Pick two production staff; your studio is chosen already.', 'Press “Create show”.'],
     to: 'broadcast:schedule',
   },
   {
