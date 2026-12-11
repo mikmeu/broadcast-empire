@@ -17,6 +17,8 @@ import { GarageScreen } from './screens/GarageScreen';
 import { InboxScreen } from './screens/InboxScreen';
 import { Newspaper } from './Newspaper';
 import { useInbox } from './inbox';
+import { useShowForm } from './showFormView';
+import { ShowFormScreen } from './screens/ShowForm';
 import { cablesToDraw } from '../sim/control';
 import { firstParagraph, unreadCount } from '../sim/inbox';
 import { LicensesScreen } from './screens/LicensesScreen';
@@ -76,6 +78,7 @@ const WINDOWS = {
   milestones: { label: 'Milestones', icon: 'milestones', Screen: MilestonesScreen, narrow: true },
   wiki: { label: 'Wiki', icon: 'wiki', Screen: WikiScreen },
   settings: { label: 'Settings', icon: 'settings', Screen: SettingsScreen, narrow: true },
+  showForm: { label: 'Show', icon: 'channel', Screen: ShowFormScreen },
 } satisfies Record<string, { label: string; icon: IconName; Screen?: (props: ScreenProps) => ReactNode; narrow?: boolean; folds?: boolean }>;
 export type WindowId = keyof typeof WINDOWS;
 
@@ -92,8 +95,8 @@ function lockOf(id: WindowId, game: GameState): string | null {
   return feature && !isUnlocked(game, feature) ? lockedReason(feature) : null;
 }
 
-/** Settings opens from the cog in the top right corner, Catalog, Milestones, Office and Wiki from small buttons in the bottom bar; the rest from the menu beside the office. */
-const MENU = (Object.keys(WINDOWS) as WindowId[]).filter((id) => id !== 'settings' && id !== 'office' && id !== 'wiki' && id !== 'catalog' && id !== 'milestones');
+/** Settings opens from the cog in the top right corner, Catalog, Milestones, Office and Wiki from small buttons in the bottom bar, the Show window from the schedule and Staffing; the rest from the menu beside the office. */
+const MENU = (Object.keys(WINDOWS) as WindowId[]).filter((id) => id !== 'settings' && id !== 'office' && id !== 'wiki' && id !== 'catalog' && id !== 'milestones' && id !== 'showForm');
 
 /** Which windows are open (back to front), where each one was last left and how big it was made; none of it is saved. */
 function useWindows() {
@@ -148,6 +151,12 @@ export function App() {
   useEffect(() => {
     if (mailAsked > 0) windows.show('inbox');
   }, [mailAsked]);
+
+  // The schedule or Staffing asked for the form of a show: the Show window comes to the front.
+  const formAsked = useShowForm((s) => s.asked);
+  useEffect(() => {
+    if (formAsked > 0) windows.show('showForm');
+  }, [formAsked]);
 
   // The catalog folds up while a piece from it is being placed, so the office is in view, and comes back after.
   useEffect(() => windows.fold('catalog', placing), [placing]);

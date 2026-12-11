@@ -3230,6 +3230,26 @@ button.place-number {
   border-top: var(--rule) solid var(--surface-sunk);
 }
 
+/* In the wide Show window the choices stand on the left, and what the show will be with its buttons on the right, in sight. */
+@container window (min-width: 820px) {
+  .show-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    align-items: start;
+    gap: 16px;
+  }
+
+  .show-form .form-actions {
+    position: sticky;
+    top: 0;
+    bottom: auto;
+    margin: 0;
+    padding: 12px;
+    border: var(--rule) solid var(--surface-sunk);
+    border-radius: var(--radius);
+  }
+}
+
 /* A sponsor the company knows, in the Sales window. */
 .relation {
   display: flex;

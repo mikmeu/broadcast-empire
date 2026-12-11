@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useOnAir } from './onAir';
+import { useShowForm } from './showFormView';
 
 describe('which channel is open in On air (#733)', () => {
-  beforeEach(() => useOnAir.setState({ section: 'channels', channelId: null, openChannelId: null, channelTab: 'settings', editShowId: null }));
+  beforeEach(() => useOnAir.setState({ section: 'channels', channelId: null, openChannelId: null, channelTab: 'settings' }));
 
   it('opens a channel on a tab and makes the schedule follow it', () => {
     useOnAir.getState().open('c2', 'licences');
@@ -33,5 +34,13 @@ describe('which channel is open in On air (#733)', () => {
     useOnAir.getState().open('c1');
     useOnAir.getState().closeChannel();
     expect(useOnAir.getState().openChannelId).toBeNull();
+  });
+
+  it('opens the schedule of a channel and asks for the form of its show (#736)', () => {
+    const asked = useShowForm.getState().asked;
+    useOnAir.getState().edit('c2', 's1');
+    expect(useOnAir.getState()).toMatchObject({ section: 'schedule', channelId: 'c2' });
+    expect(useShowForm.getState().request).toEqual({ showId: 's1', channelId: 'c2' });
+    expect(useShowForm.getState().asked).toBe(asked + 1);
   });
 });

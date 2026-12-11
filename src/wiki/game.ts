@@ -1765,7 +1765,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Where shows are made',
         body: [
-          'Shows are made on the [[schedule]] of a channel: in On air, press “Schedule” on the channel’s row or page. A radio channel’s schedule has a button for a radio show and one for a radio talk show; a TV channel’s for a produced TV show and one for a program from the library. A new show starts in no slot.',
+          'Shows are made on the [[schedule]] of a channel: in On air, press “Schedule” on the channel’s row or page. A radio channel’s schedule has a button for a radio show and one for a radio talk show; a TV channel’s for a produced TV show and one for a program from the library. A new show starts in no slot. The form opens in a window of its own, which you can move and make bigger.',
           'Press a show, on the schedule or beside it, to see it in full: its quality, what it is made of and its sponsor. That is where it is changed, revamped or, for a show its writers make, rewritten, or, for a news or talk show, swapped ([[freshness]]), and cancelled.',
         ],
       },
