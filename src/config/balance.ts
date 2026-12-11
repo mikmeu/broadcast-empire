@@ -1836,6 +1836,14 @@ export const EVENTS = {
  * news show: the slot is `breakInLift` times as appealing (`breakInVanLift` more with a crewed van in its shift), keeps
  * `adsKept` of its ads, counts as a day missed for its sponsor and, afterwards, lifts the channel's reputation.
  * A random story comes on a day with chance `chance`, at least `gapDays` after the last one.
+ *
+ * Since 0.25.0 (#620) a story is a race. It stays open `raceDays` days (major, minor). The player's journalists on it add `progressPerDay`
+ * a day at skill 100 (`inGenreFit` times that for a beat that matches its genre); from `breakAt` the player may break it, on every
+ * channel at once. A break draws `1 + (breakInLift - 1) × developed × ahead`: `developed` runs from `at80` at `breakAt` to 1 at full
+ * progress, `ahead` is the share of rivals that have not run the story yet. Each rival with a news show runs it on a day drawn
+ * from `rivalDays` (from the second day to the last of the race; stronger rivals sooner). A journalist on a story works at
+ * `storyWork` of their skill on their own shows. The general lift of `majorLift` and `minorLift` on news shows comes only to a channel
+ * that has run the story, and lasts `majorDays` or `minorDays` from that day.
  */
 export const BREAKING = {
   chance: 1 / 60,
@@ -1853,6 +1861,14 @@ export const BREAKING = {
   keepDays: 60,
   /** A drama in a World Cup or the Olympics breaks this many days after it starts. */
   sportsDramaDay: 8,
+  raceDays: { major: 8, minor: 6 },
+  /** The first day a rival may run a story; its last is the last day of the race. */
+  rivalFirstDay: 2,
+  breakAt: 0.8,
+  at80: 0.6,
+  progressPerDay: 0.15,
+  inGenreFit: 1.5,
+  storyWork: 0.5,
 };
 
 // --- The player's own events ---

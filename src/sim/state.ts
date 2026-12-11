@@ -1012,17 +1012,35 @@ export interface BreakingStory {
   major: boolean;
   light: boolean;
   headline: string;
+  /** What it is about (0.25.0, #620). */
+  genre: StoryGenre;
+  /** How far the player's journalists have got it, 0 to 1. */
+  progress: number;
+  /** The journalists the player has put on it. */
+  journalistIds: Id[];
+  /** The day each rival with a news show runs it, by rival id. */
+  rivalsOn: Record<Id, number>;
+  /** The day the player broke it, if they did. */
+  brokeOn?: number;
 }
 
-/** A bulletin the player broke in with on a channel, for the day `day` (0.20.0). */
+/** A bulletin the player broke in with, on every channel they own, in one slot of the day `day` (0.20.0; all channels since 0.25.0, #620). */
 export interface BreakIn {
   day: number;
-  channelId: Id;
+  /** The channels that carry it. */
+  channelIds: Id[];
   slot: number;
   /** The story, by its `day` and `id`. */
   storyId: string;
   storyDay: number;
   major: boolean;
+  /** How much more appealing the slot is with it. */
+  lift: number;
+  /** How developed the story was and how many rivals were still behind, 0 to 1: the reputation rise is scaled by it. */
+  scale: number;
+  /** Who reads the bulletin on channels that have no news show in the slot, and from which studio. */
+  hostId?: Id;
+  studioId?: Id;
 }
 
 export interface BreakingNews {

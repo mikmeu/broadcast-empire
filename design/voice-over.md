@@ -8,7 +8,7 @@ Everything Uncle Tabby and Penny Cash say in the tutorial, in the order a player
 - **The text on screen is the text below, word for word.** If you change a word while recording, tell me and I change the line to match.
 - **Only the quoted text is spoken.** The numbered how-to list a step shows under it is read, not heard.
 - **Nothing names the player or the company**, and no line has a figure that could change with the game’s balance, so a recording stays right.
-- **129 lines in all**: 4 for Uncle Tabby (127 words, about 1 min), 115 for Penny Cash (4433 words, about 32 min) and 10 for the awards night (109 words, about 1 min).
+- **129 lines in all**: 4 for Uncle Tabby (127 words, about 1 min), 115 for Penny Cash (4425 words, about 32 min) and 10 for the awards night (109 words, about 1 min).
 
 ## To record
 
@@ -269,7 +269,7 @@ File: `finish.mp3`
 
 ## Penny Cash: hints
 
-Each is said once, the first time it matters. A game does not have to reach all of them. 72 lines, 2890 words, about 21 min.
+Each is said once, the first time it matters. A game does not have to reach all of them. 72 lines, 2882 words, about 21 min.
 
 ### 1. In the red
 
@@ -633,7 +633,7 @@ File: `breaking.mp3`
 Said: The first time a news story breaks while the company has a channel.  
 **To record again: the words have changed.**
 
-> Something has happened, and the whole country wants to hear about it. Your news shows draw more while the story runs, and more still with a van and a reporter. You can also break in on a channel: one slot gives way to a bulletin, which draws a crowd and a little reputation, but loses part of its ads, and the sponsor of that show counts the day as missed. It is in the Channels window.
+> Something has happened, and the whole country wants to hear it. Put your journalists on the story in the Channels window: more of them, and ones who know the subject, get it ready sooner. From eighty per cent you can break it on every channel at once. Wait for a full story and it draws more, but if every rival runs it first, nobody tunes in for yours.
 
 ### 51. An investigation
 

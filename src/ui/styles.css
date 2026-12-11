@@ -4650,6 +4650,35 @@ button.place-number {
   max-width: 100%;
 }
 
+.breaking-progress {
+  position: relative;
+  margin: 4px 0;
+}
+
+.breaking-mark {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--danger, #c33);
+}
+
+.breaking-crew {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+}
+
+.breaking-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .newspaper-minor {
   margin: 8px 0 3px;
   font-family: var(--font-display);

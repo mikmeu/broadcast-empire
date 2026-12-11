@@ -830,7 +830,7 @@ export const HINTS: readonly Line[] = [
     speaker: 'penny',
     when: 'The first time a news story breaks while the company has a channel.',
     title: 'Breaking news',
-    say: 'Something has happened, and the whole country wants to hear about it. Your news shows draw more while the story runs, and more still with a van and a reporter. You can also break in on a channel: one slot gives way to a bulletin, which draws a crowd and a little reputation, but loses part of its ads, and the sponsor of that show counts the day as missed. It is in the Channels window.',
+    say: 'Something has happened, and the whole country wants to hear it. Put your journalists on the story in the Channels window: more of them, and ones who know the subject, get it ready sooner. From eighty per cent you can break it on every channel at once. Wait for a full story and it draws more, but if every rival runs it first, nobody tunes in for yours.',
     to: 'broadcast:channels',
   },
   {

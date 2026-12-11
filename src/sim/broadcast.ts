@@ -56,7 +56,7 @@ import { adAppeal, adDemand, adIncome, adSold, averageReputation } from './adMin
 import { toCalendarDate } from './calendar';
 import { adRateFactor, eventAppeal, eventContext, playerEvent, type EventContext } from './events';
 import { themeWeekAppeal } from './themeWeeks';
-import { breakInLift, breakInOn } from './breakingNews';
+import { breakInLift, breakInOn, isNewsGenre, onStory } from './breakingNews';
 import { onInvestigation, reportFor } from './investigations';
 import { eventBroadcastLift } from './eventBroadcast';
 import { crewRates, shiftOf, vanAppeal } from './newsVans';
@@ -175,8 +175,8 @@ export function producersAtWork(state: GameState, show: Show, desked: Desks): { 
   return show.staffIds
     .map((id) => state.employees.find((e) => e.id === id))
     .filter((e): e is Employee => e !== undefined && desked.has(e.id))
-    // A medior on an investigation works at half strength on their shows (0.25.0, #703).
-    .map((e) => ({ employee: e, skill: effectiveSkill(state, e, desked) * meetingFactor(state, e) * showBeatFit(e, show, genre) * (onInvestigation(state, e.id) ? INVESTIGATIONS.mediorWork : 1) }))
+    // A medior on an investigation works at half strength on their shows (0.25.0, #703); so does a journalist on a breaking story (#620).
+    .map((e) => ({ employee: e, skill: effectiveSkill(state, e, desked) * meetingFactor(state, e) * showBeatFit(e, show, genre) * Math.min(onInvestigation(state, e.id) ? INVESTIGATIONS.mediorWork : 1, onStory(state, e.id) ? BREAKING.storyWork : 1) }))
     .sort((a, b) => b.skill - a.skill);
 }
 
@@ -790,7 +790,7 @@ function playerChannel(state: GameState, channel: Channel, desked: Desks, titles
         preferredAudience: contract?.preferredAudience ?? null,
         fixedFee: owesAirtime ? 0 : title?.fee ?? 0,
         reachBoost,
-        revenueBoost: owesAirtime ? 0 : (title ? licensedRevenue : 1) * (bulletin ? BREAKING.adsKept : 1),
+        revenueBoost: owesAirtime ? 0 : (title ? licensedRevenue : 1) * (bulletin && !isNewsGenre(genre) ? BREAKING.adsKept : 1),
         ads: { dial: channel.adMinutes, sponsored: contract !== undefined },
         ...(noSenior && { noSenior: true }),
         ...(canned?.rerun && { rerun: true as const }),
