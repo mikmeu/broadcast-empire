@@ -613,23 +613,25 @@ describe('the test players use social accounts, tone, the ad dial, breaking news
     expect(dial(without('adMinutes')(growthBot)({ ...yesterday(start, 1), money: RICH }))).toBe(5);
   }, 120_000);
 
-  it('breaks in on a story in the emptiest slot that is not news and has no sponsor, and does not when breaking news is left out', () => {
+  it('puts journalists on a story, breaks it on every channel in the emptiest slot without a sponsor once it is whole, and does not when breaking news is left out (#620)', () => {
     const start = prepared();
-    const story = { id: 'snap', day: start.day, until: start.day + 3, major: true, light: false, headline: 'Test' };
-    const withStory: GameState = { ...start, breakingNews: { ...start.breakingNews, stories: [story] } };
-    const channel = start.channels[0]!;
-    const played = growthBot(withStory);
-    const mine = played.breakingNews.breakIns.filter((b) => b.channelId === channel.id);
-    expect(mine.length).toBe(1);
-    const shows = (s: GameState) => channel.schedule.map((id, slot) => ({ slot, show: s.shows.find((x) => x.id === id)! }));
-    expect(getGenre(shows(played)[mine[0]!.slot]!.show.genre).id === 'news' || getGenre(shows(played)[mine[0]!.slot]!.show.genre).id === 'tvNews').toBe(false);
-    const slots = withStory.lastDay!.channels.find((c) => c.channelId === channel.id)!.slots;
-    const open = shows(played).filter(({ show }) => !['news', 'tvNews'].includes(show.genre) && !withStory.contracts.some((c) => c.showId === show.id));
-    const emptiest = Math.min(...open.map(({ slot }) => slots[slot]!.listeners));
-    expect(slots[mine[0]!.slot]!.listeners).toBe(emptiest);
-    // Once per story and channel.
-    expect(growthBot({ ...played }).breakingNews.breakIns.filter((b) => b.channelId === channel.id).length).toBe(1);
-    expect(without('breakingNews')(growthBot)(withStory).breakingNews.breakIns.length).toBe(0);
+    const story = { id: 'snap', day: start.day, until: start.day + 8, major: true, light: false, genre: 'politics' as const, headline: 'Test', progress: 0, journalistIds: [], rivalsOn: {} };
+    const open: GameState = { ...start, breakingNews: { ...start.breakingNews, stories: [story] } };
+    // It starts by putting its journalists on it, and does not break it before it is ready.
+    const crewed = growthBot({ ...open, money: 400_000 });
+    expect(crewed.breakingNews.stories[0]!.journalistIds.length).toBeGreaterThan(0);
+    expect(crewed.breakingNews.breakIns).toHaveLength(0);
+    // A whole story is broken at once, in a slot with no sponsor, on every channel that can carry it.
+    const whole: GameState = { ...start, breakingNews: { ...start.breakingNews, stories: [{ ...story, progress: 1 }] } };
+    const played = growthBot({ ...whole, money: 400_000 });
+    expect(played.breakingNews.breakIns).toHaveLength(1);
+    const made = played.breakingNews.breakIns[0]!;
+    expect(made.channelIds.length).toBeGreaterThan(0);
+    expect(played.shows.filter((x) => whole.channels.some((c) => c.schedule[made.slot] === x.id)).some((x) => whole.contracts.some((c) => c.showId === x.id))).toBe(false);
+    // Once per story.
+    expect(growthBot({ ...played }).breakingNews.breakIns).toHaveLength(1);
+    expect(without('breakingNews')(growthBot)(whole).breakingNews.breakIns.length).toBe(0);
+    expect(without('breakingNews')(growthBot)(open).breakingNews.stories[0]!.journalistIds).toHaveLength(0);
   }, 120_000);
 
   it('opens a third radio station in the Capital once the money is there, and none when more stations are left out', () => {

@@ -1,17 +1,21 @@
 import { lockedReason, regionOpen, tvLicenseBlocker } from '../../sim/unlocks';
 import { useState } from 'react';
-import { ADS, JINGLES, MAX_PLAYER_CHANNELS, RENEWAL, SPECIALIZATION, TAKEOVER, THEME_WEEKS, WHOLE_TAKEOVER } from '../../config/balance';
+import { ADS, BREAKING, JINGLES, MAX_PLAYER_CHANNELS, RENEWAL, SPECIALIZATION, TAKEOVER, THEME_WEEKS, WHOLE_TAKEOVER } from '../../config/balance';
 import { findRivalChannel, isPublic, takeoverBlocker, takeoverChannels, takeoverPremium, takeoverPrice, takeoverTerms, wholeTakeoverBlocker, wholeTakeoverPrice, wholeTakeoverTerms } from '../../sim/takeovers';
 import { isUnlocked } from '../../sim/unlocks';
 import { AD_LAW_DAY, adAppeal, adIncome, adLimit, adsIn } from '../../sim/adMinutes';
 import { nextThemeWeek } from '../../sim/themeWeekBooking';
 import { LOGO_COLORS } from '../../config/names';
 import { PERSONALITIES } from '../../config/rivals';
-import { getGenre } from '../../config/genres';
-import { breakInBlocker, adsLost } from '../../sim/breakingNewsBooking';
-import { isNewsGenre, leadStory } from '../../sim/breakingNews';
+import { getStoryGenre } from '../../config/genres';
+import { adsLost, breakInPlan } from '../../sim/breakingNewsBooking';
+import { aheadOfRivals, leadStory, rivalRace } from '../../sim/breakingNews';
+import { investigationOf } from '../../sim/investigations';
+import { beatAt, slotAt } from '../../office/layout';
+import { clock } from '../useGameLoop';
 import { REGIONS, SLOTS, SLOT_NAMES, getRegion, type Medium, type RegionId } from '../../config/world';
 import {
+  assignToStory,
   breakIn,
   buyLicense,
   closeChannel,
@@ -104,51 +108,91 @@ export function ChannelScreen() {
   );
 }
 
-/** While a story breaks (0.20.0, #21): the headline, the days left, and for each channel a slot to give to a bulletin. */
+/**
+ * While a story breaks (0.20.0, #21; a race since 0.25.0, #620): the headline and its genre, how far the player's journalists have got it,
+ * how many rivals have run it, the journalists to put on it, and what would go out on each channel when it is broken.
+ */
 function BreakingStrip({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
   const story = leadStory(game);
+  const [picked, setPicked] = useState<number>(-1);
   if (!story || game.channels.length === 0) return null;
   const left = story.until - game.day;
+  const percent = Math.floor(story.progress * 100);
+  const { total, ran } = rivalRace(story, game.day);
+  const genre = getStoryGenre(story.genre);
+  // The slot of the office clock when the button is pressed, unless one is picked.
+  const clockSlot = () => slotAt(beatAt(game.day, clock.dayProgress));
+  const shownSlot = picked >= 0 ? picked : clockSlot() >= 0 ? clockSlot() : SLOTS.findIndex((_, slot) => game.channels.some((c) => c.schedule[slot]));
+  const plan = breakInPlan(game, Math.max(0, shownSlot));
+  const done = story.brokeOn !== undefined;
+  const nothing = !done && story.progress >= BREAKING.breakAt && aheadOfRivals(story, game.day) <= 0;
+  const journalists = game.employees.filter((e) => e.role === 'journalist');
+  const toggle = (id: string, on: boolean) => run((s) => assignToStory(s, on ? [...story.journalistIds, id] : story.journalistIds.filter((x) => x !== id)));
   return (
     <Panel title="Breaking news" help="breaking-news" actions={<Tag tone="danger">{left} {left === 1 ? 'day' : 'days'} left</Tag>}>
-      <p className="breaking-headline" data-guide="breaking">{story.headline}</p>
+      <p className="breaking-headline" data-guide="breaking">{story.headline} <Tag>{genre.name}</Tag></p>
+      <div className="breaking-progress" title={`${percent}% done. You can break it from ${Math.round(BREAKING.breakAt * 100)}%.`}>
+        <Meter value={story.progress} />
+        <span className="breaking-mark" style={{ left: `${BREAKING.breakAt * 100}%` }} aria-hidden />
+      </div>
       <p className="muted small">
-        News shows draw more while it runs. Break in on a channel and one slot gives way to a bulletin: more listeners and some reputation, but it keeps {100 - adsLost()}% of its ads
-        and the sponsor of that show counts the day as missed.
+        {percent}% done. {total === 0 ? 'No rival has a news show to race you.' : `${ran} of ${total} ${total === 1 ? 'rival has' : 'rivals have'} run it.`} News shows draw more on a channel that has run the story.
       </p>
-      {game.channels.map((channel) => (
-        <BreakInRow key={channel.id} game={game} channel={channel} />
-      ))}
+      {done ? (
+        <p className="small">You broke it: a bulletin goes out in the {SLOT_NAMES[SLOTS[game.breakingNews.breakIns.find((b) => b.storyId === story.id && b.storyDay === story.day)?.slot ?? 0]!].toLowerCase()} slot.</p>
+      ) : (
+        <>
+          <p className="small"><strong>Journalists on it</strong> (they work at {Math.round(BREAKING.storyWork * 100)}% on their shows meanwhile; an investigation is paused)</p>
+          {journalists.length === 0 && <p className="muted small">You have no journalists. Hire some in Staff.</p>}
+          <div className="breaking-crew">
+            {journalists.map((j) => {
+              const match = j.seniority !== 'junior' && j.beat === genre.beat;
+              return (
+                <label key={j.id} className="breaking-person">
+                  <input type="checkbox" checked={story.journalistIds.includes(j.id)} onChange={(e) => toggle(j.id, e.target.checked)} />
+                  <span>{j.name}</span>
+                  <Tag>{j.seniority ?? 'junior'} · {j.beat ?? 'news'}</Tag>
+                  {match && <Tag tone="good">knows {genre.name.toLowerCase()}</Tag>}
+                  {investigationOf(game, j.id) && <Tag tone="warning">on an investigation</Tag>}
+                </label>
+              );
+            })}
+          </div>
+          <p className="small">
+            <strong>Break it in the </strong>
+            <select aria-label="Slot to break the story in" value={picked} onChange={(e) => setPicked(Number(e.target.value))}>
+              <option value={-1}>the slot on the clock</option>
+              {SLOTS.map((name, slot) => (
+                <option key={slot} value={slot}>{SLOT_NAMES[name]}</option>
+              ))}
+            </select>
+          </p>
+          {plan.lines.map((line) => (
+            <div key={line.channelId} className="breaking-row">
+              <strong>{line.name}</strong>
+              <span className="small">
+                {line.kind === 'news' ? `${line.showName} carries it` : line.kind === 'bulletin' ? `a bulletin gives way to ${line.showName}, with ${100 - adsLost()}% of its ads` : line.why ?? ''}
+              </span>
+            </div>
+          ))}
+          {plan.hostId && plan.studioId && (
+            <p className="muted small">The bulletin is read by {game.employees.find((e) => e.id === plan.hostId)?.name} from a free studio.</p>
+          )}
+          {nothing && <p className="small"><Tag tone="warning">Too late</Tag> Every rival has run it: a break now brings nothing extra.</p>}
+          <button className="primary" disabled={plan.blocker !== null} title={plan.blocker ?? undefined} onClick={() => run((s) => breakIn(s, clockSlotOr(picked, game)))}>Break</button>
+          {plan.blocker && <span className="muted small"> {plan.blocker}</span>}
+        </>
+      )}
     </Panel>
   );
 }
 
-function BreakInRow({ game, channel }: { game: GameState; channel: Channel }) {
-  const run = useGameStore((s) => s.run);
-  // News slots are left out: a news show is news already.
-  const slots = SLOTS.map((name, slot) => ({ slot, name, show: game.shows.find((s) => s.id === channel.schedule[slot]) })).filter((s) => s.show && !isNewsGenre(getGenre(s.show.genre)));
-  const [picked, setPicked] = useState<number | null>(null);
-  const slot = picked !== null && slots.some((s) => s.slot === picked) ? picked : slots[0]?.slot ?? 0;
-  const done = game.breakingNews.breakIns.find((b) => b.day === game.day && b.channelId === channel.id);
-  const blocker = done ? null : breakInBlocker(game, channel.id, slot);
-  return (
-    <div className="breaking-row">
-      <strong>{channel.name}</strong>
-      {done ? (
-        <span className="small">Bulletin planned for the {SLOT_NAMES[SLOTS[done.slot]!].toLowerCase()} slot of today.</span>
-      ) : (
-        <>
-          <select aria-label={`Slot to give to a bulletin on ${channel.name}`} value={slot} onChange={(e) => setPicked(Number(e.target.value))} disabled={slots.length === 0}>
-            {slots.map((s) => (
-              <option key={s.slot} value={s.slot}>{SLOT_NAMES[s.name]}: {s.show!.name}</option>
-            ))}
-          </select>
-          <button className="primary" disabled={blocker !== null} title={blocker ?? undefined} onClick={() => run((s) => breakIn(s, channel.id, slot))}>Break in</button>
-          {blocker && <span className="muted small">{blocker}</span>}
-        </>
-      )}
-    </div>
-  );
+/** The slot a break goes out in: the one picked, or the one on the office clock now, or the first slot with a show. */
+function clockSlotOr(picked: number, game: GameState): number {
+  if (picked >= 0) return picked;
+  const now = slotAt(beatAt(game.day, clock.dayProgress));
+  return now >= 0 ? now : Math.max(0, SLOTS.findIndex((_, slot) => game.channels.some((c) => c.schedule[slot])));
 }
 
 /** A radio station's jingle pack (0.25.0, #581): none yet, being made, or when it was made and how fresh it keeps the shows, with the button to make one. */

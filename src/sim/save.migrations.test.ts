@@ -1530,4 +1530,20 @@ describe('saves from before switch boards (#631)', () => {
     expect(of('s-news').trafficOn).toBeUndefined();
     expect(of('s-news').segmentsChangedOn).toBeUndefined();
   });
+
+  it('an older game keeps its running stories with a genre and no progress, and its break-ins on one channel (#620)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    state.breakingNews = {
+      stories: [{ id: 'earthquake', day: 5, until: 8, major: true, light: false, headline: 'Quake' }, { id: 'polling', day: 5, until: 7, major: false, light: false, headline: 'Vote' }],
+      told: [],
+      breakIns: [{ day: 5, channelId: 'c1', slot: 2, storyId: 'earthquake', storyDay: 5, major: true }],
+    } as never;
+    const loaded = fromSaveFile({ version: 153, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const [quake, vote] = loaded.state.breakingNews.stories;
+    expect(quake).toMatchObject({ genre: 'crime', progress: 0, journalistIds: [], rivalsOn: {} });
+    expect(vote!.genre).toBe('politics');
+    expect(loaded.state.breakingNews.breakIns[0]).toMatchObject({ channelIds: ['c1'], slot: 2, lift: 1.3, scale: 1 });
+    expect(loaded.state.breakingNews.breakIns[0]).not.toHaveProperty('channelId');
+  });
 });

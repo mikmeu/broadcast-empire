@@ -29,6 +29,7 @@ import { eventContext, runEvents } from './events';
 import { payTrips } from './newsVans';
 import { payExecFlight, payFlight } from './helicopter';
 import { settleBreakIns } from './breakingNews';
+import { workOnStories } from './breakingNewsBooking';
 import { settleReports, workOnInvestigations } from './investigations';
 import { runOwnEvents, staffEvents } from './ownEventBooking';
 import { runThemeWeeks } from './themeWeekBooking';
@@ -118,6 +119,7 @@ export function tick(state: GameState): GameState {
   gainExperience(draft, rng, desked, hostsOnAir);
   gainBeatExperience(draft, desked, aired);
   workOnInvestigations(draft, desked);
+  workOnStories(draft, desked);
   finishTraining(draft, rng);
   // An event in its last weeks gets its team and stand-ins before a social media account takes a free marketer (#568); `draft.day + 1` is the day that begins.
   staffEvents(draft, desked, draft.day + 1);

@@ -1,3 +1,4 @@
+import { BREAKING_STORIES } from '../config/breakingNews';
 import { FEATURES, UNLOCKS } from '../config/unlocks';
 import { levelOf, xpForLevel } from '../config/levels';
 import { catchUpMilestones } from './milestones';
@@ -36,7 +37,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 153;
+export const SAVE_VERSION = 154;
 
 export interface SaveFile {
   version: number;
@@ -1630,6 +1631,26 @@ const MIGRATIONS: Record<number, Migration> = {
       show.segments = genres.map((genre) => ({ genre, journalistIds: [] as string[] }));
       staff.forEach((id, i) => show.segments[i % genres.length].journalistIds.push(id));
       if (staff.length > 0 && staff.length < genres.length) show.segments.forEach((seg: any, i: number) => { if (seg.journalistIds.length === 0) seg.journalistIds.push(staff[i % staff.length]); });
+    }
+    return s;
+  },
+  // Breaking news as a race (0.25.0, #620): a running story gets its genre (from its spec; the calendar's own by id), no progress, no journalists and no
+  // rival days (no rival takes part in a story that began before). A break-in on one channel becomes a break on that channel, with the lift it had. Frozen here.
+  153: (old) => {
+    const s = structuredClone(old) as any;
+    const genres: Record<string, string> = { snap: 'politics', polling: 'politics', sports: 'sports', ...Object.fromEntries(BREAKING_STORIES.map((b) => [b.id, b.genre])) };
+    for (const story of s.breakingNews?.stories ?? []) {
+      story.genre ??= genres[story.id] ?? 'politics';
+      story.progress ??= 0;
+      story.journalistIds ??= [];
+      story.rivalsOn ??= {};
+    }
+    for (const breakIn of s.breakingNews?.breakIns ?? []) {
+      if (breakIn.channelIds) continue;
+      breakIn.channelIds = [breakIn.channelId];
+      delete breakIn.channelId;
+      breakIn.lift ??= breakIn.major ? 1.3 : 1.1;
+      breakIn.scale ??= 1;
     }
     return s;
   },

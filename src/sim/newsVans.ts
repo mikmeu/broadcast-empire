@@ -9,7 +9,7 @@ import { BREAKING, NEWS_VAN } from '../config/balance';
 import { TECHS } from '../config/tech';
 import { getGenre, type Genre, type GenreId } from '../config/genres';
 import { SLOTS } from '../config/world';
-import { isNewsGenre } from './breakingNews';
+import { isNewsGenre, storyReaches } from './breakingNews';
 import type { EventContext } from './events';
 import type { Desks } from './office';
 import { ownsTech, worthAt } from './tech';
@@ -71,7 +71,7 @@ export function vanAppeal(state: GameState, rates: Record<VanShift, number>, gen
   if (rate <= 0 || !vanCovers(genre, events)) return 1;
   const lift = ownsTech(state, 'satelliteUplink') ? NEWS_VAN.uplinkLift : NEWS_VAN.lift;
   // A crewed van is worth more still while a breaking story runs (0.20.0, #21).
-  const breaking = events.breaking && isNewsGenre(genre) ? 1 + (BREAKING.vanLift - 1) * rate : 1;
+  const breaking = events.breaking && isNewsGenre(genre) && storyReaches(events.breaking, PLAYER, events.day) ? 1 + (BREAKING.vanLift - 1) * rate : 1;
   return (1 + (lift - 1) * rate) * breaking;
 }
 

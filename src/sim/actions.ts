@@ -17,6 +17,6 @@ export { type CampaignInput, startCampaign, openSocialAccount, closeSocialAccoun
 export { buyNewsVan, sellNewsVan, assignVan, buyDeliveryVan, sellDeliveryVan, setDeliveryRuns } from './commands/vans';
 export { setClerkTask } from './commands/staff';
 export { buyExecHelicopter, buyHelicopter, sellExecHelicopter, sellHelicopter } from './commands/helicopter';
-export { breakIn } from './commands/breaking';
+export { assignToStory, breakIn } from './commands/breaking';
 export { startInvestigation, setInvestigationShow, dropInvestigation } from './commands/investigations';
 export { openStreaming, setStreamingPrice, closeStreaming, takeLoan, repayLoan } from './commands/money';

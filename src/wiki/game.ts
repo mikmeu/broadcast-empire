@@ -1309,6 +1309,7 @@ export const GAME_ARTICLES = {
           `A senior journalist can lead an **investigation**, in the Staffing window, under Broadcast. Pick the senior, up to ${INVESTIGATIONS.mediorsMax} mediors of any beat, and one of your news shows. The report is done after ${INVESTIGATIONS.days} days the senior works: at a workstation, not away and not on a course. Nobody else can join, and nobody can be on two reports at once.`,
           `While it runs, a medior works at ${percent(INVESTIGATIONS.mediorWork)} of their skill on their own shows. Each day they work on it counts as a day on their own beat and as ${INVESTIGATIONS.mediorXp + 1} days of experience, so they grow in skill, and in time are promoted. When it is done they are free again.`,
           `The report is as good as the senior’s skill, and ${percent(INVESTIGATIONS.mediorLift)} better for each medior. It airs on the next day, on the show you picked, in every slot where it is on the air: it takes the place of the show for that day, with a quality of its own and full freshness. It draws ${INVESTIGATIONS.appeal} times the audience the slot would have, more than a major breaking story ([[breaking-news]]), and adds ${INVESTIGATIONS.hype} to the show’s hype, which the show’s merchandise sells on. You can change the show until it airs. If the show is on no schedule, the report waits ${INVESTIGATIONS.waitDays} days, and is then dropped. It is dropped too when the senior leaves; a medior who leaves is only off it.`,
+          'Journalists also build a breaking story for you, in the race against your rivals: one who knows the story’s subject does it faster, and an investigation they are on is paused meanwhile ([[breaking-news]]).',
           { tip: 'A report costs nothing but the half strength of the mediors. Put it on a show that airs in a slot with a big audience.' },
         ],
       },
@@ -1977,7 +1978,7 @@ export const GAME_ARTICLES = {
                 ['Promos and moods on a radio station', `up to +${percent(PROMOS.maxPromotion)} for every audience, under the same cap`, '[[writers]]'],
                 ['The channel’s specialization', `+${percent(SPECIALIZATION.bonus - 1)}`, '[[channels]]'],
                 ['A big event', `+${percent(EVENTS.electionNewsAppeal - 1)} or +${percent(EVENTS.sportsAppeal - 1)}`, '[[history]]'],
-                ['Breaking news (news shows)', `+${percent(BREAKING.minorLift - 1)} or +${percent(BREAKING.majorLift - 1)}`, '[[breaking-news]]'],
+                ['Breaking news (news shows that ran the story)', `+${percent(BREAKING.minorLift - 1)} or +${percent(BREAKING.majorLift - 1)}`, '[[breaking-news]]'],
               ],
             },
           },
@@ -2654,36 +2655,39 @@ export const GAME_ARTICLES = {
   'breaking-news': {
     title: 'Breaking news',
     category: 'air',
-    summary: 'On a few days a year a story breaks: news shows draw more, and you can break in on a channel (since 0.20.0).',
+    summary: 'On a few days a year a story breaks, and you race your rivals to it: put journalists on it, then break it on every channel (since 0.20.0, a race since 0.25.0).',
     facts: [
       ['How often', `About five stories a year, at least ${BREAKING.gapDays} days apart`],
-      ['A major story', `${BREAKING.majorDays} days, news shows +${percent(BREAKING.majorLift - 1)}`],
-      ['A minor story', `${BREAKING.minorDays} days, news shows +${percent(BREAKING.minorLift - 1)}`],
+      ['The race', `${BREAKING.raceDays.major} days for a major story, ${BREAKING.raceDays.minor} for a minor one`],
+      ['You can break it from', percent(BREAKING.breakAt)],
+      ['News shows that run it', `+${percent(BREAKING.minorLift - 1)} (minor) or +${percent(BREAKING.majorLift - 1)} (major), for ${BREAKING.minorDays} or ${BREAKING.majorDays} days`],
       ['A bulletin keeps', `${percent(BREAKING.adsKept)} of the slot’s ads`],
     ],
     sections: [
       {
         body: [
           'Now and then the world gives the news something to say: a scandal, an earthquake, a new gadget, a cow elected mayor. The stories follow the times (the secret tapes are the 1970s, the first smartphone the 2010s) and some can happen at any time. Serious ones are told plainly; light ones may make you smile. A story of its time comes once per game. The government falling, polling day and a drama in the World Cup or Olympics break as stories too ([[history]]).',
-          `A story runs for ${BREAKING.majorDays} days if it is big and ${BREAKING.minorDays} if it is small. The paper, The Media Times, puts it on the front page under a red label, and Penny (or your reporter, if you have one) writes to you about it.`,
+          `A story stays open for ${BREAKING.raceDays.major} days if it is big and ${BREAKING.raceDays.minor} if it is small. The paper, The Media Times, puts it on the front page under a red label, and Penny (or your reporter, if you have one) writes to you about it. Every story has a genre (politics, crime, sports and so on).`,
         ],
       },
       {
-        heading: 'News shows',
+        heading: 'The race',
         body: [
-          `While a story runs, every radio and TV news show in the country is ${percent(BREAKING.minorLift - 1)} (a small story) or ${percent(BREAKING.majorLift - 1)} (a big one) more appealing: yours, your rivals’ and the ones you have sold to them. A news show in a shift with a crewed van gets ${percent(BREAKING.vanLift - 1)} more on top ([[news-van]]). It stacks with an election campaign ([[ratings]]).`,
+          `Your rivals that have a news show each run the story on a day of their own, from the second day on; the stronger ones sooner. You get there with journalists: tick them in the strip at the top of the Channels window. Each adds up to ${percent(BREAKING.progressPerDay)} of the story a day at skill 100, and ${BREAKING.inGenreFit} times that when their beat matches the story’s genre (a medior or senior only; see [[journalists]]). A journalist on a story works at ${percent(BREAKING.storyWork)} of their skill on their own shows, and an investigation they lead or join is paused until the story is over.`,
+          `The strip shows how far the story is, and how many rivals have run it.`,
         ],
       },
       {
-        heading: 'Breaking in',
+        heading: 'Breaking it',
         body: [
-          `You can break in on any of your channels, once per story: one slot that is not a news show gives way to a bulletin, from the strip at the top of the Channels window. For that day the slot is ${percent(BREAKING.breakInLift.minor - 1)} (small story) or ${percent(BREAKING.breakInLift.major - 1)} (big story) more appealing, ${percent(BREAKING.breakInVanLift - 1)} more with a crewed van in its shift, and the channel’s reputation rises a little. But the slot keeps only ${percent(BREAKING.adsKept)} of its ads, and the sponsor of the show you interrupted counts that day as missed ([[sponsors]]).`,
-          'You need a news show of your own on the air, with its host at work: the host reads the bulletin. The van is not needed.',
-          { tip: 'Break in on a slot that has a big audience but a cheap show: you lose a share of its ads, and the draw is worth more than that only where many people are tuned in.' },
+          `From ${percent(BREAKING.breakAt)} the Break button works, once per story, in the slot on the office clock or one you pick. Every channel of yours goes out with it at once. A channel with a news show in that slot carries the story there and keeps all its ads. On any other channel a bulletin gives way to the show in the slot: it keeps ${percent(BREAKING.adsKept)} of that slot’s ads, and its sponsor counts the day as missed ([[sponsors]]). The bulletin is read by a host who has no show in that slot, from a studio with nothing in it (a TV studio first; a radio studio only if no TV studio is free, and then for radio channels only).`,
+          `How much it draws grows from ${percent(BREAKING.at80)} of its full strength at ${percent(BREAKING.breakAt)} to full strength when the story is whole, and shrinks for every rival that has run it already. If every rival has run it, nobody tunes in for yours: no extra viewers and no reputation. A full big story is ${percent(BREAKING.breakInLift.major - 1)} (small story ${percent(BREAKING.breakInLift.minor - 1)}) more appealing, a little more with a crewed van in its shift ([[news-van]]), and the channels’ reputation rises.`,
+          `News shows draw more only on a channel that has run the story: yours from the day you break it, a rival’s from the day it runs it. A news show in a shift with a crewed van gets ${percent(BREAKING.vanLift - 1)} more on top. It stacks with an election campaign ([[ratings]]).`,
+          { tip: 'Two journalists who know the subject get a story to 80% in about five working days. If a rival is about to run it, break at 80% rather than waiting for a full story.' },
         ],
       },
     ],
-    seeAlso: ['news-van', 'history', 'ratings', 'sponsors'],
+    seeAlso: ['news-van', 'history', 'ratings', 'sponsors', 'journalists'],
   },
 
   'theme-weeks': {

@@ -1,10 +1,10 @@
 // Simple automated players for the headless balance check (scripts/simulate.ts)
 // and the acceptance tests.
 
-import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, INVESTIGATIONS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, PRODUCTION, RECORDS, REVAMP_COST, SEASON, SECURITY, SEGMENTS, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
+import { ACTIVE_REGIONS, ADS, BARE, BOREDOM, BREAKING, CALLS, CONTENT, COOKS, DAYS_PER_YEAR, EVENTS, EXEC_HELICOPTER, FILM_STUDIOS, HELICOPTER, HOST_CONTRACTS, INVESTIGATIONS, LOAN, MAX_PLAYER_CHANNELS, MERCH, MERCH_GROUPS, MERCH_KINDS, NEWS_VAN, OFF_SPECIALTY_SKILL, OWN_EVENTS, POST, PRODUCTION, RECORDS, REVAMP_COST, SEASON, SECURITY, SEGMENTS, SERVERS, TAKEOVER, TALENT, THIRD_TV, TRANSMITTER, WEATHER, WHOLE_TAKEOVER, type MerchGroup, type MerchKind, type OwnEventKind } from '../config/balance';
 import { ACTS, FORMATS, STORY_GENRES, getGenre, getStoryGenre, hasFormat, hasHost, hasSwappableSegments, isJournalistShow, lawsuitSource, type Beat, type GenreId, type Segment, type StoryGenre } from '../config/genres';
 import { RECEPTION, ROOM_SIZES, SEATS_PER_MEETING_TABLE, TITLES_PER_SHELF, furnitureSpec, type RoomType } from '../config/office';
-import { AUDIENCES, type RegionId } from '../config/world';
+import { AUDIENCES, SLOTS, type RegionId } from '../config/world';
 import {
   acceptOffer,
   assignVan,
@@ -81,6 +81,7 @@ import {
   openSocialAccount,
   setShowTone,
   setAdMinutes,
+  assignToStory,
   breakIn,
   seatTeams,
   type ActionResult,
@@ -1474,21 +1475,37 @@ function setAdDials(state: GameState): GameState {
   }, state);
 }
 
+/** Cash a bot has before it puts journalists on a story: they work at half strength on their shows meanwhile (#620). */
+const STORY_RESERVE = 150_000;
+
 /**
- * Breaks in on a story that is breaking (#458), once on each channel: in the slot that had the fewest listeners yesterday, that is not news
- * and has a show without a sponsor contract. That buys the reputation for the least ad money.
+ * Plays the race for a story that is breaking (#458, #620): puts up to two journalists on it, best skill first (a beat that matches its genre
+ * first), those with no investigation to pause. Then breaks it in the slot that had the fewest listeners yesterday, on all channels, without a
+ * sponsor contract where it can: at full progress, or from 80% when a rival is to run it within a day, or when the race is nearly over.
  */
 function breakInOnStories(state: GameState): GameState {
-  if (leftOut('breakingNews') || !leadStory(state)) return state;
-  return state.channels.reduce((s, channel) => {
-    const slots = s.lastDay?.channels.find((c) => c.channelId === channel.id)?.slots ?? [];
-    const candidates = channel.schedule
-      .map((id, slot) => ({ slot, show: s.shows.find((x) => x.id === id) }))
-      .filter(({ show }) => show && !isNewsGenre(getGenre(show.genre)) && !s.contracts.some((c) => c.showId === show.id))
-      .sort((a, b) => (slots[a.slot]?.listeners ?? 0) - (slots[b.slot]?.listeners ?? 0));
-    const pick = candidates.find(({ slot }) => breakInBlocker(s, channel.id, slot) === null);
-    return pick ? attempt(s, (x) => breakIn(x, channel.id, pick.slot)) : s;
-  }, state);
+  const story = leadStory(state);
+  if (leftOut('breakingNews') || !story || story.brokeOn !== undefined) return state;
+  let s = state;
+  if (story.journalistIds.length === 0 && story.progress < 1 && s.money >= STORY_RESERVE) {
+    const beat = getStoryGenre(story.genre).beat;
+    const crew = s.employees
+      .filter((e) => e.role === 'journalist' && !investigationOf(s, e.id))
+      .sort((a, b) => Number(b.beat === beat && b.seniority !== 'junior') - Number(a.beat === beat && a.seniority !== 'junior') || b.skill - a.skill)
+      .slice(0, 2)
+      .map((e) => e.id);
+    if (crew.length > 0) s = attempt(s, (x) => assignToStory(x, crew));
+  }
+  const now = leadStory(s)!;
+  const due = Object.values(now.rivalsOn).some((day) => day > s.day - 1 && day <= s.day + 1);
+  const late = s.day + 2 >= now.until;
+  if (now.progress < BREAKING.breakAt || (now.progress < 1 && !due && !late)) return s;
+  const listeners = (slot: number) => s.channels.reduce((sum, channel) => sum + (s.lastDay?.channels.find((c) => c.channelId === channel.id)?.slots[slot]?.listeners ?? 0), 0);
+  const contracted = (slot: number) => s.channels.some((channel) => s.contracts.some((c) => c.showId === channel.schedule[slot]));
+  const pick = SLOTS.map((_, slot) => slot)
+    .filter((slot) => breakInBlocker(s, slot) === null)
+    .sort((a, b) => Number(contracted(a)) - Number(contracted(b)) || listeners(a) - listeners(b))[0];
+  return pick === undefined ? s : attempt(s, (x) => breakIn(x, pick));
 }
 
 // --- Training, the talent programme, promotions and coaching (#455) ---

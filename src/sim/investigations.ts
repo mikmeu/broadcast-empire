@@ -8,7 +8,7 @@
 import { INVESTIGATIONS, MERCH, XP } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { investigationTopic } from '../config/investigations';
-import { isNewsGenre } from './breakingNews';
+import { isNewsGenre, onStory } from './breakingNews';
 import { formatDate } from './calendar';
 import type { Desks } from './office';
 import { isAway } from './teams';
@@ -98,7 +98,8 @@ function schedule(draft: GameState, inv: Investigation): void {
  * in their own beat and more experience. A ready report finds its day, or waits, or is dropped when it has waited too long.
  */
 export function workOnInvestigations(draft: GameState, desked: Desks): void {
-  const works = (e: Employee) => e.trainingUntil == null && !isAway(draft, e) && desked.has(e.id);
+  // A journalist on a breaking story has paused the report (0.25.0, #620): their days go to the story.
+  const works = (e: Employee) => e.trainingUntil == null && !isAway(draft, e) && desked.has(e.id) && !onStory(draft, e.id);
   for (const inv of [...draft.investigations]) {
     if (!inProgress(inv)) {
       if (inv.airsOn !== undefined) {

@@ -53,7 +53,7 @@ function withVan(state: GameState, shift: 'day' | 'evening' | null, reporter = t
 const eveningListeners = (s: GameState) => simulateDay(s).channels.find((c) => c.isPlayer)!.slots[EVENING]!.listeners;
 const otherListeners = (s: GameState) => simulateDay(s).channels.find((c) => c.isPlayer)!.slots.map((x) => x.listeners).filter((_, i) => i !== EVENING);
 
-const noEvent: EventContext = { election: false, sports: null, holderId: undefined, breaking: null };
+const noEvent: EventContext = { election: false, sports: null, holderId: undefined, breaking: null, day: 0 };
 
 describe('The news van (0.20.0, #20)', () => {
   it('has a job of its own, in the hiring pool every month', () => {
