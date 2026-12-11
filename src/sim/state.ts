@@ -425,10 +425,14 @@ export interface Complaint {
   upheld: boolean | null;
 }
 
-export type LogoShape = 'circle' | 'square' | 'diamond' | 'shield';
+export type LogoShape = 'circle' | 'square' | 'diamond' | 'shield' | 'hexagon' | 'star' | 'tv' | 'banner';
+
+/** The font of a logo's initials (#735). */
+export type LogoFont = 'display' | 'body' | 'serif' | 'mono';
 
 export interface Logo {
   shape: LogoShape;
+  font: LogoFont;
   color: string;
   initials: string;
 }

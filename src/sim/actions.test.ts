@@ -18,7 +18,7 @@ function error(result: ActionResult): string {
   return result.error;
 }
 
-const logo = { shape: 'circle' as const, color: '#000', initials: 'tst' };
+const logo = { shape: 'circle' as const, font: 'display' as const, color: '#000', initials: 'tst' };
 
 /** A fully staffed station with five scheduled shows (the sensible bot's day 0). */
 const station = () => sensibleBot(createInitialState(1));
@@ -237,6 +237,15 @@ describe('editing shows and channels', () => {
     expect(next.channels[0]!.name).toBe('Capital FM');
     expect(next.channels[0]!.logo.initials).toBe('ABC');
     expect(error(updateChannel(s, id, { name: '' }))).toMatch(/name/);
+  });
+
+  it('gives a logo with no font the display font, and keeps a chosen one (#735)', () => {
+    const { font: _font, ...bare } = logo;
+    const made = ok(createChannel(createInitialState(1), { name: 'X', logo: bare }));
+    expect(made.channels.at(-1)!.logo.font).toBe('display');
+    const id = made.channels.at(-1)!.id;
+    const next = ok(updateChannel(made, id, { logo: { ...logo, shape: 'hexagon', font: 'mono' } }));
+    expect(next.channels.at(-1)!.logo).toMatchObject({ shape: 'hexagon', font: 'mono' });
   });
 
   it('clears a slot when scheduling nothing', () => {

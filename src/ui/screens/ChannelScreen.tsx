@@ -5,7 +5,7 @@ import { findRivalChannel, isPublic, takeoverBlocker, takeoverChannels, takeover
 import { isUnlocked } from '../../sim/unlocks';
 import { AD_LAW_DAY, adAppeal, adIncome, adLimit, adsIn } from '../../sim/adMinutes';
 import { nextThemeWeek } from '../../sim/themeWeekBooking';
-import { LOGO_COLORS } from '../../config/names';
+import { LOGO_COLORS, LOGO_FONTS, LOGO_SHAPE_LABELS, PLAYER_LOGO_SHAPES } from '../../config/names';
 import { PERSONALITIES } from '../../config/rivals';
 import { getStoryGenre } from '../../config/genres';
 import { adsLost, breakInPlan } from '../../sim/breakingNewsBooking';
@@ -43,7 +43,7 @@ import { formatDate } from '../../sim/calendar';
 import { dailyEpisodeCost, dailyRoyalties } from '../../sim/economy';
 import { suggestChannelName } from '../../sim/names';
 import { freeLicenses, licenseMonthly, licensePrice, licenseRise, licenseSlots, MEDIUM_NAMES, nextTvLicenseYear, playerAuctionReserve, playerLicenseMonthly, playerLicensePrice, startReputation } from '../../sim/licenses';
-import { PLAYER, type Auction, type Channel, type GameState, type Logo, type LogoShape, type Rival, type RivalChannel } from '../../sim/state';
+import { PLAYER, type Auction, type Channel, type GameState, type Logo,type Rival, type RivalChannel } from '../../sim/state';
 import { rivalWants } from '../../sim/auctions';
 import { growthLimit } from '../../sim/rivalMoney';
 import { moveNote, rivalPurse, rivalStance, rivalValue, rivalryWaits, shareAgainst } from '../../sim/rivals';
@@ -266,8 +266,6 @@ function CommercialsField({ game, channel }: { game: GameState; channel: Channel
   );
 }
 
-const SHAPES: LogoShape[] =['circle', 'square', 'diamond', 'shield'];
-
 function LogoEditor({ logo, onChange }: { logo: Logo; onChange: (logo: Logo) => void }) {
   return (
     <div className="logo-editor">
@@ -278,17 +276,34 @@ function LogoEditor({ logo, onChange }: { logo: Logo; onChange: (logo: Logo) => 
           <input value={logo.initials} maxLength={3} onChange={(e) => onChange({ ...logo, initials: e.target.value.toUpperCase() })} />
         </label>
         <div className="row" role="radiogroup" aria-label="Shape">
-          {SHAPES.map((shape) => (
+          {PLAYER_LOGO_SHAPES.map((shape) => (
             <button
               key={shape}
               type="button"
               role="radio"
               aria-checked={logo.shape === shape}
-              aria-label={shape}
+              aria-label={LOGO_SHAPE_LABELS[shape]}
+              title={LOGO_SHAPE_LABELS[shape]}
               className={logo.shape === shape ? 'swatch active' : 'swatch'}
               onClick={() => onChange({ ...logo, shape })}
             >
               <LogoBadge logo={{ ...logo, shape, initials: '' }} size={20} />
+            </button>
+          ))}
+        </div>
+        <div className="row" role="radiogroup" aria-label="Font">
+          {LOGO_FONTS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={logo.font === id}
+              aria-label={label}
+              title={label}
+              className={logo.font === id ? 'swatch active' : 'swatch'}
+              onClick={() => onChange({ ...logo, font: id })}
+            >
+              <span className={`logo-font-sample logo-font-${id}`}>Ab</span>
             </button>
           ))}
         </div>
@@ -317,7 +332,7 @@ function NewChannelPanel({ medium, onDone }: { medium: Medium; onDone: () => voi
   const game = useGame();
   const [name, setName] = useState('');
   const [example] = useState(() => suggestChannelName(medium));
-  const [logo, setLogo] = useState<Logo>({ shape: 'circle', color: LOGO_COLORS[0]!, initials: '' });
+  const [logo, setLogo] = useState<Logo>({ shape: 'circle', font: 'display', color: LOGO_COLORS[0]!, initials: '' });
   const initials = logo.initials || name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 3).toUpperCase();
 
   return (

@@ -184,7 +184,8 @@ export function generateRivalShow(rng: Rng, personality: Personality, genre: Gen
   };
 }
 
-const LOGO_SHAPES: readonly LogoShape[] = ['circle', 'square', 'diamond', 'shield'];
+// Rivals draw from these four only. Never make this the player list (PLAYER_LOGO_SHAPES): one more entry changes rng.pick, and so every seeded game.
+const LOGO_SHAPES: readonly LogoShape[] =['circle', 'square', 'diamond', 'shield'];
 
 /** A rival channel with a fresh schedule, broadcasting in `regionIds`. */
 export function generateRivalChannel(
@@ -219,7 +220,7 @@ export function generateRivalChannel(
 export function generateRival(draft: GameState, rng: Rng, personality: Personality, name: string): Rival {
   const spec = PERSONALITIES[personality];
   const id = newId(draft, 'r');
-  const logo = { shape: rng.pick(LOGO_SHAPES), color: rng.pick(LOGO_COLORS) };
+  const logo = { shape: rng.pick(LOGO_SHAPES), color: rng.pick(LOGO_COLORS), font: 'display' as const };
   const owner = { name: spec.company ?? name, personality, logo };
   const channels = spec.channels.map((channel, i) =>
     generateRivalChannel(draft, rng, owner, channel, 'radio', spec.regions, spec.channels.length > 1 ? i + 1 : 0),
