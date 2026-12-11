@@ -130,8 +130,7 @@ function RegulatorPanel({ game }: { game: GameState }) {
                     <th scope="row">
                       {channel?.name ?? 'Channel'} in {getRegion(license.regionId).name}
                     </th>
-                    <td className="num">{recordOf(license).upheld}</td>
-                    <td className="num">{formatPercent(holderAdvantage(license))}</td>
+                    <RecordCells license={license} />
                   </tr>
                 );
               })}
@@ -169,8 +168,18 @@ function RegulatorPanel({ game }: { game: GameState }) {
   );
 }
 
+/** The two cells of a licence's record this term: the complaints upheld and the advantage at renewal. A channel's own page shows them too (0.25.0, #733). */
+export function RecordCells({ license }: { license: License }) {
+  return (
+    <>
+      <td className="num">{recordOf(license).upheld}</td>
+      <td className="num">{formatPercent(holderAdvantage(license))}</td>
+    </>
+  );
+}
+
 /** A licence's transmitter (0.23.0, #478): its tier, and the button for the next step, or what is missing for it. */
-function TransmitterRow({ game, license }: { game: GameState; license: License }) {
+export function TransmitterRow({ game, license }: { game: GameState; license: License }) {
   const run = useGameStore((s) => s.run);
   const tier = transmitterTier(license);
   if (tier >= 3) return <span className="transmitter-row muted small">Transmitter tier 3: the strongest there is.</span>;

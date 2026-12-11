@@ -1523,9 +1523,9 @@ export const GAME_ARTICLES = {
       {
         body: [
           `A channel is a radio station or a TV station. It has a name, a logo, a [[managers|channel manager]], a [[schedule]] of five slots, and a [[licenses|license]] for each region it broadcasts in. You can have up to ${MAX_PLAYER_CHANNELS}.`,
-          'A channel is **off the air** while it has no manager or no license, while the company has no CEO’s office or no reception desk, and while there is no master control room with a technician at its desk ([[headquarters]]). The channel’s panel says which. Its manager is chosen there, from the channel managers you have hired; one runs one channel.',
+          'A channel is **off the air** while it has no manager or no license, while the company has no CEO’s office or no reception desk, and while there is no master control room with a technician at its desk ([[headquarters]]). The channel’s row in the list says which, and so does its page. Open a channel from the list: its Settings tab is where its manager is chosen, from the channel managers you have hired (one runs one channel), and its Licences tab is where you buy licenses.',
           `A channel that has been off the air for ${OFF_AIR_WARNING.days} days in a row gets a warning in the news, with the reason; so does a show on the schedule that has not gone out for as long. It is said once, until it goes out again.`,
-          'With radio and TV channels both, the list can be narrowed to one kind. Each channel’s “Schedule” button opens its [[schedule]], where its [[shows]] are made and put in a slot.',
+          'With radio and TV channels both, the list can be narrowed to one kind. Each channel’s row and page have a “Schedule” button that opens its [[schedule]], where its [[shows]] are made and put in a slot.',
           'The same schedule goes out in every region the channel has a license for. That is what makes a second region cheap: the shows and the people are paid for already.',
         ],
       },
@@ -1765,7 +1765,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Where shows are made',
         body: [
-          'Shows are made on the [[schedule]] of a channel: in On air, press “Schedule” on the channel. A radio channel’s schedule has a button for a radio show and one for a radio talk show; a TV channel’s for a produced TV show and one for a program from the library. A new show starts in no slot.',
+          'Shows are made on the [[schedule]] of a channel: in On air, press “Schedule” on the channel’s row or page. A radio channel’s schedule has a button for a radio show and one for a radio talk show; a TV channel’s for a produced TV show and one for a program from the library. A new show starts in no slot.',
           'Press a show, on the schedule or beside it, to see it in full: its quality, what it is made of and its sponsor. That is where it is changed, revamped or, for a show its writers make, rewritten, or, for a news or talk show, swapped ([[freshness]]), and cancelled.',
         ],
       },
@@ -1838,7 +1838,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           `A channel’s day has five slots: ${list(SLOTS.map((slot) => lower(SLOT_NAMES[slot])))}. The schedule repeats every day. A show fills one slot on one channel.`,
-          'Each channel has a schedule of its own: in On air, press “Schedule” on the channel. Above the slots are the shows of its medium that are in no slot yet, and those on your other channels. To put a show in a slot, drag it there, or press the show and then the slot. A show dragged onto a slot that is taken changes places with the show that was there; one dragged back to the row above goes off the air.',
+          'Each channel has a schedule of its own: in On air, press “Schedule” on the channel’s row or page. Above the slots are the shows of its medium that are in no slot yet, and those on your other channels. To put a show in a slot, drag it there, or press the show and then the slot. A show dragged onto a slot that is taken changes places with the show that was there; one dragged back to the row above goes off the air.',
           'On television the shows come from three sources, and the row above the slots has a tab for each. **Live** is every show broadcast live from a studio: news, sport, talk and the like. **In-house** is every show your own staff write and record in advance: kids’ shows, soaps, sitcoms and reality. **External** is every program of titles you have bought, have on a studio contract or a season deal ([[film-studios]], [[production-companies]]), or have ordered ([[content-market]]). Under External each library program also tells where its titles came from. The tabs only sort the row of waiting shows; the slots stay as they are.',
           'The morning show can only air in the morning slot, so a channel has at most one a day.',
           'An empty slot is filled by the channel manager with a **rerun**, which hardly anyone tunes in for. A show that can’t air, because its studio is not ready or it has no host, becomes a rerun too; its slot names the problem.',

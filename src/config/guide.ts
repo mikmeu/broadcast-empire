@@ -246,7 +246,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Someone in charge',
     say: 'A channel with nobody in charge is a very expensive hobby. Give it your channel manager.',
-    how: ['On the channel, under “Channel manager”, choose the manager you hired.'],
+    how: ['Open the channel from the list. On its Settings tab, under “Channel manager”, choose the manager you hired.'],
     to: 'broadcast:channels',
   },
   {
@@ -255,7 +255,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A license',
     say: 'Now the permit. You may broadcast in any region, but start in Coaxia. It has the most people, and they are young. Young people want music, and music is the cheapest thing to make.',
-    how: ['On the channel, find Coaxia in the list of regions.', 'Press Buy on that row.'],
+    how: ['Open the channel from the list, then its Licences tab.', 'Find Coaxia in the list of regions and press Buy on that row.'],
     to: 'broadcast:channels',
   },
   {
@@ -1050,7 +1050,7 @@ export const TV_STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A manager of its own',
     say: 'A channel manager runs one channel, and yours has a radio station to mind. Hire a second one. Give them an office of their own, and put them in charge of television.',
-    how: ['In Staff, pick Management, then Hiring, and hire a channel manager.', 'A manager has a room of their own: build a second management office and place a manager’s desk in it.', 'In On air, under Channels, choose them as the manager of the TV channel.'],
+    how: ['In Staff, pick Management, then Hiring, and hire a channel manager.', 'A manager has a room of their own: build a second management office and place a manager’s desk in it.', 'In On air, under Channels, open the TV channel and choose them as its manager on the Settings tab.'],
     to: 'staff',
   },
   {
@@ -1059,7 +1059,7 @@ export const TV_STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A television license',
     say: 'Now the permit. Television licenses are scarce: the authority hands out only a few, and every one of them costs a small fortune. Buy one where one is for sale. One region is enough to begin with.',
-    how: ['In On air, under Channels, find the list of regions on the TV channel.', 'Press Buy on a region that has a license for sale.'],
+    how: ['In On air, under Channels, open the TV channel, then its Licences tab.', 'Press Buy on a region that has a license for sale.'],
     to: 'broadcast:channels',
   },
   {

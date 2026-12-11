@@ -209,7 +209,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
   return (
     <div className="stack">
       <div className="schedule-bar">
-        <button type="button" onClick={() => useOnAir.getState().show('channels')}>‹ All channels</button>
+        <button type="button" onClick={() => useOnAir.getState().open(channel.id)}>‹ {channel.name}</button>
         <span className="row">
           {SORTS.filter((x) => x.medium === channel.medium).map((x) => (
             <button key={x.id} type="button" className={editing === x.id ? 'add-channel active' : 'add-channel'} data-guide={`add-${x.id}`} title={x.note} onClick={() => (setPressed(null), setEditing(x.id))}>

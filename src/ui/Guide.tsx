@@ -197,6 +197,9 @@ function spotsFor(line: Line, game: GameState, roomId: string | null, drawing: D
   };
   // Shows are made and put in a slot on a channel's schedule, which opens from the channel.
   const onSchedule = (medium: Medium) => [`open-schedule-${firstChannel(game, medium)}`, 'section-channels', 'dock-broadcast'];
+  // A channel's settings and licences are on its page, which opens from its row in the list: the tab (on its page), the row, then the section.
+  // The tab carries the channel's id, so the ring never points at the right tab of another channel.
+  const toChannel = (tab: 'settings' | 'licences', id: string | undefined) => (id ? [`channel-tab-${tab}-${id}`, `channel-row-${id}`] : []).concat('section-channels', 'dock-broadcast');
   const shows = ['create-show', 'add-radio', ...onSchedule('radio')];
   // Building a room of a kind: the button that starts it, then the kind, a place for it, and the button that builds it.
   // The button is “Room” at the bottom left: it folds out the tray of kinds, whose group may be folded shut.
@@ -248,9 +251,9 @@ function spotsFor(line: Line, game: GameState, roomId: string | null, drawing: D
     case 'channel':
       return ['create-channel', 'start-radio', 'section-channels', 'dock-broadcast'];
     case 'in-charge':
-      return ['channel-manager', 'section-channels', 'dock-broadcast'];
+      return ['channel-manager', ...toChannel('settings', firstChannel(game, 'radio') ?? game.channels[0]?.id)];
     case 'license':
-      return ['buy-license-capital', 'section-channels', 'dock-broadcast'];
+      return ['buy-license-capital', ...toChannel('licences', firstChannel(game, 'radio'))];
     case 'show':
       return shows;
     case 'full-day':
@@ -264,7 +267,7 @@ function spotsFor(line: Line, game: GameState, roomId: string | null, drawing: D
     case 'tv-manager': {
       const { stage, tvId } = tvManager(game);
       if (stage === 'hire') return hiring('channelManager');
-      if (stage === 'assign') return [`channel-manager-${tvId}`, 'section-channels', 'dock-broadcast'];
+      if (stage === 'assign') return [`channel-manager-${tvId}`, ...toChannel('settings', tvId)];
       // A desk for them, like the desks of the first team: the management office, then the catalog, and “Place it” there.
       const office = room('managementOffice');
       if (roomId !== office) return [`room-${office}`];
@@ -272,7 +275,7 @@ function spotsFor(line: Line, game: GameState, roomId: string | null, drawing: D
     }
     case 'tv-license': {
       const free = ACTIVE_REGIONS.filter((r) => freeLicenses(game, 'tv', r) > 0).sort((a, b) => licensePrice('tv', a, game) - licensePrice('tv', b, game))[0];
-      return [`buy-tv-license-${free}`, 'section-channels', 'dock-broadcast'];
+      return [`buy-tv-license-${free}`, ...toChannel('licences', firstChannel(game, 'tv'))];
     }
     case 'tv-library':
     case 'music-library': {
