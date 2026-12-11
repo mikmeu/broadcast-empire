@@ -30,7 +30,8 @@ import { formatCompact, formatCount, formatMoney, formatPercent } from '../forma
 import { Icon } from '../Icon';
 import { useGame, useGameStore } from '../store';
 import { useOnAir } from '../onAir';
-import { GenreGuide, HostGuide, SORTS, ShowCard, ShowForm, type SortId } from './ShowForm';
+import { useShowForm } from '../showFormView';
+import { GenreGuide, HostGuide, SORTS, ShowCard } from './ShowForm';
 
 /**
  * A channel's own page: its daily schedule, the shows of its medium that are
@@ -92,10 +93,16 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
   // A show that was pressed instead of dragged: it is shown in full beside the schedule, and the next slot that is pressed gets it.
   const [pressed, setPressed] = useState<Id | null>(null);
   const picked = shows.find((s) => s.id === pressed);
-  const press = (showId: Id) => (setEditing(null), setPressed((now) => (now === showId ? null : showId)));
-  /** A show being changed, or the sort of a new one being made. The Staffing section can open the schedule with a show's form. */
-  const [editing, setEditing] = useState<Show | SortId | null>(() => shows.find((s) => s.id === useOnAir.getState().editShowId) ?? null);
-  useEffect(() => useOnAir.setState({ editShowId: null }), []);
+  const press = (showId: Id) => setPressed((now) => (now === showId ? null : showId));
+  /** The sort of the new show whose form is open in the Show window (0.25.0, #736). */
+  const formSort = useShowForm((s) => (s.request?.sort !== undefined && s.request.channelId === channel.id ? s.request.sort : null));
+  // A show just made in the Show window is pressed at once, so that the slots offer to take it.
+  const created = useShowForm((s) => s.created);
+  useEffect(() => {
+    if (created === null) return;
+    const id = useShowForm.getState().take();
+    if (id && shows.some((s) => s.id === id)) setPressed(id);
+  }, [created]);
   const onAirSomewhere = (showId: Id) => game.channels.some((c) => c.schedule.includes(showId)) || saleOf(game, showId) !== undefined;
   /** The shows of this medium that are in no slot, and those in a slot of another channel. */
   const unplaced = shows.filter((s) => !onAirSomewhere(s.id));
@@ -212,7 +219,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
         <button type="button" onClick={() => useOnAir.getState().open(channel.id)}>‹ {channel.name}</button>
         <span className="row">
           {SORTS.filter((x) => x.medium === channel.medium).map((x) => (
-            <button key={x.id} type="button" className={editing === x.id ? 'add-channel active' : 'add-channel'} data-guide={`add-${x.id}`} title={x.note} onClick={() => (setPressed(null), setEditing(x.id))}>
+            <button key={x.id} type="button" className={formSort === x.id ? 'add-channel active' : 'add-channel'} data-guide={`add-${x.id}`} title={x.note} onClick={() => (setPressed(null), useShowForm.getState().newShow(x.id, channel.id))}>
               + {x.add}
             </button>
           ))}
@@ -410,19 +417,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
           <p className="muted small">Each slot shows the projected {people} and share, with the two biggest rivals in that slot underneath.</p>
         </Panel>
         <div className="stack">
-          {editing ? (
-            <ShowForm
-              key={typeof editing === 'string' ? editing : editing.id}
-              game={game}
-              show={typeof editing === 'string' ? null : editing}
-              sort={typeof editing === 'string' ? editing : undefined}
-              onDone={(created) => {
-                setEditing(null);
-                // A new show is pressed at once, so that the slots offer to take it.
-                if (created) setPressed(created);
-              }}
-            />
-          ) : picked ? (
+          {picked ? (
             <Panel
               title="Show"
               help="shows"
@@ -432,7 +427,7 @@ function ChannelSchedule({ game, channel }: { game: GameState; channel: Channel 
                 </button>
               }
             >
-              <ShowCard game={game} show={picked} onEdit={() => setEditing(picked)} />
+              <ShowCard game={game} show={picked} onEdit={() => useShowForm.getState().edit(picked.id, channel.id)} />
             </Panel>
           ) : (
             <>

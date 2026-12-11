@@ -28,7 +28,10 @@ import { formatMoney, formatPercent } from '../format';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { roomPicture } from '../RoomKinds';
-import { useGameStore } from '../store';
+import { useGame, useGameStore } from '../store';
+import { useOnAir } from '../onAir';
+import { useShowForm } from '../showFormView';
+import type { ScreenProps } from '../App';
 import { onInvestigation } from '../../sim/investigations';
 import { ShowAppeal, ShowAudience, ShowCan, ShowEarnings, ShowTitles } from './ShowInsight';
 
@@ -431,9 +434,10 @@ function genreBlocker(game: GameState, genre: Genre): string | null {
 
 /**
  * A new show of one sort (`sort`), or a show that is there being changed: then
- * any sort of its medium can be chosen. `onDone` gets the id of a new show.
+ * any sort of its medium can be chosen. `onDone` gets the id of a new show, and
+ * whether the form was saved (Cancel gives neither).
  */
-export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; show: Show | null; sort?: SortId; onDone: (created?: string) => void }) {
+export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; show: Show | null; sort?: SortId; onDone: (created?: string, saved?: boolean) => void }) {
   const run = useGameStore((s) => s.run);
   /** The studio a show of a genre gets when nothing was chosen: the one there is, if there is only one. */
   const onlyStudio = (genre: Genre) => {
@@ -523,9 +527,10 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
           e.preventDefault();
           if (!chosen) return;
           const ok = run((s) => (show ? updateShow(s, show.id, input) : createShow(s, input)));
-          if (ok) onDone(!show && typeof ok === 'string' ? ok : undefined);
+          if (ok) onDone(!show && typeof ok === 'string' ? ok : undefined, true);
         }}
       >
+        <div className="show-form-main stack-sm">
         <label>
           Name
           <input value={input.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. The Breakfast Club" />
@@ -770,8 +775,9 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
             </div>
           </>
         )}
+        </div>
 
-        {/* What the show will be and the button that makes it stay in sight, however long the form is. */}
+        {/* What the show will be and the button that makes it stay in sight, however long the form is. In a wide window it stands in a column of its own (0.25.0, #736). */}
         <div className="form-actions">
         <div className="preview">
           {!chosen ? (
@@ -792,6 +798,37 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
         </div>
       </form>
     </Panel>
+  );
+}
+
+/**
+ * The Show window (0.25.0, #736): the form of a new show or of a show that is
+ * there, asked for by the schedule or Staffing. Create and Save bring the
+ * schedule of the channel to the front; a show just made is pressed there.
+ */
+export function ShowFormScreen({ onClose, onGo }: ScreenProps) {
+  const game = useGame();
+  const request = useShowForm((s) => s.request);
+  const asked = useShowForm((s) => s.asked);
+  if (!request) return <Panel title="Show" help="shows"><Empty>Press “+ Radio show” or “Edit” on a show to open its form here.</Empty></Panel>;
+  const show = request.showId === undefined ? null : (game.shows.find((s) => s.id === request.showId) ?? null);
+  if (request.showId !== undefined && !show) return <Panel title="Show" help="shows"><Empty>This show is gone.</Empty></Panel>;
+  return (
+    <ShowForm
+      key={asked}
+      game={game}
+      show={show}
+      sort={request.sort}
+      onDone={(created, saved) => {
+        if (saved) {
+          // Create and Save: On air comes to the front on the schedule, where a new show is pressed.
+          useOnAir.getState().show('schedule', request.channelId);
+          onGo('broadcast:schedule');
+        }
+        useShowForm.getState().done(created);
+        onClose();
+      }}
+    />
   );
 }
 
