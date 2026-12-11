@@ -1523,7 +1523,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           `A channel is a radio station or a TV station. It has a name, a logo, a [[managers|channel manager]], a [[schedule]] of five slots, and a [[licenses|license]] for each region it broadcasts in. You can have up to ${MAX_PLAYER_CHANNELS}.`,
-          'A channel is **off the air** while it has no manager or no license, while the company has no CEO’s office or no reception desk, and while there is no master control room with a technician at its desk ([[headquarters]]). The channel’s row in the list says which, and so does its page. Open a channel from the list: its Settings tab is where its manager is chosen, from the channel managers you have hired (one runs one channel), and its Licences tab is where you buy licenses.',
+          'A channel is **off the air** while it has no manager or no license, while the company has no CEO’s office or no reception desk, and while there is no master control room with a technician at its desk ([[headquarters]]). The channel’s row in the list says which, and so does its page. Open a channel from the list: its Settings tab is where its manager is chosen, from the channel managers you have hired (one runs one channel), and its Licences tab is where you buy licenses. Its Staffing tab shows who makes the shows on its schedule, and its Ratings tab its week, its trend and its slots; the figures of the whole company stay under Staffing and Ratings in the menu.',
           `A channel that has been off the air for ${OFF_AIR_WARNING.days} days in a row gets a warning in the news, with the reason; so does a show on the schedule that has not gone out for as long. It is said once, until it goes out again.`,
           'With radio and TV channels both, the list can be narrowed to one kind. Each channel’s row and page have a “Schedule” button that opens its [[schedule]], where its [[shows]] are made and put in a slot.',
           'The same schedule goes out in every region the channel has a license for. That is what makes a second region cheap: the shows and the people are paid for already.',
@@ -1772,7 +1772,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Who makes what',
         body: [
-          `**Staffing**, in On air, has every show in one place. A grid shows which show each studio makes in every slot, and on which channel. Under it is a card for each produced show: its host, with their skill and the genres they are best at, its producers, writers and editor, and a tag that says whether it has enough people. Beside it are the people who could take on another show. Its Change button opens the show on its channel’s schedule.`,
+          `**Staffing**, in On air, has every show in one place. A grid shows which show each studio makes in every slot, and on which channel. Under it is a card for each produced show: its host, with their skill and the genres they are best at, its producers, writers and editor, and a tag that says whether it has enough people. Beside it are the people who could take on another show. Its Change button opens the show on its channel’s schedule. Each channel’s page has a Staffing tab with the cards of the shows on its schedule.`,
           `A show is **short** when fewer of its producers are at a desk than its genre needs; its production drops in proportion. A producer without a workstation does not count. The schedule tags a show that is short, the Staffing tab gets a dot, and you get a message the day a show on the air falls short. A producer beyond the ${EXTRA_PRODUCER.max} extras who still help adds nothing, and is better on another show. A news, sports or talk show says "journalists" where the others say "producers".`,
         ],
       },
@@ -2001,7 +2001,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'The weekly report',
         body: [
-          'Every Monday the ratings of the past week come in. The Ratings page of the On air window has your listeners per show and per audience, your share against your rivals’, and how both have moved.',
+          'Every Monday the ratings of the past week come in. The Ratings page of the On air window has your listeners per show and per audience, your share against your rivals’, and how both have moved. Each channel’s page has a Ratings tab with its own week.',
           'Why a show draws what it draws is on its card in the schedule: its quality, how well it suits who is tuned in, its freshness, the channel’s reputation, the host’s fame, marketing and bonuses, each with an arrow against a week ago, and the strongest rival in its slot. A show that loses much of its audience in a week gets a line in the news with the main reason. See [[market-leader]].',
         ],
       },

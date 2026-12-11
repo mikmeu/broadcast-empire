@@ -9,7 +9,7 @@ import { scriptsPerDay } from './recording';
 import { producedTvShow, tvStation } from './tvFixtures';
 import { employeesWithDesk, type Desks } from './office';
 import { SAVE_VERSION, fromSaveFile, toSaveFile } from './save';
-import { crewReport, freeHands, shortOfProducers, shortOnAir, showCrew, studioDays, watchCrews } from './staffing';
+import { channelCrews, crewReport, freeHands, shortOfProducers, shortOnAir, showCrew, studioDays, watchCrews } from './staffing';
 import { effectiveSkill } from './staff';
 import type { Employee, GameState, Show } from './state';
 import { meetingFactor } from './teams';
@@ -260,5 +260,21 @@ describe('the news of a show short of producers (0.17.0)', () => {
     expect(SAVE_VERSION).toBeGreaterThanOrEqual(37);
     expect(state.shortOfProducers).toEqual([]);
     expect(tick(state).shortOfProducers.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the crews of one channel (#734)', () => {
+  const crew = (name: string, ...channels: string[]) =>
+    ({ show: { name }, airs: channels.map((id, slot) => ({ channel: { id }, slot })) }) as unknown as ReturnType<typeof crewReport>[number];
+
+  it('keeps only the shows on that channel, and a show on two channels is on both', () => {
+    const crews = [crew('A', 'c1'), crew('B', 'c2'), crew('C', 'c1', 'c2'), crew('Unscheduled')];
+    expect(channelCrews(crews, 'c1').map((c) => c.show.name)).toEqual(['A', 'C']);
+    expect(channelCrews(crews, 'c2').map((c) => c.show.name)).toEqual(['B', 'C']);
+  });
+
+  it('has no library program, which crewReport leaves out', () => {
+    const state = createInitialState(1);
+    expect(channelCrews(crewReport(state, employeesWithDesk(state)), state.channels[0]?.id ?? 'none')).toEqual([]);
   });
 });

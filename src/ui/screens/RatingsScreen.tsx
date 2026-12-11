@@ -4,7 +4,8 @@ import { getGenre } from '../../config/genres';
 import { listenersByOwner } from '../../sim/broadcast';
 import { marketResearchBlocker } from '../../sim/marketResearch';
 import { formatDate } from '../../sim/calendar';
-import { PLAYER, type GameState, type WeeklyReport } from '../../sim/state';
+import { PLAYER, type Channel, type GameState, type WeeklyReport } from '../../sim/state';
+import { channelRatings } from '../channelList';
 import { rivalNameOf } from '../../sim/takeovers';
 import type { Medium } from '../../config/world';
 import { Empty, Meter, Panel, Tag, TOOLTIP_STYLE } from '../components';
@@ -178,18 +179,24 @@ function Breakdown({ game, report, medium }: { game: GameState; report: WeeklyRe
   );
 }
 
-function WeekTable({ report, medium }: { report: WeeklyReport; medium: Medium }) {
+/** Every channel by slot; with a channel id, only that channel's row, with each slot's program under its heading (0.25.0, #734). */
+function WeekTable({ report, medium, channelId }: { report: WeeklyReport; medium: Medium; channelId?: string }) {
   const channels = report.channels
-    .filter((c) => c.medium === medium)
+    .filter((c) => c.medium === medium && (!channelId || c.channelId === channelId))
     .sort((a, b) => Number(b.isPlayer) - Number(a.isPlayer) || avgListeners(b.slots) - avgListeners(a.slots));
   return (
-    <Panel title={`${medium === 'tv' ? 'TV' : 'Radio'} channels by slot`}>
+    <Panel title={channelId ? 'Slots' : `${medium === 'tv' ? 'TV' : 'Radio'} channels by slot`}>
       <div className="table-scroll">
         <table className="data-table">
           <thead>
             <tr>
               <th scope="col">Channel</th>
-              {SLOTS.map((slot) => <th key={slot} scope="col" className="num">{SLOT_NAMES[slot]}</th>)}
+              {SLOTS.map((slot, i) => (
+                <th key={slot} scope="col" className="num">
+                  {SLOT_NAMES[slot]}
+                  {channelId && <div className="muted small">{channels[0]?.slots[i]?.programName}</div>}
+                </th>
+              ))}
               <th scope="col" className="num">Average</th>
             </tr>
           </thead>
@@ -211,9 +218,48 @@ function WeekTable({ report, medium }: { report: WeeklyReport; medium: Medium })
       </div>
       <p className="muted small">
         Average daily {PEOPLE[medium]}, with each channel’s share of everyone {medium === 'tv' ? 'watching TV' : 'listening to the radio'} in its
-        regions. Hover a number to see the program.
+        regions. {channelId ? '' : 'Hover a number to see the program.'}
       </p>
     </Panel>
+  );
+}
+
+const ORDINALS = ['1st', '2nd', '3rd'];
+
+/** One channel's week: its figures, its trend and its slots, for the Ratings tab of its page (0.25.0, #734). */
+export function ChannelRatings({ game, channel }: { game: GameState; channel: Channel }) {
+  const reports = game.weeklyReports;
+  const latest = reports[reports.length - 1];
+  const facts = channelRatings(game, channel.id);
+  if (!latest) return <Empty>The first weekly ratings arrive on Monday.</Empty>;
+  if (!facts) return <Empty>This channel isn’t in a weekly report yet: its first comes on Monday.</Empty>;
+  const medium = channel.medium;
+  const data = facts.trend.map((p) => ({ week: formatDate(p.fromDay).slice(4, -5), audience: Math.round(p.audience) }));
+  return (
+    <div className="stack-sm">
+      <p>
+        <strong>{formatCount(facts.average)}</strong> {PEOPLE[medium]} per slot · <strong>{ORDINALS[facts.rank - 1] ?? `${facts.rank}th`}</strong> of {facts.of}{' '}
+        {medium === 'tv' ? 'TV' : 'radio'} {facts.of === 1 ? 'channel' : 'channels'} · {formatPercent(facts.share)} of the {medium === 'tv' ? 'viewing' : 'listening'}
+      </p>
+      <p className="muted small">
+        Ad revenue in the week of {formatDate(latest.fromDay)}: {formatMoney(facts.revenue)}
+        {facts.unsold !== null && ` · ${formatPercent(facts.unsold)} of the ad minutes unsold`}
+      </p>
+      {data.length > 1 && (
+        <div className="chart">
+          <ResponsiveContainer width="100%" height={200}>
+            <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
+              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="week" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} stroke="var(--border)" />
+              <YAxis tickFormatter={(v: number) => formatCompact(v)} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} stroke="var(--border)" width={48} />
+              <Tooltip formatter={(value) => [formatCount(Number(value)), `${medium === 'tv' ? 'Viewers' : 'Listeners'} per slot`]} contentStyle={TOOLTIP_STYLE} />
+              <Line dataKey="audience" stroke="var(--accent)" strokeWidth={3} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+      <WeekTable report={latest} medium={medium} channelId={channel.id} />
+    </div>
   );
 }
 

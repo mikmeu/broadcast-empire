@@ -29,7 +29,7 @@ interface OnAir {
 }
 
 /** The tabs of a channel's page. */
-export type ChannelTab = 'settings' | 'licences';
+export type ChannelTab = 'settings' | 'licences' | 'staffing' | 'ratings';
 
 export const useOnAir = create<OnAir>()((set) => ({
   section: 'channels',
