@@ -79,14 +79,24 @@ export function leaveInvestigations(draft: GameState, employeeId: Id): void {
 /** The quality of a report: the lead's skill, better for each medior. */
 export const reportQuality = (lead: Pick<Employee, 'skill'>, mediors: number) => Math.min(1, (lead.skill / 100) * (1 + INVESTIGATIONS.mediorLift * mediors));
 
-/** Makes a ready report airing tomorrow if its show is on a schedule; otherwise it waits. */
+/** The first day from tomorrow on when no other report is set for the same show. */
+function freeDay(state: Pick<GameState, 'investigations' | 'day'>, inv: Investigation): number {
+  let day = state.day + 1;
+  while (state.investigations.some((o) => o.id !== inv.id && o.showId === inv.showId && o.airsOn === day)) day += 1;
+  return day;
+}
+
+/** Makes a ready report airing tomorrow (or the next free day for its show) if its show is on a schedule; otherwise it waits. */
 function schedule(draft: GameState, inv: Investigation): void {
   if (inv.showId && !draft.shows.some((s) => s.id === inv.showId)) inv.showId = null;
   if (inv.showId && scheduled(draft, inv.showId)) {
     delete inv.waitingSince;
-    inv.airsOn = draft.day + 1;
+    inv.airsOn = freeDay(draft, inv);
     const show = draft.shows.find((s) => s.id === inv.showId)!;
-    addMessage(draft, 'good', `“${inv.topic}” is ready. It airs on ${show.name} on ${formatDate(inv.airsOn)}.`, undefined, undefined, 'penny', 'breakingNews');
+    const text = inv.airsOn === draft.day + 1
+      ? `“${inv.topic}” is ready. It airs on ${show.name} on ${formatDate(inv.airsOn)}.`
+      : `“${inv.topic}” is ready. ${show.name} airs another report first, so this one airs on ${formatDate(inv.airsOn)}.`;
+    addMessage(draft, 'good', text, undefined, undefined, 'penny', 'breakingNews');
     return;
   }
   const first = inv.waitingSince === undefined;
@@ -145,7 +155,14 @@ export const reportFor = (state: Pick<GameState, 'investigations' | 'day'>, show
 
 /** Daily, once the day has been broadcast: a report that aired lifts its show's hype and the player is told how it went. */
 export function settleReports(draft: GameState, result: DayResult): void {
+  // A show airs one report a day: the one reportFor gives takes its place. Any other (a leftover) waits for a free day.
+  const winners = new Map<Id, Id>();
+  for (const inv of draft.investigations) if (inv.showId && reportFor(draft, inv.showId) === inv) winners.set(inv.showId, inv.id);
   for (const inv of [...draft.investigations].filter((i) => i.airsOn !== undefined && i.airsOn <= draft.day)) {
+    if (inv.showId && winners.has(inv.showId) && winners.get(inv.showId) !== inv.id) {
+      delete inv.airsOn;
+      continue;
+    }
     const slots = result.channels.flatMap((c) => c.slots).filter((s) => s.showId === inv.showId && inv.showId !== null);
     const show = draft.shows.find((s) => s.id === inv.showId);
     if (!show || slots.length === 0) {
