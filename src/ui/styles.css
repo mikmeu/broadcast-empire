@@ -130,6 +130,8 @@
   /* Type */
   --font-display: 'Fjalla One', 'Arial Narrow', Impact, sans-serif;
   --font-body: 'Assistant', 'Segoe UI', system-ui, sans-serif;
+  --font-serif: Georgia, 'Times New Roman', serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --weight-text: 200;
   --weight-medium: 400;
   --weight-strong: 600;
@@ -1020,7 +1022,7 @@ button.window-button:hover:not(:disabled) {
 .cheat-form input {
   flex: 1;
   min-width: 0;
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .cheat-log {
@@ -1041,7 +1043,7 @@ button.window-button:hover:not(:disabled) {
 
 .cheat-log code,
 .cheat-list dt button {
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.85rem;
 }
 
@@ -1269,6 +1271,45 @@ button.window-button:hover:not(:disabled) {
 .logo-initials {
   font-family: var(--font-display);
   fill: var(--on-color);
+}
+
+.logo-initials.logo-font-body {
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+
+.logo-initials.logo-font-serif {
+  font-family: var(--font-serif);
+  font-weight: 700;
+}
+
+.logo-initials.logo-font-mono {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.logo-font-sample {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.logo-font-sample.logo-font-display {
+  font-family: var(--font-display);
+}
+
+.logo-font-sample.logo-font-body {
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+
+.logo-font-sample.logo-font-serif {
+  font-family: var(--font-serif);
+  font-weight: 700;
+}
+
+.logo-font-sample.logo-font-mono {
+  font-family: var(--font-mono);
+  font-weight: 700;
 }
 
 .channel-title {

@@ -85,4 +85,27 @@ describe('save migrations', () => {
     const { state } = fromSaveFile({ version: 109, savedAt: 5, state: old });
     expect(state.employees[0]!.quitting).toBeNull();
   });
+
+  it('gives every logo the display font from version 155 (#735)', () => {
+    const old = createInitialState(1);
+    old.channels = [{ id: 'ch1', name: 'Radio One', logo: { shape: 'circle', font: 'display', color: '#000', initials: 'R1' }, medium: 'radio', managerId: null, schedule: [], reputation: {}, social: null, adMinutes: 5 }];
+    for (const c of old.channels) delete (c.logo as any).font;
+    for (const r of old.rivals) for (const c of r.channels) delete (c.logo as any).font;
+    const { state } = fromSaveFile({ version: 155, savedAt: 5, state: old });
+    expect(state.channels.length).toBeGreaterThan(0);
+    expect(state.rivals.some((r) => r.channels.length > 0)).toBe(true);
+    for (const c of state.channels) expect(c.logo.font).toBe('display');
+    for (const r of state.rivals) for (const c of r.channels) expect(c.logo.font).toBe('display');
+  });
+
+  it('keeps the same rival logos in a seeded game, all in the display font (#735)', () => {
+    const a = createInitialState(7);
+    const b = createInitialState(7);
+    const logos = a.rivals.flatMap((r) => r.channels.map((c) => c.logo));
+    expect(logos).toEqual(b.rivals.flatMap((r) => r.channels.map((c) => c.logo)));
+    for (const l of logos) {
+      expect(['circle', 'square', 'diamond', 'shield']).toContain(l.shape);
+      expect(l.font).toBe('display');
+    }
+  });
 });

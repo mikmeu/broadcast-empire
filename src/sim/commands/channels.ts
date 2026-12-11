@@ -16,7 +16,7 @@ import { rivalHostEmployee } from '../poaching';
 import { findRivalChannel, keptRegions, takeoverBlocker, takeoverPrice, takeoverSince, wholeTakeoverBlocker, wholeTakeoverHosts, wholeTakeoverPrice } from '../takeovers';
 import { transmitterBlocker, transmitterPrice, transmitterTier } from '../transmitters';
 import { isUnlocked, lockedReason, regionOpen, tvLicenseBlocker } from '../unlocks';
-import { addHeadline, addMessage, newId, PLAYER, type Channel, type GameState, type Id, type Logo } from '../state';
+import { addHeadline, addMessage, newId, PLAYER, type Channel, type GameState, type Id, type Logo, type LogoFont } from '../state';
 import { type ActionResult, act, fail, formatEuro, pay } from './core';
 
 /** Places (or replaces) the player's sealed bid for an event's TV rights. The money is only paid if the bid wins. */
@@ -252,7 +252,8 @@ export function dropLicense(state: GameState, licenseId: Id): ActionResult {
 
 export interface ChannelInput {
   name: string;
-  logo: Logo;
+  /** The font is optional: without one, the display font (#735). */
+  logo: Omit<Logo, 'font'> & { font?: LogoFont };
 }
 
 export function createChannel(state: GameState, input: ChannelInput & { medium?: Medium }): ActionResult {
@@ -264,7 +265,7 @@ export function createChannel(state: GameState, input: ChannelInput & { medium?:
     draft.channels.push({
       id,
       name,
-      logo: { ...input.logo, initials: input.logo.initials.trim().slice(0, 3).toUpperCase() },
+      logo: { ...input.logo, font: input.logo.font ?? 'display', initials: input.logo.initials.trim().slice(0, 3).toUpperCase() },
       medium: input.medium ?? 'radio',
       managerId: null,
       schedule: SLOTS.map(() => null),
@@ -302,7 +303,7 @@ export function updateChannel(state: GameState, channelId: Id, patch: Partial<Ch
       if (!patch.name.trim()) return fail('Give your channel a name.');
       channel.name = patch.name.trim();
     }
-    if (patch.logo) channel.logo = { ...patch.logo, initials: patch.logo.initials.trim().slice(0, 3).toUpperCase() };
+    if (patch.logo) channel.logo = { ...patch.logo, font: patch.logo.font ?? 'display', initials: patch.logo.initials.trim().slice(0, 3).toUpperCase() };
   });
 }
 

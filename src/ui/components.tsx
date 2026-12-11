@@ -3,6 +3,7 @@ import type { Feature } from '../config/unlocks';
 import { lockedReason } from '../sim/unlocks';
 import type { ReactNode } from 'react';
 import type { Logo } from '../sim/state';
+import { LOGO_ART, LOGO_FONT_CLASS } from './logo';
 import type { ArticleId } from '../wiki/types';
 import { HelpLink } from './HelpLink';
 
@@ -112,17 +113,14 @@ export function Meter({ value, label, tone = 'accent' }: { value: number; label?
 }
 
 export function LogoBadge({ logo, size = 32 }: { logo: Logo; size?: number }) {
-  const shape = {
-    circle: <circle cx="16" cy="16" r="15" />,
-    square: <rect x="1" y="1" width="30" height="30" rx="5" />,
-    diamond: <path d="M16 0 32 16 16 32 0 16Z" />,
-    shield: <path d="M3 2h26v13c0 8-6 13-13 16C9 28 3 23 3 15Z" />,
-  }[logo.shape];
-  const fontSize = logo.initials.length > 2 ? 9 : 12;
+  const art = LOGO_ART[logo.shape];
+  const fontSize = (logo.initials.length > 2 ? 9 : 12) * art.scale;
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" className="logo-badge" aria-hidden="true">
-      <g fill={logo.color}>{shape}</g>
-      <text x="16" y="16.5" textAnchor="middle" dominantBaseline="middle" fontSize={fontSize} className="logo-initials">
+      <g fill={logo.color}>
+        <path d={art.d} />
+      </g>
+      <text x="16" y={art.textY} textAnchor="middle" dominantBaseline="middle" fontSize={fontSize} className={`logo-initials ${LOGO_FONT_CLASS(logo.font)}`}>
         {logo.initials}
       </text>
     </svg>

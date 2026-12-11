@@ -71,7 +71,7 @@ function awardToRival(draft: GameState, rng: Rng, rival: Rival, medium: Medium, 
     channel.licenseExpiry[regionId] = draft.day + licenseTermDays();
     return channel.name;
   }
-  const owner = { ...rival, logo: rival.channels[0]?.logo ?? { shape: 'square' as const, color: '#0b2a4f' } };
+  const owner = { ...rival, logo: rival.channels[0]?.logo ?? { shape: 'square' as const, color: '#0b2a4f', font: 'display' as const } };
   const launched = generateRivalChannel(draft, rng, owner, PERSONALITIES[rival.personality].tv, 'tv', [regionId]);
   launched.reputation[regionId] = RIVAL_TV_START_REPUTATION;
   launched.licenseExpiry[regionId] = draft.day + licenseTermDays();
