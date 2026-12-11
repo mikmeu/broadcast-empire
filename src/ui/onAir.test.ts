@@ -22,6 +22,13 @@ describe('which channel is open in On air (#733)', () => {
     expect(useOnAir.getState().openChannelId).toBeNull();
   });
 
+  it('opens on the Staffing and Ratings tabs (#734)', () => {
+    useOnAir.getState().open('c1', 'ratings');
+    expect(useOnAir.getState().channelTab).toBe('ratings');
+    useOnAir.getState().open('c1', 'staffing');
+    expect(useOnAir.getState().channelTab).toBe('staffing');
+  });
+
   it('goes back to the list from a channel’s page', () => {
     useOnAir.getState().open('c1');
     useOnAir.getState().closeChannel();

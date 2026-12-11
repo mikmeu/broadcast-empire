@@ -3,8 +3,8 @@ import { isRecorded } from '../../config/balance';
 import { crewWord, getGenre, getStoryGenre } from '../../config/genres';
 import { SLOT_NAMES, SLOTS } from '../../config/world';
 import { employeesWithDesk } from '../../sim/office';
-import { crewReport, freeHands, studioDays, type Crew, type ShowCrew, type StudioDay } from '../../sim/staffing';
-import type { Employee, GameState, Role } from '../../sim/state';
+import { channelCrews, crewReport, freeHands, studioDays, type Crew, type ShowCrew, type StudioDay } from '../../sim/staffing';
+import type { Channel, Employee, GameState, Role } from '../../sim/state';
 import { Empty, Panel, Tag } from '../components';
 import { useOnAir } from '../onAir';
 import { useGame } from '../store';
@@ -130,6 +130,26 @@ export function StaffingScreen() {
         </Panel>
       </div>
       <InvestigationsPanel />
+    </div>
+  );
+}
+
+/** The crew cards of the shows on one channel's schedule: the Staffing tab of its page (0.25.0, #734). */
+export function ChannelStaffing({ game, channel }: { game: GameState; channel: Channel }) {
+  const crews = channelCrews(crewReport(game, employeesWithDesk(game)), channel.id);
+  return (
+    <div className="stack-sm">
+      {crews.length === 0 ? (
+        <Empty>No produced shows on this channel’s schedule. Library programs have no crew.</Empty>
+      ) : (
+        <>
+          <p className="muted small">Who makes each show. Producers and journalists count when they are at a desk: with fewer than the genre needs, the show’s production drops in proportion.</p>
+          {crews.map((crew) => (
+            <CrewCard key={crew.show.id} game={game} crew={crew} />
+          ))}
+        </>
+      )}
+      <p className="muted small">Studios, free people and investigations are under Staffing in the menu.</p>
     </div>
   );
 }

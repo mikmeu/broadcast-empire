@@ -56,6 +56,8 @@ import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { useGame, useGameStore } from '../store';
 import { useOnAir, type ChannelTab } from '../onAir';
+import { ChannelRatings } from './RatingsScreen';
+import { ChannelStaffing } from './StaffingScreen';
 
 export function ChannelScreen() {
   const game = useGame();
@@ -433,6 +435,8 @@ function ChannelRowView({ row }: { row: ChannelRow }) {
 const CHANNEL_TABS: { id: ChannelTab; label: string }[] = [
   { id: 'settings', label: 'Settings' },
   { id: 'licences', label: 'Licences' },
+  { id: 'staffing', label: 'Staffing' },
+  { id: 'ratings', label: 'Ratings' },
 ];
 
 /** A channel's own page: back to the list, its header and Schedule button, and the tabs Settings and Licences. */
@@ -475,7 +479,10 @@ function ChannelPage({ game, channel }: { game: GameState; channel: Channel }) {
             </button>
           ))}
         </div>
-        {tab === 'settings' ? <ChannelSettings game={game} channel={channel} /> : <ChannelLicenses game={game} channel={channel} />}
+        {tab === 'settings' && <ChannelSettings game={game} channel={channel} />}
+        {tab === 'licences' && <ChannelLicenses game={game} channel={channel} />}
+        {tab === 'staffing' && <ChannelStaffing game={game} channel={channel} />}
+        {tab === 'ratings' && <ChannelRatings game={game} channel={channel} />}
       </Panel>
     </div>
   );

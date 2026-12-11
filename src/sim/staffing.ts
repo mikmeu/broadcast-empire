@@ -135,6 +135,11 @@ export function crewReport(state: GameState, desked: Desks): ShowCrew[] {
     .map((s) => showCrew(state, s, desked));
 }
 
+/** The shows of a crew report that air on one channel (0.25.0, #734), in the order of the report; a show on two channels is on both pages. */
+export function channelCrews(crews: ShowCrew[], channelId: Id): ShowCrew[] {
+  return crews.filter((c) => c.airs.some((a) => a.channel.id === channelId));
+}
+
 /** A produced show that has fewer producers at work than its genre needs, with how many; not while the production team strikes (see `showCrew`). */
 export function shortOfProducers(state: GameState, show: Show, desked: Desks): { working: number; needed: number } | null {
   if (isLicensed(show.genre) || isStriking(state, 'production')) return null;
