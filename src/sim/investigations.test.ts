@@ -210,6 +210,50 @@ describe('investigative reports (#703)', () => {
   });
 });
 
+describe('two reports for one show (#724)', () => {
+  /** Two reports on news1, both finished on the same day. */
+  function twoReady() {
+    const { s } = newsroom();
+    const started = ok(startInvestigation(ok(startInvestigation(s, 'lead', [], 'news1')), 'other', [], 'news1'));
+    for (let i = 0; i < INVESTIGATIONS.days; i++) workOnInvestigations(started, desks('lead', 'other'));
+    return started;
+  }
+
+  it('the second report takes the next free day, and Penny says why', () => {
+    const started = twoReady();
+    const days = started.investigations.map((i) => i.airsOn).sort();
+    expect(days).toEqual([started.day + 1, started.day + 2]);
+    expect(started.messages.at(-1)!.text).toMatch(/airs another report first/);
+  });
+
+  it('a day with two reports set for one show settles one; the other waits, with no second lift', () => {
+    const started = twoReady();
+    started.investigations.forEach((i) => (i.airsOn = started.day + 1));
+    started.day += 1;
+    const first = reportFor(started, 'news1')!;
+    const result = { day: started.day, channels: [{ channelId: started.channels[0]!.id, slots: [{ showId: 'news1', listeners: 1000 }] }] } as unknown as DayResult;
+    settleReports(started, result);
+    expect(started.investigations).toHaveLength(1);
+    expect(started.investigations[0]!.id).not.toBe(first.id);
+    expect(started.investigations[0]!.airsOn).toBeUndefined();
+    expect(started.shows.find((x) => x.id === 'news1')!.hype).toBeCloseTo(MERCH.hype.start + INVESTIGATIONS.hype);
+    expect(started.messages.filter((m) => /aired on/.test(m.text))).toHaveLength(1);
+    workOnInvestigations(started, desks());
+    expect(started.investigations[0]!.airsOn).toBe(started.day + 1);
+  });
+
+  it('moving a report to a show that has one airing tomorrow puts it on the day after', () => {
+    const { s } = newsroom();
+    s.shows.push({ ...structuredClone(s.shows[0]!), id: 'news2', name: 'Late News', genre: 'tvNews', staffIds: [], writerIds: [], editorIds: [] });
+    s.channels[0]!.schedule[1] = 'news2';
+    const started = ok(startInvestigation(ok(startInvestigation(s, 'lead', [], 'news1')), 'other', [], 'news2'));
+    for (let i = 0; i < INVESTIGATIONS.days; i++) workOnInvestigations(started, desks('lead', 'other'));
+    const moved = ok(setInvestigationShow(started, started.investigations[1]!.id, 'news1'));
+    workOnInvestigations(moved, desks());
+    expect(moved.investigations.map((i) => i.airsOn).sort()).toEqual([moved.day + 1, moved.day + 2]);
+  });
+});
+
 describe('a report as a documentary and a podcast (#621)', () => {
   /** A report that has aired today, with what the player chose, on a station with money, Podcasting and a library with room. */
   function aired(publish: ('documentary' | 'podcast')[], tweak: (s: GameState) => void = () => {}) {
