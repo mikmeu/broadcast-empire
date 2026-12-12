@@ -3,20 +3,22 @@
 import { Fragment, useState } from 'react';
 import { seatTeams } from '../../../sim/actions';
 import { roomAdvice } from '../../../sim/roomAdvice';
+import { shortOfStaff } from '../../../sim/facilities';
 import { useGameStore } from '../../store';
 import { CLEANLINESS } from '../../../config/balance';
 import { furnitureSpec } from '../../../config/office';
 import { CALLS, COOKS, ENGINEERS, MEETINGS, POST, SCHEDULERS, SECURITY, TRAINING, WORKSHOP } from '../../../config/balance';
-import { countOf, isFurnished, deskFor, deskOf, deskRoomFor, employeesWithDesk, isBroken, isManager, managerDeskCount, needsDesk, wearsOut, workstationCount } from '../../../sim/office';
+import { countOf, inGrace, isFurnished, deskFor, deskOf, deskRoomFor, employeesWithDesk, isBroken, isManager, managerDeskCount, needsDesk, wearsOut, workstationCount } from '../../../sim/office';
 import type { Employee, GameState, RentedRoom } from '../../../sim/state';
 import { formatDate } from '../../../sim/calendar';
 import { parcelsToSort, sortCapacity, unsortedUnits } from '../../../sim/deliveries';
-import { averageMorale, canteenStatus, guardedHosts, hotMeals, postSorted, targets, technicianTitle, upkeepLoad, type Workload } from '../../../sim/upkeep';
+import { wiredCameras } from '../../../sim/control';
+import { averageMorale, canteenStatus, camerasCover, guardedHosts, hotMeals, postSorted, shownCameras, targets, technicianTitle, upkeepLoad, watchedCameras, type Workload } from '../../../sim/upkeep';
 import { isMusicStation, scheduledChannels } from '../../../sim/broadcast';
 import { channelTeamText } from '../../../sim/morale';
-import { TEAMS, TEAM_IDS, notWorking } from '../../../sim/teams';
+import { TEAMS, TEAM_IDS, brainstormOn, notWorking } from '../../../sim/teams';
 import { workshops } from '../../../sim/staff';
-import { votingOpen } from '../../../sim/calls';
+import { requestAppeal, votingOpen } from '../../../sim/calls';
 import { Tag } from '../../components';
 import { formatPercent } from '../../format';
 import { OTHER_PLACES, ROLE_TITLES } from './people';
@@ -65,7 +67,7 @@ export function meetingsToday(game: GameState): string {
   const met = [
     ...TEAM_IDS.filter((team) => game.meetings[team]?.on === game.day).map((team) => TEAMS[team].inText),
     ...game.channels.filter((c) => game.channelMeetings[c.id]?.on === game.day).map(channelTeamText),
-    ...game.channels.filter((c) => game.brainstorms[c.id] === game.day).map((c) => `a brainstorm for ${c.name}`),
+    ...game.channels.filter((c) => brainstormOn(game, c.id)).map((c) => `a brainstorm for ${c.name}`),
   ];
   return met.length > 0 ? `A meeting of ${met.join(' and ')}.` : `No meeting. A team is called from the Staff window: +${MEETINGS.morale} morale for ${MEETINGS.lasts} days.`;
 }
@@ -76,9 +78,12 @@ export function postText(game: GameState): string {
   const sorted = postSorted(game, desked);
   // Goods of the gift shop wait here too (0.24.0, #523).
   const waiting = unsortedUnits(game) + parcelsToSort(game);
-  const goods = waiting > 0 ? ` ${Math.round(waiting)} units of goods and parcels wait to be sorted: the clerks sort them with the time the letters leave over (${Math.round(sortCapacity(game, desked))} a day).` : '';
-  if (sorted === 0) return `Nobody sorts it: a clerk at a sorting case sorts the post of ${POST.staffEach} staff (+${POST.morale} morale), and fan mail makes the hosts famous faster.${goods}`;
-  return `Sorted for ${Math.min(game.employees.length, Math.floor(sorted))} of ${game.employees.length} staff (+${POST.morale} morale). Fan mail makes the hosts famous ${POST.fameGrowth} times as fast.${goods}`;
+  const goods = waiting > 0 ? ` ${Math.round(waiting)} units of goods and parcels wait to be sorted: the clerks sort them with the time the letters leave over (${Math.round(sortCapacity(game, desked, game.lastDay?.calls))} a day).` : '';
+  // The hit list's requests that came by letter, answered with what the staff's post leaves (0.25.0, #585).
+  const requests = game.lastDay?.calls?.requests;
+  const asked = requests ? ` Requests for the hit list: ${Math.round(requests.answered).toLocaleString('en-IE')} of ${Math.round(requests.wanted).toLocaleString('en-IE')} answered in all (+${Math.round((requestAppeal(requests.answered / requests.wanted) - 1) * 100)}% appeal), ${Math.round(requests.letters).toLocaleString('en-IE')} of them by letter.` : '';
+  if (sorted === 0) return `Nobody sorts it: a clerk at a sorting case sorts the post of ${POST.staffEach} staff (+${POST.morale} morale), and fan mail makes the hosts famous faster.${goods}${asked}`;
+  return `Sorted for ${Math.min(game.employees.length, Math.floor(sorted))} of ${game.employees.length} staff (+${POST.morale} morale). Fan mail makes the hosts famous ${POST.fameGrowth} times as fast.${goods}${asked}`;
 }
 
 /** The calls the agents took yesterday: call-ins, votes and mail orders (0.20.0). */
@@ -92,6 +97,7 @@ export function callsText(game: GameState): string {
   const count = (n: number) => Math.round(n).toLocaleString('en-IE');
   const parts = [
     calls.callIns.wanted > 0 ? `call-ins ${count(calls.callIns.answered)} of ${count(calls.callIns.wanted)} answered` : 'no talk show on the air to phone in to',
+    ...(calls.requests ? [`hit list requests ${count(calls.requests.answered - calls.requests.letters)} of ${count(calls.requests.wanted)} answered by phone`] : []),
     open ? (calls.votes.wanted > 0 ? `votes ${count(calls.votes.answered)} of ${count(calls.votes.wanted)} answered` : 'no votes: no game show or reality show on the air') : 'paid votes come with “Premium-rate lines”',
     `${count(calls.orders)} mail orders`,
   ];
@@ -101,10 +107,22 @@ export function callsText(game: GameState): string {
 /** How many of the hosts fans come after are guarded (0.18.0). */
 export function securityText(game: GameState): string {
   const need = targets(game).length;
-  const guarded = guardedHosts(game, employeesWithDesk(game)).size;
-  if (need === 0) return `No host is famous enough yet (fame ${SECURITY.minFame}). A guard at a security desk looks after ${SECURITY.hostsEach} hosts, the most famous first.`;
-  if (guarded >= need) return `All ${plural(need, 'famous host')} guarded.`;
-  return `${guarded} of ${need} famous hosts guarded. The rest are on edge (−${SECURITY.penalty} morale), and now and then a fan gets in. A guard looks after ${SECURITY.hostsEach}.`;
+  const desked = employeesWithDesk(game);
+  const guarded = guardedHosts(game, desked).size;
+  const cameras = game.rooms.flatMap((r) => r.furniture).filter((f) => f.type === 'securityCamera' || f.type === 'domeCamera').length;
+  if (need === 0) return `No host is famous enough yet (fame ${SECURITY.minFame}). A guard at a security desk looks after ${SECURITY.hostsEach} hosts, the most famous first, on up to ${SECURITY.camerasEach} cameras.`;
+  const until = game.grace?.securityCameras;
+  const waiting = inGrace(game, 'securityCameras') && until !== undefined ? ` Cameras are not needed until ${formatDate(until)}.` : ` ${plural(cameras, 'camera')} hung, ${wiredCameras(game).length} wired, monitors for ${shownCameras(game)}; up to ${camerasCover(game, desked)} hosts watched.`;
+  if (guarded >= need) return `All ${plural(need, 'famous host')} guarded.${waiting}`;
+  return `${guarded} of ${need} famous hosts guarded. The rest are on edge (−${SECURITY.penalty} morale), and now and then a fan gets in. A guard looks after ${SECURITY.hostsEach} and watches ${SECURITY.camerasEach} cameras; a wall camera keeps one host safe, once it is wired to a wall of monitors that shows ${SECURITY.camerasPerWall}.${waiting}`;
+}
+
+/** Whether a guard watches a camera in a studio with audience seating, for the thieves in the audience (0.25.0, #609); empty for any other room. */
+export function studioWatch(game: GameState, room: RentedRoom): string {
+  if (!room.furniture.some((f) => f.type === 'audienceSeating') || !room.furniture.some((f) => furnitureSpec(f.type).stealable)) return '';
+  if (inGrace(game, 'securityCameras')) return '';
+  const watched = new Set(watchedCameras(game, employeesWithDesk(game)).map((f) => f.id));
+  return room.furniture.some((f) => watched.has(f.id)) ? 'Watched by a camera' : 'Not watched: thieves in the audience';
 }
 
 /** Who sits a course in a workshop, and until when (0.18.0). */
@@ -135,7 +153,8 @@ export function engineeringText(game: GameState): string {
   const radio = game.channels.filter((c) => c.medium === 'radio');
   const desked = employeesWithDesk(game);
   const worked = radio.filter((c) => c.engineerId && desked.has(c.engineerId) && game.employees.some((e) => e.id === c.engineerId && e.role === 'engineer')).length;
-  return `${worked} of ${plural(radio.length, 'radio station')} ${worked === 1 ? 'has' : 'have'} a working audio engineer. Every produced show on such a station loses up to ${Math.round(ENGINEERS.slower * 100)}% less of its freshness.`;
+  const promoted = radio.filter((c) => (c.promos ?? 0) > 0.005).length;
+  return `${worked} of ${plural(radio.length, 'radio station')} ${worked === 1 ? 'has' : 'have'} a working audio engineer. Every produced show on such a station loses up to ${Math.round(ENGINEERS.slower * 100)}% less of its freshness.${promoted > 0 ? ` ${plural(promoted, 'station')} ${promoted === 1 ? 'is' : 'are'} getting promos and moods.` : ''}`;
 }
 
 /** The music stations the music schedulers look after (0.18.0). */
@@ -243,6 +262,6 @@ export function AdviceList({ game, onOpen }: { game: GameState; onOpen: (roomId:
 /** Whether the support staff can do the daily work, and whether something is already in a bad state (`bad`). */
 function LoadTag({ load, bad, hire }: { load: Workload; bad: boolean; hire: string }) {
   if (load.needed === 0) return null;
-  if (load.capacity >= load.needed) return bad ? <Tag>Catching up</Tag> : <Tag tone="good">Keeping up</Tag>;
+  if (!shortOfStaff(load)) return bad ? <Tag>Catching up</Tag> : <Tag tone="good">Keeping up</Tag>;
   return <Tag tone={bad ? 'danger' : 'warning'}>{load.capacity === 0 ? `No ${hire}` : `Not enough ${hire}`}</Tag>;
 }

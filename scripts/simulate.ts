@@ -32,7 +32,7 @@ import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { yearRecord, market, purchasesMade, takeChannelFigures, takeTvFigures, tallyChannelDay, tallyPurchase, tallyTaken, tallyTvDay, type ChannelTallies, type TvTallies, type GameRecord, type Purchase, type YearRecord } from '../src/sim/sweep';
+import { yearRecord, market, purchasesMade, reportsAired, takeChannelFigures, takeTvFigures, tallyChannelDay, tallyPurchase, tallyTaken, tallyTvDay, type ChannelTallies, type TvTallies, type GameRecord, type Purchase, type YearRecord } from '../src/sim/sweep';
 import { ACTIVE_REGIONS, DIFFICULTIES, MERCH, type Difficulty } from '../src/config/balance';
 import type { RegionId } from '../src/config/world';
 import { atHome, capitalBot, growthBot, leaveOutProblem, networkBot, neglectfulBot, noSupportBot, researchBot, sensibleBot, streamBot, tvBot, without, type LeftOut } from '../src/sim/bots';
@@ -166,6 +166,8 @@ const channelTallies: ChannelTallies = new Map();
 const tvTallies: TvTallies = new Map();
 /** For --json: what the bot bought and when (#475). */
 const purchases: Purchase[] = [];
+/** For --json: the investigative reports that aired in the year so far (#704). */
+let reportsThisYear = 0;
 let bailedOut: string | null = null;
 while (state.day < endDay && !state.bankrupt) {
   // The ledger starts again each month, so the boxes are what the bot bought before the day ran.
@@ -178,6 +180,7 @@ while (state.day < endDay && !state.bankrupt) {
   }
   const before = played;
   state = tick(played);
+  reportsThisYear += reportsAired(before, state);
   if (values.json && state.lastDay) {
     tallyChannelDay(channelTallies, before, state.lastDay);
     tallyTvDay(tvTallies, before, state.lastDay);
@@ -209,7 +212,8 @@ while (state.day < endDay && !state.bankrupt) {
   if (!bailedOut && state.bailedOut) bailedOut = monthKey;
   if (date.dayOfMonth === 1 && date.month === 1) {
     const record = yearRecord(state);
-    if (record) yearRecords.push({ ...record, channelFigures: takeChannelFigures(channelTallies), tvBreakdown: takeTvFigures(tvTallies, state) });
+    if (record) yearRecords.push({ ...record, channelFigures: takeChannelFigures(channelTallies), tvBreakdown: takeTvFigures(tvTallies, state), reports: reportsThisYear });
+    reportsThisYear = 0;
   }
   if (date.dayOfMonth !== 1 || (values.yearly && date.month !== 1)) continue;
   const r = state.monthlyReports[state.monthlyReports.length - 1]!;
@@ -272,7 +276,7 @@ if (state.bankrupt) console.log(`BANKRUPT on day ${state.day}`);
 if (values.json) {
   // A game that ended mid-year (bankrupt, or years that are not whole) gets a record for the part year.
   const last = yearRecord(state);
-  if (last && last.year !== yearRecords[yearRecords.length - 1]?.year) yearRecords.push({ ...last, channelFigures: takeChannelFigures(channelTallies), tvBreakdown: takeTvFigures(tvTallies, state) });
+  if (last && last.year !== yearRecords[yearRecords.length - 1]?.year) yearRecords.push({ ...last, channelFigures: takeChannelFigures(channelTallies), tvBreakdown: takeTvFigures(tvTallies, state), reports: reportsThisYear });
   const date = toCalendarDate(state.day);
   const record: GameRecord = {
     setup: { bot: values.bot!, difficulty, region, seed, years, ...(startAtHome ? { atHome: true } : {}), ...(leftOutFeature ? { without: leftOutFeature } : {}) },

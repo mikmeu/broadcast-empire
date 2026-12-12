@@ -1,5 +1,6 @@
 // Name pools for generated people, companies, titles and sports (fictional country).
 
+import type { LogoFont, LogoShape } from '../sim/state';
 import type { GenreId } from './genres';
 
 // Names are a prefix joined to a suffix (issue #92), from the designer's lists. A suffix carries its own space
@@ -78,6 +79,29 @@ export const COMPANY_SUFFIX: readonly string[] = [
 
 /** Colors a channel logo can have: the game's palette (design/style.md). They are stored in saves, so they are data, not theme tokens. */
 export const LOGO_COLORS = ['#6631d2', '#127554', '#ff7979', '#fbb03b', '#0b2a4f', '#ed72a9'];
+
+/** The shapes a player picks from (#735). The first four are the ones rivals draw from (generate.ts): keep them first. */
+export const PLAYER_LOGO_SHAPES: readonly LogoShape[] = ['circle', 'square', 'diamond', 'shield', 'hexagon', 'star', 'tv', 'banner'];
+
+/** Readable names of the shapes, for the editor. */
+export const LOGO_SHAPE_LABELS: Record<LogoShape, string> = {
+  circle: 'Circle',
+  square: 'Square',
+  diamond: 'Diamond',
+  shield: 'Shield',
+  hexagon: 'Hexagon',
+  star: 'Star',
+  tv: 'TV screen',
+  banner: 'Banner',
+};
+
+/** The fonts for a logo's initials, with their labels. The values are what the save holds. */
+export const LOGO_FONTS: readonly { id: LogoFont; label: string }[] = [
+  { id: 'display', label: 'Display' },
+  { id: 'body', label: 'Plain' },
+  { id: 'serif', label: 'Serif' },
+  { id: 'mono', label: 'Typewriter' },
+];
 
 /** Licensed titles on the content market are named from these pools. */
 export const TITLE_NAMES: Partial<Record<GenreId, { first: readonly string[]; second: readonly string[] }>> = {

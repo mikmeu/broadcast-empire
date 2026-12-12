@@ -18,7 +18,7 @@ function error(result: ActionResult): string {
   return result.error;
 }
 
-const logo = { shape: 'circle' as const, color: '#000', initials: 'tst' };
+const logo = { shape: 'circle' as const, font: 'display' as const, color: '#000', initials: 'tst' };
 
 /** A fully staffed station with five scheduled shows (the sensible bot's day 0). */
 const station = () => sensibleBot(createInitialState(1));
@@ -159,6 +159,49 @@ describe('channels and shows', () => {
     s = ok(scheduleShow(s, channelId, 3, showId));
     expect(s.channels[0]!.schedule).toEqual([null, null, null, showId, null]);
   });
+
+  describe('the morning show (#587)', () => {
+    it('airs only in the morning slot, and a refusal leaves the schedule as it was', () => {
+      let { s, channelId, hostId } = station();
+      s = ok(createShow(s, { name: 'Wake up', genre: 'morningShow', hostId, staffIds: [], studioId: 'C' }));
+      const showId = s.lastId!;
+      expect(error(scheduleShow(s, channelId, 3, showId))).toMatch(/morning show can only go in the morning slot/);
+      s = ok(scheduleShow(s, channelId, 0, showId));
+      const before = s.channels[0]!.schedule;
+      expect(error(scheduleShow(s, channelId, 2, showId))).toMatch(/morning slot/);
+      expect(s.channels[0]!.schedule).toEqual(before);
+      expect(before[0]).toBe(showId);
+    });
+  });
+});
+
+describe('the hit list, one to a station (#585)', () => {
+  it('refuses a second hit list on a channel, and a show that would become one', () => {
+    const s = station();
+    const first = scheduled(s, 1);
+    const second = scheduled(s, 2);
+    expect(first.genre).toBe('top40');
+    expect(second.genre).toBe('top40');
+    const one = ok(updateShow(s, first.id, { ...inputOf(first), genre: 'hitList' }));
+    expect(one.shows.find((x) => x.id === first.id)!.genre).toBe('hitList');
+    expect(error(updateShow(one, second.id, { ...inputOf(second), genre: 'hitList' }))).toMatch(/already has a hit list: “.+”/);
+    expect(one.shows.find((x) => x.id === second.id)!.genre).toBe('top40');
+    // The same hit list may move to another slot.
+    expect(ok(scheduleShow(one, one.channels[0]!.id, 3, first.id)).channels[0]!.schedule[3]).toBe(first.id);
+  });
+
+  it('refuses to schedule a hit list on a channel that has one, and allows one on each channel', () => {
+    let s = ok(updateShow(station(), scheduled(station(), 1).id, { ...inputOf(scheduled(station(), 1)), genre: 'hitList' }));
+    const hit = scheduled(s, 1);
+    const other = structuredClone(s.channels[0]!);
+    other.id = 'ch-other';
+    other.schedule = s.channels[0]!.schedule.map(() => null);
+    s = { ...s, channels: [...s.channels, other] };
+    s.shows = [...s.shows, { ...structuredClone(hit), id: 'hit2', name: 'Second hits', hostId: null, studioId: null }];
+    // On the channel with a hit list, a second is refused; on the other channel, a hit list may go.
+    expect(error(scheduleShow(s, s.channels[0]!.id, 4, 'hit2'))).toMatch(/already has a hit list/);
+    expect(ok(scheduleShow(s, 'ch-other', 0, 'hit2')).channels[1]!.schedule[0]).toBe('hit2');
+  });
 });
 
 describe('editing shows and channels', () => {
@@ -194,6 +237,15 @@ describe('editing shows and channels', () => {
     expect(next.channels[0]!.name).toBe('Capital FM');
     expect(next.channels[0]!.logo.initials).toBe('ABC');
     expect(error(updateChannel(s, id, { name: '' }))).toMatch(/name/);
+  });
+
+  it('gives a logo with no font the display font, and keeps a chosen one (#735)', () => {
+    const { font: _font, ...bare } = logo;
+    const made = ok(createChannel(createInitialState(1), { name: 'X', logo: bare }));
+    expect(made.channels.at(-1)!.logo.font).toBe('display');
+    const id = made.channels.at(-1)!.id;
+    const next = ok(updateChannel(made, id, { logo: { ...logo, shape: 'hexagon', font: 'mono' } }));
+    expect(next.channels.at(-1)!.logo).toMatchObject({ shape: 'hexagon', font: 'mono' });
   });
 
   it('clears a slot when scheduling nothing', () => {

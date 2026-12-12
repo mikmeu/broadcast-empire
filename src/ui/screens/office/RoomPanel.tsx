@@ -5,15 +5,17 @@ import { CLEANLINESS, FURNITURE_WORTH, GROUP_NAMES, MERCH_GROUPS, MERCH_KINDS } 
 import { groupHolds, groupOnShow, ordersBlocker, shelfPieces, storageNextToShop } from '../../../sim/merchandise';
 import { furnitureSpec, CONTROL_ROOM_KIT, REMOTE_DESKS, ROOM_TYPE_NAMES, inText, isStudioType, type FurnitureType, type RoomType } from '../../../config/office';
 import { NAME_LENGTH } from '../../../sim/newGame';
-import { BARE, COMFORT, CONTROL_ROOM, EVENT_NEEDS, WEATHER } from '../../../config/balance';
+import { BARE, COMFORT, CONTROL_ROOM, EVENT_NEEDS, LIVE_ROOM, SERVERS, WEATHER } from '../../../config/balance';
+import { fedRacks, pcList, rackList, serversRequired, unservedPcs } from '../../../sim/servers';
 import { reviewOf } from '../../../sim/eventReview';
 import { ReviewLine } from '../../EventNeeds';
 import { studioServed, weatherRate, weatherStudioOf } from '../../../sim/weather';
-import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
+import { liveRoomOf, liveStudioServed } from '../../../sim/liveRoom';
+import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomHost, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
 import { joinPlan } from '../../../sim/rooms';
 import { buyOutCost, letBlocker, letFee, letOf, tenantFor } from '../../../sim/deals';
 import { isUnlocked } from '../../../sim/unlocks';
-import { crewing, crewPosts, masterControlRoom, needsMasterControl, throughMasterControl } from '../../../sim/control';
+import { crewing, crewPosts, masterControlRoom, needsMasterControl, studioOnBrokenBoard, throughMasterControl } from '../../../sim/control';
 import { adjacentRooms, borrowedDesks, controlRoomOf, countOf, isTvStudio, tvControlRooms, deskOf, deskHolders, employeesWithDesk, isFurnished, isWorkplace, ownDesk, ownerOf, workplacesIn, findRoom, isBroken, monthlyRent, needsDesk, requirements as checklist, roomLayout, roomName, studioKit, wearsOut } from '../../../sim/office';
 import type { Furniture, GameState, Id, RentedRoom } from '../../../sim/state';
 import { formatDate, toCalendarDate } from '../../../sim/calendar';
@@ -31,7 +33,8 @@ import { RoomKinds } from '../../RoomKinds';
 import { useGame, useGameStore } from '../../store';
 import { ROLE_TITLES, jobOf } from './people';
 import { either } from './shared';
-import { WorkshopCourses, callsText, engineeringText, hotMealsText, meetingsToday, postText, schedulingText, securityText } from './summaries';
+import { visitsToday } from '../../../sim/conduct';
+import { WorkshopCourses, callsText, engineeringText, hotMealsText, meetingsToday, postText, schedulingText, securityText, studioWatch } from './summaries';
 
 /** A room's name, with a pencil to give it another. */
 function RoomName({ roomId, name }: { roomId: string; name: string }) {
@@ -196,6 +199,25 @@ function ShopShelves({ game, room, onShow }: { game: GameState; room: RentedRoom
   );
 }
 
+/** Who a dressing room is for (0.25.0, #672): everyone, or one host, who is made up here alone and is harder for fans to reach. */
+function DressingFor({ game, room }: { game: GameState; room: RentedRoom }) {
+  const run = useGameStore((s) => s.run);
+  const hosts = game.employees.filter((e) => e.role === 'host').sort((a, b) => b.fame - a.fame || a.name.localeCompare(b.name));
+  const owner = hosts.find((h) => h.id === room.hostId);
+  return (
+    <div className="workplaces">
+      <h3>For</h3>
+      <select value={owner?.id ?? ''} aria-label="Who this dressing room is for" onChange={(e) => run((s) => setRoomHost(s, room.roomId, e.target.value || null))}>
+        <option value="">Everyone</option>
+        {hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+      </select>
+      <p className="muted small">
+        {owner ? `Only ${owner.name} is made up here, and fans find a host with a room of their own harder to reach.` : 'Hosts of TV shows are made up here, the most famous first. Set it for one host and they get it to themselves.'}
+      </p>
+    </div>
+  );
+}
+
 function Workplaces({ game, room, onShow }: { game: GameState; room: RentedRoom; onShow: (furnitureId: Id) => void }) {
   const run = useGameStore((s) => s.run);
   const seating = useOfficeView((s) => s.seating);
@@ -303,6 +325,7 @@ const WORKPLACE_WORDS: Partial<Record<RoomType, { piece: FurnitureType; one: str
   callCentre: { piece: 'callDesk', one: 'call agent', many: 'call agents' },
   workshop: { piece: 'trainerDesk', one: 'talent manager', many: 'talent managers' },
   securityRoom: { piece: 'securityDesk', one: 'guard', many: 'guards' },
+  psychologistRoom: { piece: 'psychologistChair', one: 'psychologist', many: 'psychologists' },
   weatherStudio: { piece: 'weatherDesk', one: 'meteorologist', many: 'meteorologists' },
   giftShop: { piece: 'till', one: 'salesperson on the till', many: 'salespeople on the till' },
   storageRoom: { piece: 'handTruck', one: 'salesperson on orders', many: 'salespeople on orders' },
@@ -364,7 +387,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
   const tiered = kit.some((f) => furnitureSpec(f.type).line);
 
   return (
-    <Panel title={layout.name} className="room-panel" help={room.type && isStudioType(room.type) ? 'studios' : room.type === 'canteen' || room.type === 'meetingRoom' || room.type === 'postRoom' ? 'morale' : room.type === 'callCentre' ? 'call-centre' : room.type === 'audioRoom' || room.type === 'musicSchedulingOffice' ? 'writers' : room.type === 'library' ? 'content-market' : room.type === 'managementOffice' ? 'managers' : room.type === 'workshop' ? 'staff' : 'office'} actions={close}>
+    <Panel title={layout.name} className="room-panel" help={room.type && isStudioType(room.type) ? 'studios' : room.type === 'canteen' || room.type === 'meetingRoom' || room.type === 'postRoom' ? 'morale' : room.type === 'callCentre' ? 'call-centre' : room.type === 'audioRoom' || room.type === 'musicSchedulingOffice' ? 'writers' : room.type === 'library' ? 'content-market' : room.type === 'managementOffice' ? 'managers' : room.type === 'workshop' || room.type === 'psychologistRoom' ? 'staff' : 'office'} actions={close}>
       <dl className="facts">
         <dt>Rent</dt>
         <dd>{layout.fixed ? 'Comes with the building' : `${formatMoney(rent)} / month`}</dd>
@@ -429,6 +452,12 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
             <dd>{securityText(game)}</dd>
           </>
         )}
+        {studioWatch(game, room) && (
+          <>
+            <dt>Thieves</dt>
+            <dd>{studioWatch(game, room)}</dd>
+          </>
+        )}
         {room.type === 'workshop' && (
           <>
             <dt>Courses</dt>
@@ -445,6 +474,12 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
           <>
             <dt>Looks after</dt>
             <dd>{schedulingText(game)}</dd>
+          </>
+        )}
+        {room.type === 'psychologistRoom' && (
+          <>
+            <dt>Sees today</dt>
+            <dd>{visitsToday(game, employeesWithDesk(game)).map((v) => v.visitor.name).join(', ') || 'Nobody'}</dd>
           </>
         )}
       </dl>
@@ -465,6 +500,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
 
       {room.type && WORKPLACE_WORDS[room.type] && (room.type !== 'canteen' || room.furniture.some((f) => f.type === 'stove')) && <Workplaces game={game} room={room} onShow={onSelectFurniture} />}
       {room.type === 'giftShop' && <ShopShelves game={game} room={room} onShow={onSelectFurniture} />}
+      {room.type === 'dressingRoom' && <DressingFor game={game} room={room} />}
       {room.type === 'ceoOffice' && (
         <p className="muted small">
           {room.furniture.some((f) => f.type === 'ceoDesk') ? `This is your own office, ${game.playerName}: you work at the desk here.` : 'This is your own office. With a CEO’s desk in it, you work here instead of standing in the hall.'}
@@ -537,6 +573,21 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         </div>
       )}
 
+      {room.type === 'switchRoom' && room.furniture.some(isBroken) && (() => {
+        const off = game.rooms.filter((r) => studioOnBrokenBoard(game, r)).map((r) => roomName(game, r.roomId));
+        return <p><Tag tone="danger">{off.length > 0 ? `Broken: ${either(off)} ${off.length === 1 ? 'is' : 'are'} off the air until a technician repairs it` : 'Broken: it carries nothing until a technician repairs it'}</Tag></p>;
+      })()}
+      {(room.type === 'office' || room.type === 'writersRoom') && serversRequired(game) && (() => {
+        const mine = pcList(game).filter((p) => p.room.roomId === roomId);
+        const bare = mine.filter((p) => unservedPcs(game).has(p.item.id)).length;
+        return bare > 0 ? <p><Tag tone="danger">{bare} of {mine.length} {mine.length === 1 ? 'PC has' : 'PCs have'} no server: they work like electric typewriters</Tag></p> : null;
+      })()}
+      {room.type === 'library' && room.furniture.some((f) => f.type === 'serverRack') && (() => {
+        const racks = rackList(game).filter((r) => r.room.roomId === roomId);
+        const fed = fedRacks(game).filter((r) => r.room.roomId === roomId).length;
+        const pcs = pcList(game).length;
+        return <p className="small">{racks.length} {racks.length === 1 ? 'server rack' : 'server racks'}, {fed} drawn to master control: each carries one channel and up to {SERVERS.pcsPerRack} PCs. {pcs - unservedPcs(game).size} of {pcs} PCs have a server.</p>;
+      })()}
       {room.type === 'controlRoom' && (
         <div className="requirements">
           <h3>Serves</h3>
@@ -587,6 +638,22 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
       )}
       {weatherStudioOf(game, roomId) && (
         <p className="muted small">{weatherStudioOf(game, roomId)!.name} next door is its weather studio: its news shows draw more with a meteorologist at work there.</p>
+      )}
+
+      {room.type === 'liveRoom' && (
+        <div className="requirements">
+          <h3>Serves</h3>
+          {(() => {
+            const studio = liveStudioServed(game, roomId);
+            if (!studio) return <p className="muted small">Build it wall to wall with a radio studio{isFurnished(room) ? '' : ', and fill everything on its checklist'}.{nextDoor.length > 0 ? ` Next door now: ${nextDoor.join(' and ')}.` : ''}</p>;
+            const station = game.channels.find((c) => c.schedule.some((id) => game.shows.find((s) => s.id === id)?.studioId === studio.roomId));
+            const working = !!station?.engineerId && employeesWithDesk(game).has(station.engineerId);
+            return <p className="small">The live room of {studio.name}: its music shows draw more while the band plays, up to {Math.round((LIVE_ROOM.lift - 1) * 100)}% for an average audio engineer{working ? '.' : ', once the station has one at work.'}</p>;
+          })()}
+        </div>
+      )}
+      {liveRoomOf(game, roomId) && (
+        <p className="muted small">{liveRoomOf(game, roomId)!.name} next door is its live room: its music shows draw more, the more so with a good audio engineer on the station.</p>
       )}
 
       {room.type === 'masterControl' && (

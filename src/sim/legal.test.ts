@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOST_CONTRACTS, LEGAL } from '../config/balance';
+import { HOST_CONTRACTS, JOURNALISTS, LEGAL } from '../config/balance';
 import { buildRoom, fire, hire, settleCase, setShowTone, sueRival, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { autoPlaceFurniture } from './fixtures';
@@ -422,5 +422,28 @@ describe('a rival sues over a host signed within their contract (#553)', () => {
     hear(s, 1);
     expect(s.lawsuits).toHaveLength(0);
     expect(s.money).toBe(money);
+  });
+});
+
+describe('a junior journalist on a talk show (#700)', () => {
+  const withJournalist = (genre: Show['genre'], seniority: 'junior' | 'medior') => {
+    const s = stationWith(genre);
+    const template = s.employees.find((e) => e.role === 'journalist') ?? s.employees[0]!;
+    s.employees.push({ ...structuredClone(template), id: 'jx', role: 'journalist', seniority });
+    s.shows.find((x) => x.id === 'sx')!.staffIds = ['jx'];
+    return s;
+  };
+  const chance = (s: GameState) => suedChance(s.shows.find((x) => x.id === 'sx')!, s, employeesWithDesk(s));
+
+  it('doubles the chance of a libel case on a talk show or a TV talk show', () => {
+    for (const genre of ['talk', 'talkShow'] as const) {
+      const alone = chance(stationWith(genre));
+      expect(chance(withJournalist(genre, 'junior'))).toBeCloseTo(alone * JOURNALISTS.juniorLibel, 9);
+      expect(chance(withJournalist(genre, 'medior'))).toBeCloseTo(alone, 9);
+    }
+  });
+
+  it('leaves the news alone', () => {
+    expect(chance(withJournalist('news', 'junior'))).toBe(chance(stationWith('news')));
   });
 });

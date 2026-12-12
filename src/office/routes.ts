@@ -2,7 +2,7 @@
 // rooms and the furniture from the game state and finds a way across the
 // floor, through the doors and around what stands in the way.
 
-import { coreWalls, wallsOf, westOf, widthOf, type Wall } from '../config/office';
+import { coreWalls, mountOf, wallsOf, westOf, widthOf, type Wall } from '../config/office';
 import { buildingOf, floorPlan, footprint } from '../sim/office';
 import type { GameState } from '../sim/state';
 
@@ -58,7 +58,7 @@ export function wallsOn(state: GameState, floor: number): Wall[] {
 function furnitureOn(state: GameState, floor: number): { x: number; z: number; w: number; h: number }[] {
   return state.rooms
     .filter((r) => r.floor === floor)
-    .flatMap((room) => room.furniture.map((f) => ({ x: room.x + f.x, z: room.y + f.y, ...footprint(f.type, f.turn) })));
+    .flatMap((room) => room.furniture.filter((f) => mountOf(f.type) === 'floor').map((f) => ({ x: room.x + f.x, z: room.y + f.y, ...footprint(f.type, f.turn) })));
 }
 
 /** What a floor's grid depends on, as a word: the same for as long as no wall and no piece of furniture moves. */

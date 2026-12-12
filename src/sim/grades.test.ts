@@ -30,8 +30,9 @@ function withPerson(role: Role, skill: number, seniority?: Seniority, extra: Par
 describe('grades (#558)', () => {
   describe('who has which', () => {
     it('gives production, sales and marketing three grades, the specialist jobs two, and the rest none', () => {
-      for (const role of ['production', 'sales', 'marketing'] as Role[]) expect(gradesFor(role)).toEqual(['junior', 'medior', 'senior']);
-      for (const role of ['writer', 'editor', 'engineer', 'journalist', 'meteorologist', 'scheduler', 'researcher', 'lawyer', 'callAgent'] as Role[]) expect(gradesFor(role)).toEqual(['junior', 'senior']);
+      // Journalists (0.25.0, #700) have the grades of production.
+      for (const role of ['production', 'journalist', 'sales', 'marketing'] as Role[]) expect(gradesFor(role)).toEqual(['junior', 'medior', 'senior']);
+      for (const role of ['writer', 'editor', 'engineer', 'reporter', 'meteorologist', 'scheduler', 'researcher', 'lawyer', 'callAgent'] as Role[]) expect(gradesFor(role)).toEqual(['junior', 'senior']);
       for (const role of ['host', 'manager', 'channelManager', 'cleaner', 'technician', 'cook', 'guard', 'psychologist'] as Role[]) expect(gradesFor(role)).toEqual([]);
     });
 
@@ -175,5 +176,24 @@ describe('work by grade (#559)', () => {
 
   it('counts a senior, or someone without a grade, as senior', () => {
     expect([isSenior({ seniority: 'junior' }), isSenior({ seniority: 'medior' }), isSenior({ seniority: 'senior' }), isSenior({})]).toEqual([false, false, true, true]);
+  });
+});
+
+describe('a junior journalist becomes a medior (#702)', () => {
+  it('takes the beat with the most days on it', () => {
+    const { state, id } = withPerson('journalist', 65, 'junior', { beat: 'news', beatXp: { news: 10, sport: 40, entertainment: 5 } });
+    const after = promote(state, id);
+    expect(after.ok).toBe(true);
+    const e = after.state.employees[0]!;
+    expect(e.seniority).toBe('medior');
+    expect(e.beat).toBe('sport');
+    expect(after.state.messages.at(-1)!.text).toMatch(/on the sport beat/);
+  });
+
+  it('keeps their own beat on a tie, and with no days at all', () => {
+    const tie = withPerson('journalist', 65, 'junior', { beat: 'news', beatXp: { news: 30, sport: 30 } });
+    expect(promote(tie.state, tie.id).state.employees[0]!.beat).toBe('news');
+    const none = withPerson('journalist', 65, 'junior', { beat: 'entertainment' });
+    expect(promote(none.state, none.id).state.employees[0]!.beat).toBe('entertainment');
   });
 });

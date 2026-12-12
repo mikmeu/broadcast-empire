@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { ADS, AUTOMATION, BRANDS, DAYS_PER_YEAR, GRADES, GROUP_NAMES, MERCH, MERCH_GROUPS, MERCH_KINDS, MERCH_NAME_MAX, RELATIONS, SALES, SEASON, SHIRT_FAME, SPONSOR_TERMS, type MerchKind, type MerchSubject } from '../../config/balance';
 import { groupOf } from '../../config/names';
 import { AUDIENCES } from '../../config/world';
-import { acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, clearShelf, createItem, declineOffer, deleteItem, placeItem, renameItem, renegotiateContract, setAutomation, setBrands, setItemPrice, setRestock, setSalesJob } from '../../sim/actions';
+import { commercialBlocker, makerFor, requestOf } from '../../sim/commercials';
+import { acceptCommercial, acceptOffer, buyBoxes, buyOut, cancelContract, chooseMakegood, clearShelf, createItem, declineOffer, deleteItem, placeItem, renameItem, renegotiateContract, setAutomation, setBrands, setItemPrice, setRestock, setSalesJob } from '../../sim/actions';
 import { automationWaiting, needsRestock, restockBlocker } from '../../sim/automation';
 import { formatDate } from '../../sim/calendar';
 import { buyOutCost, channelName } from '../../sim/deals';
@@ -391,6 +392,27 @@ function SponsorName({ sponsor }: { sponsor: string }) {
   );
 }
 
+/** A sponsor that asked for a commercial (0.25.0, #584), with the button to have an audio engineer make it; or the one being made. */
+function CommercialAsk({ game, sponsor }: { game: GameState; sponsor: string }) {
+  const run = useGameStore((s) => s.run);
+  const maker = makerFor(game, sponsor);
+  if (maker) return <Tag tone="good">Commercial being made · {maker.task!.daysLeft} working {maker.task!.daysLeft === 1 ? 'day' : 'days'} left</Tag>;
+  const request = requestOf(game, sponsor);
+  if (!request) return null;
+  const blocker = commercialBlocker(game, request.id);
+  const auto = game.employees.some((e) => e.role === 'engineer' && e.commercials);
+  return (
+    <span className="row wrap">
+      <span title={auto ? undefined : 'No audio engineer has the commercials switch on: accept it here, or switch it on in Channels.'}>
+        <Tag tone="warning">Asks for a commercial · until {formatDate(request.expiresOn)}</Tag>
+      </span>
+      <button disabled={blocker !== null} title={blocker ?? 'The most skilled free audio engineer makes it: the sponsor thinks better of you'} onClick={() => run((s) => acceptCommercial(s, request.id))}>
+        Make it
+      </button>
+    </span>
+  );
+}
+
 /** Every sponsor the company has worked with, and how well it knows each. */
 function Relations({ game, desked }: { game: GameState; desked: Desks }) {
   const known = Object.keys(game.relations).sort((a, b) => game.relations[b]!.level - game.relations[a]!.level || a.localeCompare(b));
@@ -418,6 +440,8 @@ function Relations({ game, desked }: { game: GameState; desked: Desks }) {
             {busy.has(sponsor) && relationOf(game, sponsor).level < RELATIONS.levels && (
               <span className="muted small">{workedBy(sponsor) ? `Worked on by ${workedBy(sponsor)!.name}` : 'Nobody works on it'}</span>
             )}
+            <CommercialAsk game={game} sponsor={sponsor} />
+
           </div>
         ))
       )}

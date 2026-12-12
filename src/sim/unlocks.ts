@@ -44,9 +44,9 @@ export function newTvChannelBlocker(state: GameState, onAir: number): string | n
 
 /** The feature someone's job belongs to, if it is one that has to be opened first. */
 export function featureOfRole(role: Role, department?: Department | null): Feature | null {
-  const of: Partial<Record<Role, Feature>> = { sales: 'sales', marketing: 'marketing', researcher: 'research', meteorologist: 'weather' };
+  const of: Partial<Record<Role, Feature>> = { sales: 'sales', marketing: 'marketing', researcher: 'research', meteorologist: 'weather', psychologist: 'psychologistRoom' };
   // A department's head opens later than its staff (0.24.0, #511): the managers take work over, so the early game has more to do by hand.
-  const head: Partial<Record<Department, Feature>> = { sales: 'salesManager', marketing: 'marketingManager', research: 'research', hr: 'hrManager' };
+  const head: Partial<Record<Department, Feature>> = { sales: 'salesManager', marketing: 'marketingManager', research: 'research', hr: 'hrManager', facilities: 'facilityManager' };
   return (role === 'manager' ? department && head[department] : of[role]) || null;
 }
 

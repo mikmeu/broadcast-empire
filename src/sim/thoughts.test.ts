@@ -1,7 +1,7 @@
 // What staff say (0.20.0, #154).
 
 import { describe, expect, it } from 'vitest';
-import { BARE, MORALE, THOUGHTS } from '../config/balance';
+import { BARE, DEMANDS, MORALE, THOUGHTS } from '../config/balance';
 import { roomOfKind } from './fixtures';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
@@ -155,5 +155,63 @@ describe('the parts of morale', () => {
     expect(text).toContain(`${MORALE.neutral} base`);
     expect(text).toContain(`−${MORALE.dirtPenalty} dirt`);
     expect(text).not.toContain('canteen');
+  });
+});
+
+describe('demands not met (#671)', () => {
+  it('cost morale for each, are named in the breakdown, and make the manager say so', () => {
+    const s = station();
+    const manager = add(s, 'channelManager');
+    const desked = employeesWithDesk(s);
+    manager.skill = 70;
+    const calm = moraleTarget(s, manager, desked);
+    expect(moraleParts(s, manager, desked).demands).toBe(0);
+    manager.skill = DEMANDS.floor.above + 1;
+    const parts = moraleParts(s, manager, desked);
+    expect(parts.demands).toBe(3 * DEMANDS.moralePerUnmet);
+    expect(moraleTarget(s, manager, desked)).toBeCloseTo(calm - 3 * DEMANDS.moralePerUnmet);
+    expect(describeMorale(parts)).toContain(`−${3 * DEMANDS.moralePerUnmet} unmet demands`);
+    expect(kinds(s, manager)).toContain('demands');
+    expect(thoughtsOf(s, manager).find((t) => t.kind === 'demands')!.tone).toBe('bad');
+    expect(thoughtTally(s).some((t) => t.kind === 'demands')).toBe(true);
+  });
+
+  it('make a manager above 85 who has no parking space say so (#673)', () => {
+    const s = station();
+    const manager = add(s, 'channelManager');
+    const desked = employeesWithDesk(s);
+    manager.skill = DEMANDS.parking.above + 1;
+    expect(moraleParts(s, manager, desked).demands).toBe(4 * DEMANDS.moralePerUnmet);
+    manager.parkingBay = 0;
+    expect(moraleParts(s, manager, desked).demands).toBe(3 * DEMANDS.moralePerUnmet);
+  });
+
+  it('make a manager above 90 who has no helicopter say so (#674)', () => {
+    const s = station();
+    const manager = add(s, 'channelManager');
+    const desked = employeesWithDesk(s);
+    manager.skill = DEMANDS.helicopter.above + 1;
+    manager.parkingBay = 0;
+    expect(moraleParts(s, manager, desked).demands).toBe(4 * DEMANDS.moralePerUnmet);
+    s.executiveHelicopter = { boughtOn: s.day, price: 1 };
+    expect(moraleParts(s, manager, desked).demands).toBe(3 * DEMANDS.moralePerUnmet);
+  });
+
+  it('leave everyone else alone', () => {
+    const s = station();
+    const desked = employeesWithDesk(s);
+    for (const e of s.employees.filter((x) => x.role !== 'channelManager')) expect(moraleParts(s, e, desked).demands).toBe(0);
+  });
+
+  it('make a famous host ask for a dressing room in their own words (#672)', () => {
+    const s = station();
+    const host = add(s, 'host');
+    const desked = employeesWithDesk(s);
+    host.fame = DEMANDS.host.room + 1;
+    expect(moraleParts(s, host, desked).demands).toBe(DEMANDS.moralePerUnmet);
+    expect(thoughtsOf(s, host).find((t) => t.kind === 'demands')!.text).toMatch(/dressing room/);
+    host.fame = DEMANDS.host.toilet + 1;
+    expect(moraleParts(s, host, desked).demands).toBe(3 * DEMANDS.moralePerUnmet);
+    expect(thoughtsOf(s, host).find((t) => t.kind === 'demands')!.text).toMatch(/dressing room/);
   });
 });

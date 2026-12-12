@@ -77,6 +77,9 @@ export const PLACE_SOUND: Record<BuiltInFurniture, SoundId> = {
   talkTable: 'woodMedium',
   camera: 'metalHeavy',
   studioLights: 'metalMedium',
+  speaker: 'metalMedium',
+  ceilingMic: 'metalMedium',
+  ceilingSpot: 'metalMedium',
   set: 'woodHeavy',
   newsDesk: 'woodHeavy',
   controlDesk: 'metalMedium',
@@ -85,6 +88,10 @@ export const PLACE_SOUND: Record<BuiltInFurniture, SoundId> = {
   coffeeMachine: 'metalLight',
   planter: 'woodMedium',
   tvScreen: 'metalLight',
+  flatScreen: 'metalLight',
+  securityCamera: 'metalLight',
+  domeCamera: 'metalLight',
+  securityMonitors: 'metalLight',
   radio: 'metalLight',
   couch: 'woodMedium',
   fridge: 'metalHeavy',
@@ -106,8 +113,13 @@ export const PLACE_SOUND: Record<BuiltInFurniture, SoundId> = {
   callDesk: 'woodMedium',
   trainerDesk: 'woodMedium',
   securityDesk: 'metalMedium',
+  switchBoard: 'metalMedium',
   greenScreen: 'metalLight',
   weatherDesk: 'metalMedium',
+  micStand: 'metalLight',
+  keyboard: 'woodMedium',
+  guitar: 'woodMedium',
+  psychologistChair: 'woodMedium',
   stage: 'woodHeavy',
   juryTable: 'woodMedium',
   trainingSeat: 'woodMedium',
@@ -128,6 +140,9 @@ export const PLACE_SOUND: Record<BuiltInFurniture, SoundId> = {
   recordShelves: 'woodMedium',
   flipChart: 'woodMedium',
   calendar: 'woodMedium',
+  printSmall: 'woodMedium',
+  oilPainting: 'woodMedium',
+  oldMaster: 'woodMedium',
   salesChart: 'woodMedium',
   campaignBoard: 'woodMedium',
   researchBoard: 'metalLight',
@@ -176,6 +191,7 @@ export function clickSound(control: Control): SoundId | null {
   if (label === 'Close' || label === 'Hide') return 'close';
   if (label === 'Minimize' || label === 'Maximize') return 'toggle';
   if (control.inDock || has('settings-button')) return 'open';
+  if (role === 'checkbox') return 'toggle';
   if (role === 'tab' || role === 'radio' || has('tab') || has('catalog-entry') || has('map-region')) return 'tab';
   if (has('primary')) return 'confirm';
   return 'click';

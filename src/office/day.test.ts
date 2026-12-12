@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OFFICE_DAY, SLOTS, SLOT_HOURS } from '../config/world';
 import { setRoomType, type ActionResult } from '../sim/actions';
 import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, rentRoom } from '../sim/fixtures';
@@ -6,11 +6,20 @@ import { eventHosts } from '../sim/ownEvents';
 import { sensibleBot } from '../sim/bots';
 import { createInitialState } from '../sim/newGame';
 import { needsDesk, roomName } from '../sim/office';
-import type { Employee, GameState } from '../sim/state';
-import { tick } from '../sim/tick';
+import type { FurnitureType } from '../config/office';
+import { unlockAll } from '../sim/unlocks';
+import type { Employee, Furniture, GameState } from '../sim/state';
+import { advance, tick } from '../sim/tick';
 import { furnitureAsset } from './assets';
-import { CEO_ID, DAY, EVENT_DAY, airtimes, eventServer, serverName, atWork, busBefore, doorTime, eventPhase, eventPlays, eventSeat, guestName, guestStays, mealPlan, shiftOf, travelFor, travelOf, tripsOf } from './day';
-import { DAY_BEATS, LIFT_QUEUE, ROUTINE, SERVICE, audienceBlocks, beatOfHour, hourOfBeat, liftQueue, peopleAt, peopleOnFloor, roomAt, showsOnAir, slotAt, talkGuests, whereabouts, whereaboutsOf } from './layout';
+import { CEO_ID, DAY, EVENT_DAY, studioHours, eventServer, serverName, atWork, busBefore, carPlan, deliveryTripsOf, vanDriverDay, doorTime, eventPhase, eventPlays, eventSeat, guestName, guestStays, mealPlan, shiftOf, travelFor, travelOf, tripsOf } from './day';
+import { DAY_BEATS, LIFT_QUEUE, ROUTINE, SERVICE, audienceBlocks, beatOfHour, hourOfBeat, liftQueue, peopleAt, peopleOnFloor, roomAt, showsInStudio, slotAt, talkGuests, whereabouts, whereaboutsOf } from './layout';
+
+// A plan of shoots for a test to set (#591): the station has no studio that a recorded show can really shoot in.
+const shoots = vi.hoisted(() => ({ plan: null as Map<string, number[]> | null }));
+vi.mock('../sim/recording', async (original) => {
+  const real = await original<typeof import('../sim/recording')>();
+  return { ...real, shootsTomorrow: (state: GameState) => shoots.plan ?? real.shootsTomorrow(state) };
+});
 
 function ok(result: ActionResult): GameState {
   if (!result.ok) throw new Error(result.error);
@@ -45,14 +54,14 @@ describe('the slots of the schedule by the clock', () => {
       expect(slotAt(beatOfHour(to) - 1)).toBe(index);
       expect(slotAt(beatOfHour(from) + 3 * DAY_BEATS)).toBe(index);
     });
-    expect(showsOnAir(station(), -1)).toEqual([]);
+    expect(showsInStudio(station(), -1)).toEqual([]);
   });
 });
 
 describe('working hours (Phase 11e)', () => {
   it('are nine to five for everyone but hosts and production staff', () => {
     const s = station();
-    const others = s.employees.filter((e) => e.role !== 'host' && e.role !== 'production');
+    const others = s.employees.filter((e) => e.role !== 'host' && e.role !== 'production' && e.role !== 'journalist');
     expect(others.length).toBeGreaterThan(1);
     for (const e of others) expect(shiftOf(s, e)).toEqual({ from: 9, to: 17, early: false });
   });
@@ -62,7 +71,7 @@ describe('working hours (Phase 11e)', () => {
     const hosts = s.employees.filter((e) => e.role === 'host');
     let checked = 0;
     for (const host of hosts) {
-      const times = s.shows.filter((show) => show.hostId === host.id && show.studioId).flatMap((show) => airtimes(s, show));
+      const times = s.shows.filter((show) => show.hostId === host.id && show.studioId).flatMap((show) => studioHours(s, show));
       const shift = shiftOf(s, host);
       if (times.length === 0) {
         expect(shift).toBeNull();
@@ -208,15 +217,62 @@ describe('getting to work (Phase 11e)', () => {
 
   it('brings an audience by bus before its show and takes it home after', () => {
     let s = station();
-    const studio = s.shows.find((show) => show.studioId && airtimes(s, show).some(([from]) => from > 10))!.studioId!;
+    const studio = s.shows.find((show) => show.studioId && studioHours(s, show).some(([from]) => from > 10))!.studioId!;
     s = { ...s, rooms: s.rooms.map((r) => (r.roomId === studio ? { ...r, type: 'tvKidsStudio' as const, furniture: [] } : r)) };
     s = ok(autoPlaceFurniture(s, studio, 'audienceSeating'));
     expect(audienceBlocks(s)).toEqual([{ studioId: studio, seats: 10 }]);
     const trips = tripsOf(s, 0, audienceBlocks(s)).filter((t) => t.id.startsWith('audience-'));
-    const times = s.shows.filter((show) => show.studioId === studio).flatMap((show) => airtimes(s, show));
+    const times = s.shows.filter((show) => show.studioId === studio).flatMap((show) => studioHours(s, show));
     expect(trips.filter((t) => t.way === 'in').length).toBe(10 * times.filter(([from]) => from - DAY.audienceBefore > OFFICE_DAY.from + 0.5).length);
     expect(trips.every((t) => t.travel === 'bus')).toBe(true);
     for (const t of trips.filter((x) => x.way === 'in')) expect(times.some(([from]) => t.at === from - DAY.audienceBefore)).toBe(true);
+  });
+});
+
+describe('the people of a recorded show come for the shoot (#591)', () => {
+  /** The station with its first show with a studio made a kids' show, aired in `airs` and shot (by the plan) in `shot`. */
+  function recorded(airs: number[], shot: number[]) {
+    const s = structuredClone(station());
+    const show = s.shows.find((x) => x.studioId && x.hostId)!;
+    show.genre = 'kids';
+    const host = s.employees.find((e) => e.id === show.hostId)!;
+    const crew = s.employees.find((e) => e.role === 'production')!;
+    show.staffIds = [crew.id];
+    s.shows = [show];
+    s.channels = [{ ...s.channels[0]!, schedule: SLOTS.map((_, slot) => (airs.includes(slot) ? show.id : null)) }];
+    return { s, show, host, crew, plan: new Map([[show.id, shot]]) };
+  }
+  const using = <T,>(plan: Map<string, number[]>, run: () => T): T => {
+    shoots.plan = plan;
+    try {
+      return run();
+    } finally {
+      shoots.plan = null;
+    }
+  };
+
+  it('keeps a host home on a day the show airs and is not shot, and brings them for the shoot', () => {
+    const { s, host, show } = recorded([1], [3]);
+    expect(using(new Map(), () => shiftOf(s, host))).toBeNull();
+    const [from, to] = SLOT_HOURS[SLOTS[3]!];
+    expect(using(new Map([[show.id, [3]]]), () => shiftOf(s, host))).toEqual({ from: from - DAY.hostBefore, to: Math.min(OFFICE_DAY.to, to + DAY.hostAfter), early: false });
+  });
+
+  it('keeps the producers to office hours on a day they shoot nothing, and works them around the shoot', () => {
+    const { s, crew, show } = recorded([1], [0]);
+    expect(using(new Map(), () => shiftOf(s, crew))).toEqual({ from: 9, to: 17, early: false });
+    expect(using(new Map([[show.id, [0]]]), () => shiftOf(s, crew))!.early).toBe(true);
+  });
+
+  it('brings an audience by bus for the shoot and not for the airing', () => {
+    const { s: base, show } = recorded([1], [3]);
+    let s: GameState = { ...base, rooms: base.rooms.map((r) => (r.roomId === show.studioId ? { ...r, type: 'tvKidsStudio' as const, furniture: [] } : r)) };
+    s = ok(autoPlaceFurniture(s, show.studioId!, 'audienceSeating'));
+    const audience = (plan: Map<string, number[]>) => using(plan, () => tripsOf(s, 0, audienceBlocks(s)).filter((t) => t.id.startsWith('audience-') && t.way === 'in'));
+    const shot = audience(new Map([[show.id, [3]]]));
+    expect(shot).toHaveLength(10);
+    for (const t of shot) expect(t.at).toBe(SLOT_HOURS[SLOTS[3]!][0] - DAY.audienceBefore);
+    expect(audience(new Map())).toEqual([]);
   });
 });
 
@@ -224,7 +280,7 @@ describe('the guest of a talk show comes and goes by taxi (0.20.0)', () => {
   /** The station with a radio talk studio, with a talk table, for the first show with a studio. */
   function talking() {
     let s = station();
-    const show = s.shows.find((x) => x.studioId && airtimes(s, x).some(([from]) => from > 10))!;
+    const show = s.shows.find((x) => x.studioId && studioHours(s, x).some(([from]) => from > 10))!;
     s = { ...s, rooms: s.rooms.map((r) => (r.roomId === show.studioId ? { ...r, type: 'radioTalkStudio' as const, furniture: [] } : r)) };
     return { s: ok(autoPlaceFurniture(s, show.studioId!, 'talkTable')), show, studio: show.studioId! };
   }
@@ -234,7 +290,7 @@ describe('the guest of a talk show comes and goes by taxi (0.20.0)', () => {
     expect(talkGuests(s)).toContain(studio);
     const id = `visitor-guest-${studio}`;
     const trips = tripsOf(s, 0, audienceBlocks(s), talkGuests(s)).filter((t) => t.id === id);
-    const times = airtimes(s, show);
+    const times = studioHours(s, show);
     expect(trips.length).toBeGreaterThan(0);
     expect(new Set(trips.map((t) => t.key)).size).toBe(trips.length);
     const names = s.shows.filter((x) => x.studioId === studio).map((x) => guestName(x.id));
@@ -320,7 +376,7 @@ describe('a day in the office (Phase 11e)', () => {
     let onAir = 0;
     let between = 0;
     for (const beat of beats) {
-      const live = showsOnAir(s, slotAt(beat));
+      const live = showsInStudio(s, slotAt(beat)).map((x) => x.show);
       for (const p of staff(s, beat).filter((person) => person.role === 'host')) {
         const show = live.find((candidate) => candidate.hostId === p.id);
         if (show) {
@@ -610,5 +666,67 @@ describe('the office day of an event in your own hall (#537)', () => {
     // A made-up name, the same every time, and not the same for two pieces.
     expect(serverName('h1', 'f1')).toBe(serverName('h1', 'f1'));
     expect(serverName('h1', 'f1')).not.toBe(serverName('h1', 'f2'));
+  });
+});
+
+describe('the driver of your own van (#662)', () => {
+  const piece = (id: string, type: FurnitureType, x: number, y: number): Furniture => ({ id, type, x, y, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+  /** A station with a gift shop that works, an item to sell, a post room, your own van at 10:00 and 15:00 and a clerk who drives it. */
+  function withVan(): GameState {
+    const s = structuredClone(unlockAll(advance(sensibleBot(createInitialState(1)), 34)));
+    s.rooms.push({
+      roomId: 'giftshop', name: 'Gift shop', floor: 1, x: 40, y: 0, w: 6, h: 5, door: { x: 41.5, z: 0 }, type: 'giftShop', cleanliness: 100, issue: null,
+      furniture: [piece('t', 'till', 4, 4), piece('b', 'shoppingBasket', 2, 4), piece('m', 'mugShelf', 0, 0)],
+    } as never);
+    s.rooms.push({
+      roomId: 'post', name: 'Post room', floor: 1, x: 30, y: 0, w: 4, h: 4, door: { x: 31.5, z: 0 }, type: 'postRoom', cleanliness: 100, issue: null,
+      furniture: [piece('case', 'sortingCase', 0, 0)],
+    } as never);
+    s.merch.items = [{ id: 'mug', kind: 'mug', subject: s.channels[0]!.id, season: 1, name: 'Mug', units: 0, paid: 0, sold: [] }];
+    s.deliveryVan = { boughtOn: 0, price: 20_000, runs: [10, 15] };
+    s.employees.push({ ...structuredClone(s.employees[0]!), id: 'driver', name: 'Dee Driver', role: 'clerk', clerkTask: 'driver', away: undefined } as Employee);
+    return s;
+  }
+  const mine = (s: GameState, day = 0) => tripsOf(s, day).filter((t) => t.id === 'driver');
+
+  it('walks to the door from the van and back out to it for each visit, and has no commute', () => {
+    const s = withVan();
+    const visits = deliveryTripsOf(s, 0);
+    expect(visits.length).toBe(2);
+    const trips = mine(s);
+    expect(trips.length).toBe(4);
+    visits.forEach((visit, n) => {
+      const [in_, out] = trips.filter((t) => t.key.includes(`:van${n}:`));
+      expect([in_!.way, in_!.at]).toEqual(['in', visit.in + DAY.vanWalk]);
+      expect([out!.way, out!.at]).toEqual(['out', visit.out - DAY.vanWalk]);
+      for (const t of [in_!, out!]) expect(t).toMatchObject({ travel: 'car', van: true, car: { key: visit.key, bay: visit.bay } });
+    });
+    // No car of their own: no bay for them in the car park, and no meal.
+    expect(carPlan(s, 0).has('driver')).toBe(false);
+    expect(mealPlan(s, 0, 20).some((m) => m.id === 'driver')).toBe(false);
+  });
+
+  it('is in the building only while the van stands unloaded', () => {
+    const s = withVan();
+    const [first] = deliveryTripsOf(s, 0);
+    const here = (hour: number) => peopleAt(s, beatOfHour(hour)).has('driver');
+    expect(here(9.5)).toBe(false);
+    expect(here(first!.in + DAY.vanWalk + 0.05)).toBe(true);
+    expect(here(first!.out + 0.25)).toBe(false);
+    expect(here(13)).toBe(false);
+    expect(whereaboutsOf(s, 'driver', beatOfHour(13))).toBe('Out with the delivery van: back at 3:05 pm.');
+    expect(whereaboutsOf(s, 'driver', beatOfHour(16.5))).toBe('Gone home with the delivery van.');
+  });
+
+  it('keeps a normal day with the hired courier, or with no van runs', () => {
+    const s = withVan();
+    const normal = (state: GameState) => {
+      expect(vanDriverDay(state, 0)).toBeNull();
+      expect(mine(state).every((t) => !t.van)).toBe(true);
+      expect(peopleAt(state, beatOfHour(11)).has('driver')).toBe(true);
+    };
+    normal({ ...s, deliveryVan: { ...s.deliveryVan!, runs: [] } });
+    normal({ ...s, employees: s.employees.map((e) => (e.id === 'driver' ? { ...e, clerkTask: null } : e)) });
+    normal({ ...s, merch: { ...s.merch, items: [] } });
   });
 });

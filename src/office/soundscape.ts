@@ -17,7 +17,7 @@ import { bellAt } from './levelCrossing';
 import { siteOfGame } from './sites';
 import { layoutOf, type Layout } from './townLayout';
 import { roadsOf } from './traffic';
-import { serviceOf, hourOfBeat, peopleOnFloor, showsOnAir, slotAt, type Person } from './layout';
+import { serviceOf, hourOfBeat, peopleOnFloor, showsInStudio, slotAt, type Person } from './layout';
 
 export const SOUNDSCAPE = {
   /** At most this many loops and sounds that play once are heard together; the nearest win. */
@@ -229,7 +229,8 @@ function footSources(game: GameState, people: Person[], beat: number): Source[] 
 export function soundsAt(game: GameState, floor: number, beat: number, view: Listener, time: number, still = false, helicopterUp = false): Heard[] {
   const people = peopleOnFloor(game, floor, beat);
   const slot = slotAt(beat);
-  const live = showsOnAir(game, slot);
+  // A recorded show laughs and applauds while it is shot, not when it airs (0.25.0, #591).
+  const live = showsInStudio(game, slot).map((x) => x.show);
   const sources: Source[] = [];
   for (const room of game.rooms.filter((r) => r.floor === floor)) {
     const show = live.find((s) => s.studioId === room.roomId);

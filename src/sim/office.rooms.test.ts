@@ -3,7 +3,7 @@ import { RENT_PER_TILE } from '../config/balance';
 import { BUILDINGS, RECEPTION, getPlot, plotsOf, receptionOf } from '../config/office';
 import { doorway, peopleOnFloor, roomAt, roomsOnFloor, CORRIDOR_Z } from '../office/layout';
 import { walkPath } from '../office/routes';
-import { placeFurniture, releaseRoom, setRoomType, type ActionResult, renameRoom } from './actions';
+import { fire, placeFurniture, releaseRoom, setRoomHost, setRoomType, type ActionResult, renameRoom } from './actions';
 import { autoPlaceFurniture, onLetteredPlan, rentRoom } from './fixtures';
 import { sensibleBot, type Bot } from './bots';
 import { monthlyCosts } from './economy';
@@ -37,6 +37,9 @@ const moved = (s: GameState, roomId: string, change: Partial<RentedRoom>): GameS
 /** What a save looked like before rooms had a place of their own. */
 function oldSave(state: GameState) {
   const old = JSON.parse(JSON.stringify(toSaveFile(state, 0)));
+  // A save as old as that has no journalists (#700): its news crews are producers, whom migration 149 turns into journalists again.
+  old.state.employees = old.state.employees.map((e: { role: string }) => (e.role === 'journalist' ? { ...e, role: 'production' } : e));
+  old.state.candidates = old.state.candidates.filter((c: { role: string }) => c.role !== 'journalist');
   old.state.rooms = old.state.rooms.map(({ roomId, type, furniture, cleanliness, issue }: RentedRoom) => ({ roomId, type, furniture, cleanliness, issue }));
   return { ...old, version: 20 };
 }
@@ -208,16 +211,22 @@ describe('rooms in the save (Phase 13a)', () => {
       unlocked: [],
       floorsUnlocked: 0,
       // (The days a show has aired were never saved before 0.24.0: the migration guesses them (#521).)
-      shows: s.shows.map(({ daysAired: _daysAired, ...show }) => show),
+      // (And a show has had no jingles once the save has the field (0.25.0, #582); the migration gives it a null.)
+      shows: s.shows.map(({ episodesAired: _episodesAired, jingleOn: _jingleOn, ...show }) => show),
       // (An employee has a conduct once the save has a migration for it (0.22.0); an old test save has none.)
       // (And a host has a contract once the save has one (0.24.0, #550); the migration spreads the ends.)
       // (And no notice is handed in once the save has one (0.24.0, #561); the migration gives everyone a null.)
-      employees: s.employees.map(({ conduct: _conduct, contract: _contract, quitting: _quitting, ...e }) => e),
+      // (And an engineer has a task slot and a station promos once the save has them (0.25.0, #580); the migration gives them null and 0.)
+      // (And a journalist's beat is that of the show the migration finds them on, which can differ from the one they were hired with (#700).)
+      employees: s.employees.map(({ conduct: _conduct, contract: _contract, quitting: _quitting, task: _task, beat: _beat, ...e }) => e),
+      // (And a station has had no jingle pack once the save has the field (0.25.0, #581); the migration gives it a null.)
+      channels: s.channels.map(({ promos: _promos, jinglesOn: _jinglesOn, ...c }) => c),
       // (A license has a record once the save has a migration for it (0.19.0); a new one has none until a complaint is upheld (#254).)
       licenses: s.licenses.map(({ record: _record, ...l }) => l),
       money: Math.round(s.money * 100),
       monthlyReports: s.monthlyReports.map((r) => ({ ...r, balance: Math.round(r.balance * 100) })),
-      messages: s.messages.filter((m) => !/U around a courtyard|are bigger now|Cables are yours to draw|^Hosts have contracts now|^Your staff now have grades|^Staff who do the same work|^Marketing is open/.test(m.text)).map((m) => ({ ...m, id: 0 })),
+      // (A channel manager's advice lists the contracts, which the migration spreads: left out (#598).)
+      messages: s.messages.filter((m) => !/^[A-Z][a-z]+ advice for |U around a courtyard|are bigger now|Cables are yours to draw|^Hosts have contracts now|^Your staff now have grades|^Staff who do the same work|^Marketing is open/.test(m.text)).map((m) => ({ ...m, id: 0 })),
       nextMessageId: 0,
     });
     expect(rounded(after)).toEqual(rounded(expected));
@@ -251,5 +260,46 @@ describe('version 0.10.0', () => {
       // A show made there says so by the new name; nothing else about the room changes.
       expect(findRoom(named, studio.roomId)).toMatchObject({ type: 'radioStudio', furniture: studio.furniture });
     });
+  });
+});
+
+describe('setting a dressing room for one host (#672)', () => {
+  const dressing = (s: GameState, id: string) => ok(setRoomType(ok(rentRoom(s, id)), id, 'dressingRoom'));
+  const error = (result: ActionResult) => (result.ok ? '' : result.error);
+  const [U, V] = ['A', 'B'];
+  /** A game with nothing rented yet, and the people of the sensible test player. */
+  const fresh = (): GameState => ({ ...rich(createInitialState(1)), employees: structuredClone(station().employees) });
+
+  it('gives a room to a host, frees their other room, and goes back to everyone', () => {
+    const base = fresh();
+    const host = base.employees.find((e) => e.role === 'host')!;
+    const s = dressing(dressing(base, U), V);
+    const first = ok(setRoomHost(s, U, host.id));
+    expect(findRoom(first, U)!.hostId).toBe(host.id);
+    const second = ok(setRoomHost(first, V, host.id));
+    expect(findRoom(second, V)!.hostId).toBe(host.id);
+    expect(findRoom(second, U)!.hostId).toBeUndefined();
+    expect(findRoom(ok(setRoomHost(second, V, null)), V)!.hostId).toBeUndefined();
+  });
+
+  it('refuses a room that is no dressing room, and someone who is no host', () => {
+    const base = fresh();
+    const host = base.employees.find((e) => e.role === 'host')!;
+    const other = base.employees.find((e) => e.role !== 'host')!;
+    const office = ok(setRoomType(ok(rentRoom(base, U)), U, 'office'));
+    expect(error(setRoomHost(office, U, host.id))).toMatch(/Only a dressing room/);
+    const s = dressing(base, V);
+    expect(error(setRoomHost(s, V, other.id))).toMatch(/Only a host/);
+    expect(error(setRoomHost(s, 'nowhere', host.id))).toMatch(/don’t have this room/);
+  });
+
+  it('is for everyone again when the room changes kind or the host leaves', () => {
+    const base = fresh();
+    const host = base.employees.find((e) => e.role === 'host')!;
+    const s = ok(setRoomHost(dressing(base, U), U, host.id));
+    const office = ok(setRoomType(s, U, 'office'));
+    expect(findRoom(office, U)!.hostId).toBeUndefined();
+    expect(findRoom(ok(setRoomType(office, U, 'dressingRoom')), U)!.hostId).toBeUndefined();
+    expect(findRoom(ok(fire(s, host.id)), U)!.hostId).toBeUndefined();
   });
 });

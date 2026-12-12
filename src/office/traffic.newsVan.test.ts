@@ -21,14 +21,14 @@ const ok = (r: ActionResult): GameState => {
   return r.state;
 };
 
-/** A station with a news show in the evening, a van sent out on the evening shift and a journalist at a desk. */
+/** A station with a news show in the evening, a van sent out on the evening shift and a reporter at a desk. */
 function crewed(): GameState {
   let s = structuredClone(unlockAll(advance(sensibleBot(createInitialState(1)), 34)));
   s.money = 5_000_000;
   s = ok(buyNewsVan(s));
   s = ok(assignVan(s, s.vans[0]!.id, 'evening'));
   const hired = structuredClone(s);
-  hired.candidates.push({ id: 'journo', name: 'Jo', role: 'journalist', skill: 50, salary: 1_500, specialties: [], fame: 0, department: null, foundFor: null });
+  hired.candidates.push({ id: 'journo', name: 'Jo', role: 'reporter', skill: 50, salary: 1_500, specialties: [], fame: 0, department: null, foundFor: null });
   s = ok(hire(hired, 'journo'));
   for (let i = 0; i < 6 && !employeesWithDesk(s).has('journo'); i++) s = ok(autoPlaceFurniture(s, roomOfKind(s, 'office'), 'workstation'));
   return s;
@@ -45,7 +45,7 @@ describe('the news van in the town (0.20.0, #20)', () => {
     expect(trip!.back).toBe(19.5 + 1);
   });
 
-  it('stays parked all day when it has no shift, no journalist or no news', () => {
+  it('stays parked all day when it has no shift, no reporter or no news', () => {
     const s = crewed();
     const parked = ok(assignVan(s, s.vans[0]!.id, null));
     expect(vanTripsOf(parked, 0)[0]).toMatchObject({ out: null, back: null });

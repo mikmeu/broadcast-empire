@@ -13,7 +13,7 @@ export type Speaker = 'tabby' | 'penny';
 export type Presenter = 'lotta' | 'sonny';
 
 /** The window, and for the broadcasting window the section, that a line is about. */
-export type GuideDestination = 'floor' | 'catalog' | 'staff' | 'sales' | 'marketing' | 'events' | 'research' | 'finance' | 'milestones' | 'licenses' | 'broadcast:channels' | 'broadcast:schedule' | 'broadcast:content' | 'broadcast:ratings' | 'broadcast:streaming' | 'broadcast:planner' | 'garage';
+export type GuideDestination = 'floor' | 'catalog' | 'staff' | 'sales' | 'marketing' | 'events' | 'research' | 'finance' | 'milestones' | 'licenses' | 'broadcast:channels' | 'broadcast:schedule' | 'broadcast:content' | 'broadcast:ratings' | 'broadcast:streaming' | 'broadcast:planner' | 'broadcast:staffing' | 'garage';
 
 export interface Line<Who extends string = Speaker> {
   id: string;
@@ -150,7 +150,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Cables',
     say: 'Open Cables, in the menu. Draw a line from the studio to master control, and from there to the antenna. Nothing travels on good intentions.',
-    how: ['Press “Cables” in the menu on the left.', 'Drag from the radio studio to the master control room, and from there to the antenna. Or click one, then the other.', 'Or click the plugs over the equipment in the office: one, then the other.', 'A line that is drawn turns green once a channel goes out on it. A grey one carries nothing yet. A red one cannot go out.', 'Later, a TV studio needs a line from each camera to its video mixer, and from both mixers to master control. A line you draw by mistake is taken away with “Remove”.'],
+    how: ['Press “Cables” in the menu on the left.', 'In the MCR tab, drag from the radio studio to master control. Then, in the Distribution tab, drag from master control to the antenna. Or click one, then the other.', 'Or click the plugs over the equipment in the office: one, then the other.', 'A line that is drawn turns green once a channel goes out on it. A grey one carries nothing yet. A red one cannot go out.', 'Later, a TV studio needs a line from each camera to its video mixer, and from both mixers to master control. A line you draw by mistake is taken away with “Remove”.'],
   },
   {
     id: 'office',
@@ -174,7 +174,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A channel manager',
     say: 'Now, people. A channel without a manager does not broadcast at all, so we start there. The best candidates are at the top of the list. Hire one.',
-    how: ['Open Staff, in the menu on the left, then the Hiring tab.', 'Pick Management, then “Channel managers”.', 'Press Hire on the first one: the list is sorted by skill.'],
+    how: ['Open Staff, in the menu on the left, then the Management tab and Hiring under it.', 'Pick “Channel managers”.', 'Press Hire on the first one: the list is sorted by skill.'],
     to: 'staff',
   },
   {
@@ -183,7 +183,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Five hosts',
     say: 'Hosts next. Five of them: we have five shows to fill, and a host is on the air once a day. Look at what they are best at. A morning show, Top 40 and rock are what we are going to make.',
-    how: ['In Staff, on the Hiring tab, pick Hosts.', 'Hire five. “Best at” shows their genres: a host for Morning show, Top 40 or Rock is worth more to you than a few points of skill.'],
+    how: ['In Staff, pick Hosts, then Host market.', 'Hire five. “Best at” shows their genres: a host for Morning show, Top 40 or Rock is worth more to you than a few points of skill.'],
     to: 'staff',
   },
   {
@@ -192,7 +192,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Three producers',
     say: 'And three people in production. They make the shows your hosts present. Do not save on skill here: a weak show earns nothing, and it costs the same rent.',
-    how: ['In Staff, on the Hiring tab, pick Content, then “Production”.', 'Hire three, from the top.'],
+    how: ['In Staff, pick Content, then Hiring, then “Production”.', 'Hire three, from the top.'],
     to: 'staff',
   },
   {
@@ -246,7 +246,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Someone in charge',
     say: 'A channel with nobody in charge is a very expensive hobby. Give it your channel manager.',
-    how: ['On the channel, under “Channel manager”, choose the manager you hired.'],
+    how: ['Open the channel from the list. On its Settings tab, under “Channel manager”, choose the manager you hired.'],
     to: 'broadcast:channels',
   },
   {
@@ -255,7 +255,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A license',
     say: 'Now the permit. You may broadcast in any region, but start in Coaxia. It has the most people, and they are young. Young people want music, and music is the cheapest thing to make.',
-    how: ['On the channel, find Coaxia in the list of regions.', 'Press Buy on that row.'],
+    how: ['Open the channel from the list, then its Licences tab.', 'Find Coaxia in the list of regions and press Buy on that row.'],
     to: 'broadcast:channels',
   },
   {
@@ -264,7 +264,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Your first show',
     say: 'A license, and nothing to play. Let us fix that. Make a morning show. It takes a host, two producers and your studio. Give it the host who is best at it.',
-    how: ['In On air, press “Schedule” on your channel, then “+ Radio show”.', 'Name it and choose the genre “Morning show”.', 'Pick a host: a ★ marks the ones whose genre it is. Tick two production staff; your studio is chosen already.', 'Press “Create show”.'],
+    how: ['In On air, press “Schedule” on your channel, then “+ Radio show”.', 'Name it and choose the genre “Morning show”.', 'Pick a host: a ★ marks the ones whose genre it is. Pick two production staff; your studio is chosen already.', 'Press “Create show”.'],
     to: 'broadcast:schedule',
   },
   {
@@ -291,7 +291,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A cleaner',
     say: 'One last hire. Offices get dirty, and people in dirty offices do bad work. A cleaner costs less than the mess.',
-    how: ['Open Staff, then the Hiring tab.', 'Pick Support, then “Cleaners”, and hire one.'],
+    how: ['Open Staff, then pick Support and Hiring.', 'Pick “Cleaners”, and hire one.'],
     to: 'staff',
   },
   {
@@ -300,7 +300,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A technician',
     say: 'And somebody for the desk in master control. A technician sits there while the channel is on the air, and mends whatever breaks in between. Without one, nothing goes out.',
-    how: ['On the Hiring tab, pick Support, then “Technicians”, and hire one. Skill matters little at the desk: the cheapest will do.'],
+    how: ['In Staff, pick Support, then Hiring, then “Technicians”, and hire one. Skill matters little at the desk: the cheapest will do.'],
     to: 'staff',
   },
   {
@@ -335,7 +335,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Into the black',
     say: 'There is January, and the company does not pay its own way yet. Do not panic. Listeners take a while to find a new station. Let February run, and we look again.',
-    how: ['Let the game run until the next monthly report: what counts is its running result.', 'Still a running loss? Check that every slot has a show, that every show has its host, its producers and its studio, and that everyone who needs a desk has one.'],
+    how: ['Let the game run until the next monthly report: what counts is its running result.', 'Still a running loss? Check that every slot has a show, that every show has its host, its producers or journalists and its studio, and that everyone who needs a desk has one.'],
     to: 'finance',
   },
   {
@@ -344,7 +344,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Someone in sales',
     say: 'A month in the black! Your uncle will have it framed. And it opens a door: sponsors only talk to a company that pays its own way. Advertisers already pay you for every listener. A sponsor pays more, for one show. Hire someone in sales, and give them a desk.',
-    how: ['Open Staff, then Hiring. Pick Business, then “Sales”, and hire one.', 'They need a workstation: select your office and put one more in it from the catalog.'],
+    how: ['Open Staff, then pick Business and Hiring, then “Sales”, and hire one.', 'They need a workstation: select your office and put one more in it from the catalog.'],
     to: 'staff',
   },
   {
@@ -362,7 +362,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'Someone in marketing',
     say: 'A sponsor on the books. Now for the listeners you do not have yet: nobody tunes in to a channel they have never heard of. A marketer runs a campaign that makes one channel, or one show, more appealing to the audience you choose. Hire one, and find them a desk too.',
-    how: ['Open Staff, then Hiring. Pick Business, then “Marketing”, and hire one.', 'Put one more workstation in the office.'],
+    how: ['Open Staff, then pick Business and Hiring, then “Marketing”, and hire one.', 'Put one more workstation in the office.'],
     to: 'staff',
   },
   {
@@ -408,7 +408,7 @@ export const HINTS: readonly Line[] = [
     id: 'stale',
     wiki: 'freshness',
     speaker: 'penny',
-    when: "The first time the freshness of a show without a format (not a sitcom, soap or reality show) drops below 80%.",
+    when: "The first time the freshness of a show without a format or segments (not a sitcom, soap or reality show, and not a news or talk show) drops below 80%.",
     title: 'A stale show',
     say: 'One of your shows is going stale. Listeners notice long before you do. A revamp makes it fresh again. It costs a little, and it is worth it.',
     to: 'broadcast:schedule',
@@ -432,12 +432,66 @@ export const HINTS: readonly Line[] = [
     to: 'broadcast:content',
   },
   {
+    id: 'canned-low',
+    wiki: 'television',
+    speaker: 'penny',
+    when: 'The first time a show made in advance has a week of episodes or less in the can.',
+    title: 'Running out of episodes',
+    say: 'One of your shows is running out of episodes. Soaps, sitcoms, reality and kids’ shows are shot ahead, and every day on the air uses one up. When the can is empty, the show airs its own reruns, and the viewers notice. More writers write faster, and a studio with free slots shoots more.',
+    to: 'broadcast:schedule',
+  },
+  {
+    id: 'stale-segments',
+    wiki: 'freshness',
+    speaker: 'penny',
+    when: 'The first time a news or talk show drops below 80% freshness.',
+    title: 'A stale news show',
+    say: 'One of your news shows is going stale. You can’t revamp the news: swap a segment instead. Crime where the economy was, culture in place of politics, and the audience hears a new show. It costs nothing, but you can only do it once a month.',
+    to: 'broadcast:schedule',
+  },
+  {
+    id: 'event-segments',
+    wiki: 'segments',
+    speaker: 'penny',
+    when: 'The first time an election campaign is on and a news or talk show has no politics segment, or a sports event is on and one has no sports segment.',
+    title: 'Segments for the big story',
+    say: 'The country is watching, and one of your news shows is looking the other way. Put a politics segment on for the election, or sports for the games, and the event lifts it. Swap back when it is over.',
+    to: 'broadcast:schedule',
+  },
+  {
     id: 'stale-titles',
     wiki: 'content-market',
     speaker: 'penny',
     when: 'The first time a bought title airs at less than half its freshness.',
     title: 'Tired titles',
     say: 'Your viewers have seen these titles too often. A title needs rest between airings. Buy more of them, so that each one airs less often and comes back fresh.',
+    to: 'broadcast:content',
+  },
+  {
+    id: 'studio-ending',
+    wiki: 'film-studios',
+    speaker: 'penny',
+    when: 'The first time a contract with a film studio has a month or less to run.',
+    title: 'A studio contract ends',
+    say: 'Your contract with a film studio ends within a month. On that day its titles leave the library, and the slot they filled shows reruns. Sign it again when it ends, or sign another studio now.',
+    to: 'broadcast:content',
+  },
+  {
+    id: 'season-ending',
+    wiki: 'production-companies',
+    speaker: 'penny',
+    when: 'The first time a season of one of your series has a month or less to run.',
+    title: 'A season ends',
+    say: 'A season of one of your series ends within a month. Then its episodes leave the library. If it drew viewers, sign the next season when it ends. If not, let it go and try another series.',
+    to: 'broadcast:content',
+  },
+  {
+    id: 'studio-clerk',
+    wiki: 'film-studios',
+    speaker: 'penny',
+    when: 'The first time titles of a film studio wait in the post room and no clerk sorts them.',
+    title: 'The films wait in the post room',
+    say: 'The films are in the post room, but nobody sorts them. Hire a clerk, and set up a sorting case for them to work at.',
     to: 'broadcast:content',
   },
   {
@@ -483,6 +537,22 @@ export const HINTS: readonly Line[] = [
     when: 'The first time a cable is left to draw after a show has been on the air before: new equipment starts unconnected.',
     title: 'Something is not plugged in',
     say: 'Something is not plugged in. Look at Cables: whatever has no line is talking to itself.',
+  },
+  {
+    id: 'switchboard',
+    wiki: 'headquarters',
+    speaker: 'penny',
+    when: 'The first time a mixer or radio studio is out of reach of master control and of every switch board (0.25.0, #631).',
+    title: 'Too far from a switch board',
+    say: 'That studio is too far from any switch board. Fifteen tiles, same floor: beyond that the signal arrives as a rumour. Build a switch room nearer.',
+  },
+  {
+    id: 'servers',
+    wiki: 'headquarters',
+    speaker: 'penny',
+    when: 'The first time a channel or a PC is without a server, once the time to put servers in is over (0.25.0, #634).',
+    title: 'No server',
+    say: 'A channel needs a server now, and fifteen PCs can share one. A rack in the library, a cable to master control. Computers: they never just work.',
   },
   {
     id: 'audiences',
@@ -544,6 +614,33 @@ export const HINTS: readonly Line[] = [
     when: 'The first time a team threatens to strike.',
     title: 'Trouble on the floor',
     say: 'Some of your people have had enough, and they say they will walk out. Find out what is wrong: a dirty office, a broken heater, nowhere to eat. A meeting with their manager helps for a month. And if they do walk out, a bonus brings them back, at a price.',
+    to: 'staff',
+  },
+  {
+    id: 'demands',
+    wiki: 'managers',
+    speaker: 'penny',
+    when: 'The first time a manager has a demand you have not met (0.25.0, #671).',
+    title: 'Managers want more',
+    say: 'Your best managers have started asking for things: a bigger office, a higher floor, something nice to look at. Give them what they want, or a rival will. It says what on the Staff screen.',
+    to: 'staff',
+  },
+  {
+    id: 'dressing-room',
+    wiki: 'hosts',
+    speaker: 'penny',
+    when: 'The first time a host wants a dressing room of their own and has none (0.25.0, #672).',
+    title: 'A room of their own',
+    say: 'Your most famous host wants a dressing room of their own. Build one, and in its panel set it for them. Fans find it harder to get to a host behind their own door.',
+    to: 'floor',
+  },
+  {
+    id: 'party',
+    wiki: 'morale',
+    speaker: 'penny',
+    when: 'The first time the staff’s morale is low, no party has been thrown this calendar year, and a canteen or an event hall could hold one (0.25.0, #615).',
+    title: 'Throw a party',
+    say: 'Your people look worn out. Once a year you can throw an office party, in the canteen or the event hall. It costs a fair bit for each person, and morale lifts for weeks and boredom eases for months. The hall has a stage and music, so it costs more and lifts more. You plan it yourself on the Staff screen.',
     to: 'staff',
   },
   {
@@ -695,9 +792,9 @@ export const HINTS: readonly Line[] = [
     id: 'news-van',
     wiki: 'news-van',
     speaker: 'penny',
-    when: 'The first time a news or sports show is on the air, the company has no news van and a journalist is in the hiring pool.',
+    when: 'The first time a news or sports show is on the air, the company has no news van and a reporter is in the hiring pool.',
     title: 'A news van',
-    say: 'Your newsroom never leaves the building. Buy a news van and hire a journalist, and send the van out on the day shift or the evening shift. The news on the air then, on radio and on television, draws more viewers and listeners. Every trip costs fuel and a crew, so send it where the news is.',
+    say: 'Your newsroom never leaves the building. Buy a news van and hire a reporter, and send the van out on the day shift or the evening shift. The news on the air then, on radio and on television, draws more viewers and listeners. Every trip costs fuel and a crew, so send it where the news is.',
     to: 'garage',
   },
   {
@@ -708,6 +805,15 @@ export const HINTS: readonly Line[] = [
     title: 'A weather studio',
     say: 'People stay for the weather. Build a weather studio with a green screen wall to wall with your TV news studio, or your radio talk studio, and hire a meteorologist. The news made next door then draws more.',
     to: 'staff',
+  },
+  {
+    id: 'live-room',
+    wiki: 'live-room',
+    speaker: 'penny',
+    when: 'Once a music station has an audio engineer and the company has no live room.',
+    title: 'A live room',
+    say: 'A live room beside your radio studio lets bands play on your music shows. Put an audio engineer on the station and they sound better still.',
+    to: 'floor',
   },
   {
     id: 'traffic-helicopter',
@@ -724,8 +830,17 @@ export const HINTS: readonly Line[] = [
     speaker: 'penny',
     when: 'The first time a news story breaks while the company has a channel.',
     title: 'Breaking news',
-    say: 'Something has happened, and the whole country wants to hear about it. Your news shows draw more while the story runs, and more still with a van and a journalist. You can also break in on a channel: one slot gives way to a bulletin, which draws a crowd and a little reputation, but loses part of its ads, and the sponsor of that show counts the day as missed. It is in the Channels window.',
+    say: 'Something has happened, and the whole country wants to hear it. Put your journalists on the story in the Channels window: more of them, and ones who know the subject, get it ready sooner. From eighty per cent you can break it on every channel at once. Wait for a full story and it draws more, but if every rival runs it first, nobody tunes in for yours.',
     to: 'broadcast:channels',
+  },
+  {
+    id: 'investigation',
+    wiki: 'journalists',
+    speaker: 'penny',
+    when: 'The first time the company has a senior journalist and a news show.',
+    title: 'An investigation',
+    say: 'Your senior journalists can dig into a story of their own. Give one a few weeks and up to two mediors, and the report fills a news show of your choosing for a day, with far more viewers than the usual bulletin. The mediors learn from it, but do their own shows at half strength meanwhile. It is in the Staffing window.',
+    to: 'broadcast:staffing',
   },
   {
     id: 'awards',
@@ -742,7 +857,15 @@ export const HINTS: readonly Line[] = [
     speaker: 'penny',
     when: 'The first time a host is famous enough for fans to come after them, while no guard works at a security desk.',
     title: 'Fans at the door',
-    say: 'One of your hosts is famous now, and fame brings fans to the door. Not all of them are friendly. Build a security room, put a desk in it and hire a guard.',
+    say: 'One of your hosts is famous now, and fame brings fans to the door. Not all of them are friendly. Build a security room, put a desk in it, hire a guard, hang cameras and wire them to a wall of monitors.',
+  },
+  {
+    id: 'robbery',
+    wiki: 'hosts',
+    speaker: 'penny',
+    when: 'The first time the insurer has paid for a piece stolen from a studio (0.25.0, #609).',
+    title: 'Light fingers',
+    say: 'Someone in the audience walked off with a piece of your set. Insurance pays half, never all. A camera in the studio that a guard is watching would have caught them. Mind the seating.',
   },
   {
     id: 'calls',
@@ -927,7 +1050,7 @@ export const TV_STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A manager of its own',
     say: 'A channel manager runs one channel, and yours has a radio station to mind. Hire a second one. Give them an office of their own, and put them in charge of television.',
-    how: ['In Staff, on the Hiring tab, pick Management and hire a channel manager.', 'A manager has a room of their own: build a second management office and place a manager’s desk in it.', 'In On air, under Channels, choose them as the manager of the TV channel.'],
+    how: ['In Staff, pick Management, then Hiring, and hire a channel manager.', 'A manager has a room of their own: build a second management office and place a manager’s desk in it.', 'In On air, under Channels, open the TV channel and choose them as its manager on the Settings tab.'],
     to: 'staff',
   },
   {
@@ -936,7 +1059,7 @@ export const TV_STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A television license',
     say: 'Now the permit. Television licenses are scarce: the authority hands out only a few, and every one of them costs a small fortune. Buy one where one is for sale. One region is enough to begin with.',
-    how: ['In On air, under Channels, find the list of regions on the TV channel.', 'Press Buy on a region that has a license for sale.'],
+    how: ['In On air, under Channels, open the TV channel, then its Licences tab.', 'Press Buy on a region that has a license for sale.'],
     to: 'broadcast:channels',
   },
   {
@@ -959,11 +1082,11 @@ export const TV_STEPS: readonly Line[] = [
   },
   {
     id: 'tv-titles',
-    wiki: 'content-market',
+    wiki: 'production-companies',
     speaker: 'penny',
     title: 'Series',
-    say: 'Now the content market. Buy series. They come by the episode, one for every evening, so buy enough for a few weeks. Leave the films for later: a film costs twice as much, for one night.',
-    how: ['In On air, go to Content.', 'Under “Content market”, press Series.', 'Buy one or two: the quality and the number of airings are on each title.'],
+    say: 'Now the production companies. Sign a season of a series: a new episode every evening, then reruns. Leave the films for later: they cost far more than a small channel earns.',
+    how: ['In On air, go to Content.', 'Under “Production companies”, press Series.', 'Sign a season of one series: the quality, popularity and price are on each.'],
     to: 'broadcast:content',
   },
   {

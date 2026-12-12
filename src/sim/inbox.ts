@@ -10,7 +10,7 @@ import type { Department, Employee, GameState, Id, Message, MessageAbout, Messag
  * Where an e-mail comes from: a desk of the company, or Uncle Tabby or Penny Cash.
  * The desk becomes a person when the e-mail is sent (see `senderFor`).
  */
-export type Desk = Department | 'channel' | 'staff' | 'cleaner' | 'technician' | 'maintenance' | 'researcher' | 'legal' | 'journalist' | 'tabby' | 'penny';
+export type Desk = Department | 'channel' | 'staff' | 'cleaner' | 'technician' | 'maintenance' | 'researcher' | 'legal' | 'reporter' | 'tabby' | 'penny';
 
 /** What a message says about its sender: a desk, and for news about a channel, the channel, whose own manager writes. */
 export type From = Desk | { desk: Desk; channelId: Id };
@@ -30,6 +30,7 @@ export type MailGroup =
   | 'audience'
   | 'minutes'
   | 'monthlyReport'
+  | 'channelAdvice'
   | 'research'
   | 'upkeep'
   | 'events'
@@ -38,13 +39,14 @@ export type MailGroup =
 /** The groups, in the order of the list; the description says what you stop hearing about. */
 export const MAIL_GROUPS: { id: MailGroup; label: string; description: string }[] = [
   { id: 'salesOffers', label: 'Sales offers', description: 'Sales has found new sponsor offers. The dot on Sales still shows when offers wait.' },
-  { id: 'salesReports', label: 'Sales reports', description: 'Contracts that end well, better terms with a sponsor, deals and merchandise.' },
-  { id: 'staffNews', label: 'HR: employee updates', description: 'Illness, leave, retirement and death, and who stands in. A retirement is still coming whether you read of it or not.' },
-  { id: 'breakingNews', label: 'Breaking news', description: 'News stories that lift your news shows, and how your bulletins did.' },
+  { id: 'salesReports', label: 'Sales reports', description: 'Contracts that end well, better terms with a sponsor, deals and merchandise. With a head of Sales, one report a month.' },
+  { id: 'staffNews', label: 'HR: employee updates', description: 'Illness, leave, retirement and death, and who stands in. A retirement is still coming whether you read of it or not. With a head of HR, one report a month.' },
+  { id: 'breakingNews', label: 'Breaking news', description: 'News stories that lift your news shows, how your bulletins did, and your investigations.' },
   { id: 'milestones', label: 'Milestones', description: 'Uncle Tabby’s thanks for a milestone or a level. The pop-up stays.' },
   { id: 'audience', label: 'Audience reports', description: 'The weekly ratings, shows losing listeners, and who leads the market.' },
   { id: 'minutes', label: 'Minutes', description: 'The minutes of team meetings. Each team keeps its own setting for when this is on again.' },
   { id: 'monthlyReport', label: 'Monthly report', description: 'The report on the 1st. It is also where you read who reached a new level.' },
+  { id: 'channelAdvice', label: 'Channel managers’ advice', description: 'On the 1st, each channel manager writes on how to get more audience: stale shows, hosts in the wrong place, jingles, and the month’s ratings and contracts.' },
   { id: 'research', label: 'Research', description: 'Research points ready, and research that is done.' },
   { id: 'upkeep', label: 'Upkeep', description: 'Dirty rooms and things that fail. A breakdown always comes through.' },
   { id: 'events', label: 'Events in the country', description: 'Elections, sports events and recessions.' },
@@ -81,6 +83,7 @@ const JOB_TITLES: Record<Role, string> = {
   recruiter: 'Recruiter',
   lawyer: 'Lawyer',
   callAgent: 'Call agent',
+  reporter: 'Reporter',
   journalist: 'Journalist',
   meteorologist: 'Meteorologist',
   psychologist: 'Psychologist',
@@ -88,10 +91,10 @@ const JOB_TITLES: Record<Role, string> = {
 };
 
 /** The heads of the departments, by the department (DEPARTMENT_NAMES in staff.ts, which cannot be imported here). */
-const HEAD_OF: Record<Department, string> = { production: 'Head of Production', sales: 'Head of Sales', marketing: 'Head of Marketing', research: 'Head of R&D', hr: 'Head of HR' };
+const HEAD_OF: Record<Department, string> = { production: 'Head of Production', sales: 'Head of Sales', marketing: 'Head of Marketing', research: 'Head of R&D', hr: 'Head of HR', facilities: 'Head of Facilities' };
 
 /** Who writes for a department when it has no head: its own people. Production has the channel managers, who lead it. */
-const DEPARTMENT_STAFF: Record<Exclude<Department, 'production' | 'hr'>, Role> = { sales: 'sales', marketing: 'marketing', research: 'researcher' };
+const DEPARTMENT_STAFF: Record<Exclude<Department, 'production' | 'hr' | 'facilities'>, Role> = { sales: 'sales', marketing: 'marketing', research: 'researcher' };
 
 /**
  * The desk a message comes from when the code that sent it named none: a
@@ -141,6 +144,9 @@ function personAt(state: GameState, desk: Desk, channelId?: Id): Employee | unde
       const head = state.employees.find((e) => e.role === 'manager' && e.department === desk);
       return head ?? (desk === 'production' ? channelManager() : senior(withRole(DEPARTMENT_STAFF[desk])));
     }
+    // The head of Facilities (0.25.0, #600) writes the monthly mail about the office; without one, Penny does.
+    case 'facilities':
+      return state.employees.find((e) => e.role === 'manager' && e.department === desk);
     case 'researcher': {
       // One of the researchers in turn, by the techs researched so far, so that no random draw is spent.
       const team = withRole('researcher').sort((a, b) => a.hiredOn - b.hiredOn || a.id.localeCompare(b.id));
@@ -154,7 +160,7 @@ function personAt(state: GameState, desk: Desk, channelId?: Id): Employee | unde
     case 'cleaner':
     case 'technician':
     case 'maintenance':
-    case 'journalist':
+    case 'reporter':
       return senior(withRole(desk));
     default:
       return undefined;

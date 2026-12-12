@@ -20,9 +20,15 @@ export const DIAGRAM = {
 
 const KIND_LABEL: Record<ChainKind, string> = {
   camera: 'Camera',
+  mic: 'Microphone',
   video: 'Video mixer',
   audio: 'Audio mixer',
   studio: 'Radio studio',
+  board: 'Switch board',
+  seccam: 'Security camera',
+  security: 'Camera monitors',
+  server: 'Server',
+  pc: 'PC',
   mcr: 'Master control',
   antenna: 'Antenna',
   dish: 'Dish',
@@ -51,6 +57,8 @@ export interface DiagramPoint extends Box {
   kind: ChainKind;
   label: string;
   missing: boolean;
+  /** A switch board that has broken down (#632). */
+  broken: boolean;
   /** A line it needs is still to be drawn (the drawing marks it). */
   loose: boolean;
 }
@@ -138,6 +146,7 @@ export function layoutChain(
           kind: p.kind,
           label: KIND_LABEL[p.kind],
           missing: p.missing,
+          broken: p.broken === true,
           loose: chain.links.some((l) => l.due && l.from === p.id),
           x: x + D.roomPad + n * (D.pointW + D.roomPad),
           y: boxTop + D.roomLabel + D.roomPad,

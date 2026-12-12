@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { HELICOPTER } from '../config/balance';
+import { DEMANDS, EXEC_HELICOPTER, HELICOPTER } from '../config/balance';
 import { HINTS } from '../config/guide';
 import { xpForLevel } from '../config/levels';
 import { UNLOCKS } from '../config/unlocks';
 import { SLOTS } from '../config/world';
-import { buyHelicopter, buyNewsVan, sellHelicopter, type ActionResult } from './actions';
+import { buyExecHelicopter, buyHelicopter, buyNewsVan, sellExecHelicopter, sellHelicopter, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { simulateDay } from './broadcast';
 import { companyValue, monthlyNet, outlook, RUNNING_COSTS } from './economy';
 import { DUE } from './guide';
-import { flies, hasRushNews, helicopterAppeal, helicopterBlocker, helicopterValue, payFlight, plannedFlight } from './helicopter';
+import { demandsOf } from './demands';
+import { execFlies, execHelicopterBlocker, flies, hasRushNews, helicopterAppeal, helicopterBlocker, helicopterValue, payExecFlight, payFlight, plannedFlight, wantsExecHelicopter } from './helicopter';
 import { checkMilestones } from './milestones';
 import { createInitialState } from './newGame';
 import { airedToday } from './newsVans';
@@ -228,5 +229,79 @@ describe('The traffic helicopter (0.22.0, #395)', () => {
       closed.unlocked = closed.unlocked.filter((f) => f !== 'helicopter');
       expect(due(closed)).toBe(false);
     });
+  });
+});
+
+describe('The executive helicopter (0.25.0, #674)', () => {
+  /** The station with its channel manager above the skill that asks for a company helicopter (or not). */
+  const wanted = (skill = DEMANDS.helicopter.above + 1): GameState => {
+    const s = station();
+    s.employees.find((e) => e.role === 'channelManager')!.skill = skill;
+    return s;
+  };
+
+  it('has its own price and flight cost, and opens with the traffic helicopter', () => {
+    expect(EXEC_HELICOPTER).toEqual({ price: 300_000, flight: 300 });
+    expect(execHelicopterBlocker(station())).toBeNull();
+    const closed = station();
+    closed.unlocked = closed.unlocked.filter((f) => f !== 'helicopter');
+    expect(execHelicopterBlocker(closed)).toMatch(/level 10/i);
+  });
+
+  it('is bought once, for its price, apart from the traffic helicopter, and sold for what it is worth', () => {
+    const s = station();
+    const bought = ok(buyExecHelicopter(s));
+    expect(bought.executiveHelicopter).toEqual({ boughtOn: s.day, price: EXEC_HELICOPTER.price });
+    expect(bought.helicopter).toBeNull();
+    expect(bought.money).toBe(s.money - EXEC_HELICOPTER.price);
+    expect(execHelicopterBlocker(bought)).toBe('You have an executive helicopter already.');
+    expect(buyExecHelicopter(bought).ok).toBe(false);
+    // Both can stand on the roof.
+    expect(ok(buyHelicopter(bought)).executiveHelicopter).not.toBeNull();
+    const sold = ok(sellExecHelicopter(bought));
+    expect(sold.executiveHelicopter).toBeNull();
+    expect(sold.money).toBe(s.money);
+    expect(sellExecHelicopter(sold).ok).toBe(false);
+    expect(companyValue(bought)).toBe(companyValue(s) - EXEC_HELICOPTER.price + helicopterValue(bought.executiveHelicopter!, bought.day));
+  });
+
+  it('is what a manager above 90 wants, and the traffic helicopter does not meet it', () => {
+    const s = wanted();
+    const manager = s.employees.find((e) => e.role === 'channelManager')!;
+    expect(demandsOf(s, manager).find((d) => d.kind === 'helicopter')!.met).toBe(false);
+    expect(wantsExecHelicopter(s).map((e) => e.id)).toContain(manager.id);
+    expect(demandsOf(ok(buyHelicopter(s)), manager).find((d) => d.kind === 'helicopter')!.met).toBe(false);
+    const bought = ok(buyExecHelicopter(s));
+    expect(demandsOf(bought, bought.employees.find((e) => e.id === manager.id)!).find((d) => d.kind === 'helicopter')!.met).toBe(true);
+    const modest = wanted(DEMANDS.helicopter.above);
+    expect(demandsOf(modest, modest.employees.find((e) => e.role === 'channelManager')!).some((d) => d.kind === 'helicopter')).toBe(false);
+  });
+
+  it('flies, and costs its flight, only on days someone who wants it works for you', () => {
+    const wants = ok(buyExecHelicopter(wanted()));
+    expect(execFlies(wants)).toBe(true);
+    const before = structuredClone(wants);
+    expect(payExecFlight(before)).toBe(true);
+    expect(before.money).toBe(wants.money - EXEC_HELICOPTER.flight);
+    expect(before.ledger.helicopter).toBe(wants.ledger.helicopter + EXEC_HELICOPTER.flight);
+    // Nobody wants it: it stays on the pad. Nor does it fly when it is not owned.
+    const idle = ok(buyExecHelicopter(wanted(DEMANDS.helicopter.above)));
+    expect(execFlies(idle)).toBe(false);
+    expect(payExecFlight(idle)).toBe(false);
+    expect(idle.money).toBe(wanted(DEMANDS.helicopter.above).money - EXEC_HELICOPTER.price);
+    expect(execFlies(wanted())).toBe(false);
+  });
+
+  it('adds its flights to the outlook, and is a purchase of its own for the payback table', () => {
+    const wants = ok(buyExecHelicopter(wanted()));
+    expect(outlook(wants).helicopter).toBeGreaterThan(0);
+    expect(outlook(ok(buyExecHelicopter(wanted(DEMANDS.helicopter.above)))).helicopter).toBe(0);
+    const both = ok(buyHelicopter(newsOnlyIn(wants, EVENING)));
+    expect(outlook(both).helicopter).toBeCloseTo(outlook(wants).helicopter + outlook(ok(buyHelicopter(newsOnlyIn(wanted(), EVENING)))).helicopter - outlook(wanted()).helicopter, 5);
+  });
+
+  it('is kept by a save', () => {
+    const wants = ok(buyExecHelicopter(wanted()));
+    expect(fromSaveFile(toSaveFile(wants, 1)).state.executiveHelicopter).toEqual(wants.executiveHelicopter);
   });
 });

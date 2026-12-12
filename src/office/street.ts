@@ -194,7 +194,15 @@ export function stepStreet(street: Street, traffic: Traffic, trips: readonly Tri
     const at = dawn + trip.at - 8;
     const { car } = trip;
     if (trip.way === 'in') {
-      if (car) {
+      if (car && trip.van) {
+        // The driver of your own van (#662): the van is moved by its visit (`stepDeliveries`); they walk to the door once it stands in its bay.
+        if (hours > at + TOLERANCE) {
+          street.begun.add(trip.key);
+          continue;
+        }
+        if (lotCarFor(traffic, car.key)?.state !== 'parked') continue;
+        street.walkers.push(carWalker(trip, traffic, true));
+      } else if (car) {
         // The car is due at the lot's drive-in early enough to park and for the walk to the door.
         const walk = carWalkHours(traffic, car.bay);
         const slack = carSlack(traffic);
@@ -227,9 +235,11 @@ export function stepStreet(street: Street, traffic: Traffic, trips: readonly Tri
       // A taxi home is ordered ahead, so that it is there when they come out.
       if (trip.travel === 'taxi') orderTaxi(traffic, trip.key, at + WALK_HOURS.taxi);
       // Whoever has no way in to be seen (they were in before the day began) has their car in its bay all the same.
-      if (car && !trips.some((t) => t.way === 'in' && t.car?.key === car.key)) parkCar(traffic, car.key, car.bay, until);
+      if (car && !trip.van && !trips.some((t) => t.way === 'in' && t.car?.key === car.key)) parkCar(traffic, car.key, car.bay, until);
       if (hours < at) continue;
-      if (car) {
+      // The driver of your own van (#662) walks out to it and the van leaves when they are in (the end of a car walk); seen late, it leaves at once.
+      if (car && trip.van && hours > at + TOLERANCE) leaveLot(traffic, car.key);
+      else if (car) {
         if (hours <= at + TOLERANCE) street.walkers.push(carWalker(trip, traffic, false));
         else leaveLot(traffic, car.key);
       } else if (trip.travel !== 'car' && hours <= at + TOLERANCE) {
@@ -310,12 +320,27 @@ export function stepDeliveries(street: Street, traffic: Traffic, trips: readonly
     if (street.begun.has(trip.key)) continue;
     const from = dawn + trip.in - OFFICE_DAY.from;
     const to = dawn + trip.out - OFFICE_DAY.from;
+    const waiting = !!trip.driver && street.walkers.some((w) => w.car === trip.key);
     if (hours > to + 0.25) {
+      // Seen late: gone, and so is the van, unless its driver is still on the way to it.
+      if (waiting) continue;
+      if (trip.driver) leaveLot(traffic, trip.key);
       street.begun.add(trip.key);
       continue;
     }
+    // Your own van (#662) is done with once it has stood in its bay and is no longer parked (its driver got in): it is not ordered again.
+    if (trip.driver) {
+      const state = lotCarFor(traffic, trip.key)?.state;
+      if (state === 'parked') street.begun.add(`${trip.key}:parked`);
+      else if (street.begun.has(`${trip.key}:parked`)) {
+        street.begun.add(trip.key);
+        continue;
+      }
+    }
     // (A car in the lot is taken away when its `until` is past: this one leaves by `leaveLot`, so it may stay to the end of the day.)
     orderCar(traffic, trip.key, trip.bay, from - parkingHours(traffic), dawn + OFFICE_DAY.to - OFFICE_DAY.from, plain);
+    // Your own van (#662) waits for its driver: they walk out to it, and it leaves when they are in (`stepStreet`).
+    if (trip.driver) continue;
     if (hours >= to && lotCarFor(traffic, trip.key)?.state === 'parked') {
       leaveLot(traffic, trip.key);
       street.begun.add(trip.key);

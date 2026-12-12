@@ -5,7 +5,7 @@ import { GENRES, getGenre } from '../config/genres';
 import { FURNITURE, STUDIO_REQUIREMENTS } from '../config/office';
 import { getTech } from '../config/tech';
 import { TO_RECORD } from '../config/voiceOver';
-import { airtimes } from '../office/day';
+import { studioHours } from '../office/day';
 import { beatOfHour, peopleAt } from '../office/layout';
 import { buildRoom, createShow, type ActionResult, type ShowInput } from './actions';
 import { sensibleBot } from './bots';
@@ -144,7 +144,10 @@ describe('the talent show (#405)', () => {
       expect(hostSkill({ ...base, specialties: ['gameShow'] }, 'talentShow')).toBe(hostSkill({ ...base, specialties: ['talentShow'] }, 'talentShow'));
       expect(hostSkill({ ...base, specialties: ['gameShow'] }, 'talentShow')).toBeGreaterThan(hostSkill({ ...base, specialties: ['rock'] }, 'talentShow'));
       expect(hostSkill({ ...base, specialties: ['gameShow'] }, 'tvNews')).toBeLessThan(hostSkill({ ...base, specialties: ['gameShow'] }, 'talentShow'));
-      const { s } = hallWithHosts();
+      const { s: bare, hall } = hallWithHosts();
+      // A speaker covers both blocks (#625); without one they count for half.
+      expect(studioAudience(bare, talent(bare))).toBeCloseTo(1 + STUDIO_AUDIENCE.perBlock);
+      const s = ok(autoPlaceFurniture(bare, hall, 'speaker'));
       expect(studioAudience(s, talent(s))).toBeCloseTo(1 + 2 * STUDIO_AUDIENCE.perBlock);
     });
   });
@@ -190,7 +193,7 @@ describe('the talent show (#405)', () => {
     const made = ok(createShow(s, input));
     const show = made.shows.find((x) => x.id === made.lastId)!;
     made.channels[0]!.schedule[0] = show.id;
-    const hour = airtimes(made, show)[0]![0] + 0.5;
+    const hour = studioHours(made, show)[0]![0] + 0.5;
     const room = made.rooms.find((r) => r.roomId === hall)!;
     const people = peopleAt(made, beatOfHour(hour));
     const inHall = (id: string) => people.get(id)!;

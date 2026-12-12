@@ -130,6 +130,8 @@
   /* Type */
   --font-display: 'Fjalla One', 'Arial Narrow', Impact, sans-serif;
   --font-body: 'Assistant', 'Segoe UI', system-ui, sans-serif;
+  --font-serif: Georgia, 'Times New Roman', serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --weight-text: 200;
   --weight-medium: 400;
   --weight-strong: 600;
@@ -1020,7 +1022,7 @@ button.window-button:hover:not(:disabled) {
 .cheat-form input {
   flex: 1;
   min-width: 0;
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .cheat-log {
@@ -1041,7 +1043,7 @@ button.window-button:hover:not(:disabled) {
 
 .cheat-log code,
 .cheat-list dt button {
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.85rem;
 }
 
@@ -1269,6 +1271,45 @@ button.window-button:hover:not(:disabled) {
 .logo-initials {
   font-family: var(--font-display);
   fill: var(--on-color);
+}
+
+.logo-initials.logo-font-body {
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+
+.logo-initials.logo-font-serif {
+  font-family: var(--font-serif);
+  font-weight: 700;
+}
+
+.logo-initials.logo-font-mono {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.logo-font-sample {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.logo-font-sample.logo-font-display {
+  font-family: var(--font-display);
+}
+
+.logo-font-sample.logo-font-body {
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+
+.logo-font-sample.logo-font-serif {
+  font-family: var(--font-serif);
+  font-weight: 700;
+}
+
+.logo-font-sample.logo-font-mono {
+  font-family: var(--font-mono);
+  font-weight: 700;
 }
 
 .channel-title {
@@ -2314,20 +2355,94 @@ li.done .check {
   margin-left: 12px;
 }
 
+/* The Cables window (0.25.0, #630): on a small screen the studio tabs stay on one line and scroll sideways. */
+@media (max-width: 600px) {
+  .cable-tabs .grouped-kinds {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .cable-tabs .grouped-kinds button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
 /* The three tabs of the Staff window (0.18.0, #113): the main tabs of the window. */
 .top-tabs {
   border-bottom: 2px solid var(--border);
   padding-bottom: 8px;
 }
 
-.top-tabs button {
-  font-size: 1rem;
-  padding-inline: 18px;
+.top-tabs {
+  flex-wrap: wrap;
 }
 
-/* The Hiring tab: the pool and the rival hosts side by side; one above the other in a narrow window. */
-.hiring-cols {
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+.top-tabs button {
+  font-size: 1rem;
+  padding-inline: 14px;
+}
+
+/* The sub-tabs of a group of the Staff window (0.25.0, #604): Employed and Hiring; for the hosts also rivals, market and back-ups. */
+.sub-tabs {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+/* A small square button with an icon (0.25.0, #604): Course, Coach, Promote and Fire in a person's row. The Course one also shows its price. */
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+}
+
+.icon-button.danger {
+  color: var(--negative-text);
+}
+
+@media (pointer: coarse) {
+  .icon-button {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+/* Who is away, in the HR tab. */
+.away-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.away-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+/* The grid of back-ups: one cell for each pair of hosts. */
+.backup-grid th,
+.backup-grid td {
+  white-space: nowrap;
+}
+
+.grid-cell {
+  min-width: 52px;
+}
+
+.grid-cell.chosen {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.grid-cell.unavailable {
+  opacity: 0.5;
 }
 
 @media (max-width: 760px) {
@@ -2337,10 +2452,6 @@ li.done .check {
 
   .top-tabs button {
     flex: 1 1 auto;
-  }
-
-  .window-body .hiring-cols {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -3043,6 +3154,34 @@ button.place-number {
   grid-template-columns: repeat(auto-fill, minmax(min(120px, 45%), 1fr));
 }
 
+/* A segment of a news, sports or talk show (0.25.0, #718): its story genre on the left, its journalists on the right; above each other on a narrow window. */
+.segment-row {
+  display: grid;
+  grid-template-columns: minmax(min(180px, 100%), 1fr) minmax(0, 2fr);
+  gap: 8px 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.segment-row .segment-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 760px) {
+  .segment-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.segment-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
 .choice {
   display: flex;
   flex-direction: column;
@@ -3070,6 +3209,16 @@ button.place-number {
   height: 44px;
 }
 
+/* The people of a list (0.25.0, #737): three lines of text fit, two buttons to a row on a narrow window; one with no room is dimmed. */
+.choices.people {
+  grid-template-columns: repeat(auto-fill, minmax(min(120px, 45%), 1fr));
+}
+
+.choice:disabled {
+  opacity: 0.5;
+  cursor: var(--cursor-not-allowed);
+}
+
 .choice .small {
   font-weight: var(--weight-text);
   opacity: 0.85;
@@ -3089,6 +3238,26 @@ button.place-number {
   padding: 10px 16px 14px;
   background: var(--surface);
   border-top: var(--rule) solid var(--surface-sunk);
+}
+
+/* In the wide Show window the choices stand on the left, and what the show will be with its buttons on the right, in sight. */
+@container window (min-width: 820px) {
+  .show-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    align-items: start;
+    gap: 16px;
+  }
+
+  .show-form .form-actions {
+    position: sticky;
+    top: 0;
+    bottom: auto;
+    margin: 0;
+    padding: 12px;
+    border: var(--rule) solid var(--surface-sunk);
+    border-radius: var(--radius);
+  }
 }
 
 /* A sponsor the company knows, in the Sales window. */
@@ -3519,6 +3688,21 @@ button.place-number {
 .backup-select select {
   min-width: 0;
   max-width: 100%;
+}
+
+/* The trips of the delivery van (#611): rows of an hour picker and a button, wrapping on a small screen. */
+.trip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.trip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
 }
 
 .segmented {
@@ -4248,6 +4432,52 @@ button.place-number {
   min-width: 0;
 }
 
+/* The film studios (0.25.0, #684): cards side by side on a wide screen, one column on a narrow one. */
+.deal-where {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.studio-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 10px;
+}
+
+.studio-cards .deal-card {
+  padding: 10px 12px;
+  border: var(--rule) solid var(--surface-sunk);
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.studio-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-form .segmented {
+  flex-wrap: wrap;
+}
+
+/* The production companies (0.25.0, #694): a series is a row whose figures wrap under its name. */
+.series-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: var(--rule) solid var(--surface-sunk);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.series-row .series-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
 /* An item of the gift shop (0.24.0, #522): labelled lines that wrap, so a narrow window needs no sideways scroll. */
 .merch-item {
   display: flex;
@@ -4489,6 +4719,25 @@ button.place-number {
 .breaking-row select {
   min-width: 0;
   max-width: 100%;
+}
+
+.breaking-progress {
+  position: relative;
+  margin: 4px 0;
+}
+
+.breaking-mark {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--danger, #c33);
+}
+
+.breaking-crew {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 6px;
 }
 
 .newspaper-minor {
@@ -6421,6 +6670,42 @@ button.home-item.active:hover:not(:disabled) {
   align-items: center;
   gap: 8px 12px;
   margin-bottom: 12px;
+}
+
+/* The list of channels (0.25.0, #733): a row opens the channel's page; the facts wrap under the name on a narrow window. */
+.channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.channel-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.channel-row-open {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) 3fr;
+  align-items: center;
+  gap: 8px 16px;
+  text-align: left;
+  padding: 8px 10px;
+}
+
+.channel-row-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+@media (max-width: 700px) {
+  .channel-row-open {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* A newer version on the home screen (0.13.0): the menu item stands out, and its changelog reads like the website's. */

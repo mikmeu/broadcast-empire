@@ -3,7 +3,7 @@
 // else in the game touches the text of a mod. `toFurnitureFile` writes one.
 //
 // {
-//   "format": 1,
+//   "format": 2,                                                                     // 1: "journalist" in a boost means the reporter
 //   "id": "my-armchair",
 //   "spec": { name, about, note?, cost, w, h, rooms, comfort?, durable?, boosts? },   // FurnitureSpec
 //   "asset": { parts, spots?, angle? },                                              // FurnitureAsset
@@ -20,7 +20,7 @@ import { ANIMATIONS, MODEL_IDS, TONES, type Activity, type FurnitureAsset, type 
 import type { Role } from '../sim/state';
 
 /** The version of the file this game writes and reads. A file with a newer one is refused. */
-export const FURNITURE_FORMAT = 1;
+export const FURNITURE_FORMAT = 2;
 
 /** A piece as the game holds it: the numbers, the look and, if it has one, the bytes of its own model. */
 export interface ModFurniture {
@@ -40,7 +40,7 @@ const ROOMS = Object.keys(ROOM_TYPE_NAMES) as RoomType[];
 const ROLES: Record<Role, true> = {
   host: true, production: true, channelManager: true, sales: true, marketing: true, researcher: true, manager: true, cleaner: true, technician: true,
   maintenance: true, writer: true, editor: true, engineer: true, scheduler: true, cook: true, clerk: true, talentManager: true, guard: true,
-  recruiter: true, lawyer: true, callAgent: true, journalist: true, meteorologist: true, psychologist: true,
+  recruiter: true, lawyer: true, callAgent: true, reporter: true, journalist: true, meteorologist: true, psychologist: true,
 };
 const ACTIVITIES = Object.keys(ANIMATIONS) as Activity[];
 const GENRE_IDS: readonly string[] = GENRES.map((genre) => genre.id);
@@ -82,7 +82,7 @@ export const limitOf = (boost: FurnitureBoost): BoostLimit => {
 export const minimumPrice = (boosts: readonly FurnitureBoost[]): number =>
   Math.ceil(boosts.reduce((sum, boost) => sum + (BOOSTS[limitOf(boost)].minCost * boost.amount) / BOOSTS[limitOf(boost)].max, 0) - 1e-9);
 
-function checkBoost(raw: unknown, n: number): FurnitureBoost {
+function checkBoost(raw: unknown, n: number, format = FURNITURE_FORMAT): FurnitureBoost {
   const where = `Boost ${n}`;
   if (!isObject(raw)) return reject(`${where} is not an object.`);
   const kinds: FurnitureBoost['kind'][] = ['skill', 'campaignCost', 'dirt', 'meetingMorale', 'recorded', 'genreQuality', 'morale', 'wear', 'audience'];
@@ -101,8 +101,10 @@ function checkBoost(raw: unknown, n: number): FurnitureBoost {
       return check({ kind, amount, reach: raw.reach });
     }
     case 'skill': {
-      if (typeof raw.role !== 'string' || !(raw.role in ROLES)) return reject(`${where} names a role the game does not know.`);
-      return check({ kind, role: raw.role as Role, amount });
+      // A file of format 1 says `journalist` for the job that is now the reporter (0.25.0, #617); format 2 means the new journalist (#700).
+      const role = format < 2 && raw.role === 'journalist' ? 'reporter' : raw.role;
+      if (typeof role !== 'string' || !(role in ROLES)) return reject(`${where} names a role the game does not know.`);
+      return check({ kind, role: role as Role, amount });
     }
     case 'dirt': {
       if (raw.roomType === undefined) return check({ kind, amount });
@@ -120,7 +122,7 @@ function checkBoost(raw: unknown, n: number): FurnitureBoost {
   }
 }
 
-function checkSpec(raw: unknown): FurnitureSpec {
+function checkSpec(raw: unknown, format = FURNITURE_FORMAT): FurnitureSpec {
   if (!isObject(raw)) return reject('The file has no “spec” with the numbers of the piece.');
   if (!isText(raw.name, 40)) return reject('The piece needs a name of at most 40 letters.');
   if (!isText(raw.about, 500)) return reject('The piece needs a description of at most 500 letters.');
@@ -150,7 +152,7 @@ function checkSpec(raw: unknown): FurnitureSpec {
   }
   if (raw.boosts !== undefined) {
     if (!Array.isArray(raw.boosts) || raw.boosts.length > 4) return reject('A piece may have at most 4 boosts.');
-    spec.boosts = raw.boosts.map((boost, i) => checkBoost(boost, i + 1));
+    spec.boosts = raw.boosts.map((boost, i) => checkBoost(boost, i + 1, format));
     // Only the strongest of a kind counts in a room, so a second one would be paid for and never used.
     const seen = new Set<string>();
     for (const boost of spec.boosts) {
@@ -392,7 +394,7 @@ export function checkFurnitureFile(text: string): FurnitureCheck {
     if (raw.format > FURNITURE_FORMAT) return reject(`The file is made with a newer version of the game (format ${raw.format}; this game reads up to ${FURNITURE_FORMAT}).`);
     if (raw.format < 1) return reject(`The file has a format number the game does not know (${raw.format}).`);
     if (typeof raw.id !== 'string' || !MOD_ID.test(raw.id)) return reject('The id must be 1 to 64 lowercase letters, digits and dashes, not starting with a dash.');
-    const spec = checkSpec(raw.spec);
+    const spec = checkSpec(raw.spec, raw.format);
     const asset = checkAsset(raw.asset, spec);
     const piece: ModFurniture = { id: raw.id, spec, asset };
     if (raw.glb !== undefined) {

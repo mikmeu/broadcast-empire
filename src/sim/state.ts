@@ -5,8 +5,9 @@
 
 import type { Look } from '../config/looks';
 import type { CampaignMedium, Difficulty, MerchKind, OwnEventKind, ThemeWeekKind } from '../config/balance';
-import type { Format, GenreId } from '../config/genres';
+import type { Beat, Format, GenreId, StoryGenre } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
+import type { Flavour, ProductionCompany, SeriesKind } from '../config/productionCompanies';
 import type { MapFile } from '../mods/mapFile';
 import type { BuildingId,FurnitureSpec, FurnitureType, RoomShape, RoomType } from '../config/office';
 import type { FurnitureAsset } from '../office/assets';
@@ -61,6 +62,8 @@ export interface RentedRoom extends RoomShape {
   name: string;
   /** Comes with the building: it is not rented and can't be given up. */
   fixed?: true;
+  /** A dressing room set for one host (0.25.0, #672): it makes up only them, and fans find them harder to reach. Missing: for everyone. */
+  hostId?: Id;
   type: RoomType | null;
   furniture: Furniture[];
   /** 0–100; drops with use and is restored by cleaners. */
@@ -92,6 +95,7 @@ export type Role =
   | 'recruiter'
   | 'lawyer'
   | 'callAgent'
+  | 'reporter'
   | 'journalist'
   | 'meteorologist'
   | 'psychologist';
@@ -103,6 +107,17 @@ export type Role =
  */
 export type TeamId = 'hosts' | 'production' | 'sales' | 'marketing' | 'research' | 'support';
 
+/**
+ * A consultant's brainstorm for a channel (0.25.0, #601): it runs from `from` to `until`, both days included, one day for each show it covers,
+ * and the shows are fresh again on the day after. `shows` are fixed when it starts; `done` is set when they have been made fresh.
+ */
+export interface Brainstorm {
+  from: number;
+  until: number;
+  shows: Id[];
+  done: boolean;
+}
+
 /** When a team last met in a meeting room, and whether it meets every month by itself (0.15.0). */
 export interface Meeting {
   /** The day of the last meeting, or null if it has not met yet. */
@@ -113,6 +128,19 @@ export interface Meeting {
   monthly: boolean;
   /** Its leader sends you the minutes after each meeting (0.20.0, #151). */
   minutes: boolean;
+  /** The meeting room the last meeting sat in (0.25.0, #638): the office shows the team there on the day. Missing in a meeting held before. */
+  room?: Id;
+  /** The share of a day's work the team got done on the day of the meeting: less when people stood for want of seats (0.25.0, #602). Missing: MEETINGS.workOnTheDay. */
+  work?: number;
+  /** The meeting room you chose for its meetings (0.25.0, #602); missing: the largest free one. If it is taken the day they meet, they get the largest free one. */
+  roomChoice?: Id;
+}
+
+/** The office party last thrown (0.25.0, #615): the day, the room, and the morale it lifts everyone by (fixed on the day, less when the room was too small). */
+export interface OfficeParty {
+  on: number;
+  roomId: Id;
+  lift: number;
 }
 
 /** A team whose morale is too low (0.15.0; see STRIKES in balance.ts). */
@@ -126,7 +154,7 @@ export interface Unrest {
 }
 
 /** Departments that can have a manager. */
-export type Department = 'production' | 'sales' | 'marketing' | 'research' | 'hr';
+export type Department = 'production' | 'sales' | 'marketing' | 'research' | 'hr' | 'facilities';
 
 export interface Person {
   id: Id;
@@ -153,6 +181,8 @@ export interface Person {
    * Missing for a job without grades, and for the people of old tests: they ask nothing and want nothing.
    */
   seniority?: Seniority;
+  /** Journalists only (0.25.0, #700): what they cover. It counts from medior up; a junior works the same on every beat. */
+  beat?: Beat;
   /**
    * The day they started their current work (0.24.0, #518, #560): a new show, station, sales job, campaign or grade starts it again. Boredom
    * counts from it (see sim/boredom.ts). Missing for the people of old tests: they never get bored.
@@ -178,8 +208,36 @@ export interface Candidate extends Person {
   rivalOffer?: { rivalId: Id; on: number } | null;
 }
 
+/** What an audio engineer can be set to (0.25.0, #580); more kinds come with the jingles and commercials. */
+export type EngineerTaskKind = 'promos' | 'jingles' | 'showJingles' | 'tvJingle' | 'commercial';
+
+/** A task of an audio engineer for one of their station's jobs: it has `daysLeft` days to run from `startedOn`. */
+export interface EngineerTask {
+  kind: EngineerTaskKind;
+  channelId: Id;
+  /** The show a `showJingles` or `tvJingle` task is for (0.25.0, #582, #583); for a `tvJingle` the channel is the TV channel it airs on. */
+  showId?: Id;
+  /** The sponsor a `commercial` task is made for (0.25.0, #584). */
+  sponsor?: string;
+  startedOn: number;
+  daysLeft: number;
+}
+
+/** A sponsor that a salesperson on brands works on has asked for a commercial (0.25.0, #584; see COMMERCIALS): an engineer can take it until `expiresOn`. */
+export interface CommercialRequest {
+  id: Id;
+  sponsor: string;
+  askedOn: number;
+  expiresOn: number;
+}
+
 export interface Employee extends Person {
   hiredOn: number;
+  /**
+   * Journalists (0.25.0, #702): the days they worked on a show of each beat that aired (see `gainBeatExperience`, sim/staff.ts). A junior's fit
+   * grows with the days on the show's beat. Missing: none yet. The days stay when they leave a show.
+   */
+  beatXp?: Partial<Record<Beat, number>>;
   /** XP towards the next level. */
   xp: number;
   level: number;
@@ -196,6 +254,10 @@ export interface Employee extends Person {
   trainingUntil: number | null;
   /** The workshop they sit their course in, by its room id, or null for a course outside or none (0.18.0; see WORKSHOP). */
   courseIn: string | null;
+  /** The day a manager was sent on the executive course, for one a year each (0.25.0, #647; see EXECUTIVE_COURSE); missing if never. */
+  executiveOn?: number;
+  /** The id of the car park bay (src/office/parking.ts) that is this manager's own (0.25.0, #673): their car parks there, for rent (DEMANDS.parking). Missing: none. */
+  parkingBay?: number;
   /**
    * A host who has signed with a rival and works out their notice: they leave at the start of `on` (see POACH.noticeDays), or null.
    * `found` once a recruiter has found someone in their place (0.17.0; see RECRUITING).
@@ -203,6 +265,8 @@ export interface Employee extends Person {
   leaving: { on: number; rivalId: Id; found?: true } | null;
   /** Someone bored who has handed in their notice (0.24.0, #561; see BOREOUT): they leave at the start of `on`, unless new work or a promotion takes it back. Missing or null when not. */
   quitting?: { on: number } | null;
+  /** The day this person last saw the psychologist (0.25.0, #613; see PSYCHOLOGY): they are less bored for PSYCHOLOGY.visitDays. Missing when never. */
+  visitedOn?: number;
   /** The day you last matched a rival's offer for this host (0.23.0, #413): rivals leave them alone for POACH.restDays. Missing or null when never. */
   courtedOn?: number | null;
   /** A host in the talent programme until this day, presenting nothing meanwhile (see TALENT), or null. */
@@ -213,8 +277,16 @@ export interface Employee extends Person {
   backupId?: Id | null;
   /** What a salesperson works on (0.21.0, #360): deals (offers, selling shows, letting studios) or brands (relationships). Missing counts as deals. */
   salesJob?: SalesJob;
+  /** What a post room clerk works on (0.25.0, #611). Missing or null means everything. */
+  clerkTask?: ClerkTask | null;
+  /** What a researcher works on (0.25.0, #666): research points, or market research for the Ratings window. Missing or null means points. Market research needs a head of R&D at work. */
+  researchTask?: ResearchTask | null;
   /** The sponsors a salesperson on brands works on, by name; the last ones pause when their grade falls under what it takes (see BRANDS). */
   brands?: string[];
+  /** An audio engineer's task (0.25.0, #580); missing or null means promos and moods for their station. See sim/engineers.ts. */
+  task?: EngineerTask | null;
+  /** An audio engineer takes the commercials sponsors ask for by themselves (0.25.0, #584). Missing counts as off; you can still accept one by hand. */
+  commercials?: boolean;
   /**
    * A host who is unsafe to work with (0.22.0, #259; see PSYCHOLOGY). `since` is the day it began; `coachedUntil` the day a
    * psychologist's coaching ends, or null; `reported` once the press has heard; `cleared` once coached (never again).
@@ -264,6 +336,32 @@ export interface Away {
   temp: { name: string; salary: number; /** Set when a flex worker stands in: they are paid on the payroll, so `salary` is 0. */ flexId?: Id } | null;
   /** Set when the player sent the stand-in away: no flex worker steps in again for this spell. */
   noFlex?: true;
+}
+
+/** One piece of staff news kept for the HR report (0.25.0, #599). `by` is who stands in; `until` and `long` are for an illness or leave; `cause` is why someone fell ill. */
+export interface StaffLogEntry {
+  day: number;
+  kind: 'ill' | 'leave' | 'back' | 'standIn' | 'temp' | 'backupOver';
+  name: string;
+  role: Role;
+  until?: number;
+  long?: boolean;
+  cause?: 'morale' | 'bored' | 'age';
+  by?: string;
+}
+
+/** One piece of sales news kept for the head of Sales's report (0.25.0, #603). `text` is the line as it would have been mailed; `amount` is what restocking cost. */
+export interface SalesLogEntry {
+  day: number;
+  kind: 'bought' | 'signed' | 'level' | 'contractEnded' | 'airtimeGiven' | 'dealEnded' | 'merchSelling';
+  text: string;
+  amount?: number;
+}
+
+/** The sales news of a month and the units each item sold in it (0.25.0, #603); cleared by the report on the 1st. */
+export interface SalesLog {
+  entries: SalesLogEntry[];
+  units: Record<Id, number>;
 }
 
 /** A person on the payroll who stands in for whoever is away (0.20.2, #265; see LIFE.flex). Not an employee: no desk, no morale, never ill. */
@@ -327,10 +425,14 @@ export interface Complaint {
   upheld: boolean | null;
 }
 
-export type LogoShape = 'circle' | 'square' | 'diamond' | 'shield';
+export type LogoShape = 'circle' | 'square' | 'diamond' | 'shield' | 'hexagon' | 'star' | 'tv' | 'banner';
+
+/** The font of a logo's initials (#735). */
+export type LogoFont = 'display' | 'body' | 'serif' | 'mono';
 
 export interface Logo {
   shape: LogoShape;
+  font: LogoFont;
   color: string;
   initials: string;
 }
@@ -347,6 +449,10 @@ export interface Channel {
   schedule: (Id | null)[];
   /** 0–1 per region. */
   reputation: Partial<Record<RegionId, number>>;
+  /** What the station's promos and moods are worth, 0–1 (0.25.0, #580): the engineer builds it, it fades without one. Missing counts as 0. */
+  promos?: number;
+  /** The day the engineer finished the station's last jingle pack (0.25.0, #581; see sim/jingles.ts), or null / missing for none yet. */
+  jinglesOn?: number | null;
   /** The social media account (0.18.0): its marketer and its following, 0–1. Null while there is none. */
   social: { marketerId: Id | null; following: number } | null;
   /** Minutes of ads an hour (0.21.0): the dial, ADS.min to ADS.max. See sim/adMinutes.ts. */
@@ -383,10 +489,27 @@ export interface Show {
   fans?: number;
   /** How much the show is the talk of the day, 0–1 (0.21.0): it fades, and awards, a good run and a campaign lift it. Merchandise sells on it. */
   hype?: number;
-  /** Days the show has been on the air (0.24.0, #521): 90 make a season (SEASON in config/balance.ts). The merchandise of its seasons follows. */
-  daysAired?: number;
+  /** New episodes aired (0.25.0, #592): 65 make a season (SEASON in config/balance.ts). A recorded show counts the new episodes out of the can (not reruns), a live show its days on the air. The merchandise of its seasons follows. */
+  episodesAired?: number;
   /** Set once the show's merchandise has first sold, so the player is told only once. */
   sells?: boolean;
+  /** For a show made in advance (0.25.0, #589; see sim/recording.ts): the scripts its writers have turned in and nobody has shot yet; fractional, so the pace adds up. */
+  scripts?: number;
+  /** The episodes in the can: how many, and their mean quality, fixed on the days they were shot. */
+  canned?: { episodes: number; quality: number };
+  /** The quality of the last new episode that aired: its rerun is made from it. */
+  lastEpisode?: number;
+  /** The news said about its can (0.25.0, #590), once: it has a week left ('low') or none ('dry'). Cleared when the can lasts 14 days again. */
+  bufferNews?: 'low' | 'dry';
+  /** The day the engineer last finished jingles for this show (0.25.0, #582); null before the first. See sim/jingles.ts. */
+  jingleOn?: number | null;
+  /** The segments of a news, sports or talk show (0.25.0, #717; see `segmentsOf` in config/genres.ts): a story genre and the journalists on it. `staffIds` is all of them together. */
+  segments?: { genre: StoryGenre; journalistIds: Id[] }[];
+  /** The day the segments were last swapped (a new show: the day it was made). */
+  segmentsChangedOn?: number;
+  /** The weather and the traffic report on a news show (0.25.0, #717): on if missing. The weather studio and the helicopter lift the show only while they are on. */
+  weatherOn?: boolean;
+  trafficOn?: boolean;
 }
 
 /**
@@ -420,11 +543,21 @@ export interface UnsortedGoods { item: Id; units: number; paid: number; arrived:
 /** A packed order: its units are sold already, and the money comes when the afternoon van takes it. `money` is what it pays, after the refunds. Merged per item and sorting. */
 export interface Parcel { item: Id; name: string; units: number; money: number; sorted: boolean }
 
+/**
+ * The titles of a studio contract on their way (0.25.0, #685). Without `arrived` the lot waits for a van; with it, the lot is in the
+ * post room (`pm`: the afternoon van brought it, so it waits until the next day). The titles are drawn in full when the contract is signed.
+ */
+export interface TitleLot { dealId: Id; titles: Title[]; signed: number; arrived?: number; pm?: boolean }
+
 /** Goods on their way (0.24.0, #523). Their units are not in `MerchItem.units`, which is what the house holds and can sell. */
 export interface Deliveries {
   ordered: OrderedGoods[];
   unsorted: UnsortedGoods[];
   parcels: Parcel[];
+  /** Studio titles on their way (0.25.0, #685). */
+  titles: TitleLot[];
+  /** Production has said that titles wait with no clerk to sort them (0.25.0, #685). Cleared when none wait. */
+  titlesWarned?: boolean;
 }
 
 /** What went through the deliveries on a day (0.24.0, #523), in units. */
@@ -439,6 +572,9 @@ export interface DeliveriesDay {
   sortedOut: number;
   /** Taken away by the afternoon van. */
   sent: number;
+  /** Trips the van or the courier made, and what they cost (0.25.0, #611). Missing on older days. */
+  trips?: number;
+  tripCost?: number;
 }
 
 /** The merchandise the company has made (0.24.0, #521). */
@@ -516,6 +652,91 @@ export interface Title {
   perAiring: number;
   /** A film for adults (0.19.0): the broadcasting authority lets it air only in the late-night slot. */
   adult?: boolean;
+  /** The studio contract this title comes with (0.25.0, #683): it has no airings cap, and leaves the library when the contract ends. */
+  dealId?: Id;
+  /** A season of a series (0.25.0, #693): the series, the season's number, its flavour (it bends the audiences' fit) and the new episodes it has left, which keep its freshness. */
+  seriesId?: Id;
+  season?: number;
+  flavour?: Flavour;
+  newEpisodes?: number;
+}
+
+/** A series or cartoon of a production company (0.25.0, #693). */
+export interface Series {
+  id: Id;
+  companyId: string;
+  name: string;
+  kind: SeriesKind;
+  flavour: Flavour;
+  /** 0–1, before the lowest quality of the year lifts it and the season's appeal lowers it. */
+  quality: number;
+  /** The last season made. */
+  season: number;
+  /** The average share of the audience its last season drew. */
+  popularity: number;
+  /** The company has stopped it: its next season can be ordered, not signed (0.25.0, #695). */
+  stopped?: boolean;
+  /** A custom show: who ordered it, and the only one who can sign or order its later seasons (0.25.0, #695). */
+  orderedBy?: Id;
+}
+
+/** A season or a custom show ordered from a production company and still in production (0.25.0, #695). */
+export interface ProductionOrder {
+  id: Id;
+  ownerId: Id;
+  companyId: string;
+  /** The stopped series whose next season it is; none for a custom show, whose series is made when it is delivered. */
+  seriesId?: Id;
+  kind: SeriesKind;
+  flavour: Flavour;
+  /** The name of the series, drawn when it is ordered. */
+  name: string;
+  quality: number;
+  /** The season it makes: 1 for a custom show. */
+  season: number;
+  episodes: number;
+  perAiring: number;
+  /** Paid when it was ordered; not refunded if it is cancelled. */
+  upfront: number;
+  orderedDay: number;
+  readyDay: number;
+}
+
+/** An exclusive deal for one season of a series (0.25.0, #693). */
+export interface SeasonDeal {
+  id: Id;
+  seriesId: Id;
+  /** Who holds the deal: PLAYER (rivals hold none yet). */
+  ownerId: Id;
+  /** The season's number. */
+  season: number;
+  episodes: number;
+  /** What each airing costs: the price the company proposed when it was signed. */
+  perAiring: number;
+  /** What was paid when it was signed. */
+  upfront: number;
+  startDay: number;
+  endDay: number;
+  /** Airings so far and the sum of their shares of the audience: the average is the season's popularity. */
+  aired: number;
+  shareTotal: number;
+}
+
+/** An exclusive contract with a film studio (0.25.0, #683). */
+export interface StudioDeal {
+  id: Id;
+  studioId: string;
+  /** Who holds the contract: PLAYER, or a rival (#686). */
+  ownerId: Id;
+  /** Titles in the contract. */
+  titles: number;
+  /** What each airing costs: the price the studio proposed when it was signed. */
+  perAiring: number;
+  /** What was paid when it was signed. */
+  upfront: number;
+  startDay: number;
+  endDay: number;
+  months: number;
 }
 
 export interface TitleOffer {
@@ -707,6 +928,8 @@ export interface Relation {
   level: number;
   /** Points towards the next level. */
   points: number;
+  /** The day an engineer last finished a commercial for this sponsor (0.25.0, #584); it doesn't ask again for COMMERCIALS.every days. Missing or null when never. */
+  commercialOn?: number | null;
 }
 
 /** A campaign you put together (0.24.0, #566): a medium, the regions, a team and a daily budget, for a number of weeks. */
@@ -727,6 +950,17 @@ export interface Campaign {
   expected: { low: number; high: number };
   /** What really came of it, as a factor on the forecast: drawn once when it started, within the medium's spread. */
   result: number;
+}
+
+/** A campaign the Marketing manager proposes (0.25.0, #597): nothing starts or is spent until you accept. It does not reserve its team. */
+export interface CampaignProposal {
+  id: Id;
+  /** What `launchCampaign` is given when it is accepted. */
+  input: Pick<Campaign, 'name' | 'targetId' | 'medium' | 'regions' | 'team' | 'dailyBudget' | 'weeks'>;
+  proposedOn: number;
+  /** The proposal lapses on this day; a declined one holds its target back until then. */
+  expiresOn: number;
+  declined?: true;
 }
 
 /** What the company has done in all, for the milestones (0.24.0, #520): things the game forgets elsewhere (settled cases are removed, held events are kept for ten years). */
@@ -782,17 +1016,35 @@ export interface BreakingStory {
   major: boolean;
   light: boolean;
   headline: string;
+  /** What it is about (0.25.0, #620). */
+  genre: StoryGenre;
+  /** How far the player's journalists have got it, 0 to 1. */
+  progress: number;
+  /** The journalists the player has put on it. */
+  journalistIds: Id[];
+  /** The day each rival with a news show runs it, by rival id. */
+  rivalsOn: Record<Id, number>;
+  /** The day the player broke it, if they did. */
+  brokeOn?: number;
 }
 
-/** A bulletin the player broke in with on a channel, for the day `day` (0.20.0). */
+/** A bulletin the player broke in with, on every channel they own, in one slot of the day `day` (0.20.0; all channels since 0.25.0, #620). */
 export interface BreakIn {
   day: number;
-  channelId: Id;
+  /** The channels that carry it. */
+  channelIds: Id[];
   slot: number;
   /** The story, by its `day` and `id`. */
   storyId: string;
   storyDay: number;
   major: boolean;
+  /** How much more appealing the slot is with it. */
+  lift: number;
+  /** How developed the story was and how many rivals were still behind, 0 to 1: the reputation rise is scaled by it. */
+  scale: number;
+  /** Who reads the bulletin on channels that have no news show in the slot, and from which studio. */
+  hostId?: Id;
+  studioId?: Id;
 }
 
 export interface BreakingNews {
@@ -801,6 +1053,40 @@ export interface BreakingNews {
   /** The ids of the stories of their time that were told: each comes once per game. */
   told: string[];
   breakIns: BreakIn[];
+}
+
+/**
+ * An investigative report (0.25.0, #703; see sim/investigations.ts): a senior journalist leads, up to two mediors join. It is done after
+ * `INVESTIGATIONS.days` working days of the lead, then airs on `showId` on the day `airsOn`.
+ */
+export interface Investigation {
+  id: Id;
+  leadId: Id;
+  mediorIds: Id[];
+  /** The news show it airs on, or null when the show is gone. */
+  showId: Id | null;
+  topic: string;
+  startedOn: number;
+  daysDone: number;
+  /** Fixed on the day it is ready. */
+  quality?: number;
+  /** The day it airs, once ready and a show is on a schedule. */
+  airsOn?: number;
+  /** Ready, but no show of it is on a schedule; the day it began to wait. */
+  waitingSince?: number;
+  /** Where it goes once it has aired (0.25.0, #621): a documentary in the library, a podcast in the streaming catalogue, or both. Changeable until it airs. */
+  publish?: PublishKind[];
+}
+
+export type PublishKind = 'documentary' | 'podcast';
+
+/** A report put out as a podcast (0.25.0, #621): in the streaming catalogue for 24 months, less fresh as it ages. */
+export interface PublishedReport {
+  id: Id;
+  topic: string;
+  /** The report's quality. */
+  quality: number;
+  publishedOn: number;
 }
 
 /** Someone in office (0.18.0): made up per game, for reading only. */
@@ -856,7 +1142,7 @@ export interface EventRights {
 /** The two shifts a news van goes out on: the day (morning, lunch, afternoon) or the evening (evening, late night). */
 export type VanShift = 'day' | 'evening';
 
-/** A news van (0.20.0). It goes out on its shift, when a journalist at a desk crews it; see sim/newsVans.ts. */
+/** A news van (0.20.0). It goes out on its shift, when a reporter at a desk crews it; see sim/newsVans.ts. */
 export interface NewsVan {
   id: Id;
   boughtOn: number;
@@ -864,6 +1150,21 @@ export interface NewsVan {
   price: number;
   /** Null while it stands parked. */
   shift: VanShift | null;
+}
+
+/** What a post room clerk works on (0.25.0, #611): drive the delivery van, the staff's letters, or the packages. Missing or null is everything, as clerks always worked. */
+export type ClerkTask = 'driver' | 'letters' | 'packages';
+
+/** What a researcher works on (0.25.0, #666). */
+export type ResearchTask = 'points' | 'market';
+
+/** The company's own delivery van (0.25.0, #611): at most one; a clerk on the driver task drives it at the hours of `runs`. See sim/deliveryVan.ts. */
+export interface DeliveryVan {
+  boughtOn: number;
+  /** What it cost: it sells for a share of this. */
+  price: number;
+  /** The hours of its trips on the office clock, whole hours, in order. */
+  runs: number[];
 }
 
 /** The traffic helicopter (0.22.0, #395): the company owns at most one, and it needs no crew; see sim/helicopter.ts. */
@@ -946,7 +1247,7 @@ export interface EventNeed {
 /** The review of an event in your own hall: a score from 0 to 1 and the needs it was worked out from. */
 export interface EventReview {
   score: number;
-  needs: { bars: EventNeed; stalls: EventNeed; toilets: EventNeed };
+  needs: { bars: EventNeed; stalls: EventNeed; toilets: EventNeed; speakers: EventNeed };
 }
 
 /** A rival's offer to one of the player's hosts; the host leaves unless the player matches it in time. */
@@ -1019,6 +1320,8 @@ export interface SlotResult {
   /** The library title that aired, for licensed programs. */
   titleId: Id | null;
   programName: string;
+  /** The show aired its own rerun, because its buffer was empty (0.25.0, #589): it costs nothing. */
+  rerun?: true;
   /** Quality of what aired (0 when off air). */
   quality: number;
   listeners: number;
@@ -1050,6 +1353,8 @@ export interface CallsDay {
   votes: { wanted: number; answered: number };
   /** Mail orders the spare agents took; they lift merchandise sales. */
   orders: number;
+  /** The hit lists' requests on the day (0.25.0, #585), and how many of those answered came by letter, from the clerks' time; absent without a hit list on the air. */
+  requests?: { wanted: number; answered: number; letters: number };
 }
 
 /**
@@ -1118,17 +1423,35 @@ export interface DayResult {
   deliveries?: DeliveriesDay;
 }
 
+/**
+ * What market research found out about one slot of a week (0.25.0, #666). Each level of research adds to the last:
+ * 1 the quality and the audiences, 2 the genre, 3 why your own slot draws what it draws, 4 what the next week should bring.
+ */
+export interface SlotDetail {
+  /** Average quality of what aired. */
+  quality: number;
+  /** Average listeners per audience. */
+  audiences: Partial<Record<AudienceId, number>>;
+  genre?: GenreId;
+  /** The parts of the appeal, and the strongest rival, at the start of the next week; your own channels only. */
+  why?: { fit: number; freshness: number; reputation: number; promotion: number; rival: { channel: string; program: string } | null };
+  /** Listeners to expect next week. */
+  forecast?: number;
+}
+
 export interface WeeklyReport {
   /** First day covered by the report. */
   fromDay: number;
   days: number;
+  /** The level of market research behind the report, 1 to 4; missing when none was done (0.25.0, #666). */
+  research?: number;
   channels: {
     channelId: Id;
     name: string;
     ownerId: Id;
     isPlayer: boolean;
     medium: Medium;
-    slots: { programName: string; listeners: number; share: number }[];
+    slots: { programName: string; listeners: number; share: number; /** What market research found out about the slot (0.25.0, #666). */ detail?: SlotDetail }[];
     /** Average listeners per slot, by region and by audience. */
     regionListeners: Partial<Record<RegionId, number>>;
     audienceListeners: Partial<Record<AudienceId, number>>;
@@ -1200,6 +1523,8 @@ export interface Ledger {
   gifts: number;
   /** What hosts paid you for leaving for a rival within their contract (0.24.0, #551): money in, but not revenue. */
   contractFines: number;
+  /** What the insurer paid for pieces stolen from a studio (0.25.0, #609): money in, but not revenue. */
+  insurance: number;
 }
 
 export interface MonthlyReport extends Ledger {
@@ -1327,6 +1652,8 @@ export interface GameState {
   /** Rivals the company bought outright (0.23.0, #477): what was paid and the day. Old reports and licences can still name them. Missing: none. */
   boughtRivals?: { id: Id; name: string; on: number; price: number }[];
   offers: SponsorOffer[];
+  /** The commercials sponsors have asked for and nobody has taken yet (0.25.0, #584). */
+  commercialRequests: CommercialRequest[];
   contracts: SponsorContract[];
   /** Contracts that ended under their minimum, and what the player must settle or give (0.21.0, #361). */
   makegoods: Makegood[];
@@ -1336,6 +1663,8 @@ export interface GameState {
   /** The sponsors the company has had a contract with, by name. */
   relations: Record<string, Relation>;
   campaigns: Campaign[];
+  /** What the Marketing manager proposes, and the player accepts or declines (0.25.0, #597). A declined one stays until `expiresOn`, so he does not propose it again at once. */
+  campaignProposals: CampaignProposal[];
   /** Promotion level per channel or show id, per region, per audience (0–MARKETING.maxPromotion). Kept per region since 0.24.0 (#566). */
   promotion: Record<Id, Partial<Record<RegionId, Partial<Record<AudienceId, number>>>>>;
   /** The campaigns that ended in the last two years (0.24.0, #566). */
@@ -1357,18 +1686,38 @@ export interface GameState {
   /** This month's content market. */
   market: { titles: TitleOffer[]; rights: RightsOffer[] };
   sportsRights: SportsRights[];
+  /** The exclusive contracts with film studios (0.25.0, #683). */
+  studioDeals: StudioDeal[];
+  /** The production companies, open, for sale or closed (0.25.0, #696). */
+  companies: ProductionCompany[];
+  /** The series and cartoons of the production companies (0.25.0, #693). */
+  series: Series[];
+  /** The season deals the player holds (0.25.0, #693). */
+  seasonDeals: SeasonDeal[];
+  /** Seasons and custom shows in production for the player (0.25.0, #695). */
+  productionOrders: ProductionOrder[];
   rightsAuctions: RightsAuction[];
   eventRights: EventRights[];
   /** Theme weeks the player booked on radio channels: those of this and last calendar year are kept, for the count of two a year (0.20.0). */
   themeWeeks: ThemeWeek[];
   /** The events the player planned and held, in the order they were planned (0.24.0, #535); those of the last ten years are kept. Replaces `Channel.lastEvent`. */
   ownEvents: OwnEvent[];
-  /** The news vans the company owns (0.20.0), in the order they were bought: journalists at their desks crew them in that order. */
+  /** The news vans the company owns (0.20.0), in the order they were bought: reporters at their desks crew them in that order. */
   vans: NewsVan[];
+  /** The company's own delivery van, if it has bought one (0.25.0, #611). */
+  deliveryVan: DeliveryVan | null;
+  /** The last office party (0.25.0, #615), or null if there has not been one. See sim/party.ts. */
+  officeParty: OfficeParty | null;
   /** The traffic helicopter the company owns, if it has bought one (0.22.0). */
   helicopter: Helicopter | null;
+  /** The executive helicopter, if the company has bought one (0.25.0, #674): it flies managers who want it. See sim/helicopter.ts. */
+  executiveHelicopter: Helicopter | null;
   /** Breaking news (0.20.0): the stories running and recent, the ones told, and the player's break-ins. */
   breakingNews: BreakingNews;
+  /** Investigative reports under way or waiting to air (0.25.0, #703). */
+  investigations: Investigation[];
+  /** Reports put out as podcasts (0.25.0, #621). */
+  publishedReports: PublishedReport[];
   poachOffers: PoachOffer[];
   /** The radio and TV awards, every five years (0.18.0). */
   awards: Awards;
@@ -1418,8 +1767,8 @@ export interface GameState {
   meetings: Partial<Record<TeamId, Meeting>>;
   /** The meetings a channel manager calls for the production staff of their channel (0.17.0), by the channel's id. */
   channelMeetings: Partial<Record<Id, Meeting>>;
-  /** The day a consultant last ran a brainstorm for a channel's shows (0.21.0, #252), by the channel's id. */
-  brainstorms: Partial<Record<Id, number>>;
+  /** The last brainstorm a consultant ran for a channel's shows (0.21.0, #252; it takes days since 0.25.0, #601), by the channel's id. */
+  brainstorms: Partial<Record<Id, Brainstorm>>;
   /** Teams that threaten to strike or are on strike (0.15.0), by team. */
   unrest: Partial<Record<TeamId, Unrest>>;
 
@@ -1445,6 +1794,12 @@ export interface GameState {
   complaints: Complaint[];
   /** The flex workers on the payroll (0.20.2, #265). See sim/life.ts. */
   flexWorkers: FlexWorker[];
+  /** This month's staff news, kept for the head of HR's report on the 1st (0.25.0, #599): written only while a head of HR works for you. See sim/life.ts. */
+  staffLog: StaffLogEntry[];
+  /** This month's sales news and each item's units sold, kept for the head of Sales's report on the 1st (0.25.0, #603). See sim/salesReport.ts. */
+  salesLog: SalesLog;
+  /** The market research the researchers have done since the last weekly report (0.25.0, #666): it sets how much the next report tells. See sim/marketResearch.ts. */
+  marketResearch: number;
   /**
    * The numbers and parts of every mod piece the game uses (0.21.0, #275), by the piece's id without `mod:`: bought pieces
    * keep working, and can be sold, when the mod is gone. A piece with a model of its own is a box without it (the model is not kept).
@@ -1480,7 +1835,16 @@ export interface Automation {
   campaigns: boolean;
   /** The most he spends a day on one campaign. */
   campaignBudget: number;
+  /** A channel manager defends the channel's licences in a renewal round (0.25.0, #679). */
+  licenses: boolean;
+  /** A channel manager signs film studio contracts and the next season of a series again when they end (0.25.0, #679). */
+  contentDeals: boolean;
+  /** Contracts and seasons that ended today with `contentDeals` on, for the manager to sign again; emptied every day. */
+  ended: EndedDeal[];
 }
+
+/** A film studio contract or a season of a series that has just ended (0.25.0, #679): what a channel manager signs again. */
+export type EndedDeal = { kind: 'studio'; studioId: string; titles: number; months: number } | { kind: 'season'; seriesId: Id };
 
 /** A streaming service of the player's: every show and title on demand, for a monthly price (0.18.0). */
 export interface Streaming {
@@ -1507,7 +1871,7 @@ export interface OffAir {
  * The rules a game from before 0.16.0 got time for: a master control room for a second channel, a CEO's office and a
  * reception desk, and a control room for every TV studio; and from before 0.17.0, a post room before buying titles.
  */
-export type GraceRule = 'masterControl' | 'headquarters' | 'controlRooms' | 'postRoom';
+export type GraceRule = 'masterControl' | 'headquarters' | 'controlRooms' | 'postRoom' | 'ceilingMics' | 'securityCameras' | 'switchBoards' | 'servers' | 'psychologistRoom';
 
 export const emptyLedger = (): Ledger => ({
   revenue: 0,
@@ -1544,6 +1908,7 @@ export const emptyLedger = (): Ledger => ({
   dividends: 0,
   gifts: 0,
   contractFines: 0,
+  insurance: 0,
 });
 
 /** Returns a fresh id and advances the counter. Only call on a draft state. */
@@ -1586,6 +1951,11 @@ export function waitingFor(state: GameState): MessageAbout[] {
     ...(state.poachOffers.length > 0 || state.awards.raises.length > 0 ? (['staff'] as const) : []),
     ...(state.auctions.some((auction) => auction.holder?.ownerId === PLAYER) ? (['licenses'] as const) : []),
   ];
+}
+
+/** With a head of Sales at work, a piece of sales news goes into the month's log for his report instead of its own e-mail (0.25.0, #603). */
+export function logSale(draft: GameState, kind: SalesLogEntry['kind'], text: string, amount?: number): void {
+  draft.salesLog.entries.push({ day: draft.day, kind, text, ...(amount !== undefined && { amount }) });
 }
 
 /**

@@ -130,8 +130,19 @@ export const REVAMP_COST = 3_000;
  * (scaled by the writing), at most once in `cooldownDays`. The genre's signature option draws `signature` times the audience, always.
  */
 export const FORMAT = { perAct: 0.06, cooldownDays: 28, signature: 1.05 };
-/** A consultant's brainstorm for a whole channel (0.21.0, #252): a fee, and a price for each of the channel's shows it makes fresh. */
-export const BRAINSTORM = { consultant: 2_500, perShow: 2_000 };
+/**
+ * Segments (0.25.0, #717): the story genres of a news, sports or talk show. An audience's fit is lifted by `preferred` times the share of
+ * segments in the genre it prefers, and by `everyone` times the share in the genres every audience likes, measured against the genre's
+ * default segments (so a show on its defaults airs as it always did). Swapping segments is free and brings back `swapFull` of freshness when
+ * every segment changes (scaled by the journalists' skill), at most every `cooldownDays`. An investigative segment needs a journalist of
+ * grade `investigativeNeeds` or above.
+ */
+export const SEGMENTS = { preferred: 0.2, everyone: 0.08, swapFull: 1, cooldownDays: FORMAT.cooldownDays, investigativeNeeds: 'medior' as const };
+/**
+ * A consultant's brainstorm for a whole channel (0.21.0, #252): a fee, and a price for each of the channel's shows it makes fresh.
+ * Since 0.25.0 (#601) it takes a day for each show, `maxDays` at most, in a meeting room from `from` to `to` o'clock, and a channel has one every `every` days.
+ */
+export const BRAINSTORM = { consultant: 2_500, perShow: 2_000, every: 30, maxDays: 7, from: 10, to: 13 };
 /** Months of salary paid when firing someone. */
 export const SEVERANCE_MONTHS = 1;
 /** Month-ends below €0 in a row before the company goes bankrupt. */
@@ -185,23 +196,64 @@ export const RECRUITING = { extraEach: 4, max: 2, replaceDays: 7, skillSpread: 1
 export const LAWYER_CANDIDATES = 2;
 /** Call agents in the hiring pool each month (0.20.0), drawn after the lawyers. */
 export const CALL_AGENT_CANDIDATES = 2;
-/** Journalists in the hiring pool each month (0.20.0), drawn after the call agents. */
-export const JOURNALIST_CANDIDATES = 2;
-/** Meteorologists in the hiring pool each month (0.22.0), drawn after the journalists. */
+/** Reporters in the hiring pool each month (0.20.0), drawn after the call agents. */
+export const REPORTER_CANDIDATES = 2;
+/** Journalists in the hiring pool each month (0.25.0, #700), drawn after the head of Facilities. */
+export const JOURNALIST_CANDIDATES = 6;
+/**
+ * Journalists (0.25.0, #700) staff news, sports and talk shows in the place of production staff. `showsEach`: the shows one can be on, by grade.
+ * `fit`: the share of their skill they work at: a junior at `junior` on every beat; a medior or senior at `inBeat` on the beat of the show and at
+ * `offBeat` on another. `juniorLibel`: what the chance of a libel case is multiplied by when a junior is on a talk show.
+ * `experience` (#702): a journalist counts a day on a beat for each day a show of it airs with them on it. A junior's fit grows from `fit.junior`
+ * to `juniorMax` over `fullDays` such days; with a medior or senior of the beat on the same show a day counts `mentorFactor` times.
+ */
+export const JOURNALISTS = {
+  showsEach: { junior: 2, medior: 3, senior: 3 },
+  fit: { junior: 0.85, inBeat: 1, offBeat: 0.7 },
+  juniorLibel: 2,
+  experience: { fullDays: 360, juniorMax: 0.95, mentorFactor: 2 },
+};
+/**
+ * Investigative reports (0.25.0, #703): a senior journalist leads, up to `mediorsMax` mediors join. After `days` days of the lead's work the report
+ * airs on a news show, in place of it for one day: its quality is the lead's skill, `mediorLift` better for each medior; its audience `appeal` times
+ * the usual; the show gains `hype`. Meanwhile a medior works at `mediorWork` of their skill on their shows, and each day on the report is worth
+ * `mediorXp` more days of experience, and a day in their own beat. A ready report with no news show on a schedule waits `waitDays`, then is dropped.
+ */
+export const INVESTIGATIONS = {
+  days: 30,
+  mediorsMax: 2,
+  mediorWork: 0.5,
+  mediorLift: 0.1,
+  mediorXp: 1,
+  appeal: 1.8,
+  hype: 0.2,
+  waitDays: 30,
+  /**
+   * A report that has aired can also go out as a documentary and a podcast (0.25.0, #621). A documentary is priced as a custom show from a small
+   * production company (`PRODUCTION.order`) of `episodes` episodes: half up front, the rest an airing at a time, and it is a title in the library
+   * (so it is on the streaming service too). A podcast is free with an audio engineer at an audio desk, otherwise it costs `podcastFee` (in 1970
+   * money, after technology and difficulty). It is in the streaming catalogue for `keepMonths` months, going from fresh to `CONTENT.minFreshness` over the first `freshMonths`.
+   */
+  publish: { episodes: 13, podcastFee: 500, freshMonths: 12, keepMonths: 24 },
+};
+/** Meteorologists in the hiring pool each month (0.22.0), drawn after the reporters. */
 export const METEOROLOGIST_CANDIDATES = 2;
 /** Psychologists in the hiring pool each month (0.22.0, #259), drawn after the meteorologists. */
 export const PSYCHOLOGIST_CANDIDATES = 1;
 /** The heads of HR in the hiring pool each month (0.24.0, #511). */
 export const HR_CANDIDATES = 1;
+/** The heads of Facilities in the hiring pool each month (0.25.0, #600), drawn after the head of HR. */
+export const FACILITY_CANDIDATES = 1;
 /**
  * Psychologists and the host who is unsafe to work with (0.22.0, #259). A psychologist at a desk cuts the chance a reality
  * show is sued for an injury by `injuryCut` (the best one counts, less for a weak or unhappy one). Once in `everyYears`
  * years, for the company, one host becomes unsafe (never one who has been coached); the hosts and the production team
  * lose `moralePenalty` morale, and the host's own reality show is sued `suedFactor` times as often. Coaching by a
  * psychologist takes `coachDays` and halves the penalty meanwhile. Not coached, after `reportDays` the press hears of
- * it, once.
+ * it, once. A psychologist who is free (in a room of their own, 0.25.0, #613) sees one bored person a day, the most
+ * bored first, who is then `visitRelief` less bored for `visitDays` and not seen again until those days are over.
  */
-export const PSYCHOLOGY = { injuryCut: 0.5, everyYears: 10, moralePenalty: 12, suedFactor: 2, coachDays: 90, reportDays: 180 };
+export const PSYCHOLOGY = { injuryCut: 0.5, everyYears: 10, moralePenalty: 12, suedFactor: 2, coachDays: 90, reportDays: 180, visitRelief: 0.5, visitDays: 90, visitFrom: 10, visitTo: 11 };
 /**
  * Lawsuits (0.19.0). Each month a show on the air in a genre that can be sued (`lawsuitSource` in config/genres.ts)
  * is sued with chance `chance` of its source, times `tone` for how bold it is. A case is heard `courtDays` after it
@@ -283,6 +335,40 @@ export const ADS = {
  * `slower` less of its freshness each day it airs.
  */
 export const ENGINEERS = { slower: 0.5 };
+/** What an audio engineer's tasks take (0.25.0, #580): `days` at skill 50 for each kind; the days halve at skill 100 and double at skill 25 or less, never under one. */
+export const ENGINEER_TASKS = {
+  days: { promos: 1, jingles: 8, showJingles: 1, tvJingle: 10, commercial: 7 },
+  /** Skill under which a task takes the longest, and the skill the base days are for. */
+  slowestSkill: 25,
+  baseSkill: 50,
+} as const;
+/**
+ * Promos and moods (0.25.0, #580): what an engineer with no other task makes for their radio station. `maxPromotion` is the appeal at full value, in
+ * the same units as MARKETING.maxPromotion; the value moves towards the engineer's skill at `buildRate` a day, and fades at `fadeRate` without one.
+ */
+export const PROMOS = { maxPromotion: 0.08, buildRate: 0.05, fadeRate: 0.02 };
+/**
+ * A jingle pack for a radio station (0.25.0, #581): the engineer's task (`ENGINEER_TASKS.days.jingles`). When it is done every programme of the
+ * station airs `lift` fresher (points of freshness, at most 1 in all), fading in a straight line to nothing over `fade` days. A new pack can be
+ * made `every` days after the last was finished.
+ */
+export const JINGLES = { lift: 0.1, fade: 180, every: 365 };
+/**
+ * Jingles for one show (0.25.0, #582): the engineer's task (`ENGINEER_TASKS.days.showJingles`). Done, the show airs `lift` fresher (`musicLift` on a station
+ * that specialises in music), fading in a straight line to nothing over `fade` days. The same show can have a new set `every` days after the last.
+ */
+export const SHOW_JINGLES = { lift: 0.08, musicLift: 0.16, fade: 14, every: 30 };
+/**
+ * A jingle for a TV show (0.25.0, #583): the engineer's task (`ENGINEER_TASKS.days.tvJingle`), for any audio engineer at a desk, with or without a station. Done, the
+ * show airs `lift` fresher, fading in a straight line to nothing over `fade` days; a new one can be made `every` days after the last.
+ */
+export const TV_JINGLES = { lift: 0.1, fade: 1095, every: 1095 };
+/**
+ * Commercials for sponsors (0.25.0, #584): each Monday a sponsor that a salesperson on brands works on asks for one with chance `askChance`, not
+ * more often than every `every` days. It waits `waitDays` for an engineer (one with the switch on takes it by itself; or you accept it). The
+ * engineer's task (`ENGINEER_TASKS.days.commercial`, a week at skill 50) gives the sponsor's relationship `points`.
+ */
+export const COMMERCIALS = { askChance: 0.15, every: 120, waitDays: 14, points: 15 };
 /** Music schedulers in the hiring pool each month (0.18.0), drawn after the recruiters. */
 export const SCHEDULER_CANDIDATES = 2;
 /** Guards in the hiring pool each month (0.18.0), drawn after the music schedulers. */
@@ -329,7 +415,8 @@ export const SALARY = {
   recruiter: { min: 1_000, max: 2_600 },
   lawyer: { min: 1_800, max: 4_000 },
   callAgent: { min: 400, max: 800 },
-  journalist: { min: 900, max: 2_500 },
+  reporter: { min: 900, max: 2_500 },
+  journalist: { min: 850, max: 2_600 },
   meteorologist: { min: 800, max: 2_000 },
   psychologist: { min: 1_600, max: 3_600 },
   /**
@@ -374,6 +461,12 @@ export const TRAINING = {
  * to a seat, from any job. Whoever finds every seat taken can still go outside.
  */
 export const WORKSHOP = { salaryMonths: 1, seatsPerPiece: 1 };
+
+/**
+ * The executive course (0.25.0, #647) for department heads, channel managers and talent managers: a week away, a flat gain, no stand-in
+ * (a head's automation waits). Each manager goes once in `everyDays`, and only below `maxSkill`.
+ */
+export const EXECUTIVE_COURSE = { days: 7, salaryMonths: 1, skillGain: 10, maxSkill: 80, everyDays: 365 };
 
 // --- Sales (sponsor contracts) ---
 
@@ -550,6 +643,10 @@ export const SOCIAL = {
 export const CONTENT = {
   /** New titles on the market each month, per genre. */
   titlesPerMonth: { movies: 10, series: 8, documentary: 5, musicVideos: 4, teleshopping: 2, cartoons: 4 } as Partial<Record<GenreId, number>>,
+  /** Genres that come from a film studio's contract and not from the market (0.25.0, #683; FILM_STUDIOS). */
+  studioGenres: ['movies', 'documentary'] as readonly GenreId[],
+  /** Genres that come from a production company's season deal and not from the market (0.25.0, #693; PRODUCTION). */
+  seasonGenres: ['series', 'cartoons'] as readonly GenreId[],
   /** Airings included in a title. */
   airings: {
     movies: [10, 20],
@@ -581,6 +678,126 @@ export const CONTENT = {
   minFreshness: 0.3,
 };
 
+/**
+ * Film studios (0.25.0, #683; the studios themselves are in config/filmStudios.ts). Films and documentaries come from a
+ * studio's exclusive contract and no longer from the monthly market. A contract has a number of titles (in steps of
+ * `titles.step`, from the tier's fewest to the studio's catalogue), a length, a price per airing by tier, and a
+ * share of titles × price paid when it is signed. Each airing is then paid at the full price. Ending early costs
+ * `endShare` of the rest of the contract.
+ */
+export const FILM_STUDIOS = {
+  /** Price per airing, by tier, before the discount and the technology and difficulty multipliers. */
+  pricePerAiring: { big: 750, medium: 400, small: 200 },
+  /** Titles a contract holds: the fewest by tier, and the step. */
+  titles: { min: { big: 50, medium: 30, small: 10 }, step: 10 },
+  /** More titles are cheaper: `perStep` off the price for each `step` titles above `from`, at most `max`. */
+  discount: { from: 50, step: 50, perStep: 0.05, max: 0.2 },
+  /** The share of titles × price per airing paid when the contract is signed. */
+  upfrontShare: 0.25,
+  /** The share of the rest of the contract paid for ending it early. */
+  endShare: 0.5,
+  /** Days before a contract ends that an e-mail says so (0.25.0, #684). */
+  warnDays: 30,
+  /** Units of van room and of sorting time one title takes (0.25.0, #685): a van carries 200 titles, a clerk with a full day free sorts about 40. */
+  titleUnits: 5,
+  /** Lengths of a contract, in months, and the days they last. */
+  months: [3, 6, 12] as readonly number[],
+  daysPerMonth: 30.44,
+  /**
+   * Rival TV channels that air films or documentaries hold one studio at a time (0.25.0, #686), a year at a time. A rival
+   * signs on a day drawn from the year's first `withinDays` days (a hash, so the main random stream does not move),
+   * from its `tiers` first and then from any other free studio. It pays nothing.
+   */
+  rivals: {
+    withinDays: 90,
+    months: 12,
+    tiers: {
+      highbrow: ['big', 'medium'],
+      youth: ['big', 'medium'],
+      cheap: ['small', 'medium'],
+      news: ['medium', 'small'],
+    } as Record<string, readonly ('big' | 'medium' | 'small')[]>,
+  },
+};
+
+/**
+ * Production companies (0.25.0, #693; the companies are in config/productionCompanies.ts). Series and cartoons come from a
+ * season deal and no longer from the monthly market. You sign one series for one season, exclusively: `episodesPerSeason`
+ * new episodes in `seasonMonths` months, each airing paid at the deal price, `upfrontShare` of episodes × price when it
+ * is signed. The price rises with the last season's popularity (its average share of the audience) and with each season.
+ * A series has at most `maxSeasons` seasons, and its appeal falls after `peakSeasons`.
+ */
+export const PRODUCTION = {
+  /** Price per airing, by tier, before the popularity and season multipliers and the technology and difficulty multipliers. */
+  pricePerEpisode: { big: 500, medium: 300, small: 150 },
+  /** A cartoon costs this much of a series' price. */
+  cartoons: 0.6,
+  /** The share of episodes × price paid when the season is signed. */
+  upfrontShare: 0.25,
+  /** The share of the rest of the season paid for ending it early. */
+  endShare: 0.5,
+  /** A season lasts this many months, in the days a month has. */
+  seasonMonths: 3,
+  daysPerMonth: 30.44,
+  /** New episodes a season brings, one a day while they last; then the title airs reruns, and loses freshness as any title does. */
+  episodesPerSeason: 26,
+  /** Series each company makes, by tier. */
+  seriesPerCompany: { big: 6, medium: 4, small: 3 },
+  /** A series at the start of a game has made this many seasons (from, to) and has this popularity (from, to). */
+  start: { seasons: [1, 6] as readonly [number, number], popularity: [0.08, 0.24] as readonly [number, number] },
+  /**
+   * Popularity is the average share of the audience the last season's airings drew. The price is multiplied by
+   * 1 + `weight` × (popularity − `reference`) / `reference`, kept between `floor` and `cap`.
+   */
+  popularity: { reference: 0.15, weight: 0.6, floor: 0.8, cap: 1.6 },
+  /** Each season after the first adds this share to the price. */
+  perSeason: 0.05,
+  /** A series has at most this many seasons. */
+  maxSeasons: 10,
+  /** Up to this season the appeal is whole; each later season takes `falloff` off it. */
+  peakSeasons: 7,
+  falloff: 0.12,
+  /** The lowest quality of a series that a test player will sign. */
+  botQuality: 0.45,
+  /** An e-mail goes out this many days before a season ends. */
+  warnDays: 30,
+  /**
+   * Ordering (0.25.0, #695). A season that ends under `stopBelow` of the audience stops its series; `startStopped` of the series are stopped at the
+   * start. The next season of a stopped series is ordered at `seasonMarkup` × its price; a custom show costs `customMarkup` × the tier price per
+   * airing. `upfrontShare` of the whole is paid at once. It is ready after `seasonDays` / `showDays`; a custom show has one of `episodes`.
+   */
+  order: {
+    stopBelow: 0.08,
+    startStopped: 0.15,
+    seasonMarkup: 1.25,
+    customMarkup: 1.5,
+    upfrontShare: 0.5,
+    seasonDays: 30,
+    showDays: 60,
+    episodes: [13, 26, 39, 52] as readonly number[],
+  },
+  /**
+   * Companies come and go (0.25.0, #696). On the 1st of a month an open company starts failing with `failChance` (× `smallFactor` for a
+   * small one, × `stoppedFactor` when half of its series are stopped); not in the first `graceMonths` of a game. It is for sale for
+   * `forSaleDays`, then closes. A new one opens with `openChance` while fewer than `maxOpen` are open, and always while fewer than
+   * `minOpen`. Its library costs `buyShare` of what its seasons cost new. `newcomerSmall` of the newcomers are small, the rest medium.
+   */
+  turnover: {
+    failChance: 0.004,
+    smallFactor: 2,
+    stoppedFactor: 2,
+    graceMonths: 12,
+    forSaleDays: 90,
+    openChance: 0.1,
+    maxOpen: 15,
+    minOpen: 12,
+    buyShare: 0.35,
+    newcomerSmall: 2 / 3,
+    /** An e-mail goes out this many days before the sale ends. */
+    warnDays: 30,
+  },
+};
+
 /** Produced TV shows cost this much per episode (sets, costumes, crew) on each day they air. */
 export const EPISODE_COST: Partial<Record<GenreId, number>> = {
   kids: 300,
@@ -593,6 +810,30 @@ export const EPISODE_COST: Partial<Record<GenreId, number>> = {
   reality: 800,
   talentShow: 900,
 };
+
+/**
+ * Shows made in advance (0.25.0, #589): their writers turn in scripts, the show's producers shoot them in the studio's free slots,
+ * and each airing takes an episode from the buffer. With none left the show airs its own rerun, free. The talent show stays live.
+ */
+export const RECORDED = {
+  genres: ['kids', 'soap', 'sitcom', 'reality'] as readonly GenreId[],
+  /** Scripts a day from as many writers as the genre needs, at skill 50: 5 a week. */
+  perDay: 5 / 7,
+  /** The pace of a show whose writers do not lead it and that has none at work (its host and producers write), as a share of `perDay`. */
+  unwritten: 0.5,
+  /** Scripts waiting to be shot, and episodes in the can, at most. */
+  maxScripts: 20,
+  maxCanned: 65,
+  /** A rerun airs at this share of the quality of the last new episode. */
+  rerun: 0.7,
+  /** A new show starts with this many scripts. */
+  startScripts: 5,
+  /** Shoots in a day: one in each slot. */
+  perDayMax: 5,
+};
+
+/** Whether a genre is made in advance. */
+export const isRecorded = (genre: string): boolean => RECORDED.genres.includes(genre as GenreId);
 
 /** The jury of a talent show (0.23.0, #405): three of your own hosts, each adding half their fame to the show's (the total is capped at 100). */
 export const JURY_SIZE = 3;
@@ -723,6 +964,8 @@ export const WEAR = {
   perDay: 0.2,
   /** Points one technician repairs per day. */
   technicianPerDay: 10,
+  /** A switch board at this condition or less is repaired before anything else (0.25.0, #632): one board can take a floor off the air. */
+  boardFirstBelow: 30,
   /** A studio with a broken item works at this share of its level. */
   brokenStudioLevel: 0.5,
 };
@@ -774,9 +1017,10 @@ export const OFF_AIR_WARNING = { days: 7 };
  * `dishwasher`; a flip chart in a meeting room makes its meetings lift morale
  * `flipChart` more; a recording booth makes the shows of its room's audio
  * engineer `recordingBooth` better; record shelves in a radio studio make the
- * music shows made there `recordShelves` better (0.18.0).
+ * music shows made there `recordShelves` better (0.18.0). The paintings (#624) are morale
+ * points for the people who work in the room: `printSmall`, `oilPainting` and `oldMaster`; they add up.
  */
-export const DECOR = { calendar: 0.05, salesChart: 0.05, campaignBoard: 0.05, researchBoard: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05 };
+export const DECOR = { calendar: 0.05, salesChart: 0.05, campaignBoard: 0.05, researchBoard: 0.05, printer: 0.1, bin: 0.2, dishwasher: 0.5, flipChart: 0.25, recordingBooth: 0.05, recordShelves: 0.05, printSmall: 1, oilPainting: 2, oldMaster: 3, flatScreen: 2 };
 
 /**
  * Mods (0.21.0): what a furniture file made by a player may hold (src/mods/furnitureFile.ts). `fileBytes` and
@@ -816,7 +1060,8 @@ export const BOOSTS = {
   meetingMorale: { max: DECOR.flipChart, minCost: 150 },
   recorded: { max: DECOR.recordingBooth, minCost: 4_000 },
   genreQuality: { max: DECOR.recordShelves, minCost: 2_500, genres: 3 },
-  moraleRoom: { max: 2, minCost: 600 },
+  // 3 points since the old master (#624): 900 keeps the price of 2 points at 600, so no mod file that loads today is turned away.
+  moraleRoom: { max: 3, minCost: 900 },
   moraleFloor: { max: 1, minCost: 2_000 },
   wear: { max: 0.25, minCost: 2_000 },
   audience: { max: 0.05, minCost: 3_000 },
@@ -834,14 +1079,19 @@ export type BoostLimit = keyof typeof BOOSTS;
  * tipped the Capital radio guard (bots.oneChannel.long.test.ts, seed 1, ten years): each
  * point of share is about €30k there, so it is 1.5%.
  */
-export const ROYALTIES = { share: 0.015, genres: ['top40', 'rock', 'classical'] as readonly string[] };
+export const ROYALTIES = {
+  share: 0.015,
+  genres: ['top40', 'rock', 'classical'] as readonly string[],
+  /** Shows of these genres play another genre's records, and pay its royalties: the hit list plays the charts (0.25.0, #585). */
+  plays: { hitList: 'top40' } as Readonly<Record<string, GenreId>>,
+};
 
 /**
  * Phone lines (0.20.0). Call agents at call desks in a call centre each answer `each` calls a day (× SUPPORT,
  * like a clerk). Listeners phone in to the radio shows of `callInGenres`, `callIn` calls a day each; a show whose
  * calls are answered is `callInBonus` times as appealing (in proportion to the share answered). These are free;
  * the agents come with "Phone-in lines" (phoneIns). With "Premium-rate lines" (premiumLines) viewers of a game show or reality show vote:
- * `share` of the viewers call, each call paying `price`. Calls are taken in that order: call-ins, votes, mail.
+ * `share` of the viewers call, each call paying `price`. Calls are taken in that order: call-ins, requests (see REQUESTS), votes, mail.
  * Only the votes answered pay. A day on which more than `overload` of the votes go unanswered, the authority may
  * get a complaint of the rule "votes", with chance `scandalChance`. Mail orders: the agents left over take
  * orders for the merchandise, which sells `lift` more for every `each` calls of spare capacity, up to `max`.
@@ -849,13 +1099,20 @@ export const ROYALTIES = { share: 0.015, genres: ['top40', 'rock', 'classical'] 
 export const CALLS = { each: 300, callIn: 100, callInBonus: 1.08, callInGenres: ['talk', 'sportsCommentary', 'morningShow'] as readonly GenreId[] };
 export const VOTES = { share: 0.002, price: 0.5, overload: 0.5, scandalChance: 0.02, genres: ['gameShow', 'talentShow', 'reality'] as readonly GenreId[] };
 export const MAIL = { lift: 0.05, max: 0.25 };
+/**
+ * Requests (0.25.0, #585). Each hit list on the air brings `perShow` requests a day, by phone or by letter. Agents answer them after
+ * the call-ins and before the votes; the clerks of the post room, with the time the staff's letters leave over and before the goods,
+ * answer the rest, `perStaff` requests for each person's worth of that time (a clerk about as many as an agent). A hit list with all its
+ * requests answered is `bonus` times as appealing and its fans grow `fans` times as fast, in proportion to the share answered.
+ */
+export const REQUESTS = { perShow: 100, bonus: 1.15, fans: 1.5, perStaff: 7.5 };
 
 /**
  * News vans (0.20.0). A van costs `price` once and is sent out on a shift: the day (the morning, lunch and afternoon
- * slots, by index in SLOTS) or the evening (the evening and late-night slots). With a journalist at a desk to crew it,
+ * slots, by index in SLOTS) or the evening (the evening and late-night slots). With a reporter at a desk to crew it,
  * it goes out on every day it has something to report, and each radio and TV news show on the air in its shift
  * is `lift` times as appealing (`uplinkLift` with "Satellite uplink": the dish sends live), scaled by the
- * journalist's skill and morale as call agents are (at most `maxCrew`). Sports shows gain only on a day with a
+ * reporter's skill and morale as call agents are (at most `maxCrew`). Sports shows gain only on a day with a
  * sports event on, or in an election campaign. Each trip costs `trip`, paid on days the van goes out.
  */
 export const NEWS_VAN = {
@@ -882,6 +1139,14 @@ export const WEATHER = {
 };
 
 /**
+ * The live room (0.25.0, #614). A live room that shares a wall with a radio studio makes the music shows made in that
+ * studio `lift` times as appealing, scaled by the skill of the audio engineer of the station (at most `maxCrew`; none
+ * without an engineer at a desk). Talk shows and bought titles never gain. It stacks with the music scheduler. While
+ * such a show is on, a band plays in the room (for looking at only): `members` of them.
+ */
+export const LIVE_ROOM = { lift: 1.06, maxCrew: 1.25, members: 3 };
+
+/**
  * The traffic helicopter (0.22.0). Bought at level 10 for `price` and needing no crew. On a day when one of the
  * company's own radio or TV news shows is on the air in a rush slot (`slots`: the morning and the evening) it flies,
  * costs `flight` for the day, and makes the news shows of those slots `lift` times as appealing. Sports shows never
@@ -894,6 +1159,13 @@ export const HELICOPTER = {
   slots: [0, 3] as readonly number[],
   newsGenres: ['news', 'tvNews'] as readonly GenreId[],
 };
+
+/**
+ * The executive helicopter (0.25.0, #674, part 4 of #612). A second machine, bought at the same level for `price`, with a pad of its own on the roof.
+ * It only meets the demand of a manager of skill above `DEMANDS.helicopter.above`. On a day when you employ someone who wants it, it flies
+ * (in the lunch hours) and costs `flight`; with nobody wanting it, it stays on its pad and costs nothing. It gives the shows nothing.
+ */
+export const EXEC_HELICOPTER = { price: 300_000, flight: 300 };
 
 /**
  * The kinds of merchandise item (0.24.0, #521): what a show, a channel or a host can sell. The three lines of 0.21.0 (tapes,
@@ -929,6 +1201,7 @@ export const MERCH_KINDS: Readonly<Record<MerchKind, { name: string; group: Merc
 /** What each genre's shows sell (the channel's mug and the host's T-shirt are not here). A genre not listed, and any bought title, sells nothing of its own. */
 export const MERCH_BY_GENRE: Readonly<Partial<Record<GenreId, readonly MerchKind[]>>> = {
   top40: ['mixtape'],
+  hitList: ['mixtape'],
   rock: ['mixtape'],
   classical: ['mixtape'],
   radioDrama: ['seasonTape', 'boxSet'],
@@ -940,8 +1213,8 @@ export const MERCH_BY_GENRE: Readonly<Partial<Record<GenreId, readonly MerchKind
   gameShow: ['boardGame'],
 };
 
-/** Days on the air that make a season (about 3 months), and the seasons in a box set. */
-export const SEASON = { days: 90, boxSet: 4 };
+/** New episodes aired that make a season (#592): a recorded show counts the new episodes that leave the can, not its reruns; a live show counts each day on the air. And the seasons in a box set. */
+export const SEASON = { episodes: 65, boxSet: 4 };
 
 /** A host's T-shirt sells once their fame reaches this (about 167,000 listeners). */
 export const SHIRT_FAME = 40;
@@ -973,7 +1246,7 @@ export const MERCH = {
   base: 16,
   listeners: { per: 20_000, cap: 400_000, floor: 0.15 },
   /** How devoted the fans of a genre are, so how much they buy; else `devotionOther`. */
-  devotion: { kids: 1.2, sitcom: 1, soap: 1, rock: 1, talk: 0.7, top40: 0.4, morningShow: 0.3, news: 0.2, tvNews: 0.2 } as Readonly<Record<string, number>>,
+  devotion: { kids: 1.2, sitcom: 1, soap: 1, rock: 1, talk: 0.7, top40: 0.4, hitList: 0.5, morningShow: 0.3, news: 0.2, tvNews: 0.2 } as Readonly<Record<string, number>>,
   devotionOther: 0.5,
   /** A day on air moves the fans this part of the way to the quality; a day off air loses `fade`. */
   grow: 1 / 120,
@@ -1033,6 +1306,14 @@ export const BUSY = { christmas: 2, event: 1.5, eventDays: 2, warnDays: 7 };
  * Goods that wait in the post room longer than `stuckDays` days light the dot on the Merchandise tab.
  */
 export const DELIVERY = { vanBoxes: 20, unitsPerPerson: 5, pile: 500, stuckDays: 3, morning: 9, afternoon: 14, stay: 0.5 };
+
+/**
+ * Your own delivery van (0.25.0, #611). It costs `price`; each trip it makes costs `run` (a running cost, with the news vans'). It drives the
+ * hours you set, at most `maxRuns` a day; a trip before `noon` brings goods that are sorted the same day, one from `noon` on also takes the
+ * sorted parcels out. With no van, or no driver at work, the hired courier comes at DELIVERY.morning and DELIVERY.afternoon and charges
+ * `courierRun` a trip (only a trip that carries something).
+ */
+export const DELIVERY_VAN = { price: 20_000, run: 40, courierRun: 60, maxRuns: 3, noon: 12, defaultRuns: [9, 14] as readonly number[] };
 
 /**
  * Tapes by era and medium (0.21.0): from the year on, what a tape sells for, and how much is wanted (1 = a normal
@@ -1165,7 +1446,29 @@ export const BOREDOM = {
   max: 8,
   reliefDays: 90,
   relief: 0.5,
-  roles: ['production', 'writer', 'editor', 'engineer', 'sales', 'marketing'] as readonly string[],
+  roles: ['production', 'journalist', 'writer', 'editor', 'engineer', 'sales', 'marketing'] as readonly string[],
+};
+
+/**
+ * What managers want (0.25.0, #671, part 1 of #612). A channel manager or head of department of skill above `office.above` wants a management office of
+ * `office.tiles` tiles or more, with pieces worth `office.worth` € in it (catalogue price, the manager's desk left out). Above `floor.above` the office must
+ * also be on the highest floor you have. Each demand not met makes a rival's offer likelier (`poachPerUnmet`: +50% on the monthly chance each), makes a host
+ * refuse to renew (`refusePerUnmet`, a chance each) and costs `moralePerUnmet` morale points. Nothing is saved: it is all worked out from the building.
+ * Hosts (#672): above fame `host.room` a dressing room of their own, above `host.size` one of `host.tiles` tiles or with `host.worth` € of extra pieces
+ * in it, above `host.toilet` toilets that share a wall with it. A host with a private room is cornered by fans `privateRoomCut` as often.
+ * Parking (#673): a manager above `parking.above` wants a bay of their own. It costs the rent of `parking.tiles` tiles a month.
+ * Helicopter (#674): a manager above `helicopter.above` wants a company helicopter: the executive one (`EXEC_HELICOPTER`) meets it, the traffic one does not.
+ */
+export const DEMANDS = {
+  office: { above: 70, tiles: 20, worth: 2_500 },
+  floor: { above: 80 },
+  parking: { above: 85, tiles: 6 },
+  helicopter: { above: 90 },
+  host: { room: 60, size: 70, toilet: 80, tiles: 25, worth: 2_000 },
+  privateRoomCut: 0.5,
+  poachPerUnmet: 0.5,
+  refusePerUnmet: 0.15,
+  moralePerUnmet: 3,
 };
 
 /**
@@ -1213,24 +1516,69 @@ export const COOKS = { mealsEach: 30, morale: 8 };
 export const POST = { staffEach: 40, morale: 4, fameGrowth: 1.5 };
 
 /**
+ * Switch boards (0.25.0, #631). Master control, or a switch board, takes the lines of the mixers and radio studios within
+ * `reach` tiles of it (Manhattan distance, centre to centre) on its own floor. A board goes to master control from any floor.
+ */
+export const SWITCH_BOARD = { reach: 15 };
+
+/**
+ * Servers (0.25.0, #634). From the PC era (the research Personal computer, plus the usual grace) every licensed channel
+ * needs a server rack in a library with a line to master control, one channel to each. A rack also serves up to
+ * `pcsPerRack` PCs (workstations and writer's places of tier 3 or more), wired to it within `SWITCH_BOARD.reach` or through
+ * a switch board. A PC with no server works like one of tier `unservedTier`.
+ */
+export const SERVERS = { pcsPerRack: 15, channelsPerRack: 1, unservedTier: 2 };
+
+/**
  * Fans (0.18.0). A host of fame `minFame` or more is a target. A guard at a
  * security desk looks after `hostsEach` targets (× SUPPORT), the most famous
  * first. A target nobody looks after has `penalty` less morale to aim for, and
  * each day a fan gets in with chance `incidentChance`, which costs the host
- * `incidentMorale` morale at once.
+ * `incidentMorale` morale at once. A guard also needs cameras (0.25.0): they watch
+ * `camerasEach` cameras, the dome cameras first. A wall camera keeps one target
+ * safe, a dome camera (after research) `domeHosts`. A camera counts only when it is
+ * wired to the security room (#633), and one wall of monitors shows `camerasPerWall`.
  */
-export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15 };
+export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15, camerasEach: 4, domeHosts: 2, camerasPerWall: 4 };
+
+/**
+ * Robberies (0.25.0, #609). A studio with audience seating draws visitors, and some have bad habits: each day a show
+ * was shot there, a thief takes the dearest stealable piece with chance `perBlock` for each block of seating, unless a
+ * camera a guard watches is in the studio. The insurer pays `insured` of the price of what was taken.
+ */
+export const ROBBERY = { perBlock: 0.002, insured: 0.5 };
 
 /**
  * Team meetings in a meeting room (0.15.0). A manager calls one for their
  * department, a channel manager for the production staff of their channel
  * (0.17.0; the hosts have none since). It lifts the team's morale by
- * `morale` for `lasts` days, in part when the room has fewer seats than the
- * team has people (see SEATS_PER_MEETING_TABLE); while it sits, the team gets
- * `workOnTheDay` of its work done that day. A team meets once every `every`
- * days at most, and a meeting room holds one meeting a day.
+ * `morale` for `lasts` days for each person with a seat (see
+ * SEATS_PER_MEETING_TABLE); each person left standing costs `standing` morale
+ * (the lift stops at nothing) and `standingWork` of a day's work, shared over
+ * the team (#602). While it sits, the team gets `workOnTheDay` of its work
+ * done that day. A team meets once every `every`
+ * days at most, and a meeting room holds one meeting a day. In the office the
+ * team is seen at the table from `from` to `to` o'clock (#638).
  */
-export const MEETINGS = { morale: 8, lasts: 30, every: 30, workOnTheDay: 0.5 };
+export const MEETINGS = { morale: 8, lasts: 30, every: 30, workOnTheDay: 0.5, from: 14, to: 16, standing: 4, standingWork: 0.25 };
+
+/**
+ * The yearly office party (0.25.0, #615): once a calendar year you can throw one, in a canteen or in your own event hall. It costs
+ * `perGuest` for each person on the staff and lifts everyone's morale by `morale` for `lasts` days (less when the room is too small for
+ * the whole staff), and `boredRelief` of boredom is taken off for `boredDays`. The hall has music on its stage: it lifts more and costs
+ * more. The office shows the party from `from` to `to` on its day.
+ */
+export const PARTY = {
+  canteen: { morale: 10, perGuest: 100 },
+  hall: { morale: 14, perGuest: 175 },
+  lasts: 45,
+  boredRelief: 0.5,
+  boredDays: 90,
+  from: 16,
+  to: 18,
+  /** Penny's hint: the staff's average morale is under this and no party was held this year. */
+  hintBelow: 55,
+};
 
 /**
  * Strikes (0.15.0). A team whose average morale stays under `below` for
@@ -1270,7 +1618,8 @@ export const LIFE = {
   laterMaxAge: 55,
   youngYears: 2,
   leave: { from: 25, to: 35, children: 1.5, womanDays: 112, manDays: 14, womanNotice: 60, manNotice: 14 },
-  sick: { perYear: 1, lowMorale: 2, older: 1.5, olderFrom: 55, days: { min: 2, max: 10 }, longOneIn: 20, longDays: { min: 30, max: 90 } },
+  /** `robust` (0.25.0, #599): the share of people who never fall ill, chosen by a hash of their id. */
+  sick: { perYear: 1, lowMorale: 2, older: 1.5, olderFrom: 55, days: { min: 2, max: 10 }, longOneIn: 20, longDays: { min: 30, max: 90 }, robust: 0.3, causeFrom: 1.25 },
   retireAt: 65,
   retireNotice: 60,
   death: [
@@ -1327,6 +1676,15 @@ export const BASELINE_APPEAL = 0.3;
 export const FRESHNESS_DECAY = 0.0014;
 export const FRESHNESS_MIN = 0.4;
 
+/** The monthly advice of a channel manager (0.25.0, #598): a show is called stale below `staleBelow` freshness, and a list names at most `maxListed` shows or people. */
+export const CHANNEL_ADVICE = { staleBelow: 0.75, maxListed: 5 };
+
+/**
+ * The monthly report and advice of a head of Sales (0.25.0, #603): ad minutes are worth a word when more than `unsoldAbove` of them went unsold,
+ * a list names at most `maxListed` items or people, and the report names the `bestSellers` best-selling items of the month.
+ */
+export const SALES_ADVICE = { unsoldAbove: 0.2, maxListed: 5, bestSellers: 3 };
+
 /** What a channel manager airs in an empty slot. */
 export const RERUN = { quality: 0.2, fit: 0.5 };
 
@@ -1336,6 +1694,12 @@ export const REPUTATION_RATE = 0.01;
 export const SPECIALIZATION = { minSlots: 3, bonus: 1.1 };
 /** A studio audience lifts the quality of these shows by `perBlock` for each block of audience seating in their studio, up to `maxBlocks` (0.13.0). */
 export const STUDIO_AUDIENCE = { genres: ['sitcom', 'kids', 'gameShow', 'talentShow'] as readonly GenreId[], perBlock: 0.05, maxBlocks: 2 };
+
+/**
+ * Speakers on the wall of a stage (0.25.0, #625): each covers `blocksEach` blocks of audience seating, and a block that
+ * no speaker covers counts for `unheard` of a block, in a studio audience and in the review of an event hall.
+ */
+export const SPEAKERS = { blocksEach: 2, unheard: 0.5 };
 
 /** Host fame moves toward 100 × L / (L + FAME_HALF_LISTENERS), where L is their best show's listeners. */
 export const FAME_HALF_LISTENERS = 250_000;
@@ -1488,6 +1852,14 @@ export const EVENTS = {
  * news show: the slot is `breakInLift` times as appealing (`breakInVanLift` more with a crewed van in its shift), keeps
  * `adsKept` of its ads, counts as a day missed for its sponsor and, afterwards, lifts the channel's reputation.
  * A random story comes on a day with chance `chance`, at least `gapDays` after the last one.
+ *
+ * Since 0.25.0 (#620) a story is a race. It stays open `raceDays` days (major, minor). The player's journalists on it add `progressPerDay`
+ * a day at skill 100 (`inGenreFit` times that for a beat that matches its genre); from `breakAt` the player may break it, on every
+ * channel at once. A break draws `1 + (breakInLift - 1) × developed × ahead`: `developed` runs from `at80` at `breakAt` to 1 at full
+ * progress, `ahead` is the share of rivals that have not run the story yet. Each rival with a news show runs it on a day drawn
+ * from `rivalDays` (from the second day to the last of the race; stronger rivals sooner). A journalist on a story works at
+ * `storyWork` of their skill on their own shows. The general lift of `majorLift` and `minorLift` on news shows comes only to a channel
+ * that has run the story, and lasts `majorDays` or `minorDays` from that day.
  */
 export const BREAKING = {
   chance: 1 / 60,
@@ -1505,6 +1877,14 @@ export const BREAKING = {
   keepDays: 60,
   /** A drama in a World Cup or the Olympics breaks this many days after it starts. */
   sportsDramaDay: 8,
+  raceDays: { major: 8, minor: 6 },
+  /** The first day a rival may run a story; its last is the last day of the race. */
+  rivalFirstDay: 2,
+  breakAt: 0.8,
+  at80: 0.6,
+  progressPerDay: 0.15,
+  inGenreFit: 1.5,
+  storyWork: 0.5,
 };
 
 // --- The player's own events ---
@@ -1715,6 +2095,22 @@ export const AUTOMATION = {
   promotedBelow: 0.1,
   /** The most he spends a day on one campaign until the player says otherwise (the dial on the Marketing screen). */
   campaignBudget: 1_000,
+  /** A campaign he proposes lapses after this many days (0.25.0, #597)… */
+  proposalDays: 7,
+  /** …and a target whose proposal you declined gets no new one for this many days. */
+  declineDays: 28,
+};
+
+// --- Market research (0.25.0, #666) ---
+
+export const MARKET_RESEARCH = {
+  /**
+   * The market research done in a week (a researcher's skill / 100 a day, so one of skill 50 does 3.5) that each level of the weekly report asks for:
+   * 1 quality and audiences, 2 genres, 3 why your slots draw what they draw, 4 a forecast. Each level has the ones before it.
+   */
+  levels: [1.5, 3.5, 6, 9] as readonly number[],
+  /** The forecast follows this share of the change since the week before. */
+  trend: 0.5,
 };
 
 // --- Host contracts (0.24.0, #517 part 1, #550) ---

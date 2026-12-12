@@ -5,11 +5,11 @@ import { buyLicense, buyTitle, createChannel, createShow, hire, scheduleShow, se
 import { addMissingEquipment, autoPlaceFurniture, rentRoom, setUpMasterControl, setUpPostRoom } from './fixtures';
 import { showQuality, simulateDay } from './broadcast';
 import { sensibleBot } from './bots';
-import { libraryCapacity, refreshMarket } from './content';
+import { libraryCapacity, refreshMarket, showSource, titleSource } from './content';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { isManager } from './office';
-import type { GameState, Person, Title } from './state';
+import { PLAYER, type GameState, type Person, type Title } from './state';
 import { tick } from './tick';
 import { rivalEraQuality } from './generate';
 import { Rng } from './rng';
@@ -77,17 +77,22 @@ function licensedProgram(state: GameState & { tvId: string }, genre: GenreId, sl
 describe('content market and library', () => {
   it('offers titles every month', () => {
     const s = unlockAll(createInitialState(1));
-    expect(s.market.titles.filter((t) => t.genre === 'movies')).toHaveLength(CONTENT.titlesPerMonth.movies!);
     expect(s.market.titles.some((t) => t.genre === 'musicVideos')).toBe(false);
+    // Series and cartoons come from the production companies' season deals (0.25.0, #693).
+    expect(s.market.titles.some((t) => t.genre === 'series' || t.genre === 'cartoons')).toBe(false);
+    // Films and documentaries come from the film studios (0.25.0, #683).
+    expect(s.market.titles.some((t) => t.genre === 'movies' || t.genre === 'documentary')).toBe(false);
     expect(s.market.rights.length).toBeGreaterThan(0);
   });
 
   it('needs a library with room on the shelves', () => {
     const s = unlockAll(createInitialState(1));
+    s.market.titles.push({ id: 'offer1', name: 'Hit List', genre: 'musicVideos', quality: 0.6, airings: 20, price: 10_000, fee: 0 });
     const offer = s.market.titles[0]!;
     expect(error(buyTitle(s, offer.id))).toMatch(/post room/);
     expect(error(buyTitle(ok(setUpPostRoom({ ...s, money: 5_000_000 })), offer.id))).toMatch(/library/);
     const tv = tvStation();
+    tv.market.titles.push({ id: 'offer1', name: 'Hit List', genre: 'musicVideos', quality: 0.6, airings: 20, price: 10_000, fee: 0 });
     const bought = ok(buyTitle(tv, tv.market.titles[0]!.id));
     expect(bought.library).toHaveLength(1);
     // Since 0.12.0 nothing is paid when a title is bought: its airings are paid as they air.
@@ -190,27 +195,51 @@ describe('titles improve with the era (#437)', () => {
   const marketIn = (year: number, seed = 1) => {
     const s = createInitialState(1, 'normal');
     s.day = jan1(year);
+    // Series, cartoons, films and documentaries are not on the market any more (#683, #693): the music videos show the era.
+    s.techs.push('musicVideoFormat');
     refreshMarket(s, new Rng(seed));
-    return s.market.titles.filter((t) => t.genre === 'movies' || t.genre === 'series');
+    return s.market.titles.filter((t) => t.genre === 'musicVideos');
   };
   const lowest = (titles: { quality: number }[]) => Math.min(...titles.map((t) => t.quality));
 
   it('the lowest quality on the market rises, and the best stays', () => {
-    expect(lowest(marketIn(1970))).toBeGreaterThanOrEqual(CONTENT.quality.min - 0.005);
+    expect(lowest(marketIn(1982))).toBeGreaterThanOrEqual(CONTENT.quality.min - 0.005);
     expect(lowest(marketIn(2020))).toBeGreaterThanOrEqual(CONTENT.era.maxMin - 0.005);
     expect(lowest(marketIn(2029))).toBeGreaterThanOrEqual(CONTENT.era.maxMin - 0.005);
-    for (const year of [1970, 2020]) expect(Math.max(...marketIn(year).map((t) => t.quality))).toBeLessThanOrEqual(CONTENT.quality.max);
+    for (const year of [1982, 2020]) expect(Math.max(...marketIn(year).map((t) => t.quality))).toBeLessThanOrEqual(CONTENT.quality.max);
   });
 
   it('a title from 2020 is better than one of the same draw in 1970, at the same price', () => {
-    const old = marketIn(1970);
-    const modern = marketIn(2020);
+    // Music videos start in 1981: four a month, so a few seeds are drawn.
+    const old = [1, 2, 3, 4, 5].flatMap((seed) => marketIn(1982, seed));
+    const modern = [1, 2, 3, 4, 5].flatMap((seed) => marketIn(2020, seed));
     expect(old.length).toBe(modern.length);
     old.forEach((t, i) => {
       expect(modern[i]!.quality).toBeGreaterThanOrEqual(t.quality - 0.005);
       expect(modern[i]!.price).toBe(t.price);
     });
     expect(modern.some((t, i) => t.quality > old[i]!.quality + 0.05)).toBe(true);
+  });
+});
+
+describe('where a show and a title come from (#678)', () => {
+  it('a licensed genre is external, one made in advance in-house, the rest live', () => {
+    expect(showSource({ genre: 'movies' })).toBe('external');
+    expect(showSource({ genre: 'series' })).toBe('external');
+    expect(showSource({ genre: 'sitcom' })).toBe('inHouse');
+    expect(showSource({ genre: 'kids' })).toBe('inHouse');
+    expect(showSource({ genre: 'news' })).toBe('live');
+    expect(showSource({ genre: 'talk' })).toBe('live');
+  });
+
+  it('a title is bought, from a studio, a season deal or ordered', () => {
+    const s = createInitialState(1, 'normal');
+    const [a, b] = s.series;
+    a!.orderedBy = PLAYER;
+    expect(titleSource(s, {})).toBe('bought');
+    expect(titleSource(s, { dealId: 'd-1' })).toBe('studio');
+    expect(titleSource(s, { dealId: 'd-2', seriesId: b!.id })).toBe('season');
+    expect(titleSource(s, { dealId: 'd-3', seriesId: a!.id })).toBe('ordered');
   });
 });
 
@@ -223,6 +252,8 @@ describe('version 0.16.0', () => {
     expect(TITLE_NAMES.cartoons).toBeDefined();
     const s = structuredClone(createInitialState(1));
     refreshMarket(s, new Rng(5));
-    expect(s.market.titles.filter((t) => t.genre === 'cartoons')).toHaveLength(4);
+    // They come from the production companies now (0.25.0, #693), not from the market.
+    expect(s.market.titles.filter((t) => t.genre === 'cartoons')).toHaveLength(0);
+    expect(s.series.some((x) => x.kind === 'cartoons')).toBe(true);
   });
 });

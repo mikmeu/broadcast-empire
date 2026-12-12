@@ -1,17 +1,21 @@
 // Where everyone is in the 3D office. Pure: it only reads the game state and
 // the asset registry, so the view just draws what this returns.
 
-import { EVENT_NEEDS, MERCH } from '../config/balance';
+import { BRAINSTORM, EVENT_NEEDS, LIVE_ROOM, MEETINGS, MERCH, PARTY, PSYCHOLOGY, isRecorded } from '../config/balance';
+import { partySession } from '../sim/party';
+import { isLiveShow, livePairs } from '../sim/liveRoom';
+import { visitsToday } from '../sim/conduct';
 import { onTill } from '../sim/staff';
-import { furnitureSpec, AUDIENCE_PER_SEATING, BUILDINGS, CORE, FLOOR, RECEPTION, ROOM_TYPE_NAMES, coreFrame, coreOf, inText, largestPart, partsOf, serviceRoomsOf, type Building, type FurnitureType, type RoomLayout, type RoomShape } from '../config/office';
+import { furnitureSpec, mountOf, AUDIENCE_PER_SEATING, BUILDINGS, CORE, FLOOR, RECEPTION, ROOM_TYPE_NAMES, coreFrame, coreOf, inText, largestPart, partsOf, serviceRoomsOf, type Building, type FurnitureType, type RoomLayout, type RoomShape } from '../config/office';
 import { OFFICE_DAY, SLOTS, SLOT_HOURS } from '../config/world';
-import { CEO_ID, CEO_SHIFT, DAY, airtimes, atWork, audienceName, busWalkFor, castName, ceoOf, chance, contestantName, doorTime, eventAudience, eventPhase, eventPlays, eventSeat, eventServer, SERVED, serverName, guestId, guestName, guestStays, mealPlan, receptionistName, shiftOf, travelFor, travelOf, type Meal, type Shift, type Travel } from './day';
+import { CEO_ID, CEO_SHIFT, DAY, studioHours, studioSlots, atWork, audienceName, busWalkFor, castName, ceoOf, chance, contestantName, doorTime, eventAudience, eventPhase, eventPlays, eventSeat, eventServer, SERVED, serverName, consultantId, consultantStays, guestId, meetingSessions, guestName, guestStays, mealPlan, receptionistName, shiftOf, travelFor, travelOf, vanDriverDay, vanStays, type Meal, type Shift, type Travel } from './day';
 import { formatDate, formatHour, hourAt, monthNumber } from '../sim/calendar';
 import { SUPPORT_ROLES, buildingOf, doorways, tvControlRooms, borrowedDesks, deskOf, deskRoomOf, employeesWithDesk, findRoom, floorPlan, footprint, inOrder, isBroken, isFurnished, isManager, needsDesk, roomName, type BorrowedDesk } from '../sim/office';
 import { presenterOf } from '../sim/backup';
 import { onJury } from '../sim/broadcast';
 import { eventAt } from '../sim/ownEvents';
-import { isAway, notWorking, onStrike, teamOf } from '../sim/teams';
+import { brainstormRoom } from '../sim/morale';
+import { crewOf, isAway, notWorking, onStrike, teamOf } from '../sim/teams';
 import type { Employee, Furniture, GameState, Id, RentedRoom, Role, Show } from '../sim/state';
 import { furnitureAsset, hasUsedBy, partsForTier, type Activity, type Part, type Spot } from './assets';
 import { getGenre, hasHost } from '../config/genres';
@@ -19,7 +23,7 @@ import { getGenre, hasHost } from '../config/genres';
 export { CEO_ID, castName } from './day';
 
 /** What someone is doing where they are; see `whereabouts`. */
-export type Status = 'post' | 'onAir' | 'offAir' | 'lunch' | 'away' | 'waiting' | 'visiting' | 'leaving' | 'passing';
+export type Status = 'post' | 'onAir' | 'offAir' | 'lunch' | 'away' | 'waiting' | 'visiting' | 'leaving' | 'passing' | 'meeting';
 
 /** Someone on a floor: where they are (in floor tiles), which way they face and what they are doing. */
 export interface Person {
@@ -38,10 +42,18 @@ export interface Person {
   /** The room they are in, or null in the corridor. */
   roomId: string | null;
   status: Status;
-  /** The show they are presenting right now, or working the controls for, if it is on the air; or the event, if `event` is set. */
+  /** The show they are presenting right now, or working the controls for, if it is on the air; or the event, if `event` is set; or the channel whose brainstorm they sit in, with the status `meeting`. */
   show?: string;
+  /** With the status `meeting`, in a team's or a channel's meeting (#638): what it is called, as “a meeting of the sales team”. The leader has `leading` too. */
+  meeting?: string;
+  /** Leads the meeting they sit in. */
+  leading?: boolean;
+  /** Has no chair in the meeting (#602): stands in its room. */
+  standing?: boolean;
   /** `show` is an event of your own hall (0.24.0, #537): the host on its stage, the technician at its desk, a visitor in its audience. */
   event?: boolean;
+  /** `show` is being shot in the studio, not aired (0.25.0, #591): the cast, the host, the operator or a visitor of a recording. */
+  shooting?: boolean;
   /** In the queue at a bar or a food stall of an event hall in a break (#538). */
   stand?: 'bar' | 'stall';
   /** Out of sight once they get there: through a door, into a lift or out of the building. */
@@ -227,15 +239,36 @@ export function slotAt(beat: number): number {
   return SLOTS.findIndex((slot) => hour >= SLOT_HOURS[slot][0] && hour < SLOT_HOURS[slot][1]);
 }
 
-/** The shows made in a studio that are on a channel's schedule in a slot. */
-export function showsOnAir(state: GameState, slot: number): Show[] {
+/**
+ * The shows made in a studio in a slot (0.25.0, #591): a live show that is on a channel's schedule in it, and a show made in
+ * advance (see `studioSlots`) that is shot in it, with `shooting` set: its cast and audience come for the shoot, not the airing.
+ */
+export function showsInStudio(state: GameState, slot: number): { show: Show; shooting: boolean }[] {
   if (slot < 0) return [];
   const scheduled = new Set(state.channels.map((channel) => channel.schedule[slot]));
-  return state.shows.filter((show) => show.studioId !== null && scheduled.has(show.id));
+  return state.shows
+    .filter((show) => show.studioId !== null && (isRecorded(show.genre) ? studioSlots(state, show).includes(slot) : scheduled.has(show.id)))
+    .map((show) => ({ show, shooting: isRecorded(show.genre) }));
 }
 
 
-type Place = Pick<Person, 'x' | 'z' | 'y' | 'turn' | 'activity' | 'roomId' | 'status' | 'floor' | 'show' | 'event' | 'stand'>;
+/** What marks a place as a shoot rather than an airing: a show made in advance is only in the studio while it is shot (see `showsInStudio`). */
+const shoot = (show: Show): { shooting?: true } => (isRecorded(show.genre) ? { shooting: true } : {});
+
+type Place = Pick<Person, 'x' | 'z' | 'y' | 'turn' | 'activity' | 'roomId' | 'status' | 'floor' | 'show' | 'meeting' | 'leading' | 'standing' | 'event' | 'shooting' | 'stand'>;
+
+/** The chairs at the meeting tables of a meeting room, in the order of the tables, for a meeting that sits in it (#638). */
+function meetingChairsOf(room: RentedRoom | undefined, meeting: Pick<Place, 'meeting' | 'show'>): Place[] {
+  if (!room) return [];
+  return room.furniture
+    .filter((f) => f.type === 'meetingTable')
+    .flatMap((item) => spotsOn(room, item))
+    .map((spot): Place => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'meeting', ...meeting }));
+}
+
+/** The chairs of the room a channel's brainstorm sits in today (#601); none if it is not on. */
+const brainstormChairsOf = (state: GameState, channelId: Id): Place[] =>
+  meetingChairsOf(brainstormRoom(state, channelId), { show: state.channels.find((c) => c.id === channelId)?.name });
 
 /** How long someone who leaves a floor is still seen on their way to the lift or the door, in beats. */
 const LEAVING_BEATS = 4;
@@ -245,7 +278,8 @@ const PASSING_BEATS = 2;
 /** Every seat in every canteen, in the order of the building: the seats of the meal plan (day.ts). */
 function canteenChairs(state: GameState): Place[] {
   return inOrder(state.rooms.filter((r) => r.type === 'canteen')).flatMap((room) =>
-    room.furniture.flatMap((item) => spotsOn(room, item)).map((spot): Place => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'lunch' })),
+    // A couch is for lying on in the psychologist's room (#613), not a place for lunch.
+    room.furniture.filter((item) => item.type !== 'couch').flatMap((item) => spotsOn(room, item)).map((spot): Place => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'lunch' })),
   );
 }
 
@@ -307,7 +341,8 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
   const routine = beat !== undefined;
   const hour = routine ? hourOfBeat(beat) : 0;
   const day = routine ? Math.floor(beat / DAY_BEATS) : 0;
-  const live = routine ? showsOnAir(state, slotAt(beat)) : [];
+  // The shows made now: live ones on the air, and recorded ones being shot (0.25.0, #591).
+  const live = routine ? showsInStudio(state, slotAt(beat)).map((x) => x.show) : [];
   /** The control room of each TV studio, by the studio's id (0.16.0). */
   const controlFor = new Map([...tvControlRooms(state)].map(([studioId, room]) => [studioId, room.roomId]));
   /** Who works the desk in a control room, for the shows that are on from the studio next door. */
@@ -441,13 +476,75 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
     return restFor(room.floor) ?? wait(room.floor, 'offAir');
   };
 
+  /** The chairs of the meeting room a channel's brainstorm sits in during its session, the first the consultant's (#601); empty outside the session and on a day it is not on. */
+  const brainstormChairs = new Map<Id, Place[]>();
+  const brainstormSeated = new Map<Id, number>();
+  const chairsOfBrainstorm = (channelId: Id): Place[] => {
+    if (!routine || hour < BRAINSTORM.from || hour >= BRAINSTORM.to) return [];
+    if (!brainstormChairs.has(channelId)) brainstormChairs.set(channelId, brainstormChairsOf(state, channelId));
+    return brainstormChairs.get(channelId)!;
+  };
+  /** A chair in the brainstorm of the channel someone crews for, if one is on now and has a chair free. */
+  const toBrainstorm = (e: Employee): Place | null => {
+    const channelId = crewOf(state, e);
+    if (!channelId) return null;
+    const chair = chairsOfBrainstorm(channelId)[1 + (brainstormSeated.get(channelId) ?? 0)];
+    if (!chair) return null;
+    brainstormSeated.set(channelId, (brainstormSeated.get(channelId) ?? 0) + 1);
+    return chair;
+  };
+
+  /** The chairs of the team and channel meetings in session now, by meeting: the leader's first (#638). Empty outside the hours. */
+  const sessions = routine && hour >= MEETINGS.from && hour < MEETINGS.to ? meetingSessions(state).map((session) => ({ session, chairs: meetingChairsOf(session.room, { meeting: session.text }), seated: 0, tiles: new RoomTiles(state, session.room) })) : [];
+  /** A chair in a meeting that someone leads or sits in, if it is in session and has a chair free. */
+  const toMeeting = (e: Employee): Place | null => {
+    for (const held of sessions) {
+      const leads = held.session.leaderId === e.id;
+      if (!leads && !held.session.memberIds.includes(e.id)) continue;
+      const chair = held.chairs[leads ? 0 : (held.session.leaderId ? 1 : 0) + held.seated];
+      if (!chair) {
+        // More people than chairs (#602): the rest stand about the room.
+        const tile = leads ? undefined : held.tiles.take();
+        if (!tile) continue;
+        return { ...tile, status: 'meeting', meeting: held.session.text, standing: true };
+      }
+      if (!leads) held.seated += 1;
+      return leads ? { ...chair, leading: true } : chair;
+    }
+    return null;
+  };
+
+  /** Whoever sees a psychologist now (0.25.0, #613) lies on the couch of their room, from PSYCHOLOGY.visitFrom to visitTo. */
+  const visits = routine && hour >= PSYCHOLOGY.visitFrom && hour < PSYCHOLOGY.visitTo ? visitsToday(state, employeesWithDesk(state)) : [];
+  const toPsychologist = (e: Employee): Place | null => {
+    const visit = visits.find((v) => v.visitor.id === e.id);
+    const room = visit && rooms.get(employeesWithDesk(state).get(visit.psychologist.id)?.roomId ?? '');
+    const couch = room?.furniture.find((f) => f.type === 'couch');
+    const spot = room && couch && spotsOn(room, couch)[0];
+    return room && spot ? { ...spot, roomId: room.roomId, floor: room.floor, status: 'meeting', meeting: `a talk with ${visit.psychologist.name}` } : null;
+  };
+
+  /** The office party (#615): everyone at work who is not on the air stands about the room it is held in, from PARTY.from to PARTY.to. */
+  const party = routine && hour >= PARTY.from && hour < PARTY.to ? partySession(state) : null;
+  const partyTiles = party && new RoomTiles(state, party.room);
+  const toParty = (): Place | null => {
+    const tile = partyTiles?.take();
+    return party && tile ? { ...tile, roomId: party.room.roomId, floor: party.room.floor, status: 'meeting', meeting: 'the office party' } : null;
+  };
+
   /** Where an employee is, before anyone leaves for a moment. */
   const placeOf =(e: Employee): Place => {
     if (needsDesk(e.role)) {
       const controls = operators.get(e.id);
       const controlRoom = controls && rooms.get(controls.desk.roomId);
       const atDesk = controls && controlRoom && spotOn(controlRoom, controls.desk.item, 0);
-      if (controls && atDesk) return { ...atDesk, roomId: controlRoom.roomId, floor: controlRoom.floor, status: 'onAir', show: controls.show.name };
+      if (controls && atDesk) return { ...atDesk, roomId: controlRoom.roomId, floor: controlRoom.floor, status: 'onAir', show: controls.show.name, ...shoot(controls.show) };
+      const brainstorming = toBrainstorm(e);
+      if (brainstorming) return brainstorming;
+      const talking = toPsychologist(e);
+      if (talking) return talking;
+      const meeting = toMeeting(e);
+      if (meeting) return meeting;
       const meal = eating.get(e.id);
       if (meal) return meal;
       const seat = seats.get(e.id);
@@ -489,7 +586,7 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
     const judging = live.find((s) => onJury(s, e.id) && s.studioId);
     if (judging) return atJury(judging, e, 'onAir');
     const now = live.find((s) => presenterOf(state, s)?.id === e.id);
-    if (now) return inStudio(now.studioId!, now, 'onAir');
+    if (now) return { ...inStudio(now.studioId!, now, 'onAir'), ...shoot(now) };
     const hosting = plays.find((p) => p.hostId === e.id);
     const front = hosting && atEventStage(hosting.roomId, hosting.name);
     if (front) return front;
@@ -501,17 +598,22 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
 
   const people = new Map<Id, Person>();
   const busWalk = busWalkFor(state);
+  const driving = routine ? vanDriverDay(state, day) : null;
   for (const e of state.employees) {
     // Whoever is on strike stays away (0.15.0), and so does whoever is on leave or ill with nobody in their place (0.20.0).
     if (notWorking(state, e)) continue;
     const shift = routine ? shiftOf(state, e) : null;
-    if (routine && !atWork(shift, travelOf(e, day), hour, busWalk)) continue;
-    const place = placeOf(e);
+    // The driver of your own van (#662) is in the building only while the van stands unloaded.
+    if (driving && e.id === driving.id) {
+      if (!vanStays(driving).some(([from, to]) => hour >= from && hour < to)) continue;
+    } else if (routine && !atWork(shift, travelOf(e, day), hour, busWalk)) continue;
+    const working = placeOf(e);
+    const place = working.status === 'onAir' ? working : (toParty() ?? working);
     // A temp sits at the desk of the one they stand in for, as the character their own name gives.
     const base = { id: e.id, name: e.away?.temp ? e.away.temp.name : e.name, role: e.role };
     // Once a day, at a moment of their own, everyone who is not on the air or at the table is gone for a moment.
     const start = shift ? breakOf(e.id, shift, day) : Infinity;
-    const gone = place.status !== 'onAir' && place.status !== 'lunch' && hour >= start && hour < start + ROUTINE.awayBeats / ROUTINE.beatsPerHour;
+    const gone = place.status !== 'onAir' && place.status !== 'lunch' && place.status !== 'meeting' && hour >= start && hour < start + ROUTINE.awayBeats / ROUTINE.beatsPerHour;
     people.set(e.id, gone ? { ...base, ...away(place.floor) } : { ...base, ...place });
   }
   if (!routine || atWork(CEO_SHIFT, travelOf(ceoOf(state), day), hour, busWalk)) people.set(CEO_ID, ceo(state));
@@ -637,6 +739,9 @@ export function talkGuests(state: GameState): string[] {
   return state.rooms.filter((room) => room.type === 'radioTalkStudio' && guestSeats(room).length > 1).map((room) => room.roomId);
 }
 
+/** The pieces a band plays at in a live room, in the order of its members (0.25.0, #614). */
+const LIVE_BAND: readonly FurnitureType[] = ['micStand', 'keyboard', 'guitar'];
+
 /** The free tiles of a room, for those who stand about in it (the shoppers of a gift shop, the audience of an event in a break): no piece stands on them, no door opens onto them and nobody has taken them yet. */
 class RoomTiles {
   private covered: Set<string>;
@@ -648,7 +753,8 @@ class RoomTiles {
     state: GameState,
     private room: RentedRoom,
   ) {
-    this.covered = new Set(room.furniture.flatMap((f) => {
+    // Pieces on a wall or under the ceiling take no floor (0.25.0, #623).
+    this.covered = new Set(room.furniture.filter((f) => mountOf(f.type) === 'floor').flatMap((f) => {
       const size = footprint(f.type, f.turn);
       return Array.from({ length: size.w * size.h }, (_, n) => `${f.x + (n % size.w)},${f.y + Math.floor(n / size.w)}`);
     }));
@@ -703,6 +809,13 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
     if (free) guests.push(visitor(guestId(studioId), guestName(stay.show.id), { ...free, roomId: studioId, floor: room.floor, status: 'visiting', show: stay.show.name }));
   }
 
+  // The consultant of a brainstorm takes the first chair at the meeting table, from before the session until after it (#601).
+  for (const { channelId, name, from, to } of consultantStays(state)) {
+    if (hour < from || hour >= to) continue;
+    const chair = brainstormChairsOf(state, channelId)[0];
+    if (chair) guests.push(visitor(consultantId(channelId), name, { ...chair, status: 'visiting' }));
+  }
+
   // The cast of a show that has no host, on its set while it is on, and one of them in the confession booth (0.14.0).
   for (const show of live.filter((s) => !hasHost(getGenre(s.genre)))) {
     const room = findRoom(state, show.studioId!);
@@ -711,7 +824,18 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
     const booth = room.furniture.find((f) => f.type === 'confessionBooth');
     const places = [...spotsOn(room, set), ...(booth ? spotsOn(room, booth) : [])];
     places.forEach((place, i) => {
-      guests.push(visitor(`visitor-cast-${room.roomId}-${i}`, castName(show.id, i), { ...place, roomId: room.roomId, floor: room.floor, status: 'visiting', show: show.name }));
+      guests.push(visitor(`visitor-cast-${room.roomId}-${i}`, castName(show.id, i), { ...place, roomId: room.roomId, floor: room.floor, status: 'visiting', show: show.name, ...shoot(show) }));
+    });
+  }
+
+  // A band plays in the live room next door while a music show is on: a singer, a keyboard player and a guitarist, for looking at only (0.25.0, #614).
+  const pairs = livePairs(state);
+  for (const show of live.filter((s) => s.studioId && pairs.has(s.studioId) && isLiveShow(s))) {
+    const room = pairs.get(show.studioId!)!;
+    LIVE_BAND.slice(0, LIVE_ROOM.members).forEach((type, i) => {
+      const piece = room.furniture.find((f) => f.type === type);
+      const spot = piece && spotOn(room, piece, 0);
+      if (spot) guests.push(visitor(`visitor-band-${room.roomId}-${i}`, castName(show.id, 100 + i), { ...spot, roomId: room.roomId, floor: room.floor, status: 'visiting', show: show.name }));
     });
   }
 
@@ -732,7 +856,7 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
     // The show they have come for: the one that is on, about to begin or just over.
     const show = state.shows
       .filter((s) => s.studioId === room.roomId)
-      .find((s) => airtimes(state, s).some(([from, to]) => hour >= from - DAY.audienceBefore && hour < to + DAY.audienceAfter));
+      .find((s) => studioHours(state, s).some(([from, to]) => hour >= from - DAY.audienceBefore && hour < to + DAY.audienceAfter));
     // The office day of an event held here (0.24.0, #537): its audience is in from its bus until it leaves, and a talent show in the hall plays to the same seats.
     const event = room.type === 'eventHall' ? eventAt(state, room.roomId) : null;
     const playing = event ? live.find((s) => s.studioId === room.roomId) : undefined;
@@ -776,7 +900,7 @@ function visitors(state: GameState, hour: number, live: Show[], taken: Map<strin
           if (there) guests.push(visitor(id, name, { ...there, status: 'away', show: shown, event: true }));
           else guests.push(visitor(id, name, { ...spot, roomId: room.roomId, floor: room.floor, status: 'visiting', show: shown, event: true }));
         } else if (show) {
-          guests.push(visitor(id, audienceName(show.id, n), { ...spot, roomId: room.roomId, floor: room.floor, status: 'visiting', show: show.name }));
+          guests.push(visitor(id, audienceName(show.id, n), { ...spot, roomId: room.roomId, floor: room.floor, status: 'visiting', show: show.name, ...shoot(show) }));
         }
       });
     });
@@ -874,18 +998,25 @@ export function whereabouts(state: GameState, person: Person): string {
   const room = person.roomId ? placeName(state, person.roomId) : null;
   if (person.status === 'passing') return person.roomId === 'lifts' ? 'On the way up in the lift.' : 'On the way out.';
   if (person.status === 'leaving') return person.roomId === 'entrance' ? 'On the way out.' : 'On the way to the lift.';
+  if (person.role === 'visitor' && person.id.startsWith('visitor-cast-') && person.shooting) return `Shooting “${person.show}” in ${room}, in the cast.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-cast-')) return `On the air in ${room}, in the cast of “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-server-')) return `Serving at the ${person.stand === 'bar' ? 'bar' : 'food stall'} in ${room}, for “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-audience-') && person.stand) return `Queuing at the ${person.stand === 'bar' ? 'bar' : 'food stall'} in ${room}, in a break from “${person.show}”.`;
-  if (person.role === 'visitor' && person.id.startsWith('visitor-audience-')) return person.status === 'away' ? `Taking a break from “${person.show}”.` : `In the audience of “${person.show}”.`;
+  if (person.role === 'visitor' && person.id.startsWith('visitor-audience-')) return person.status === 'away' ? `Taking a break from “${person.show}”.` : person.shooting ? `In the audience of a recording of “${person.show}”.` : `In the audience of “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-shopper-')) return `Looking at the shelves in ${room}.`;
+  if (person.role === 'visitor' && person.id.startsWith('visitor-consultant-')) return `The consultant of a brainstorm for ${person.show}, in ${room}.`;
+  if (person.status === 'meeting' && person.meeting && person.standing) return `Standing in ${person.meeting}, in ${room}: there are not enough chairs.`;
+  if (person.status === 'meeting' && person.meeting) return person.leading ? `Leading ${person.meeting}, in ${room}.` : `In ${person.meeting}, in ${room}.`;
+  if (person.status === 'meeting') return `In a brainstorm for ${person.show}, in ${room}.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-guest-')) return `A guest on “${person.show}”, in ${room}.`;
+  if (person.role === 'visitor' && person.id.startsWith('visitor-band-')) return `Playing live in ${room}, for “${person.show}”.`;
   if (person.role === 'visitor' && person.id.startsWith('visitor-contestant-')) return `A contestant on “${person.show}”, in ${room}.`;
   if (person.role === 'visitor') return person.show ? `Here for “${person.show}”.` : 'The receptionist, at the reception desk.';
   if (person.role === 'ceo') return person.activity === 'sit' ? 'At your desk in your own office.' : 'In the reception. Build a CEO’s office and put a CEO’s desk in it: that is where you would work.';
   if (person.status === 'away') return person.away ? 'Away for a moment.' : `In ${room}, for a moment.`;
   if (person.status === 'lunch') return `Having lunch in ${room}.`;
   if (person.status === 'onAir' && person.event) return person.role === 'host' ? `On the stage in ${room}, hosting “${person.show}”.` : `At the controls in ${room} for the event “${person.show}”.`;
+  if (person.status === 'onAir' && person.shooting) return person.role === 'host' ? `Shooting “${person.show}” in ${room}, presenting it.` : `At the controls in ${room}, shooting “${person.show}”.`;
   if (person.status === 'onAir') return person.role === 'host' ? `On the air in ${room}, presenting “${person.show}”.` : `At the controls in ${room} for “${person.show}”.`;
   if (person.status === 'offAir') return room ? `Between shows, in ${room}.` : 'Between shows, waiting in the hall: there is no free seat in a canteen or a dressing room.';
   if (needsDesk(person.role)) {
@@ -926,6 +1057,11 @@ export function whereaboutsOf(state: GameState, id: Id, beat: number): string {
   if (employee && onStrike(state, employee)) return `On strike until ${formatDate(state.unrest[teamOf(employee.role)!]!.strikeUntil!)}: at home.`;
   if (employee && isAway(state, employee)) return `${employee.away!.reason === 'leave' ? 'On leave' : 'Ill'} until ${formatDate(employee.away!.until - 1)}: at home.`;
   const day = Math.floor(beat / DAY_BEATS);
+  const driving = employee ? vanDriverDay(state, day) : null;
+  if (driving && driving.id === id) {
+    const next = vanStays(driving).find(([from]) => from > hourOfBeat(beat));
+    return next ? `Out with the delivery van: back at ${formatHour(next[0])}.` : 'Gone home with the delivery van.';
+  }
   const shift = employee ? shiftOf(state, employee) : CEO_SHIFT;
   if (!shift) return 'At home: no show of theirs is on the air today.';
   const travel = travelFor(state, employee ?? ceoOf(state), day);

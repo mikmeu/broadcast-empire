@@ -1,6 +1,6 @@
 // Marketing campaigns, theme weeks and the events the player plans.
 
-import { CAMPAIGN_MEDIA, MARKETING, SOCIAL, OWN_EVENT_LIMITS, type CampaignMedium, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
+import { AUTOMATION, CAMPAIGN_MEDIA, MARKETING, SOCIAL, OWN_EVENT_LIMITS, type CampaignMedium, type OwnEventKind, type ThemeWeekKind } from '../../config/balance';
 import type { RegionId } from '../../config/world';
 import { freshWork } from '../boredom';
 import { themeWeekBlocker, themeWeekCost } from '../themeWeekBooking';
@@ -92,6 +92,28 @@ export function launchCampaign(draft: GameState, input: CampaignInput): { id: Id
   if (!draft.record.campaignMedia.includes(input.medium)) draft.record.campaignMedia.push(input.medium);
   freshWork(draft, input.team);
   return { id };
+}
+
+/** Accepts what the Marketing manager proposed (0.25.0, #597): the campaign starts with the checks, the forecast and the drawn result of the button. If a check fails now, the reason is given and the proposal stays until he drops it the next day. */
+export function acceptProposal(state: GameState, proposalId: Id): ActionResult {
+  return act(state, (draft) => {
+    const proposal = draft.campaignProposals.find((p) => p.id === proposalId && !p.declined);
+    if (!proposal) return fail('That proposal is gone.');
+    const launched = launchCampaign(draft, proposal.input);
+    if (launched.refused) return fail(launched.refused);
+    draft.campaignProposals = draft.campaignProposals.filter((p) => p !== proposal);
+    return launched.id;
+  });
+}
+
+/** Declines a proposal: its target gets no new one for AUTOMATION.declineDays. */
+export function declineProposal(state: GameState, proposalId: Id): ActionResult {
+  return act(state, (draft) => {
+    const proposal = draft.campaignProposals.find((p) => p.id === proposalId && !p.declined);
+    if (!proposal) return fail('That proposal is gone.');
+    proposal.declined = true;
+    proposal.expiresOn = draft.day + AUTOMATION.declineDays;
+  });
 }
 
 /** Opens a social media account for a channel, run by the most skilled free marketer (0.18.0). */

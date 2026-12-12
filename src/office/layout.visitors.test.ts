@@ -1,19 +1,33 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { SLOTS, SLOT_HOURS } from '../config/world';
 import { AUDIENCE_PER_SEATING, RECEPTION, type FurnitureType, type RoomType } from '../config/office';
 import { CHARACTERS, characterFor } from './assets';
 import { toCalendarDate, toDay, daysInMonth } from '../sim/calendar';
-import { DAY, airtimes, busWalkFor, eventSeat, eventServer, receptionistName, tripsOf } from './day';
-import { DAY_BEATS, audienceBlocks, serviceOf, beatOfHour, hourOfBeat, peopleAt, showsOnAir, slotAt, whereabouts } from './layout';
-import { buildRoom, setRoomType, type ActionResult } from '../sim/actions';
+import { DAY, studioHours, busWalkFor, eventSeat, eventServer, receptionistName, tripsOf } from './day';
+import { DAY_BEATS, audienceBlocks, serviceOf, beatOfHour, hourOfBeat, peopleAt, showsInStudio, slotAt, whereabouts } from './layout';
+import { BRAINSTORM } from '../config/balance';
+import { buildRoom, callBrainstorm, callChannelMeeting, callMeeting, hire, setRoomType, throwParty, type ActionResult } from '../sim/actions';
+import { TEAMS, channelMembers, departmentMembers } from '../sim/teams';
+import { channelMeetingBlocker, channelMeetingLeader, meetingLeader, meetingRoomsToday } from '../sim/morale';
+import { SEATS_PER_MEETING_TABLE } from '../config/office';
 import { eventHosts } from '../sim/ownEvents';
-import { proposeRoom } from '../sim/rooms';
+import { proposeBeside, proposeRoom } from '../sim/rooms';
 import { unlockAll } from '../sim/unlocks';
 import { addMissingEquipment, autoPlaceFurniture, ownEventFixture, rentRoom, stockHall } from '../sim/fixtures';
 import { sensibleBot } from '../sim/bots';
 import { createInitialState } from '../sim/newGame';
-import { buildingOf, footprint } from '../sim/office';
+import { buildingOf, employeesWithDesk, footprint } from '../sim/office';
+import { runVisits } from '../sim/conduct';
+import { xpForLevel } from '../config/levels';
 import type { GameState } from '../sim/state';
 import { tick } from '../sim/tick';
+
+// A plan of shoots for a test to set (#591): the station has no studio that a recorded show can really shoot in.
+const shoots = vi.hoisted(() => ({ plan: null as Map<string, number[]> | null }));
+vi.mock('../sim/recording', async (original) => {
+  const real = await original<typeof import('../sim/recording')>();
+  return { ...real, shootsTomorrow: (state: GameState) => shoots.plan ?? real.shootsTomorrow(state) };
+});
 
 function ok(result: ActionResult): GameState {
   if (!result.ok) throw new Error(result.error);
@@ -52,6 +66,39 @@ describe('who is in the office besides the staff', () => {
     expect(receptionist[0]!.x).toBeLessThan(0);
   });
 
+  it('a band plays in the live room next to a radio studio while a music show is on (#614)', () => {
+    let s = structuredClone(station());
+    const show = s.shows.find((x) => x.studioId && s.channels[0]!.schedule.includes(x.id))!;
+    show.genre = 'rock';
+    const slot = s.channels[0]!.schedule.indexOf(show.id);
+    s.channels[0]!.schedule = s.channels[0]!.schedule.map((id) => (id === show.id ? id : null));
+    // A radio studio of its own for the show, with room beside it.
+    s.floorsUnlocked = 2;
+    s.techs = [...s.techs, 'multitrack'];
+    const made = buildRoom(s, { ...proposeRoom(s, 2, 'radioStudio')!, type: 'radioStudio' });
+    if (!made.ok) throw new Error(made.error);
+    const studio = made.id!;
+    s = ok(addMissingEquipment(made.state, studio));
+    s.shows.find((x) => x.id === show.id)!.studioId = studio;
+    const plan = proposeBeside(s, studio, 'liveRoom')!;
+    const built = ok(buildRoom(s, { ...plan, type: 'liveRoom' }));
+    const live = built.rooms.find((r) => r.type === 'liveRoom')!;
+    const furnished = ok(addMissingEquipment(built, live.roomId));
+    const band = (state: GameState, at: number) => everyone(state, at).filter((p) => p.id.startsWith('visitor-band-'));
+    const during = beatOfHour(SLOT_HOURS[SLOTS[slot]!][0] + 0.25);
+    const players = band(furnished, during);
+    expect(players).toHaveLength(3);
+    for (const p of players) expect(p).toMatchObject({ role: 'visitor', roomId: live.roomId, show: show.name });
+    expect(new Set(players.map((p) => p.name)).size).toBe(3);
+    expect(whereabouts(furnished, players[0]!)).toBe(`Playing live in ${live.name}, for “${show.name}”.`);
+    // Not when the show is off the air, nor before there is a live room with its instruments, nor for a talk show.
+    expect(band(furnished, beatOfHour(SLOT_HOURS[SLOTS[(slot + 2) % SLOTS.length]!][0] + 0.25))).toHaveLength(0);
+    expect(band(s, during)).toHaveLength(0);
+    expect(band(built, during)).toHaveLength(0);
+    const talking = { ...furnished, shows: furnished.shows.map((x) => (x.id === show.id ? { ...x, genre: 'talkShow' as const } : x)) };
+    expect(band(talking, during)).toHaveLength(0);
+  });
+
   it('an audience of ten fills a block of seating from before a show in that studio until after it', () => {
     let s = station();
     const studio = s.shows.find((show) => show.studioId)!.studioId!;
@@ -62,9 +109,9 @@ describe('who is in the office besides the staff', () => {
     for (let beat = 0; beat < DAY_BEATS; beat++) {
       const audience = everyone(s, beat).filter((p) => p.id.startsWith('visitor-audience'));
       const hour = hourOfBeat(beat);
-      const live = s.shows.some((show) => show.studioId === studio && airtimes(s, show).some(([from, to]) => hour >= from - DAY.audienceBefore && hour < to + DAY.audienceAfter));
+      const live = s.shows.some((show) => show.studioId === studio && studioHours(s, show).some(([from, to]) => hour >= from - DAY.audienceBefore && hour < to + DAY.audienceAfter));
       // They are in their seats whenever a show is on.
-      if (showsOnAir(s, slotAt(beat)).some((show) => show.studioId === studio)) expect(live).toBe(true);
+      if (showsInStudio(s, slotAt(beat)).some((x) => x.show.studioId === studio)) expect(live).toBe(true);
       expect(audience.length, `beat ${beat}`).toBe(live ? AUDIENCE_PER_SEATING : 0);
       for (const p of audience) expect(p).toMatchObject({ roomId: studio, activity: 'sit', role: 'visitor' });
       // The rows are steps: the back rows sit higher.
@@ -72,6 +119,29 @@ describe('who is in the office besides the staff', () => {
       withShow += live ? 1 : 0;
     }
     expect(withShow).toBeGreaterThan(0);
+  });
+
+  it('the audience of a recorded show sits down for the shoot and not for the airing (#591)', () => {
+    let s = structuredClone(station());
+    const show = s.shows.find((x) => x.studioId)!;
+    show.genre = 'kids';
+    s.shows = [show];
+    const airs = 1;
+    s.channels = s.channels.map((c) => ({ ...c, schedule: c.schedule.map((_, slot) => (slot === airs ? show.id : null)) }));
+    s = { ...s, rooms: s.rooms.map((r) => (r.roomId === show.studioId ? { ...r, type: 'tvKidsStudio' as const, furniture: [] } : r)) };
+    s = place(s, show.studioId!, 'audienceSeating');
+    const audienceAt = (state: GameState, slot: number) => [...peopleAt(state, beatOfHour(SLOT_HOURS[SLOTS[slot]!][0] + 0.25)).values()].filter((p) => p.id.startsWith('visitor-audience'));
+    const shot = 3;
+    shoots.plan = new Map([[show.id, [shot]]]);
+    try {
+      const sitting = audienceAt(s, shot);
+      expect(sitting).toHaveLength(AUDIENCE_PER_SEATING);
+      expect(sitting.every((p) => p.shooting)).toBe(true);
+      expect(whereabouts(s, sitting[0]!)).toBe(`In the audience of a recording of “${show.name}”.`);
+      expect(audienceAt(s, airs)).toEqual([]);
+    } finally {
+      shoots.plan = null;
+    }
   });
 
   it('everyone in the audience has a name, the same all the time and the same as on the bus (#72)', () => {
@@ -464,5 +534,239 @@ describe('bars, food stalls and queues in the event hall (#538)', () => {
     expect(new Set(trips.map((t) => t.name))).toEqual(names);
     // None the day before the month of the event.
     expect(tripsOf({ ...s, day: s.day - 1 }, 0, audienceBlocks(s)).some((t) => t.id.startsWith(`server-${hall}-`))).toBe(false);
+  });
+});
+
+describe('a brainstorm in the meeting room (#601)', () => {
+  /** The station with a meeting room and a brainstorm that is on today for its first channel. */
+  function brainstorming() {
+    let s = unlockAll(station());
+    s = { ...s, floorsUnlocked: 2 };
+    const floor = [1, 2].find((f) => proposeRoom(s, f, 'meetingRoom'))!;
+    s = ok(buildRoom(s, { ...proposeRoom(s, floor, 'meetingRoom')!, type: 'meetingRoom' }));
+    const meeting = s.rooms.find((r) => r.type === 'meetingRoom')!;
+    s = place(s, meeting.roomId, 'meetingTable', 'meetingTable');
+    const channel = s.channels[0]!;
+    for (const id of channel.schedule) {
+      const show = s.shows.find((x) => x.id === id);
+      if (show) show.freshness = 0.5;
+    }
+    s = ok(callBrainstorm(s, channel.id));
+    return { s, channel, meeting: s.rooms.find((r) => r.roomId === meeting.roomId)! };
+  }
+  const at = (hour: number) => beatOfHour(hour);
+
+  it('has the consultant at the table and the crew in the room in the session, and nobody outside it', () => {
+    const { s, channel, meeting } = brainstorming();
+    expect(channelMembers(s, channel.id).length).toBeGreaterThan(0);
+    const during = peopleAt(s, at(11));
+    const consultant = [...during.values()].find((p) => p.id === `visitor-consultant-${channel.id}`)!;
+    expect(consultant).toMatchObject({ role: 'visitor', roomId: meeting.roomId, status: 'visiting' });
+    expect(whereabouts(s, consultant)).toMatch(/consultant of a brainstorm for /);
+    const crew = [...during.values()].filter((p) => p.status === 'meeting');
+    expect(crew.length).toBeGreaterThan(0);
+    for (const p of crew) {
+      expect(p.roomId).toBe(meeting.roomId);
+      expect(whereabouts(s, p)).toMatch(/^In a brainstorm for .*, in /);
+      expect(p.x !== consultant.x || p.z !== consultant.z).toBe(true);
+    }
+    // Nobody is seen in the room before or after the session, nor the day after the brainstorm.
+    const seen = (state: GameState, hour: number) => [...peopleAt(state, at(hour)).values()].some((p) => p.status === 'meeting' || p.id.startsWith('visitor-consultant-'));
+    expect(seen(s, 9)).toBe(false);
+    expect(seen(s, 15)).toBe(false);
+    expect(seen({ ...s, day: s.brainstorms[channel.id]!.until + 1 }, 11)).toBe(false);
+  });
+
+  it('brings the consultant by taxi and takes them home by taxi', () => {
+    const { s, channel } = brainstorming();
+    const trips = tripsOf(s, s.day).filter((t) => t.id === `visitor-consultant-${channel.id}`);
+    expect(trips.map((t) => [t.way, t.travel])).toEqual([['in', 'taxi'], ['out', 'taxi']]);
+    expect(trips[0]!.at).toBeLessThan(BRAINSTORM.from);
+    expect(trips[1]!.at).toBeGreaterThan(BRAINSTORM.to);
+    expect(tripsOf({ ...s, day: s.brainstorms[channel.id]!.until + 1 }, s.day + 9).some((t) => t.id.startsWith('visitor-consultant-'))).toBe(false);
+  });
+});
+
+describe('meetings in the meeting room (#638)', () => {
+  /** The station with `rooms` meeting rooms of `tables` tables each. */
+  function withRooms(rooms: number, tables = 2) {
+    let s = unlockAll(station());
+    s = { ...s, floorsUnlocked: 2 };
+    for (let i = 0; i < rooms; i++) {
+      const floor = [1, 2].find((f) => proposeRoom(s, f, 'meetingRoom'))!;
+      s = ok(buildRoom(s, { ...proposeRoom(s, floor, 'meetingRoom')!, type: 'meetingRoom' }));
+      const room = s.rooms.filter((r) => r.type === 'meetingRoom')[i]!;
+      for (let t = 0; t < tables; t++) s = place(s, room.roomId, 'meetingTable');
+    }
+    return s;
+  }
+  /** The station with a sales manager at a desk and two salespeople: the sales team can meet. */
+  function withSales(state: GameState): GameState {
+    let s = state;
+    for (const person of [{ role: 'manager', department: 'sales' }, { role: 'sales' }, { role: 'sales' }] as const) {
+      s = structuredClone(s);
+      const id = `p-${s.nextId++}`;
+      s.candidates.push({ id, name: `Test ${person.role} ${id}`, skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, ...person });
+      s = ok(hire(s, id));
+    }
+    return ok(autoPlaceFurniture(s, s.rooms.find((r) => r.type === 'managementOffice')!.roomId, 'managerDesk'));
+  }
+  const meetingOf = (s: GameState, hour: number) => [...peopleAt(s, beatOfHour(hour)).values()].filter((p) => p.status === 'meeting');
+  const channelOf = (s: GameState) => s.channels.find((c) => channelMeetingBlocker(s, c.id) === null)!;
+
+  it('seats a channel’s crew and its manager at the table from 14:00 to 16:00, the manager in the first chair', () => {
+    const s0 = withRooms(1);
+    const channel = channelOf(s0);
+    const s = ok(callChannelMeeting(s0, channel.id));
+    const room = s.rooms.find((r) => r.type === 'meetingRoom')!;
+    const crew = new Set(channelMembers(s, channel.id).map((e) => e.id));
+    const leader = channelMeetingLeader(s, channel.id)!;
+    const seated = meetingOf(s, 15);
+    expect(seated.length).toBeGreaterThan(0);
+    for (const p of seated) {
+      expect(p.roomId).toBe(room.roomId);
+      expect(crew.has(p.id) || p.id === leader.id).toBe(true);
+      expect(whereabouts(s, p)).toMatch(p.id === leader.id ? /^Leading a meeting of the production team of .*, in / : /^In a meeting of the production team of .*, in /);
+    }
+    // The manager has the first chair, and nobody shares a chair.
+    const chairs = seated.map((p) => `${p.x},${p.z}`);
+    expect(new Set(chairs).size).toBe(chairs.length);
+    const first = seated.find((p) => p.id === leader.id);
+    if (first) expect(chairs.indexOf(`${first.x},${first.z}`)).toBe(seated.indexOf(first));
+    // Nobody is there before or after the session, nor on another day.
+    expect(meetingOf(s, 12)).toHaveLength(0);
+    expect(meetingOf(s, 16.5)).toHaveLength(0);
+    expect(meetingOf({ ...s, day: s.day + 1 }, 15)).toHaveLength(0);
+  });
+
+  it('seats a team and its manager in the room that holds its meeting', () => {
+    const s0 = withSales(withRooms(1));
+    const team = 'sales';
+    const s = ok(callMeeting(s0, team));
+    const members = new Set(departmentMembers(s, team).map((e) => e.id));
+    const seated = meetingOf(s, 15);
+    expect(seated.length).toBeGreaterThan(0);
+    for (const p of seated) expect(members.has(p.id) || p.id === meetingLeader(s, team)!.id).toBe(true);
+    expect(seated.some((p) => whereabouts(s, p).includes(`a meeting of ${TEAMS[team].inText}`))).toBe(true);
+  });
+
+  it('puts a team meeting and a brainstorm in the rooms the sim gives them, with no chair twice', () => {
+    const s0 = withSales(withRooms(2));
+    const team = 'sales';
+    const channel = s0.channels[0]!;
+    for (const id of channel.schedule) {
+      const show = s0.shows.find((x) => x.id === id);
+      if (show) show.freshness = 0.5;
+    }
+    const s = ok(callBrainstorm(ok(callMeeting(s0, team)), channel.id));
+    const [held, brainstorm] = meetingRoomsToday(s);
+    expect(held!.room!.roomId).not.toBe(brainstorm!.room!.roomId);
+    expect(held!.room!.roomId).toBe(s.meetings[team]!.room);
+    for (const hour of [11, 15]) {
+      const seen = [...peopleAt(s, beatOfHour(hour)).values()].filter((p) => p.status === 'meeting' || p.id.startsWith('visitor-consultant-'));
+      const spots = seen.map((p) => `${p.roomId}:${p.x},${p.z}`);
+      expect(new Set(spots).size).toBe(spots.length);
+    }
+    expect(meetingOf(s, 15).every((p) => p.roomId === held!.room!.roomId)).toBe(true);
+  });
+
+  it('keeps the room the meeting was held in, even when meetings are called out of the usual order', () => {
+    const s0 = withSales(withRooms(2, 1));
+    const channel = channelOf(s0);
+    const team = 'sales';
+    const s = ok(callMeeting(ok(callChannelMeeting(s0, channel.id)), team));
+    const rooms = meetingRoomsToday(s);
+    expect(rooms.find((m) => m.kind === 'channel')!.room!.roomId).toBe(s.channelMeetings[channel.id]!.room);
+    expect(rooms.find((m) => m.kind === 'team')!.room!.roomId).toBe(s.meetings[team]!.room);
+    expect(rooms[0]!.room!.roomId).not.toBe(rooms[1]!.room!.roomId);
+  });
+
+  it('stands those without a chair about the room (#602)', () => {
+    let s0 = withSales(withRooms(1, 1));
+    for (let n = 0; n < 8; n++) {
+      s0 = structuredClone(s0);
+      const id = `p-${s0.nextId++}`;
+      s0.candidates.push({ id, name: `Test sales ${id}`, skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, role: 'sales' });
+      s0 = ok(hire(s0, id));
+    }
+    const s = ok(callMeeting(s0, 'sales'));
+    const room = s.rooms.find((r) => r.type === 'meetingRoom')!;
+    const at = meetingOf(s, 15);
+    const standing = at.filter((p) => p.standing);
+    const sitting = at.filter((p) => !p.standing);
+    expect(sitting.length).toBeLessThanOrEqual(SEATS_PER_MEETING_TABLE);
+    expect(standing.length).toBe(departmentMembers(s, 'sales').length + 1 - SEATS_PER_MEETING_TABLE);
+    expect(standing.length).toBeGreaterThan(0);
+    for (const p of standing) {
+      expect(p.roomId).toBe(room.roomId);
+      expect(whereabouts(s, p)).toMatch(/^Standing in a meeting of .*: there are not enough chairs\.$/);
+    }
+    // Nobody shares a place, and nobody stands in the leader's chair.
+    const spots = at.map((p) => `${p.x},${p.z}`);
+    expect(new Set(spots).size).toBe(spots.length);
+    expect(at.find((p) => p.leading)).toBeDefined();
+    // They stand only for the hour of the meeting.
+    expect(meetingOf(s, 12).length).toBe(0);
+  });
+});
+
+describe('a visit to the psychologist (#613)', () => {
+  /** The station with a psychologist in a furnished room of their own, and a production person who has done the same work for five years. */
+  function withVisit() {
+    let s: GameState = { ...unlockAll(station()), floorsUnlocked: 2, xp: xpForLevel(6) };
+    s = ok(buildRoom(s, { ...proposeRoom(s, 1, 'psychologistRoom')!, type: 'psychologistRoom' }));
+    const room = s.rooms.find((r) => r.type === 'psychologistRoom')!;
+    s = ok(addMissingEquipment(s, room.roomId));
+    s.candidates.push({ id: 'c-psy', name: 'Dr Psy', role: 'psychologist', skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, foundFor: null });
+    s = ok(hire(s, 'c-psy'));
+    const bored = s.employees.find((e) => e.role === 'production')!;
+    bored.sameWorkSince = s.day - 5 * 365;
+    runVisits(s, employeesWithDesk(s));
+    return { s, room, bored };
+  }
+  const at = (s: GameState, id: string, hour: number) => peopleAt(s, beatOfHour(hour)).get(id);
+
+  it('has the person who was seen lie on the couch from 10:00 to 11:00, and the psychologist sit in their chair', () => {
+    const { s, room, bored } = withVisit();
+    expect(bored.visitedOn).toBe(s.day);
+    const psychologist = s.employees.find((e) => e.role === 'psychologist')!;
+    const seen = at(s, bored.id, 10.5)!;
+    expect(seen).toMatchObject({ status: 'meeting', roomId: room.roomId });
+    expect(whereabouts(s, seen)).toMatch(/^In a talk with Dr Psy, in /);
+    expect(at(s, psychologist.id, 10.5)).toMatchObject({ roomId: room.roomId, status: 'post', activity: 'sit' });
+    expect(at(s, bored.id, 9)?.roomId).not.toBe(room.roomId);
+    expect(at(s, bored.id, 11.5)?.roomId).not.toBe(room.roomId);
+  });
+
+  it('has nobody on the couch on a day nobody is seen', () => {
+    const { s, room, bored } = withVisit();
+    bored.visitedOn = undefined;
+    expect(at(s, bored.id, 10.5)?.roomId).not.toBe(room.roomId);
+  });
+});
+
+describe('the office party in the canteen (#615)', () => {
+  function party() {
+    let s = rent(station(), 'G', 'canteen');
+    s = place(s, 'G', 'fridge', 'counter', 'counter', 'coffeeMachine', 'canteenTable', 'canteenTable', 'canteenTable');
+    return ok(throwParty(s, 'G'));
+  }
+  const partying = (s: GameState, hour: number) => [...peopleAt(s, beatOfHour(hour)).values()].filter((p) => p.status === 'meeting' && p.meeting === 'the office party');
+
+  it('has the staff at work stand in the room from 16:00 to 18:00, and nobody before or after', () => {
+    const s = party();
+    const guests = partying(s, 16.5);
+    expect(guests.length).toBeGreaterThan(0);
+    for (const p of guests) {
+      expect(p.roomId).toBe('G');
+      expect(whereabouts(s, p)).toMatch(/^In the office party, in /);
+    }
+    expect(partying(s, 12)).toHaveLength(0);
+    expect(partying(s, 18.5)).toHaveLength(0);
+  });
+
+  it('has nobody there on another day', () => {
+    const s = party();
+    expect(partying({ ...s, day: s.day + 1 }, 16.5)).toHaveLength(0);
   });
 });

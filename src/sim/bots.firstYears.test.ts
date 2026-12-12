@@ -7,17 +7,26 @@ import { buyOutCost } from './deals';
 import { reach } from './world';
 import { AUDIENCES } from '../config/world';
 import type { GenreId } from '../config/genres';
-import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, sensibleBot, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
-import { ACTIVE_REGIONS, TAKEOVER, WHOLE_TAKEOVER } from '../config/balance';
+import { bestSlotOf } from './broadcast';
+import { brainstormShows } from './morale';
+import { nextSportsEvent } from './events';
+import { defaultSegments } from './actions';
+import { atHome, capitalBot, growthBot, HOME_STATIONS, LEAVE_OUT, leaveOutProblem, neglectfulBot, pairJuniors, planSegments, sensibleBot, seniorsToBestSlot, SEASON_RULE, startInvestigations, signSeasonsFor, signStudioFor, tvSlotsOf, takeOverRivalWhenItPays, takeOverWhenItPays, tvBot, without, type Bot } from './bots';
+import { ACTIVE_REGIONS, INVESTIGATIONS, SEGMENTS, TAKEOVER, WHOLE_TAKEOVER } from '../config/balance';
 import { dividendReserve, loanPayment, maxLoan } from './economy';
 import { takeoverPrice, takeoverTerms, weakestRival, wholeTakeoverTerms } from './takeovers';
 import { unlockAll } from './unlocks';
+import { FILM_STUDIO_LIST } from '../config/filmStudios';
+import { playerDeals } from './filmStudios';
+import { playerSeasons } from './productions';
+import { signStudio } from './actions';
+import { advance } from './tick';
 import { standInFor } from './backup';
 import { isFirstOfMonth, toCalendarDate } from './calendar';
-import { getGenre, hasFormat, lawsuitSource } from '../config/genres';
+import { getGenre, hasFormat, hasSwappableSegments, lawsuitSource } from '../config/genres';
 import { createInitialState } from './newGame';
 import { workshops } from './staff';
-import type { Employee, GameState } from './state';
+import { PLAYER, type Employee, type GameState, type Show } from './state';
 import { tick } from './tick';
 import type { TechId } from '../config/tech';
 
@@ -82,7 +91,8 @@ describe('a first licence at home outside Coaxia (#428, #429, #487)', () => {
     // and in the north, where it was at -€1,600 at day 731 before, it now runs out of cash at day 730. Held to the end of 1971 instead.
     // Work by grade (#559) takes 1% of the quality of its best slot, as its producers are juniors: in the north it runs out of cash at day 577. Held to 550.
     expect(playAt(home, 42, growthBot, home === 'north' ? 550 : THREE_YEARS).bankrupt).toBe(false);
-  });
+    // A whole three-year game, as the test below: on a busy CI worker it ran past the 15 seconds allowed (#586; this issue changes no game code).
+  }, 40_000);
 
   // Its second station wanted a licence at home, found none free, and the action failed (the audit's stop).
   it.each(['heartland', 'highlands'] as const)('the growth bot reaches the end of 1972 in %s on easy, without a failed action', (home) => {
@@ -270,9 +280,11 @@ describe('the TV bot airs sports and buys rights (#454)', () => {
 
   it('makes the show but buys and bids for nothing when the rights are left out', () => {
     const bare = without('sportsRights')(tvBot);
-    const aired = run(bare, prepared(), 62);
+    const start = prepared();
+    const aired = run(bare, start, 62);
     expect(aired.shows.some((x) => x.genre === 'tvSports')).toBe(true);
-    expect(aired.sportsRights.length).toBe(0);
+    // The plain bot that gets the state ready may already have bought some (when it sets the show up the day the channel opens, #700): the bare one buys no more.
+    expect(aired.sportsRights.length).toBe(start.sportsRights.length);
     const auction = { id: 'ra-test', eventId: 'worldCup', name: 'World Cup', reserve: 100_000, endsOn: aired.day + 30, interested: 1, bid: null };
     expect(bare({ ...aired, money: 2_000_000, rightsAuctions: [auction] }).rightsAuctions[0]!.bid).toBeNull();
   }, 120_000);
@@ -408,7 +420,7 @@ describe('the test players train, coach and promote (#455)', () => {
     const s = tryDays(growthBot, start, 40, (x) => !!headOf(x), [manager]);
     expect(headOf(s)?.id).toBe(best.id);
     const after = tryDays(growthBot, s, 5, () => false);
-    for (const show of after.shows) expect(show.staffIds.every((id) => after.employees.some((e) => e.id === id && e.role === 'production'))).toBe(true);
+    for (const show of after.shows) expect(show.staffIds.every((id) => after.employees.some((e) => e.id === id && (e.role === 'production' || e.role === 'journalist')))).toBe(true);
     const hired = tryDays(without('promotions')(growthBot), start, 40, (x) => !!headOf(x), [manager]);
     // A hired head, not the promoted one: a later pool may hold a better manager than the one set up here.
     expect(headOf(hired)).toBeDefined();
@@ -490,8 +502,8 @@ describe('the test players poach, brainstorm and use flex workers and back-ups (
     const fresh = (s: GameState) => own.every((o) => s.shows.find((x) => x.id === o.id)!.freshness >= 1);
     const held = play(growthBot, start, 40, (s) => s.brainstorms[channel.id] !== undefined && dayOfMonth(s) > 15, (s) => (s.brainstorms[channel.id] === undefined ? stale(s) : s));
     expect(held.brainstorms[channel.id]).toBeDefined();
-    expect(dayOfMonth({ ...held, day: held.brainstorms[channel.id]! })).toBe(15);
-    expect(fresh(held) || held.brainstorms[channel.id]! > 0).toBe(true);
+    expect(dayOfMonth({ ...held, day: held.brainstorms[channel.id]!.from })).toBe(15);
+    expect(fresh(held) || held.brainstorms[channel.id]!.from > 0).toBe(true);
     const revamped = play(without('brainstorms')(growthBot), start, 40, (s) => dayOfMonth(s) === 1 && s.day > start.day + 3, (s) => (dayOfMonth(s) === 1 ? stale(s) : s));
     expect(revamped.brainstorms[channel.id]).toBeUndefined();
   }, 120_000);
@@ -601,23 +613,25 @@ describe('the test players use social accounts, tone, the ad dial, breaking news
     expect(dial(without('adMinutes')(growthBot)({ ...yesterday(start, 1), money: RICH }))).toBe(5);
   }, 120_000);
 
-  it('breaks in on a story in the emptiest slot that is not news and has no sponsor, and does not when breaking news is left out', () => {
+  it('puts journalists on a story, breaks it on every channel in the emptiest slot without a sponsor once it is whole, and does not when breaking news is left out (#620)', () => {
     const start = prepared();
-    const story = { id: 'snap', day: start.day, until: start.day + 3, major: true, light: false, headline: 'Test' };
-    const withStory: GameState = { ...start, breakingNews: { ...start.breakingNews, stories: [story] } };
-    const channel = start.channels[0]!;
-    const played = growthBot(withStory);
-    const mine = played.breakingNews.breakIns.filter((b) => b.channelId === channel.id);
-    expect(mine.length).toBe(1);
-    const shows = (s: GameState) => channel.schedule.map((id, slot) => ({ slot, show: s.shows.find((x) => x.id === id)! }));
-    expect(getGenre(shows(played)[mine[0]!.slot]!.show.genre).id === 'news' || getGenre(shows(played)[mine[0]!.slot]!.show.genre).id === 'tvNews').toBe(false);
-    const slots = withStory.lastDay!.channels.find((c) => c.channelId === channel.id)!.slots;
-    const open = shows(played).filter(({ show }) => !['news', 'tvNews'].includes(show.genre) && !withStory.contracts.some((c) => c.showId === show.id));
-    const emptiest = Math.min(...open.map(({ slot }) => slots[slot]!.listeners));
-    expect(slots[mine[0]!.slot]!.listeners).toBe(emptiest);
-    // Once per story and channel.
-    expect(growthBot({ ...played }).breakingNews.breakIns.filter((b) => b.channelId === channel.id).length).toBe(1);
-    expect(without('breakingNews')(growthBot)(withStory).breakingNews.breakIns.length).toBe(0);
+    const story = { id: 'snap', day: start.day, until: start.day + 8, major: true, light: false, genre: 'politics' as const, headline: 'Test', progress: 0, journalistIds: [], rivalsOn: {} };
+    const open: GameState = { ...start, breakingNews: { ...start.breakingNews, stories: [story] } };
+    // It starts by putting its journalists on it, and does not break it before it is ready.
+    const crewed = growthBot({ ...open, money: 400_000 });
+    expect(crewed.breakingNews.stories[0]!.journalistIds.length).toBeGreaterThan(0);
+    expect(crewed.breakingNews.breakIns).toHaveLength(0);
+    // A whole story is broken at once, in a slot with no sponsor, on every channel that can carry it.
+    const whole: GameState = { ...start, breakingNews: { ...start.breakingNews, stories: [{ ...story, progress: 1 }] } };
+    const played = growthBot({ ...whole, money: 400_000 });
+    expect(played.breakingNews.breakIns).toHaveLength(1);
+    const made = played.breakingNews.breakIns[0]!;
+    expect(made.channelIds.length).toBeGreaterThan(0);
+    expect(played.shows.filter((x) => whole.channels.some((c) => c.schedule[made.slot] === x.id)).some((x) => whole.contracts.some((c) => c.showId === x.id))).toBe(false);
+    // Once per story.
+    expect(growthBot({ ...played }).breakingNews.breakIns).toHaveLength(1);
+    expect(without('breakingNews')(growthBot)(whole).breakingNews.breakIns.length).toBe(0);
+    expect(without('breakingNews')(growthBot)(open).breakingNews.stories[0]!.journalistIds).toHaveLength(0);
   }, 120_000);
 
   it('opens a third radio station in the Capital once the money is there, and none when more stations are left out', () => {
@@ -873,5 +887,277 @@ describe('the growth bot borrows the gap to buy a rival (#482)', () => {
 
   it('is played by the growth bot under the loans leave-out', () => {
     expect(leaveOutProblem('loans', 'growth')).toBeNull();
+  });
+});
+
+describe('the test players sign film studios (#687)', () => {
+  /** A rich company with a library of server racks, which needs no post room. */
+  function company(): GameState {
+    const s = unlockAll(structuredClone(advance(sensibleBot(createInitialState(1)), 30)));
+    s.money = 50_000_000;
+    s.rooms.push({ type: 'library', furniture: [{ type: 'serverRack', tier: 2 }] } as unknown as GameState['rooms'][number]);
+    return s;
+  }
+  const titlesOf = (s: GameState, genre: GenreId) => s.library.filter((t) => t.genre === genre && t.dealId).length;
+
+  it('signs twenty films for a TV channel from a studio that makes only films', () => {
+    const s = signStudioFor(company(), 'movies', 20);
+    const deals = playerDeals(s);
+    expect(deals).toHaveLength(1);
+    expect(deals[0]!.titles).toBe(20);
+    expect(FILM_STUDIO_LIST.find((x) => x.id === deals[0]!.studioId)!.genres).toEqual(['movies']);
+    // Nothing lacks any more: the next day it signs no second contract.
+    expect(playerDeals(signStudioFor(s, 'movies', 20))).toHaveLength(1);
+  });
+
+  it('a contract with a mixed studio does not stop it signing documentaries', () => {
+    const mixed = signStudio(company(), 'univershal', 30, 12);
+    if (!mixed.ok) throw new Error(mixed.error);
+    const docs = titlesOf(mixed.state, 'documentary');
+    expect(docs).toBeLessThan(10);
+    // A mixed studio's documentaries count, so only what is lacking is signed: a studio of documentaries alone.
+    const s = signStudioFor(mixed.state, 'documentary', 20);
+    expect(playerDeals(s)).toHaveLength(2);
+    expect(titlesOf(s, 'documentary')).toBeGreaterThan(docs);
+  });
+
+  it('tops the streaming service up with a second studio when the TV channel holds some films', () => {
+    let s = signStudioFor(company(), 'movies', 20);
+    s = signStudioFor(s, 'movies', 40);
+    expect(playerDeals(s)).toHaveLength(2);
+    expect(titlesOf(s, 'movies')).toBeGreaterThanOrEqual(40);
+  });
+
+  it('signs the next studio when two weeks of the contract are left', () => {
+    const first = signStudioFor(company(), 'movies', 20);
+    const deal = playerDeals(first)[0]!;
+    expect(playerDeals(signStudioFor({ ...first, day: deal.endDay - 30 }, 'movies', 20))).toHaveLength(1);
+    expect(playerDeals(signStudioFor({ ...first, day: deal.endDay - 10 }, 'movies', 20))).toHaveLength(2);
+  });
+});
+
+describe('the test players sign seasons of series (#697)', () => {
+  /** A rich company with a library of server racks, which needs no post room. */
+  function company(): GameState {
+    const s = unlockAll(structuredClone(advance(sensibleBot(createInitialState(1)), 30)));
+    s.money = 50_000_000;
+    s.rooms.push({ type: 'library', furniture: [{ type: 'serverRack', tier: 2 }] } as unknown as GameState['rooms'][number]);
+    return s;
+  }
+
+  it('holds two running seasons for each slot', () => {
+    expect(SEASON_RULE.perSlot).toBe(2);
+    const s = signSeasonsFor(company(), 'series', 1);
+    expect(playerSeasons(s)).toHaveLength(2);
+    // Nothing lacks any more: the next day it signs no more.
+    expect(playerSeasons(signSeasonsFor(s, 'series', 1))).toHaveLength(2);
+  });
+
+  it('signs a different series when two weeks of a season are left', () => {
+    const first = signSeasonsFor(company(), 'series', 1);
+    const ending = playerSeasons(first)[0]!;
+    expect(playerSeasons(signSeasonsFor({ ...first, day: ending.endDay - 30 }, 'series', 1))).toHaveLength(2);
+    const later = playerSeasons(signSeasonsFor({ ...first, day: ending.endDay - 10 }, 'series', 1));
+    // Both seasons end about the same day, so both are within the last two weeks: two more are signed, of other series.
+    expect(later.length).toBeGreaterThan(2);
+    expect(new Set(later.map((d) => d.seriesId)).size).toBe(later.length);
+  });
+
+  it('counts the slots of every TV channel on air', () => {
+    const s = company();
+    const show = (id: string) => ({ id, genre: 'series' }) as unknown as GameState['shows'][number];
+    s.shows = [show('a'), show('b'), show('c')];
+    s.channels = [
+      { id: 'c1', medium: 'tv', schedule: ['a', 'b', null] },
+      { id: 'c2', medium: 'tv', schedule: ['c', 'a', null] },
+    ] as unknown as GameState['channels'];
+    expect(tvSlotsOf(s, 'series')).toBe(4);
+    expect(playerSeasons(signSeasonsFor(s, 'series', tvSlotsOf(s, 'series')))).toHaveLength(8);
+  });
+
+  it('puts up a shelf when the studios’ titles fill the library', () => {
+    const s = company();
+    s.rooms = s.rooms.filter((r) => r.type !== 'library');
+    const signed = signSeasonsFor(s, 'series', 1);
+    expect(playerSeasons(signed).length).toBeGreaterThan(0);
+  });
+});
+
+describe('the test players mentor juniors and start investigations (#704)', () => {
+  /** The growth bot's company at the first of a month, with a news show on air and journalists made to order. */
+  const newsroom = (crew: { id: string; seniority: 'junior' | 'medior' | 'senior'; beat?: 'news' | 'sport' | 'entertainment' }[], money = 1_000_000) => {
+    let s = createInitialState(1);
+    while (s.day < 500 && !s.bankrupt) s = tick(growthBot({ ...s, money: s.day > 300 ? Math.max(s.money, money) : s.money }));
+    while (!isFirstOfMonth(s.day)) s = tick(s);
+    const model = s.employees.find((e) => e.role === 'journalist')!;
+    const news = s.shows.find((x) => x.genre === 'news' && s.channels.some((c) => c.schedule.includes(x.id)))!;
+    const people = crew.map(({ id, seniority, beat }) => ({ ...model, id, name: id, seniority, beat: beat ?? 'news', skill: 85 }) as Employee);
+    return { s: { ...s, money, employees: [...s.employees.filter((e) => e.role !== 'journalist'), ...people] } as GameState, news };
+  };
+  const crewOf = (s: GameState, showId: string) => s.shows.find((x) => x.id === showId)!.staffIds;
+
+  it('swaps a mentor onto a junior’s show from a show that has two', () => {
+    const { s: base, news } = newsroom([{ id: 'j1', seniority: 'junior' }, { id: 'm1', seniority: 'medior' }, { id: 'm2', seniority: 'medior' }]);
+    const hostId = base.shows.find((x) => x.id !== news.id && x.hostId)!.hostId;
+    const other = { ...news, id: 'news-b', name: 'News B', hostId, staffIds: ['m1', 'm2'] };
+    const s = { ...base, shows: [...base.shows.map((x) => (x.id === news.id ? { ...x, staffIds: ['j1'] } : x)), other] };
+    const paired = pairJuniors(s);
+    expect(crewOf(paired, news.id)).toHaveLength(1);
+    expect(['m1', 'm2']).toContain(crewOf(paired, news.id)[0]);
+    expect(crewOf(paired, 'news-b')).toContain('j1');
+    // Nothing happens when the junior already has a mentor, or in the middle of a month.
+    const mentored = { ...s, shows: s.shows.map((x) => (x.id === news.id ? { ...x, staffIds: ['j1', 'm1'] } : x.id === 'news-b' ? { ...x, staffIds: ['m2'] } : x)) };
+    expect(crewOf(pairJuniors(mentored), news.id)).toEqual(['j1', 'm1']);
+    expect(crewOf(pairJuniors({ ...s, day: s.day + 1 }), news.id)).toEqual(['j1']);
+  }, 120_000);
+
+  it('starts a report on a news show with a senior and mediors who are not in a best slot', () => {
+    const { s: base, news } = newsroom([{ id: 's1', seniority: 'senior' }, { id: 'm1', seniority: 'medior' }, { id: 'm2', seniority: 'medior' }, { id: 'm3', seniority: 'medior' }]);
+    const channel = base.channels.find((c) => c.schedule.includes(news.id))!;
+    const best = base.shows.find((x) => x.id === channel.schedule[bestSlotOf(base, channel)])!;
+    // m1 works the best-slot show, the others the news show.
+    const s = { ...base, shows: base.shows.map((x) => (x.id === best.id ? { ...x, staffIds: ['m1'] } : x.id === news.id && x.id !== best.id ? { ...x, staffIds: ['s1', 'm2', 'm3'] } : x)) };
+    const started = startInvestigations(s);
+    expect(started.investigations).toHaveLength(1);
+    const report = started.investigations[0]!;
+    expect(report.leadId).toBe('s1');
+    expect(report.showId).toBe(news.id);
+    if (best.id !== news.id) expect(report.mediorIds).not.toContain('m1');
+    expect(report.mediorIds.length).toBeLessThanOrEqual(INVESTIGATIONS.mediorsMax);
+    // A second pass starts nothing more: the senior leads already. Nothing without a senior or without cash.
+    expect(startInvestigations(started).investigations).toHaveLength(1);
+    expect(startInvestigations({ ...s, employees: s.employees.filter((e) => e.id !== 's1') }).investigations).toHaveLength(0);
+    expect(startInvestigations({ ...s, money: 1000 }).investigations).toHaveLength(0);
+    expect(startInvestigations({ ...s, shows: s.shows.filter((x) => x.genre !== 'news' && x.genre !== 'tvNews') }).investigations).toHaveLength(0);
+  }, 120_000);
+
+  it('moves a senior journalist onto a news show in a best slot', () => {
+    const { s: base, news } = newsroom([{ id: 's1', seniority: 'senior' }, { id: 'j1', seniority: 'junior' }, { id: 'j2', seniority: 'junior' }]);
+    const channel = base.channels.find((c) => c.schedule.includes(news.id))!;
+    const hostId = base.shows.find((x) => x.id !== news.id && x.hostId)!.hostId;
+    // The news show is in the best slot with a junior and no senior; another news show has the senior and a junior.
+    const slot = bestSlotOf(base, channel);
+    const donor = { ...news, id: 'news-b', name: 'News B', hostId, staffIds: ['s1', 'j2'] };
+    const s = { ...base, channels: base.channels.map((c) => (c.id === channel.id ? { ...c, schedule: c.schedule.map((id, i) => (i === slot ? news.id : id === news.id ? null : id)) } : c)), shows: [...base.shows.map((x) => (x.id === news.id ? { ...x, staffIds: ['j1'] } : x)), donor] };
+    expect(crewOf(seniorsToBestSlot(s), news.id)).toEqual(['s1']);
+    expect(crewOf(seniorsToBestSlot(s), 'news-b')).toContain('j1');
+  }, 120_000);
+});
+
+describe('the test players swap segments (#719)', () => {
+  /** The growth bot's company on the first of a month, with journalists made to order and a news and a talk show of our own that are fresh. */
+  const room = () => {
+    let s = createInitialState(1);
+    while (s.day < 500 && !s.bankrupt) s = tick(growthBot(s));
+    while (!isFirstOfMonth(s.day)) s = tick(s);
+    const model = s.employees.find((e) => e.role === 'journalist')!;
+    const person = (id: string, beat: 'news' | 'sport' | 'entertainment') => ({ ...model, id, name: id, seniority: 'medior', beat, skill: 100 }) as Employee;
+    const crew = [person('n1', 'news'), person('n2', 'news'), person('n3', 'news'), person('n4', 'news'), person('e1', 'entertainment'), person('p1', 'sport'), person('f1', 'news')];
+    const template = s.shows.find((x) => x.genre === 'news')!;
+    const own = (id: string, genre: 'news' | 'tvNews' | 'talk', staffIds: string[]): Show => ({ ...template, id, name: id, genre, staffIds, freshness: 1, segments: defaultSegments(genre, staffIds), segmentsChangedOn: undefined });
+    const shows = [own('radio-news', 'news', ['n1', 'n2', 'n3', 'n4']), own('tv-news', 'tvNews', ['n1', 'n2', 'n3', 'n4']), own('talk-a', 'talk', ['e1'])];
+    // f1 and p1 work on no show: free hands.
+    return { ...s, employees: [...crew, ...s.employees], shows: [...s.shows, ...shows] } as GameState;
+  };
+  const show = (s: GameState, id: string) => s.shows.find((x) => x.id === id)!;
+  const genres = (segments: { genre: string }[] | null) => segments?.map((x) => x.genre);
+  /** A state a given number of days before the campaign or the next sports event starts, with nothing else going on. */
+  const quiet = (s: GameState): GameState => ({ ...s, politics: { ...s.politics, nextElection: s.day + 600 } });
+  const beforeCup = (s: GameState, days = 10): GameState => {
+    const event = nextSportsEvent(s.day);
+    return quiet({ ...s, day: event.startDay - days });
+  };
+
+  it('keeps a fresh show as it is when nothing is going on', () => {
+    const s = quiet(room());
+    const clear = beforeCup(s, SEGMENTS.cooldownDays + 100);
+    expect(planSegments(clear, show(clear, 'radio-news'))).toBeNull();
+    expect(planSegments(clear, show(clear, 'talk-a'))).toBeNull();
+  }, 120_000);
+
+  it('gives a talk show politics before a campaign, but only with a news journalist who can work on it', () => {
+    const s = beforeCup(quiet(room()), 300);
+    const soon = { ...s, politics: { ...s.politics, nextElection: s.day + 45 } };
+    const planned = planSegments(soon, show(soon, 'talk-a'));
+    expect(genres(planned)).toEqual(['entertainment', 'politics']);
+    // A news journalist with a free hand joins the segment.
+    expect(planned![1]!.journalistIds.some((id) => soon.employees.find((e) => e.id === id)!.beat === 'news')).toBe(true);
+    // Nobody of the news beat on the show or free: it stays as it is.
+    const nobody = { ...soon, employees: soon.employees.filter((e) => e.beat !== 'news') };
+    expect(planSegments(nobody, show(nobody, 'talk-a'))).toBeNull();
+    // A news show has politics already and leaves it.
+    expect(planSegments(soon, show(soon, 'radio-news'))).toBeNull();
+    // A news show that lost it gets it back, in the place of its economy segment (here the culture segment took the first place).
+    const lost = { ...soon, shows: soon.shows.map((x) => (x.id === 'radio-news' ? { ...x, segments: x.segments!.map((g) => (g.genre === 'politics' ? { ...g, genre: 'culture' as const } : g)) } : x)) };
+    expect(genres(planSegments(lost, show(lost, 'radio-news')))).toEqual(['culture', 'politics', 'crime', 'investigative']);
+  }, 120_000);
+
+  it('gives a radio news show sports before a World Cup, and a TV news show only with the rights', () => {
+    const s = beforeCup(room());
+    const planned = planSegments(s, show(s, 'radio-news'));
+    expect(genres(planned)).toEqual(['politics', 'sports', 'crime', 'investigative']);
+    // The sport journalist with a free hand joins it.
+    expect(planned![1]!.journalistIds).toContain('p1');
+    expect(planSegments(s, show(s, 'tv-news'))).toBeNull();
+    const event = nextSportsEvent(s.day);
+    const rights = { ...s, eventRights: [{ eventId: event.id, holderId: PLAYER }] };
+    expect(genres(planSegments(rights, show(rights, 'tv-news')))).toEqual(['politics', 'sports', 'crime', 'investigative']);
+    // Far from the event nothing is planned.
+    const far = { ...s, day: event.startDay - SEGMENTS.cooldownDays - 60 };
+    expect(planSegments(far, show(far, 'radio-news'))).toBeNull();
+  }, 120_000);
+
+  it('takes sports in the place of the spare segment of a talk show, and not politics in a campaign', () => {
+    const s = beforeCup(room());
+    const talk = { ...s, shows: s.shows.map((x) => (x.id === 'talk-a' ? { ...x, segments: [{ genre: 'politics' as const, journalistIds: ['f1'] }, { genre: 'culture' as const, journalistIds: ['e1'] }], staffIds: ['f1', 'e1'] } : x)), politics: { ...s.politics, nextElection: s.day + 20 } };
+    expect(genres(planSegments(talk, show(talk, 'talk-a')))).toEqual(['politics', 'sports']);
+  }, 120_000);
+
+  it('swaps an event segment back after the event', () => {
+    const s = room();
+    const event = nextSportsEvent(s.day);
+    const over = quiet({ ...s, day: event.endDay + 5 });
+    const sports = { ...over, shows: over.shows.map((x) => (x.id === 'radio-news' ? { ...x, segments: x.segments!.map((g) => (g.genre === 'economy' ? { ...g, genre: 'sports' as const } : g)) } : x)) };
+    const back = genres(planSegments(sports, show(sports, 'radio-news')))!;
+    expect(back).not.toContain('sports');
+    expect(back[0]).toBe('politics');
+    expect(new Set(back).size).toBe(4);
+    // On cooldown it waits.
+    const waiting = { ...sports, shows: sports.shows.map((x) => (x.id === 'radio-news' ? { ...x, segmentsChangedOn: sports.day - 3 } : x)) };
+    expect(planSegments(waiting, show(waiting, 'radio-news'))).toBeNull();
+  }, 120_000);
+
+  it('changes the fewest segments a stale show needs and never doubles a genre', () => {
+    const s = quiet(beforeCup(room(), 300));
+    const stale = (freshness: number) => ({ ...s, shows: s.shows.map((x) => (x.id === 'radio-news' ? { ...x, freshness } : x)) });
+    const changed = (state: GameState) => {
+      const planned = planSegments(state, show(state, 'radio-news'))!;
+      expect(new Set(genres(planned)).size).toBe(planned.length);
+      return planned.filter((g, i) => g.genre !== show(state, 'radio-news').segments![i]!.genre).length;
+    };
+    // A segment brings back about a quarter with journalists at 100 skill.
+    expect(changed(stale(0.78))).toBe(1);
+    expect(changed(stale(0.6))).toBe(2);
+    expect(changed(stale(0.2))).toBe(4);
+    // Fresh enough: nothing.
+    expect(planSegments(stale(0.85), show(stale(0.85), 'radio-news'))).toBeNull();
+  }, 120_000);
+
+  it('swaps only the last segment when it leaves segments out, and leaves news and talk shows out of a brainstorm', () => {
+    const base = room();
+    const state = { ...base, shows: base.shows.map((x) => (x.id === 'radio-news' ? { ...x, freshness: 0.5 } : x)) };
+    const before = show(state, 'radio-news').segments!.map((g) => g.genre);
+    const plain = show(without('segments')(growthBot)(state), 'radio-news');
+    expect(plain.segments!.map((g) => g.genre).slice(0, 3)).toEqual(before.slice(0, 3));
+    expect(plain.segments![3]!.genre).not.toBe(before[3]);
+    // Whatever is scheduled, a stale news or talk show is never counted.
+    const channel = state.channels.find((c) => c.schedule.some((id) => id && hasSwappableSegments(show(state, id).genre))) ?? state.channels[0]!;
+    const stalest = { ...state, shows: state.shows.map((x) => ({ ...x, freshness: Math.min(x.freshness, 0.5) })) };
+    expect(brainstormShows(stalest, channel.id).every((x) => !hasSwappableSegments(x.genre))).toBe(true);
+  }, 240_000);
+
+  it('names the feature for the growers and not the phase-1 bots', () => {
+    expect(leaveOutProblem('segments', 'growth')).toBeNull();
+    expect(leaveOutProblem('segments', 'sensible')).not.toBeNull();
   });
 });

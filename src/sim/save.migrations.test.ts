@@ -4,11 +4,12 @@ import { channelOffAirReason } from './broadcast';
 import { cablesToDraw } from './control';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
-import { buildingOf, findRoom } from './office';
+import { buildingOf, findRoom, placementError } from './office';
 import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
 import type { GameState, Person, Show } from './state';
 import { tick, advance } from './tick';
-import { AUTOMATION, DAYS_PER_YEAR, MORALE, RENEWAL, RIVALRY } from '../config/balance';
+import { PENNY } from './inbox';
+import { AUTOMATION, BARE, DAYS_PER_YEAR, GRACE, MORALE, RENEWAL, RIVALRY } from '../config/balance';
 import { getGenre } from '../config/genres';
 import { levelOf, xpForLevel } from '../config/levels';
 import { MILESTONE_LIST } from '../config/milestones';
@@ -17,6 +18,7 @@ import { withoutRecordRooms, addMissingEquipment, autoPlaceFurniture } from './f
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
 import { buildRoom, hire, type ActionResult } from './actions';
 import { proposeRoom } from './rooms';
+import { producedTvShow, tvStation } from './tvFixtures';
 
 /** The sensible bot's day-0 station: one channel in the Capital, five shows, free desks for two more staff. */
 const station = () => structuredClone(unlockAll(sensibleBot(createInitialState(1))));
@@ -59,7 +61,7 @@ describe('saves from Phase 2', () => {
     expect(version).toBe(SAVE_VERSION);
     expect(state.rivals.flatMap((r) => r.channels).filter((c) => c.medium === 'tv')).toHaveLength(1);
     expect(state.licensesIssued.tv.capital).toBe(2);
-    expect(state.market.titles.length).toBeGreaterThan(0);
+    expect(state.series.length).toBeGreaterThan(0);
     expect(tick(state).day).toBe(state.day + 1);
   });
 });
@@ -553,10 +555,10 @@ describe('saves from before merchandise items (#521)', () => {
     const loaded = fromSaveFile({ version: 94, savedAt: 1, state: s as never }).state;
     expect(loaded.merch.items.some((i) => i.kind === 'mug')).toBe(false);
     expect(loaded.money).toBe(s.money + 150 + 300 + 200 + 150);
-    const days = (id: string) => loaded.shows.find((show) => show.id === id)!.daysAired;
-    expect(days('soap')).toBe(90);
-    expect(days('hits')).toBe(90);
-    expect(days('news')).toBe(90);
+    const days = (id: string) => loaded.shows.find((show) => show.id === id)!.episodesAired;
+    expect(days('soap')).toBe(65);
+    expect(days('hits')).toBe(65);
+    expect(days('news')).toBe(65);
     expect(days('quiet')).toBe(0);
   });
 
@@ -618,7 +620,7 @@ describe('saves from before the deliveries (#523)', () => {
   it('starts with nothing on its way and leaves the stock where it is', () => {
     const loaded = fromSaveFile({ version: 96, savedAt: 1, state: oldGame(true) as never });
     expect(loaded.version).toBe(SAVE_VERSION);
-    expect(loaded.state.merch.deliveries).toEqual({ ordered: [], unsorted: [], parcels: [] });
+    expect(loaded.state.merch.deliveries).toEqual({ ordered: [], unsorted: [], parcels: [], titles: [] });
     expect(loaded.state.merch.items[0]!.units).toBe(80);
   });
 
@@ -757,7 +759,7 @@ describe('saves from before the managers who take work over (#511)', () => {
   it('switch the managers’ work off, restock nothing, and keep the campaigns that already repeat going', () => {
     const loaded = fromSaveFile({ version: 101, savedAt: 1, state: older(0) as never });
     expect(loaded.version).toBe(SAVE_VERSION);
-    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
+    expect(loaded.state.automation).toEqual({ sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget, licenses: false, contentDeals: false, ended: [] });
     expect(loaded.state.merch.items[0]!.restock).toBeUndefined();
     // Campaigns are put together by medium since save 111 (#566): they no longer start again.
     expect(loaded.state.campaigns.map((c) => [c.team, c.medium])).toEqual([[['x'], 'newspaperSmall'], [['y'], 'newspaperSmall']]);
@@ -765,7 +767,7 @@ describe('saves from before the managers who take work over (#511)', () => {
   });
 
   it('open the heads of Marketing, Sales and HR by the company’s level, and no earlier', () => {
-    const at = (xp: number) => fromSaveFile({ version: 101, savedAt: 1, state: older(xp) as never }).state.unlocked.filter((f) => /Manager$/.test(f));
+    const at = (xp: number) => fromSaveFile({ version: 101, savedAt: 1, state: older(xp) as never }).state.unlocked.filter((f) => /^(marketing|sales|hr)Manager$/.test(f));
     expect(at(0)).toEqual([]);
     expect(at(xpForLevel(3))).toEqual([]);
     expect(at(xpForLevel(4))).toEqual(['marketingManager']);
@@ -901,7 +903,7 @@ describe('saves from before the Marketing manager started campaigns (#567)', () 
     s.automation = { sponsors: true, temps: false, contracts: false, promotions: true };
     const loaded = fromSaveFile({ version: 111, savedAt: 1, state: s as never });
     expect(loaded.version).toBe(SAVE_VERSION);
-    expect(loaded.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: true, campaigns: false, campaignBudget: AUTOMATION.campaignBudget });
+    expect(loaded.state.automation).toEqual({ sponsors: true, temps: false, contracts: false, promotions: true, campaigns: false, campaignBudget: AUTOMATION.campaignBudget, licenses: false, contentDeals: false, ended: [] });
     expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
   });
 });
@@ -963,5 +965,593 @@ describe('saves from before the new milestones (#520)', () => {
     const loaded = fromSaveFile({ version: 113, savedAt: 1, state: s as never });
     expect(loaded.state.xp).toBeGreaterThanOrEqual(xpForLevel(12));
     expect(levelOf(loaded.state.xp)).toBeGreaterThanOrEqual(12);
+  });
+});
+
+// Version 114 (0.25.0, #589).
+describe('saves from before episodes in the can (#589)', () => {
+  it('give a recorded show 14 episodes at today’s quality, no scripts, and none to one that cannot be made', () => {
+    const made = producedTvShow(tvStation(), 'kids', 'J', 'tvKidsStudio', 3, 0);
+    const s = structuredClone(made) as unknown as Record<string, any>;
+    const show = s.shows.find((x: any) => x.id === made.lastId);
+    delete show.canned;
+    delete show.scripts;
+    s.shows.push({ ...structuredClone(show), id: 'broken', hostId: null });
+    const loaded = fromSaveFile({ version: 114, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const kids = loaded.state.shows.find((x) => x.id === made.lastId)!;
+    expect(kids.canned!.episodes).toBe(14);
+    expect(kids.canned!.quality).toBeGreaterThan(0);
+    expect(kids.lastEpisode).toBe(kids.canned!.quality);
+    expect(kids.scripts).toBe(0);
+    expect(loaded.state.shows.find((x) => x.id === 'broken')!.canned).toEqual({ episodes: 0, quality: 0 });
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 115 (0.25.0, #590).
+describe('saves from before the news about a can (#590)', () => {
+  it('mark a show on the air whose can is low or empty, and leave a full one alone', () => {
+    const made = producedTvShow(tvStation(), 'kids', 'J', 'tvKidsStudio', 3, 0);
+    const mark = (episodes: number) => {
+      const s = structuredClone(made) as unknown as Record<string, any>;
+      s.shows.find((x: any) => x.id === made.lastId).canned = { episodes, quality: 0.6 };
+      return fromSaveFile({ version: 115, savedAt: 1, state: s as never }).state.shows.find((x) => x.id === made.lastId)!;
+    };
+    expect(mark(0).bufferNews).toBe('dry');
+    expect(mark(3).bufferNews).toBe('low');
+    expect(mark(60).bufferNews).toBeUndefined();
+  });
+});
+
+// Version 116 (0.25.0, #597).
+describe('saves from before the Marketing manager proposed campaigns (#597)', () => {
+  it('get an empty list of proposals and keep the switch', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.campaignProposals;
+    s.automation.campaigns = true;
+    const loaded = fromSaveFile({ version: 116, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.campaignProposals).toEqual([]);
+    expect(loaded.state.automation.campaigns).toBe(true);
+    expect(tick(loaded.state).day).toBe(loaded.state.day + 1);
+  });
+});
+
+// Version 117 (0.25.0, #592).
+describe('saves from before a season was counted in new episodes (#592)', () => {
+  it('turn the days on the air into episodes, keeping each show’s finished seasons', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const days = [0, 89, 90, 179, 180, 400];
+    s.shows = days.map((daysAired, i) => ({ ...s.shows[0], id: `old${i}`, daysAired, episodesAired: undefined }));
+    const loaded = fromSaveFile({ version: 117, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const shows = loaded.state.shows as unknown as Record<string, any>[];
+    expect(shows.map((show) => show.daysAired)).toEqual(days.map(() => undefined));
+    expect(shows.map((show) => show.episodesAired)).toEqual([0, 64, 65, 129, 130, 289]);
+    expect(shows.map((show) => Math.floor(show.episodesAired / 65))).toEqual(days.map((d) => Math.floor(d / 90)));
+  });
+});
+
+// Version 118 (0.25.0, #617).
+describe('saves from before the journalist became the reporter (#617)', () => {
+  it('give the staff, the candidates and the mail of a journalist the new job', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    s.employees = [{ ...s.employees[0], id: 'old-j', role: 'journalist' }, ...s.employees];
+    s.candidates = [{ ...s.candidates[0], id: 'old-c', role: 'journalist' }, ...s.candidates];
+    s.messages = [{ id: 9_999, day: 1, kind: 'info', text: 'Breaking news', from: { name: 'Jo', title: 'Journalist', kind: 'staff' }, read: false }, ...s.messages];
+    const loaded = fromSaveFile({ version: 118, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.employees.find((e) => e.id === 'old-j')!.role).toBe('reporter');
+    expect(loaded.state.candidates.find((c) => c.id === 'old-c')!.role).toBe('reporter');
+    expect(loaded.state.messages.find((m) => m.id === 9_999)!.from.title).toBe('Reporter');
+    expect(loaded.state.messages.some((m) => m.from.title === 'Journalist')).toBe(false);
+  });
+});
+
+// Version 119 (0.25.0, #580).
+describe('saves from before the audio engineer had tasks (#580)', () => {
+  it('give every station no promos yet and every engineer an empty task slot', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const loaded = fromSaveFile({ version: 119, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.channels.every((c) => c.promos === 0)).toBe(true);
+    expect(loaded.state.employees.every((e) => e.task === null)).toBe(true);
+  });
+});
+
+// Version 120 (0.25.0, #581).
+describe('saves from before the jingle packs (#581)', () => {
+  it('give every station no jingle pack yet', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    const loaded = fromSaveFile({ version: 120, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.channels.every((c) => c.jinglesOn === null)).toBe(true);
+  });
+});
+
+// Version 122 (0.25.0, #600).
+describe('saves from before the head of Facilities (#600)', () => {
+  const old = (level: number, staff: number) => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    s.xp = xpForLevel(level);
+    s.unlocked = [];
+    s.messages = [];
+    s.employees = Array.from({ length: staff }, (_, i) => ({ ...s.employees[0], id: `e${i}` }));
+    return fromSaveFile({ version: 122, savedAt: 1, state: s as never });
+  };
+
+  it('open him at level 5, and say so in one mail when there are as many staff as the advice starts at', () => {
+    const loaded = old(5, BARE.from);
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.unlocked).toContain('facilityManager');
+    const mails = loaded.state.messages.filter((m) => /head of Facilities/.test(m.text));
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.from).toEqual(PENNY);
+  });
+
+  it('stay quiet with fewer staff, and keep him shut below level 5', () => {
+    expect(old(5, BARE.from - 1).state.messages.filter((m) => /head of Facilities/.test(m.text))).toHaveLength(0);
+    const early = old(4, BARE.from);
+    expect(early.state.unlocked).not.toContain('facilityManager');
+    expect(early.state.messages.filter((m) => /head of Facilities/.test(m.text))).toHaveLength(0);
+  });
+});
+
+// Version 121 (0.25.0, #599).
+describe('saves from before the HR report (#599)', () => {
+  it('start with an empty staff log', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    delete s.staffLog;
+    const loaded = fromSaveFile({ version: 121, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.staffLog).toEqual([]);
+  });
+});
+
+// Version 124 (0.25.0, #623).
+describe('saves from before pieces hung on walls (#623)', () => {
+  it('hang a calendar from the floor on a wall, or store it', () => {
+    const s = structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+    const room = s.rooms.find((r) => r.type === 'office')!;
+    room.furniture = room.furniture.filter((f) => f.type !== 'calendar');
+    room.furniture.push({ id: 'f-old-1', type: 'calendar', x: 1, y: 1, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+    const loaded = fromSaveFile({ version: 124, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const now = loaded.state.rooms.find((r) => r.roomId === room.roomId)!;
+    const hung = now.furniture.find((f) => f.id === 'f-old-1');
+    const stored = loaded.state.storage.find((f) => f.id === 'f-old-1');
+    expect(Boolean(hung) !== Boolean(stored)).toBe(true);
+    if (hung) expect(placementError(loaded.state, { ...now, furniture: now.furniture.filter((f) => f.id !== hung.id) }, 'calendar', hung.x, hung.y, hung.turn)).toBeNull();
+  });
+});
+
+// Version 128 (0.25.0, #584).
+describe('saves from before commercials for sponsors (#584)', () => {
+  it('load with no requests, and every engineer’s switch off', () => {
+    const s = structuredClone(sensibleBot(createInitialState(1))) as unknown as GameState;
+    delete (s as Partial<GameState>).commercialRequests;
+    const loaded = fromSaveFile({ version: 128, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.commercialRequests).toEqual([]);
+    for (const e of loaded.state.employees) expect(e.commercials ?? false).toBe(false);
+  });
+});
+
+// Version 127 (0.25.0, #582).
+describe('saves from before jingles for one show (#582)', () => {
+  it('load with no jingles made for any show', () => {
+    const s = structuredClone(sensibleBot(createInitialState(1))) as unknown as GameState;
+    for (const show of s.shows) delete show.jingleOn;
+    const loaded = fromSaveFile({ version: 127, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.shows.length).toBeGreaterThan(0);
+    for (const show of loaded.state.shows) expect(show.jingleOn).toBeNull();
+  });
+});
+
+// Version 126 (0.25.0, #625).
+describe('saves from before ceiling microphones and speakers (#625)', () => {
+  const base = () => {
+    const s = structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+    s.rooms = s.rooms.filter((r) => r.type !== 'tvNewsStudio' && r.type !== 'eventHall');
+    s.grace = {};
+    return s;
+  };
+  const studio = (s: GameState, type: 'tvNewsStudio' | 'eventHall') => {
+    const room = structuredClone(s.rooms.find((r) => r.type === 'office')!);
+    s.rooms.push({ ...room, roomId: `old-${type}`, name: 'Old studio', type, furniture: [] });
+  };
+
+  it('give a game with a TV studio the usual time to fit microphones, and one warning', () => {
+    const s = base();
+    studio(s, 'tvNewsStudio');
+    const loaded = fromSaveFile({ version: 126, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.ceilingMics).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /ceiling microphone/.test(m.text))).toHaveLength(1);
+  });
+
+  it('give the event hall the same time', () => {
+    const s = base();
+    studio(s, 'eventHall');
+    expect(fromSaveFile({ version: 126, savedAt: 1, state: structuredClone(s) as never }).state.grace.ceilingMics).toBe(s.day + GRACE.days);
+  });
+
+  it('say nothing to a game without a TV studio', () => {
+    const loaded = fromSaveFile({ version: 126, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.ceilingMics).toBeUndefined();
+    expect(loaded.state.messages.filter((m) => /ceiling microphone/.test(m.text))).toHaveLength(0);
+  });
+
+  it('give the reviews of events already held no speakers to count, and keep their score', () => {
+    const s = base() as unknown as Record<string, any>;
+    s.ownEvents = [{ id: 'e1', review: { score: 0.6, needs: { bars: { have: 1, need: 2 }, stalls: { have: 1, need: 1 }, toilets: { have: 2, need: 2 } } } }, { id: 'e2', review: null }];
+    const loaded = fromSaveFile({ version: 126, savedAt: 1, state: s as never });
+    expect(loaded.state.ownEvents[0]!.review).toMatchObject({ score: 0.6, needs: { speakers: { have: 0, need: 0 } } });
+    expect(loaded.state.ownEvents[1]!.review).toBeNull();
+  });
+});
+
+// Version 125 (0.25.0, #638).
+describe('saves from before meetings were seen in the meeting room (#638)', () => {
+  it('load with a meeting that has no room yet', () => {
+    const s = structuredClone(advance(station(), 3)) as unknown as Record<string, any>;
+    s.meetings = { sales: { on: 2, lift: 8, monthly: false, minutes: true } };
+    const loaded = fromSaveFile({ version: 125, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.meetings.sales).toEqual({ on: 2, lift: 8, monthly: false, minutes: true });
+  });
+});
+
+// Version 129 (0.25.0, #627).
+describe('saves from before security cameras (#627)', () => {
+  const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+  const withDesk = (s: GameState) => {
+    const room = structuredClone(s.rooms.find((r) => r.type === 'office')!);
+    s.rooms.push({ ...room, roomId: 'old-security', name: 'Old security', type: 'securityRoom', furniture: [{ ...room.furniture[0]!, id: 'old-desk', type: 'securityDesk' }] });
+  };
+
+  it('give a game with a security desk the usual time to hang cameras, and one warning', () => {
+    const s = base();
+    withDesk(s);
+    const loaded = fromSaveFile({ version: 129, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.securityCameras).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /A guard needs cameras/.test(m.text))).toHaveLength(1);
+  });
+
+  it('say nothing to a game without a security desk', () => {
+    const loaded = fromSaveFile({ version: 129, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.securityCameras).toBeUndefined();
+    expect(loaded.state.messages.filter((m) => /A guard needs cameras/.test(m.text))).toHaveLength(0);
+  });
+});
+
+// Version 133 (0.25.0, #609).
+describe('saves from before robberies (#609)', () => {
+  it('give the books an insurance line, in the ledger and in every monthly report', () => {
+    const s = structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as any;
+    delete s.ledger.insurance;
+    s.monthlyReports = [{ ...s.ledger, year: 1970, month: 1, net: 0, balance: 0 }];
+    delete s.monthlyReports[0].insurance;
+    const loaded = fromSaveFile({ version: 133, savedAt: 1, state: s as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.ledger.insurance).toBe(0);
+    expect(loaded.state.monthlyReports[0]!.insurance).toBe(0);
+  });
+});
+
+// Version 134 (0.25.0, #613).
+describe('saves from before the psychologist’s room (#613)', () => {
+  const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+  const withPsychologist = (s: GameState) => {
+    s.employees.push({ id: 'p-psy', name: 'Dr Psy', role: 'psychologist', skill: 50, salary: 2_000, specialties: [], fame: 0, department: null, hiredOn: 0, xp: 0, level: 1, morale: MORALE.neutral, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null });
+  };
+
+  it('give a game with a psychologist the usual time to build their room, and one warning', () => {
+    const s = base();
+    withPsychologist(s);
+    const loaded = fromSaveFile({ version: 134, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.psychologistRoom).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /A psychologist works in a room of their own/.test(m.text))).toHaveLength(1);
+  });
+
+  it('say nothing to a game without a psychologist', () => {
+    const loaded = fromSaveFile({ version: 134, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.psychologistRoom).toBeUndefined();
+    expect(loaded.state.messages.filter((m) => /A psychologist works in a room of their own/.test(m.text))).toHaveLength(0);
+  });
+
+  it('open the room for a company at level 6, and not before', () => {
+    const early = base();
+    early.xp = 0;
+    early.unlocked = early.unlocked.filter((f) => f !== 'psychologistRoom');
+    expect(fromSaveFile({ version: 134, savedAt: 1, state: structuredClone(early) as never }).state.unlocked).not.toContain('psychologistRoom');
+    const late = base();
+    late.xp = xpForLevel(6);
+    late.unlocked = late.unlocked.filter((f) => f !== 'psychologistRoom');
+    expect(fromSaveFile({ version: 134, savedAt: 1, state: structuredClone(late) as never }).state.unlocked).toContain('psychologistRoom');
+  });
+});
+
+// Version 132 (0.25.0, #634).
+describe('saves from before servers (#634)', () => {
+  const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+
+  it('give a game that has Personal computer the usual time to put in servers, and one warning', () => {
+    const s = base();
+    s.techs.push('personalComputer');
+    const loaded = fromSaveFile({ version: 132, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.servers).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /needs a server/.test(m.text))).toHaveLength(1);
+  });
+
+  it('leave a game whose server time is already running as it was', () => {
+    const s = base();
+    s.techs.push('personalComputer');
+    s.grace = { servers: s.day + 20 };
+    const loaded = fromSaveFile({ version: 132, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.state.grace.servers).toBe(s.day + 20);
+    expect(loaded.state.messages.filter((m) => /needs a server/.test(m.text))).toHaveLength(0);
+  });
+
+  it('say nothing to a game without Personal computer', () => {
+    const loaded = fromSaveFile({ version: 132, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.servers).toBeUndefined();
+  });
+});
+
+// Version 131 (0.25.0, #633).
+describe('saves from before wired cameras and walls of monitors (#633)', () => {
+  const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+  const withDesk = (s: GameState) => {
+    const room = structuredClone(s.rooms.find((r) => r.type === 'office')!);
+    s.rooms.push({ ...room, roomId: 'old-security', name: 'Old security', type: 'securityRoom', furniture: [{ ...room.furniture[0]!, id: 'old-desk', type: 'securityDesk' }] });
+  };
+
+  it('give a game with a security desk and no time running the usual time to wire its cameras, and one warning', () => {
+    const s = base();
+    withDesk(s);
+    const loaded = fromSaveFile({ version: 131, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.securityCameras).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /wall of camera monitors/.test(m.text))).toHaveLength(1);
+  });
+
+  it('leave a game whose camera time is already running as it was', () => {
+    const s = base();
+    withDesk(s);
+    s.grace = { securityCameras: s.day + 20 };
+    const loaded = fromSaveFile({ version: 131, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.state.grace.securityCameras).toBe(s.day + 20);
+    expect(loaded.state.messages.filter((m) => /wall of camera monitors/.test(m.text))).toHaveLength(0);
+  });
+
+  it('say nothing to a game without a security desk', () => {
+    const loaded = fromSaveFile({ version: 131, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.grace.securityCameras).toBeUndefined();
+  });
+
+  it('a game from before cameras gets one grace and the wiring in its message', () => {
+    const s = base();
+    withDesk(s);
+    const loaded = fromSaveFile({ version: 129, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.state.grace.securityCameras).toBe(s.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /wire them to the security room/.test(m.text))).toHaveLength(1);
+  });
+});
+
+// Version 130 (0.25.0, #631).
+describe('saves from before switch boards (#631)', () => {
+  const piece = (id: string, type: FurnitureType) => ({ id, type, x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+  const rooms = (studioX: number) => [
+    { roomId: 'r', name: 'R', type: 'radioStudio' as const, floor: 1, x: studioX, y: 0, w: 3, h: 3, door: { x: studioX, z: 0 }, furniture: [piece('d', 'mixingDesk'), piece('l', 'onAirLight')], cleanliness: 100, issue: null },
+    { roomId: 'm', name: 'M', type: 'masterControl' as const, floor: 1, x: 0, y: 0, w: 3, h: 5, door: { x: 0, z: 0 }, furniture: [piece('k', 'mcrDesk'), piece('w', 'monitorWall')], cleanliness: 100, issue: null },
+  ];
+  const old = (studioX: number) => {
+    const s = structuredClone(createInitialState(1)) as unknown as GameState;
+    s.rooms = rooms(studioX);
+    s.wires = [{ from: 'studio:r', to: 'mcr:m' }, { from: 'mcr:m', to: 'antenna' }];
+    return s;
+  };
+
+  it('give a game with a studio out of reach of master control the usual time to build a board, and one warning, with its direct line kept', () => {
+    const loaded = fromSaveFile({ version: 130, savedAt: 1, state: structuredClone(old(40)) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.grace.switchBoards).toBe(loaded.state.day + GRACE.days);
+    expect(loaded.state.messages.filter((m) => /switch board/.test(m.text))).toHaveLength(1);
+    expect(loaded.state.wires).toContainEqual({ from: 'studio:r', to: 'mcr:m' });
+    expect(cablesToDraw(loaded.state)).toBe(0);
+    // After the grace the direct line stops counting.
+    expect(cablesToDraw({ ...loaded.state, day: loaded.state.day + GRACE.days + 1 })).toBe(1);
+  });
+
+  it('an older game loads with no delivery van and every clerk on everything (#611)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const clerk = { ...structuredClone(state.employees[0]!), id: 'c1', role: 'clerk' as const };
+    state.employees.push(clerk);
+    delete (state as { deliveryVan?: unknown }).deliveryVan;
+    delete (clerk as { clerkTask?: unknown }).clerkTask;
+    const loaded = fromSaveFile({ version: 135, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.deliveryVan).toBeNull();
+    expect(loaded.state.employees.find((e) => e.id === 'c1')!.clerkTask).toBeNull();
+  });
+
+  it('an older game loads with no studio titles on their way (#685)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    delete (state.merch.deliveries as { titles?: unknown }).titles;
+    const loaded = fromSaveFile({ version: 144, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.merch.deliveries.titles).toEqual([]);
+  });
+
+  it('an older game loads with no office party held (#615)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    delete (state as { officeParty?: unknown }).officeParty;
+    const loaded = fromSaveFile({ version: 136, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.officeParty).toBeNull();
+  });
+
+  it('an older game loads with nobody sent on the executive course yet (#647)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 137, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.employees.every((e) => e.executiveOn === undefined)).toBe(true);
+  });
+
+  it('an older game loads with an empty sales log (#603)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as Record<string, unknown>;
+    delete state.salesLog;
+    const loaded = fromSaveFile({ version: 138, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.salesLog).toEqual({ entries: [], units: {} });
+  });
+
+  it('an older game loads with every dressing room for everyone (#672)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    state.rooms.push({ roomId: 'dr', name: 'Dressing room', floor: 1, x: 0, y: 0, w: 4, h: 5, door: { side: 'south', offset: 1 }, type: 'dressingRoom', furniture: [], cleanliness: 100, issue: null } as never);
+    const loaded = fromSaveFile({ version: 140, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.rooms.every((r) => r.hostId === undefined)).toBe(true);
+    // A room set for a host survives a save and a load.
+    loaded.state.rooms.find((r) => r.roomId === 'dr')!.hostId = 'someone';
+    expect(fromSaveFile(toSaveFile(loaded.state, 1)).state.rooms.find((r) => r.roomId === 'dr')!.hostId).toBe('someone');
+  });
+
+  it('an older game loads with nobody holding a parking bay (#673)', () => {
+    const state = structuredClone(sensibleBot(createInitialState(1))) as unknown as GameState;
+    expect(state.employees.length).toBeGreaterThan(0);
+    const loaded = fromSaveFile({ version: 141, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.employees.every((e) => e.parkingBay === undefined)).toBe(true);
+    loaded.state.employees[0]!.parkingBay = 3;
+    expect(fromSaveFile(toSaveFile(loaded.state, 1)).state.employees[0]!.parkingBay).toBe(3);
+  });
+
+  it('an older game loads with no executive helicopter (#674)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    delete (state as { executiveHelicopter?: unknown }).executiveHelicopter;
+    const loaded = fromSaveFile({ version: 142, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.executiveHelicopter).toBeNull();
+  });
+
+  it('an older game loads with its researchers on points and no market research done (#666)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const researcher = { ...structuredClone(state.employees[0]!), id: 'r1', role: 'researcher' as const };
+    state.employees.push(researcher);
+    delete (state as { marketResearch?: unknown }).marketResearch;
+    delete (researcher as { researchTask?: unknown }).researchTask;
+    const loaded = fromSaveFile({ version: 139, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.marketResearch).toBe(0);
+    expect(loaded.state.employees.find((e) => e.id === 'r1')!.researchTask).toBeNull();
+  });
+
+  it('say nothing to a game whose studios are all within reach', () => {
+    const loaded = fromSaveFile({ version: 130, savedAt: 1, state: structuredClone(old(6)) as never });
+    expect(loaded.state.grace.switchBoards).toBeUndefined();
+    expect(loaded.state.messages.filter((m) => /switch board/.test(m.text))).toHaveLength(0);
+    expect(cablesToDraw(loaded.state)).toBe(0);
+  });
+
+  it('an older game turns the producers of its news, sports and talk shows into journalists (#700)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const person = (id: string, role: 'production' | 'journalist') => ({ ...structuredClone(state.employees[0]!), id, role });
+    const show = (id: string, genre: string, staffIds: string[]) => ({ ...structuredClone(state.shows[0] ?? ({} as Show)), id, genre, staffIds, writerIds: [], editorIds: [] }) as unknown as Show;
+    state.employees.push(person('on-news', 'production'), person('on-two', 'production'), person('on-none', 'production'), person('on-music', 'production'));
+    state.shows = [show('s-music', 'top40', ['on-two', 'on-music']), show('s-sport', 'sportsCommentary', ['on-two']), show('s-news', 'news', ['on-news', 'on-two'])];
+    state.candidates.push({ ...structuredClone(state.candidates[0]!), id: 'cand', role: 'production' as const });
+    const loaded = fromSaveFile({ version: 149, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const find = (id: string) => loaded.state.employees.find((e) => e.id === id)!;
+    expect(find('on-news').role).toBe('journalist');
+    expect(find('on-news').beat).toBe('news');
+    // On two shows with a beat: the beat of the first; the music show is left.
+    expect(find('on-two').role).toBe('journalist');
+    expect(find('on-two').beat).toBe('sport');
+    expect(loaded.state.shows.find((s) => s.id === 's-music')!.staffIds).toEqual(['on-music']);
+    expect(loaded.state.shows.find((s) => s.id === 's-news')!.staffIds).toEqual(['on-news', 'on-two']);
+    // Producers on no such show, and candidates, stay producers.
+    expect(find('on-none').role).toBe('production');
+    expect(find('on-music').role).toBe('production');
+    expect(loaded.state.candidates.find((c) => c.id === 'cand')!.role).toBe('production');
+  });
+
+  it('an older game loads with no beat days on anyone (#702)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 150, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.employees.every((e) => e.beatXp === undefined)).toBe(true);
+  });
+
+  it('an older game loads with no investigations (#703)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as Record<string, unknown>;
+    delete state.investigations;
+    const loaded = fromSaveFile({ version: 151, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.investigations).toEqual([]);
+  });
+
+  it('an older game gives its news, talk and sports shows default segments, with the staff spread over them (#717)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const show = (id: string, genre: string, staffIds: string[]) => ({ ...structuredClone(state.shows[0] ?? ({} as Show)), id, genre, staffIds, writerIds: [], editorIds: [] }) as unknown as Show;
+    state.shows = [
+      show('s-news', 'news', ['a', 'b', 'c', 'd', 'e']),
+      show('s-tv', 'tvNews', ['a', 'b']),
+      show('s-bare', 'news', []),
+      show('s-talk', 'talkShow', ['a', 'b', 'c']),
+      show('s-sport', 'sportsCommentary', ['a']),
+      show('s-music', 'top40', ['a']),
+    ];
+    const loaded = fromSaveFile({ version: 152, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const of = (id: string) => loaded.state.shows.find((s) => s.id === id)!;
+    expect(of('s-news').segments).toEqual([
+      { genre: 'politics', journalistIds: ['a', 'e'] },
+      { genre: 'economy', journalistIds: ['b'] },
+      { genre: 'crime', journalistIds: ['c'] },
+      { genre: 'investigative', journalistIds: ['d'] },
+    ]);
+    // Fewer journalists than segments: they sit on several.
+    expect(of('s-tv').segments!.map((x) => x.journalistIds)).toEqual([['a'], ['b'], ['a'], ['b']]);
+    expect(of('s-bare').segments!.map((x) => x.journalistIds)).toEqual([[], [], [], []]);
+    expect(of('s-talk').segments).toEqual([{ genre: 'entertainment', journalistIds: ['a', 'c'] }, { genre: 'culture', journalistIds: ['b'] }]);
+    expect(of('s-sport').segments).toEqual([{ genre: 'sports', journalistIds: ['a'] }]);
+    expect(of('s-music').segments).toBeUndefined();
+    // Their staff and the weather and traffic report stay as they were.
+    expect(of('s-news').staffIds).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(of('s-news').weatherOn).toBeUndefined();
+    expect(of('s-news').trafficOn).toBeUndefined();
+    expect(of('s-news').segmentsChangedOn).toBeUndefined();
+  });
+
+  it('an older game keeps its running stories with a genre and no progress, and its break-ins on one channel (#620)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    state.breakingNews = {
+      stories: [{ id: 'earthquake', day: 5, until: 8, major: true, light: false, headline: 'Quake' }, { id: 'polling', day: 5, until: 7, major: false, light: false, headline: 'Vote' }],
+      told: [],
+      breakIns: [{ day: 5, channelId: 'c1', slot: 2, storyId: 'earthquake', storyDay: 5, major: true }],
+    } as never;
+    const loaded = fromSaveFile({ version: 153, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    const [quake, vote] = loaded.state.breakingNews.stories;
+    expect(quake).toMatchObject({ genre: 'crime', progress: 0, journalistIds: [], rivalsOn: {} });
+    expect(vote!.genre).toBe('politics');
+    expect(loaded.state.breakingNews.breakIns[0]).toMatchObject({ channelIds: ['c1'], slot: 2, lift: 1.3, scale: 1 });
+    expect(loaded.state.breakingNews.breakIns[0]).not.toHaveProperty('channelId');
+  });
+
+  it('an older game has no podcasts from reports (#621)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    delete (state as Partial<GameState>).publishedReports;
+    const loaded = fromSaveFile({ version: 154, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.publishedReports).toEqual([]);
   });
 });

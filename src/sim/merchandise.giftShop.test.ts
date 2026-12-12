@@ -4,6 +4,7 @@ import type { FurnitureType } from '../config/office';
 import { buyBoxes, clearShelf, closeChannel, createItem, deleteItem, deleteShow, moveFurniture, placeItem, renameItem, rotateFurniture, setItemPrice, setSalesJob, storeFurniture } from './actions';
 import { blackFriday } from './busySpells';
 import { toDay } from './calendar';
+import { takeEpisodes } from './recording';
 import { ownEventFixture } from './fixtures';
 import { tick } from './tick';
 import { findItem } from './commands/merch';
@@ -21,7 +22,7 @@ const piece = (id: string, type: FurnitureType, x = 0, y = 0): Furniture => ({ i
 const room = (roomId: string, type: RentedRoom['type'], x: number, w: number, kit: [string, FurnitureType, number?, number?][]): RentedRoom => ({
   roomId, name: roomId, floor: 1, x, y: 0, w, h: 5, door: { x: x + 1.5, z: 0 }, type, furniture: kit.map(([id, t, px, py]) => piece(id, t, px, py)), cleanliness: 100, issue: null,
 });
-const show = (id: string, genre: Show['genre'], fans = 0.8, hype = 0.8): Show => ({ id, name: id, genre, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal', fans, hype, daysAired: 400 });
+const show = (id: string, genre: Show['genre'], fans = 0.8, hype = 0.8): Show => ({ id, name: id, genre, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: null, freshness: 1, tone: 'normal', fans, hype, episodesAired: 400 });
 
 /** A company in 1995 with a gift shop (till, baskets, a tape shelf, a clothing table, two toy shelves, a mug shelf), a storage room beside it, and a TV kids show with its toys. */
 function shopGame(): GameState {
@@ -252,6 +253,7 @@ describe('items per kind of show (0.24.0, #521)', () => {
     expect(kinds('top40')).toEqual(['mixtape']);
     expect(kinds('rock')).toEqual(['mixtape']);
     expect(kinds('classical')).toEqual(['mixtape']);
+    expect(kinds('hitList')).toEqual(['mixtape']); // #586
     expect(kinds('radioDrama')).toEqual(['seasonTape', 'boxSet']);
     for (const genre of ['soap', 'sitcom', 'reality', 'talentShow'] as const) expect(kinds(genre)).toEqual(['seasonTape', 'boxSet', 'clothing', 'poster']);
     expect(kinds('kids')).toEqual(['seasonTape', 'boxSet', 'toy']);
@@ -283,29 +285,59 @@ describe('items per kind of show (0.24.0, #521)', () => {
     expect(result.merchandise ?? 0).toBeGreaterThan(0);
   });
 
-  it('a season tape opens after 90 days on the air, and a box set after four seasons', () => {
+  it('a hit list sells mixtapes on the same rules as top 40 (#586)', () => {
+    const s = shopGame();
+    s.shows.push(show('chart', 'hitList'));
+    expect(kindBlocker(s, 'mixtape', 'chart', 1)).toMatch(/audio engineer/);
+    expect(createItem(s, 'chart', 'mixtape', 1, 'Chart Hits').ok).toBe(false);
+    s.rooms.push(room('audio', 'audioRoom', 12, 4, [['adesk', 'audioDesk']]));
+    s.employees.push({ ...structuredClone(s.employees[0]!), id: 'eng', role: 'engineer', salesJob: undefined });
+    expect(kindBlocker(s, 'mixtape', 'chart', 1)).toBeNull();
+    const made = createItem(s, 'chart', 'mixtape', 1, 'Chart Hits');
+    if (!made.ok) throw new Error(made.error);
+    const item = made.state.merch.items[made.state.merch.items.length - 1]!;
+    const stocked = buy(ok(placeItem(made.state, item.id, 'tapes')), item.id, 1);
+    const result = dayOf(stocked, 'chart');
+    sellMerchandise(stocked, result, employeesWithDesk(stocked));
+    expect(result.merchandise ?? 0).toBeGreaterThan(0);
+  });
+
+  it('a season tape opens after 65 new episodes, and a box set after four seasons (#592)', () => {
     const s = shopGame();
     const sitcom = show('sit', 'sitcom');
     s.shows.push(sitcom);
-    sitcom.daysAired = SEASON.days - 1;
-    expect(kindBlocker(s, 'seasonTape', 'sit', 1)).toMatch(/1 days to go/);
-    sitcom.daysAired = SEASON.days;
+    sitcom.episodesAired = SEASON.episodes - 1;
+    expect(kindBlocker(s, 'seasonTape', 'sit', 1)).toMatch(/1 new episodes to go/);
+    sitcom.episodesAired = SEASON.episodes;
     expect(kindBlocker(s, 'seasonTape', 'sit', 1)).toBeNull();
-    expect(kindBlocker(s, 'seasonTape', 'sit', 2)).toMatch(/days to go/);
+    expect(kindBlocker(s, 'seasonTape', 'sit', 2)).toMatch(/new episodes to go/);
     expect(kindBlocker(s, 'boxSet', 'sit', 1)).toMatch(/four finished seasons/);
-    sitcom.daysAired = SEASON.days * 4;
+    sitcom.episodesAired = SEASON.episodes * 4;
     expect(kindBlocker(s, 'boxSet', 'sit', 1)).toBeNull();
-    expect(kindBlocker(s, 'boxSet', 'sit', 5)).toMatch(/days to go/);
+    expect(kindBlocker(s, 'boxSet', 'sit', 5)).toMatch(/new episodes to go/);
     expect(createItem(s, 'sit', 'boxSet', 2, '').ok).toBe(false);
-    // A day on the air counts towards a season, a day off it does not.
-    sitcom.daysAired = 0;
+    // A recorded show counts a new episode out of the can, not a day on the air and not a rerun.
+    sitcom.episodesAired = 0;
+    sitcom.canned = { episodes: 5, quality: 0.8 };
     growFans(s, dayOf(s, 'sit'));
-    expect(sitcom.daysAired).toBe(1);
+    expect(sitcom.episodesAired).toBe(0);
+    takeEpisodes(s, dayOf(s, 'sit'));
+    expect(sitcom.episodesAired).toBe(1);
+    const rerun = dayOf(s, 'sit');
+    rerun.channels[0]!.slots[0]!.rerun = true;
+    takeEpisodes(s, rerun);
+    expect(sitcom.episodesAired).toBe(1);
+    // A live show counts a day on the air, a day off it does not.
+    const talent = show('tal', 'talentShow');
+    s.shows.push(talent);
+    talent.episodesAired = 0;
+    growFans(s, dayOf(s, 'tal'));
+    expect(talent.episodesAired).toBe(1);
     growFans(s, { day: s.day, channels: [] });
-    expect(sitcom.daysAired).toBe(1);
+    expect(talent.episodesAired).toBe(1);
     // None before 1978 on TV.
     s.day = toDay(1975, 1, 1);
-    sitcom.daysAired = 1000;
+    sitcom.episodesAired = 1000;
     expect(kindBlocker(s, 'seasonTape', 'sit', 1)).toMatch(/1978/);
   });
 

@@ -1,8 +1,11 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AUDIENCES, REGIONS, SLOT_NAMES, SLOTS } from '../../config/world';
+import { getGenre } from '../../config/genres';
 import { listenersByOwner } from '../../sim/broadcast';
+import { marketResearchBlocker } from '../../sim/marketResearch';
 import { formatDate } from '../../sim/calendar';
-import { PLAYER, type GameState, type WeeklyReport } from '../../sim/state';
+import { PLAYER, type Channel, type GameState, type WeeklyReport } from '../../sim/state';
+import { channelRatings } from '../channelList';
 import { rivalNameOf } from '../../sim/takeovers';
 import type { Medium } from '../../config/world';
 import { Empty, Meter, Panel, Tag, TOOLTIP_STYLE } from '../components';
@@ -41,6 +44,8 @@ export function RatingsScreen() {
       {hasTv && <Breakdown game={game} report={latest} medium="tv" />}
       <WeekTable report={latest} medium="radio" />
       {hasTv && <WeekTable report={latest} medium="tv" />}
+      <MarketResearch game={game} report={latest} medium="radio" />
+      {hasTv && <MarketResearch game={game} report={latest} medium="tv" />}
       {reports.length > 1 && <History game={game} reports={reports} hasTv={hasTv} />}
     </div>
   );
@@ -174,18 +179,24 @@ function Breakdown({ game, report, medium }: { game: GameState; report: WeeklyRe
   );
 }
 
-function WeekTable({ report, medium }: { report: WeeklyReport; medium: Medium }) {
+/** Every channel by slot; with a channel id, only that channel's row, with each slot's program under its heading (0.25.0, #734). */
+function WeekTable({ report, medium, channelId }: { report: WeeklyReport; medium: Medium; channelId?: string }) {
   const channels = report.channels
-    .filter((c) => c.medium === medium)
+    .filter((c) => c.medium === medium && (!channelId || c.channelId === channelId))
     .sort((a, b) => Number(b.isPlayer) - Number(a.isPlayer) || avgListeners(b.slots) - avgListeners(a.slots));
   return (
-    <Panel title={`${medium === 'tv' ? 'TV' : 'Radio'} channels by slot`}>
+    <Panel title={channelId ? 'Slots' : `${medium === 'tv' ? 'TV' : 'Radio'} channels by slot`}>
       <div className="table-scroll">
         <table className="data-table">
           <thead>
             <tr>
               <th scope="col">Channel</th>
-              {SLOTS.map((slot) => <th key={slot} scope="col" className="num">{SLOT_NAMES[slot]}</th>)}
+              {SLOTS.map((slot, i) => (
+                <th key={slot} scope="col" className="num">
+                  {SLOT_NAMES[slot]}
+                  {channelId && <div className="muted small">{channels[0]?.slots[i]?.programName}</div>}
+                </th>
+              ))}
               <th scope="col" className="num">Average</th>
             </tr>
           </thead>
@@ -207,9 +218,150 @@ function WeekTable({ report, medium }: { report: WeeklyReport; medium: Medium })
       </div>
       <p className="muted small">
         Average daily {PEOPLE[medium]}, with each channel’s share of everyone {medium === 'tv' ? 'watching TV' : 'listening to the radio'} in its
-        regions. Hover a number to see the program.
+        regions. {channelId ? '' : 'Hover a number to see the program.'}
       </p>
     </Panel>
+  );
+}
+
+const ORDINALS = ['1st', '2nd', '3rd'];
+
+/** One channel's week: its figures, its trend and its slots, for the Ratings tab of its page (0.25.0, #734). */
+export function ChannelRatings({ game, channel }: { game: GameState; channel: Channel }) {
+  const reports = game.weeklyReports;
+  const latest = reports[reports.length - 1];
+  const facts = channelRatings(game, channel.id);
+  if (!latest) return <Empty>The first weekly ratings arrive on Monday.</Empty>;
+  if (!facts) return <Empty>This channel isn’t in a weekly report yet: its first comes on Monday.</Empty>;
+  const medium = channel.medium;
+  const data = facts.trend.map((p) => ({ week: formatDate(p.fromDay).slice(4, -5), audience: Math.round(p.audience) }));
+  return (
+    <div className="stack-sm">
+      <p>
+        <strong>{formatCount(facts.average)}</strong> {PEOPLE[medium]} per slot · <strong>{ORDINALS[facts.rank - 1] ?? `${facts.rank}th`}</strong> of {facts.of}{' '}
+        {medium === 'tv' ? 'TV' : 'radio'} {facts.of === 1 ? 'channel' : 'channels'} · {formatPercent(facts.share)} of the {medium === 'tv' ? 'viewing' : 'listening'}
+      </p>
+      <p className="muted small">
+        Ad revenue in the week of {formatDate(latest.fromDay)}: {formatMoney(facts.revenue)}
+        {facts.unsold !== null && ` · ${formatPercent(facts.unsold)} of the ad minutes unsold`}
+      </p>
+      {data.length > 1 && (
+        <div className="chart">
+          <ResponsiveContainer width="100%" height={200}>
+            <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
+              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="week" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} stroke="var(--border)" />
+              <YAxis tickFormatter={(v: number) => formatCompact(v)} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} stroke="var(--border)" width={48} />
+              <Tooltip formatter={(value) => [formatCount(Number(value)), `${medium === 'tv' ? 'Viewers' : 'Listeners'} per slot`]} contentStyle={TOOLTIP_STYLE} />
+              <Line dataKey="audience" stroke="var(--accent)" strokeWidth={3} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+      <WeekTable report={latest} medium={medium} channelId={channel.id} />
+    </div>
+  );
+}
+
+const LEVEL_NAMES = ['', 'Quality and audiences', 'Genres', 'Why your slots draw what they draw', 'A forecast'];
+
+/**
+ * What the researchers on market research found out about last week (0.25.0, #666): the more they did, the more levels the report has. Every channel
+ * gets quality, audiences and genre, rivals’ too; the reasons are for your own slots; the forecast says what to expect next week.
+ */
+function MarketResearch({ game, report, medium }: { game: GameState; report: WeeklyReport; medium: Medium }) {
+  const level = report.research ?? 0;
+  const title = `${medium === 'tv' ? 'TV' : 'Radio'} market research`;
+  if (level === 0) {
+    if (medium === 'tv') return null;
+    const waiting = marketResearchBlocker(game);
+    return (
+      <Panel title="Market research">
+        <p className="muted small">
+          No market research was done last week. Set researchers to market research on the Staff screen: the more they do, the more this shows about every channel.{' '}
+          {waiting ?? ''}
+        </p>
+      </Panel>
+    );
+  }
+  const channels = report.channels
+    .filter((c) => c.medium === medium)
+    .sort((a, b) => Number(b.isPlayer) - Number(a.isPlayer) || avgListeners(b.slots) - avgListeners(a.slots));
+  if (channels.length === 0) return null;
+  const audienceName = (id: string) => AUDIENCES.find((a) => a.id === id)?.name ?? id;
+  return (
+    <Panel title={title} actions={<Tag>Level {level} of {LEVEL_NAMES.length - 1}</Tag>}>
+      <div className="table-scroll">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Channel</th>
+              {SLOTS.map((slot) => <th key={slot} scope="col">{SLOT_NAMES[slot]}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {channels.map((c) => (
+              <tr key={c.channelId} className={c.isPlayer ? 'ours-row' : undefined}>
+                <th scope="row">{c.name}</th>
+                {c.slots.map((slot, i) => {
+                  const d = slot.detail;
+                  if (!d) return <td key={i} className="muted">–</td>;
+                  const total = Object.values(d.audiences).reduce((sum, n) => sum + (n ?? 0), 0);
+                  const top = Object.entries(d.audiences).sort((a, b) => b[1]! - a[1]!).slice(0, 2);
+                  return (
+                    <td key={i} title={slot.programName}>
+                      <div>Quality {formatPercent(d.quality)}</div>
+                      {d.genre && <div>{getGenre(d.genre).name}</div>}
+                      {top.map(([id, n]) => <div key={id} className="muted small">{audienceName(id)} {formatPercent(total > 0 ? n! / total : 0)}</div>)}
+                      {d.forecast !== undefined && <div className="small">Next week ≈ {formatCount(d.forecast)}</div>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {level >= 3 && <WhyTable channels={channels.filter((c) => c.isPlayer)} />}
+      <p className="muted small">
+        Last week’s market research, level {level}: {LEVEL_NAMES.slice(1, level + 1).join(', ').toLowerCase()}. More researchers on market research, or better ones, reach the next level
+        {level < LEVEL_NAMES.length - 1 ? `: ${LEVEL_NAMES[level + 1]!.toLowerCase()}` : ''}. Hover a cell to see the program.
+      </p>
+    </Panel>
+  );
+}
+
+/** Why your own slots draw what they draw: how well the genre suits the audience, freshness, reputation and promotion, and the rival to beat. */
+function WhyTable({ channels }: { channels: WeeklyReport['channels'] }) {
+  const rows = channels.flatMap((c) => c.slots.flatMap((slot, i) => (slot.detail?.why ? [{ c, slot, why: slot.detail.why, i }] : [])));
+  if (rows.length === 0) return null;
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Your slot</th>
+            <th scope="col" className="num">Genre fit</th>
+            <th scope="col" className="num">Freshness</th>
+            <th scope="col" className="num">Reputation</th>
+            <th scope="col" className="num">Promotion</th>
+            <th scope="col">Strongest rival</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ c, slot, why, i }) => (
+            <tr key={`${c.channelId}-${i}`} className="ours-row">
+              <th scope="row">{c.name} · {SLOT_NAMES[SLOTS[i]!]} · {slot.programName}</th>
+              <td className="num">{formatPercent(why.fit)}</td>
+              <td className="num">{formatPercent(why.freshness)}</td>
+              <td className="num">{formatPercent(why.reputation)}</td>
+              <td className="num">+{formatPercent(why.promotion)}</td>
+              <td>{why.rival ? `${why.rival.program} on ${why.rival.channel}` : 'None'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

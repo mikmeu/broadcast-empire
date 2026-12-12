@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, MARKETING, SOCIAL, type CampaignMedium } from '../../config/balance';
 import { AUDIENCES, REGIONS, type RegionId } from '../../config/world';
-import { closeSocialAccount, openSocialAccount, setAutomation, setCampaignBudget, startCampaign, stopCampaign, targetRegions } from '../../sim/actions';
+import { acceptProposal, closeSocialAccount, declineProposal, openSocialAccount, setAutomation, setCampaignBudget, startCampaign, stopCampaign, targetRegions } from '../../sim/actions';
 import { automationWaiting } from '../../sim/automation';
 import { campaignForecast, campaignOutcome, campaignTargetName, campaignWeek, freeMarketers, mediumBlocker } from '../../sim/marketing';
+import { formatDate } from '../../sim/calendar';
 import { hasPrinter, weeklyCost } from '../../sim/economy';
 import { mayLead, SENIORITY_NAMES } from '../../sim/grades';
 import { employeesWithDesk } from '../../sim/office';
@@ -81,7 +82,49 @@ function SocialPanel({ game }: { game: GameState }) {
   );
 }
 
-/** The Marketing manager starts campaigns by himself (0.24.0, #567), up to the budget a day that you set. */
+/** What the Marketing manager proposes (0.25.0, #597): nothing starts or is paid until you accept. */
+function Proposals({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const desked = employeesWithDesk(game);
+  const open = game.campaignProposals.filter((p) => !p.declined && game.day < p.expiresOn);
+  if (open.length === 0) return null;
+  return (
+    <div className="stack-sm">
+      <h3>Proposals</h3>
+      {open.map((p) => {
+        const { input } = p;
+        const team = input.team.map((id) => game.employees.find((e) => e.id === id)?.name ?? 'nobody');
+        const forecast = campaignForecast(game, input, desked);
+        const end = game.day + input.weeks * 7;
+        const event = game.ownEvents.filter((e) => e.status === 'planned' && e.day >= game.day && e.day <= end).sort((a, b) => a.day - b.day)[0];
+        return (
+          <article className="deal-card" key={p.id}>
+            <header>
+              <h3>{input.name}</h3>
+              <span className="muted small">lapses {formatDate(p.expiresOn)}</span>
+            </header>
+            <div className="row muted small">
+              <span>{campaignTargetName(game, input.targetId)}</span>·<span>{CAMPAIGN_MEDIA[input.medium].name}</span>·<span>{formatMoney(weeklyCost(game, input.dailyBudget))} a day for {input.weeks} weeks, {formatMoney(weeklyCost(game, input.dailyBudget) * 7 * input.weeks)} in all</span>
+            </div>
+            <div className="row muted small">
+              <span>{input.regions.map(regionName).join(', ')}</span>·<span>team: {team.join(', ')}</span>
+            </div>
+            <div className="row muted small">
+              <span>Should bring +{formatCount(forecast.low)} to +{formatCount(forecast.high)} listeners in a slot</span>
+            </div>
+            {event && <Tag tone="warning">“{event.name}” is planned for {formatDate(event.day)}, within this campaign. An event takes its team from the free marketers.</Tag>}
+            <div className="row">
+              <button className="primary" onClick={() => run((s) => acceptProposal(s, p.id))}>Accept</button>
+              <button className="link danger" onClick={() => run((s) => declineProposal(s, p.id))}>Decline</button>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The Marketing manager proposes campaigns (0.25.0, #597; started them by himself in 0.24.0, #567), up to the budget a day that you set. */
 function CampaignSwitch({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const waiting = automationWaiting(game, 'marketing');
@@ -91,10 +134,10 @@ function CampaignSwitch({ game }: { game: GameState }) {
       <label className="settings-row">
         <input type="checkbox" checked={game.automation.campaigns} onChange={(e) => run((s) => setAutomation(s, 'campaigns', e.target.checked))} />
         <span>
-          Start campaigns by themselves
+          Propose campaigns
           <span className="muted small">
             {' '}
-            · your Marketing manager starts a {AUTOMATION.campaignWeeks}-week campaign for the channel or show with the most listeners and the least promotion left, in the medium that should bring the most for the money, in all its regions, with the lowest grade who may lead it and free juniors to help. He keeps {AUTOMATION.reserveDays} days of running costs in the bank.
+            · your Marketing manager proposes a {AUTOMATION.campaignWeeks}-week campaign for the channel or show with the most listeners and the least promotion left, in the medium that should bring the most for the money, in all its regions, with the lowest grade who may lead it and free juniors to help. Nothing starts or is paid until you accept it; a proposal lapses after {AUTOMATION.proposalDays} days, and one you decline holds that target back for {AUTOMATION.declineDays / 7} weeks. He keeps {AUTOMATION.reserveDays} days of running costs in the bank.
             {waiting ? ` ${waiting}` : ''}
           </span>
         </span>
@@ -230,6 +273,7 @@ function NewCampaign({ game }: { game: GameState }) {
         </form>
       )}
       <CampaignSwitch game={game} />
+      <Proposals game={game} />
     </Panel>
   );
 }

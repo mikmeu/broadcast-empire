@@ -1,17 +1,21 @@
 import { lockedReason, regionOpen, tvLicenseBlocker } from '../../sim/unlocks';
 import { useState } from 'react';
-import { ADS, MAX_PLAYER_CHANNELS, RENEWAL, SPECIALIZATION, TAKEOVER, THEME_WEEKS, WHOLE_TAKEOVER } from '../../config/balance';
+import { ADS, BREAKING, JINGLES, MAX_PLAYER_CHANNELS, RENEWAL, SPECIALIZATION, TAKEOVER, THEME_WEEKS, WHOLE_TAKEOVER } from '../../config/balance';
 import { findRivalChannel, isPublic, takeoverBlocker, takeoverChannels, takeoverPremium, takeoverPrice, takeoverTerms, wholeTakeoverBlocker, wholeTakeoverPrice, wholeTakeoverTerms } from '../../sim/takeovers';
 import { isUnlocked } from '../../sim/unlocks';
 import { AD_LAW_DAY, adAppeal, adIncome, adLimit, adsIn } from '../../sim/adMinutes';
 import { nextThemeWeek } from '../../sim/themeWeekBooking';
-import { LOGO_COLORS } from '../../config/names';
+import { LOGO_COLORS, LOGO_FONTS, LOGO_SHAPE_LABELS, PLAYER_LOGO_SHAPES } from '../../config/names';
 import { PERSONALITIES } from '../../config/rivals';
-import { getGenre } from '../../config/genres';
-import { breakInBlocker, adsLost } from '../../sim/breakingNewsBooking';
-import { isNewsGenre, leadStory } from '../../sim/breakingNews';
+import { getStoryGenre } from '../../config/genres';
+import { adsLost, breakInPlan } from '../../sim/breakingNewsBooking';
+import { aheadOfRivals, leadStory, rivalRace } from '../../sim/breakingNews';
+import { investigationOf } from '../../sim/investigations';
+import { beatAt, slotAt } from '../../office/layout';
+import { clock } from '../useGameLoop';
 import { REGIONS, SLOTS, SLOT_NAMES, getRegion, type Medium, type RegionId } from '../../config/world';
 import {
+  assignToStory,
   breakIn,
   buyLicense,
   closeChannel,
@@ -21,6 +25,8 @@ import {
   setAdMinutes,
   setChannelManager,
   setChannelEngineer,
+  setCommercials,
+  startJinglePack,
   takeOverLicense,
   takeOverRival,
   updateChannel,
@@ -28,21 +34,30 @@ import {
 } from '../../sim/actions';
 import { channelOffAirReason, channelSpecialization, scheduledChannels } from '../../sim/broadcast';
 import { employeesWithDesk } from '../../sim/office';
+import { effectiveSkill } from '../../sim/staff';
+import { isLiveShow, liveAppeal, livePairs } from '../../sim/liveRoom';
+import { promosPromotion } from '../../sim/marketing';
+import { jingleBlocker, jingleDays, jingleLift, jingleTask } from '../../sim/jingles';
+import { commercialTask } from '../../sim/commercials';
 import { formatDate } from '../../sim/calendar';
 import { dailyEpisodeCost, dailyRoyalties } from '../../sim/economy';
 import { suggestChannelName } from '../../sim/names';
 import { freeLicenses, licenseMonthly, licensePrice, licenseRise, licenseSlots, MEDIUM_NAMES, nextTvLicenseYear, playerAuctionReserve, playerLicenseMonthly, playerLicensePrice, startReputation } from '../../sim/licenses';
-import { PLAYER, type Auction, type Channel, type GameState, type Logo, type LogoShape, type Rival, type RivalChannel } from '../../sim/state';
+import { PLAYER, type Auction, type Channel, type GameState, type Logo,type Rival, type RivalChannel } from '../../sim/state';
 import { rivalWants } from '../../sim/auctions';
 import { growthLimit } from '../../sim/rivalMoney';
 import { moveNote, rivalPurse, rivalStance, rivalValue, rivalryWaits, shareAgainst } from '../../sim/rivals';
 import { population } from '../../sim/world';
-import { Empty, LogoBadge, Meter, Panel, Tag } from '../components';
-import { formatCompact, formatMoney, formatPercent } from '../format';
+import { Empty, LogoBadge, Meter, Panel, PeoplePicker, Tag } from '../components';
+import { formatCompact, formatCount, formatMoney, formatPercent } from '../format';
+import { channelRows, shownChannel, type ChannelRow } from '../channelList';
+import { RecordCells, TransmitterRow } from './LicensesScreen';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { useGame, useGameStore } from '../store';
-import { useOnAir } from '../onAir';
+import { useOnAir, type ChannelTab } from '../onAir';
+import { ChannelRatings } from './RatingsScreen';
+import { ChannelStaffing } from './StaffingScreen';
 
 export function ChannelScreen() {
   const game = useGame();
@@ -52,10 +67,13 @@ export function ChannelScreen() {
   const [only, setOnly] = useState<Medium | null>(null);
   const both = game.channels.some((c) => c.medium === 'radio') && game.channels.some((c) => c.medium === 'tv');
   const shown = game.channels.filter((c) => !both || !only || c.medium === only);
+  // A channel's own page, when one is open; a channel that was closed or lost with another game leaves the list.
+  const open = shownChannel(game, useOnAir((s) => s.openChannelId));
 
   return (
     <div className="two-col">
       <div className="stack">
+        {open ? <ChannelPage key={open.id} game={game} channel={open} /> : <>
         <BreakingStrip game={game} />
         {game.channels.length === 0 && !creating && (
           <Panel title="Your channels" help="channels">
@@ -84,9 +102,16 @@ export function ChannelScreen() {
             ))}
           </div>
         )}
-        {shown.map((channel) => (
-          <ChannelPanel key={channel.id} game={game} channel={channel} />
-        ))}
+        {shown.length > 0 && (
+          <Panel title="Your channels" help="channels">
+            <div className="channel-list">
+              {channelRows(game, shown).map((row) => (
+                <ChannelRowView key={row.channel.id} row={row} />
+              ))}
+            </div>
+          </Panel>
+        )}
+        </>}
       </div>
       <div className="stack">
         <AuctionsPanel game={game} />
@@ -97,54 +122,159 @@ export function ChannelScreen() {
   );
 }
 
-/** While a story breaks (0.20.0, #21): the headline, the days left, and for each channel a slot to give to a bulletin. */
+/**
+ * While a story breaks (0.20.0, #21; a race since 0.25.0, #620): the headline and its genre, how far the player's journalists have got it,
+ * how many rivals have run it, the journalists to put on it, and what would go out on each channel when it is broken.
+ */
 function BreakingStrip({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
   const story = leadStory(game);
+  const [picked, setPicked] = useState<number>(-1);
   if (!story || game.channels.length === 0) return null;
   const left = story.until - game.day;
+  const percent = Math.floor(story.progress * 100);
+  const { total, ran } = rivalRace(story, game.day);
+  const genre = getStoryGenre(story.genre);
+  // The slot of the office clock when the button is pressed, unless one is picked.
+  const clockSlot = () => slotAt(beatAt(game.day, clock.dayProgress));
+  const shownSlot = picked >= 0 ? picked : clockSlot() >= 0 ? clockSlot() : SLOTS.findIndex((_, slot) => game.channels.some((c) => c.schedule[slot]));
+  const plan = breakInPlan(game, Math.max(0, shownSlot));
+  const done = story.brokeOn !== undefined;
+  const nothing = !done && story.progress >= BREAKING.breakAt && aheadOfRivals(story, game.day) <= 0;
+  const journalists = game.employees.filter((e) => e.role === 'journalist');
+  const toggle = (id: string, on: boolean) => run((s) => assignToStory(s, on ? [...story.journalistIds, id] : story.journalistIds.filter((x) => x !== id)));
   return (
     <Panel title="Breaking news" help="breaking-news" actions={<Tag tone="danger">{left} {left === 1 ? 'day' : 'days'} left</Tag>}>
-      <p className="breaking-headline" data-guide="breaking">{story.headline}</p>
+      <p className="breaking-headline" data-guide="breaking">{story.headline} <Tag>{genre.name}</Tag></p>
+      <div className="breaking-progress" title={`${percent}% done. You can break it from ${Math.round(BREAKING.breakAt * 100)}%.`}>
+        <Meter value={story.progress} />
+        <span className="breaking-mark" style={{ left: `${BREAKING.breakAt * 100}%` }} aria-hidden />
+      </div>
       <p className="muted small">
-        News shows draw more while it runs. Break in on a channel and one slot gives way to a bulletin: more listeners and some reputation, but it keeps {100 - adsLost()}% of its ads
-        and the sponsor of that show counts the day as missed.
+        {percent}% done. {total === 0 ? 'No rival has a news show to race you.' : `${ran} of ${total} ${total === 1 ? 'rival has' : 'rivals have'} run it.`} News shows draw more on a channel that has run the story.
       </p>
-      {game.channels.map((channel) => (
-        <BreakInRow key={channel.id} game={game} channel={channel} />
-      ))}
+      {done ? (
+        <p className="small">You broke it: a bulletin goes out in the {SLOT_NAMES[SLOTS[game.breakingNews.breakIns.find((b) => b.storyId === story.id && b.storyDay === story.day)?.slot ?? 0]!].toLowerCase()} slot.</p>
+      ) : (
+        <>
+          <p className="small"><strong>Journalists on it</strong> (they work at {Math.round(BREAKING.storyWork * 100)}% on their shows meanwhile; an investigation is paused)</p>
+          {journalists.length === 0 && <p className="muted small">You have no journalists. Hire some in Staff.</p>}
+          <div className="breaking-crew">
+            {/* The story has no limit on shows, so free here is not on an investigation. */}
+            <PeoplePicker
+              label="Journalists on the story"
+              people={journalists.map((j) => {
+                const match = j.seniority !== 'junior' && j.beat === genre.beat;
+                const busy = investigationOf(game, j.id);
+                return {
+                  id: j.id,
+                  name: j.name,
+                  full: !!busy,
+                  disabled: false,
+                  picked: story.journalistIds.includes(j.id),
+                  guide: `crew-${j.id}`,
+                  lines: [
+                    <Tag>{j.seniority ?? 'junior'} · {j.beat ?? 'news'}</Tag>,
+                    ...(match ? [<Tag tone="good">knows {genre.name.toLowerCase()}</Tag>] : []),
+                    ...(busy ? [<Tag tone="warning">on an investigation</Tag>] : []),
+                  ],
+                };
+              })}
+              onPick={(id) => toggle(id, !story.journalistIds.includes(id))}
+            />
+          </div>
+          <p className="small">
+            <strong>Break it in the </strong>
+            <select aria-label="Slot to break the story in" value={picked} onChange={(e) => setPicked(Number(e.target.value))}>
+              <option value={-1}>the slot on the clock</option>
+              {SLOTS.map((name, slot) => (
+                <option key={slot} value={slot}>{SLOT_NAMES[name]}</option>
+              ))}
+            </select>
+          </p>
+          {plan.lines.map((line) => (
+            <div key={line.channelId} className="breaking-row">
+              <strong>{line.name}</strong>
+              <span className="small">
+                {line.kind === 'news' ? `${line.showName} carries it` : line.kind === 'bulletin' ? `a bulletin gives way to ${line.showName}, with ${100 - adsLost()}% of its ads` : line.why ?? ''}
+              </span>
+            </div>
+          ))}
+          {plan.hostId && plan.studioId && (
+            <p className="muted small">The bulletin is read by {game.employees.find((e) => e.id === plan.hostId)?.name} from a free studio.</p>
+          )}
+          {nothing && <p className="small"><Tag tone="warning">Too late</Tag> Every rival has run it: a break now brings nothing extra.</p>}
+          <button className="primary" disabled={plan.blocker !== null} title={plan.blocker ?? undefined} onClick={() => run((s) => breakIn(s, clockSlotOr(picked, game)))}>Break</button>
+          {plan.blocker && <span className="muted small"> {plan.blocker}</span>}
+        </>
+      )}
     </Panel>
   );
 }
 
-function BreakInRow({ game, channel }: { game: GameState; channel: Channel }) {
+/** The slot a break goes out in: the one picked, or the one on the office clock now, or the first slot with a show. */
+function clockSlotOr(picked: number, game: GameState): number {
+  if (picked >= 0) return picked;
+  const now = slotAt(beatAt(game.day, clock.dayProgress));
+  return now >= 0 ? now : Math.max(0, SLOTS.findIndex((_, slot) => game.channels.some((c) => c.schedule[slot])));
+}
+
+/** A radio station's jingle pack (0.25.0, #581): none yet, being made, or when it was made and how fresh it keeps the shows, with the button to make one. */
+function JinglePackField({ game, channel }: { game: GameState; channel: Channel }) {
   const run = useGameStore((s) => s.run);
-  // News slots are left out: a news show is news already.
-  const slots = SLOTS.map((name, slot) => ({ slot, name, show: game.shows.find((s) => s.id === channel.schedule[slot]) })).filter((s) => s.show && !isNewsGenre(getGenre(s.show.genre)));
-  const [picked, setPicked] = useState<number | null>(null);
-  const slot = picked !== null && slots.some((s) => s.slot === picked) ? picked : slots[0]?.slot ?? 0;
-  const done = game.breakingNews.breakIns.find((b) => b.day === game.day && b.channelId === channel.id);
-  const blocker = done ? null : breakInBlocker(game, channel.id, slot);
+  const engineer = game.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer');
+  if (!engineer) return null;
+  const task = jingleTask(engineer);
+  const lift = jingleLift(game, channel);
+  const blocker = jingleBlocker(game, channel.id);
+  let status = 'None yet';
+  if (task) status = `Being made, ${task.daysLeft} working ${task.daysLeft === 1 ? 'day' : 'days'} left`;
+  else if (channel.jinglesOn != null) {
+    const left = JINGLES.fade - (game.day - channel.jinglesOn);
+    status = `Made ${formatDate(channel.jinglesOn)}${lift > 0 ? ` · +${Math.round(lift * 100)}% fresh for ${left} more ${left === 1 ? 'day' : 'days'}` : ''} · next from ${formatDate(channel.jinglesOn + JINGLES.every)}`;
+  }
   return (
-    <div className="breaking-row">
-      <strong>{channel.name}</strong>
-      {done ? (
-        <span className="small">Bulletin planned for the {SLOT_NAMES[SLOTS[done.slot]!].toLowerCase()} slot of today.</span>
-      ) : (
-        <>
-          <select aria-label={`Slot to give to a bulletin on ${channel.name}`} value={slot} onChange={(e) => setPicked(Number(e.target.value))} disabled={slots.length === 0}>
-            {slots.map((s) => (
-              <option key={s.slot} value={s.slot}>{SLOT_NAMES[s.name]}: {s.show!.name}</option>
-            ))}
-          </select>
-          <button className="primary" disabled={blocker !== null} title={blocker ?? undefined} onClick={() => run((s) => breakIn(s, channel.id, slot))}>Break in</button>
-          {blocker && <span className="muted small">{blocker}</span>}
-        </>
-      )}
+    <div className="field">
+      <span className="field-label">Jingle pack</span>
+      <div className="row wrap">
+        <span className="small">{status}</span>
+        <button
+          disabled={blocker !== null}
+          title={blocker ?? `${engineer.name} makes it in ${jingleDays(engineer.skill)} working days: every show on ${channel.name} sounds fresher for a while`}
+          onClick={() => run((s) => startJinglePack(s, channel.id))}
+        >
+          Make a jingle pack
+        </button>
+      </div>
     </div>
   );
 }
 
-const SHAPES: LogoShape[] =['circle', 'square', 'diamond', 'shield'];
+/** The commercials of the station's engineer (0.25.0, #584): the switch that has them take what sponsors ask for by themselves, and the one being made. */
+function CommercialsField({ game, channel }: { game: GameState; channel: Channel }) {
+  const run = useGameStore((s) => s.run);
+  const engineer = game.employees.find((e) => e.id === channel.engineerId && e.role === 'engineer');
+  if (!engineer) return null;
+  const task = commercialTask(engineer);
+  const on = engineer.commercials === true;
+  return (
+    <div className="field">
+      <span className="field-label">Commercials for sponsors</span>
+      <div className="row wrap">
+        <button
+          aria-pressed={on}
+          title={`${on ? `${engineer.name} makes the commercials sponsors ask for by themselves. Click to stop` : `Click to have ${engineer.name} make the commercials sponsors ask for by themselves`}. You can accept one by hand in Sales either way.`}
+          onClick={() => run((s) => setCommercials(s, engineer.id, !on))}
+        >
+          {on ? 'On' : 'Off'}
+        </button>
+        <span className="small">
+          {task ? `Making one for ${task.sponsor}, ${task.daysLeft} working ${task.daysLeft === 1 ? 'day' : 'days'} left` : on ? 'Ready for the next request' : 'Not taking requests by themselves'}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 function LogoEditor({ logo, onChange }: { logo: Logo; onChange: (logo: Logo) => void }) {
   return (
@@ -156,17 +286,34 @@ function LogoEditor({ logo, onChange }: { logo: Logo; onChange: (logo: Logo) => 
           <input value={logo.initials} maxLength={3} onChange={(e) => onChange({ ...logo, initials: e.target.value.toUpperCase() })} />
         </label>
         <div className="row" role="radiogroup" aria-label="Shape">
-          {SHAPES.map((shape) => (
+          {PLAYER_LOGO_SHAPES.map((shape) => (
             <button
               key={shape}
               type="button"
               role="radio"
               aria-checked={logo.shape === shape}
-              aria-label={shape}
+              aria-label={LOGO_SHAPE_LABELS[shape]}
+              title={LOGO_SHAPE_LABELS[shape]}
               className={logo.shape === shape ? 'swatch active' : 'swatch'}
               onClick={() => onChange({ ...logo, shape })}
             >
               <LogoBadge logo={{ ...logo, shape, initials: '' }} size={20} />
+            </button>
+          ))}
+        </div>
+        <div className="row" role="radiogroup" aria-label="Font">
+          {LOGO_FONTS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={logo.font === id}
+              aria-label={label}
+              title={label}
+              className={logo.font === id ? 'swatch active' : 'swatch'}
+              onClick={() => onChange({ ...logo, font: id })}
+            >
+              <span className={`logo-font-sample logo-font-${id}`}>Ab</span>
             </button>
           ))}
         </div>
@@ -195,7 +342,7 @@ function NewChannelPanel({ medium, onDone }: { medium: Medium; onDone: () => voi
   const game = useGame();
   const [name, setName] = useState('');
   const [example] = useState(() => suggestChannelName(medium));
-  const [logo, setLogo] = useState<Logo>({ shape: 'circle', color: LOGO_COLORS[0]!, initials: '' });
+  const [logo, setLogo] = useState<Logo>({ shape: 'circle', font: 'display', color: LOGO_COLORS[0]!, initials: '' });
   const initials = logo.initials || name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 3).toUpperCase();
 
   return (
@@ -204,7 +351,12 @@ function NewChannelPanel({ medium, onDone }: { medium: Medium; onDone: () => voi
         className="stack-sm"
         onSubmit={(e) => {
           e.preventDefault();
-          if (run((s) => createChannel(s, { name, logo: { ...logo, initials }, medium }))) onDone();
+          if (run((s) => createChannel(s, { name, logo: { ...logo, initials }, medium }))) {
+            onDone();
+            // The new channel's page opens on Settings, where its manager is picked.
+            const made = useGameStore.getState().game?.channels.at(-1);
+            if (made) useOnAir.getState().open(made.id);
+          }
         }}
       >
         <label>
@@ -281,12 +433,128 @@ function AdDial({ game, channel }: { game: GameState; channel: Channel }) {
   );
 }
 
-function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) {
+/** One row of the list: the channel's logo and name, whether it is on air, its manager, last week's audience and licences. Clicking it opens its page. */
+function ChannelRowView({ row }: { row: ChannelRow }) {
+  const { channel, offAir, manager, audience, licenses } = row;
+  const people = channel.medium === 'tv' ? 'viewers' : 'listeners';
+  return (
+    <div className="channel-row" data-guide={`channel-row-${channel.id}`}>
+      <button type="button" className="channel-row-open" onClick={() => useOnAir.getState().open(channel.id)} title={`Open ${channel.name}`}>
+        <span className="channel-title">
+          <LogoBadge logo={channel.logo} size={32} /> <strong>{channel.name}</strong> <Tag>{channel.medium === 'tv' ? 'TV' : 'Radio'}</Tag>
+        </span>
+        <span className="channel-row-facts small">
+          {offAir ? <Tag tone="danger">Off air: {offAir}</Tag> : <Tag tone="good">On air</Tag>}
+          <span className={manager ? undefined : 'muted'}>{manager ?? 'No manager'}</span>
+          <span title={`Average ${people} per slot in the latest weekly report`}>{audience === null ? '–' : formatCount(Math.round(audience))} {people}</span>
+          <span>{licenses} {licenses === 1 ? 'license' : 'licenses'}</span>
+        </span>
+      </button>
+      <button type="button" data-guide={`open-schedule-${channel.id}`} onClick={() => useOnAir.getState().show('schedule', channel.id)}>
+        <Icon name="schedule" size={16} /> Schedule
+      </button>
+    </div>
+  );
+}
+
+const CHANNEL_TABS: { id: ChannelTab; label: string }[] = [
+  { id: 'settings', label: 'Settings' },
+  { id: 'licences', label: 'Licences' },
+  { id: 'staffing', label: 'Staffing' },
+  { id: 'ratings', label: 'Ratings' },
+];
+
+/** A channel's own page: back to the list, its header and Schedule button, and the tabs Settings and Licences. */
+function ChannelPage({ game, channel }: { game: GameState; channel: Channel }) {
+  const tab = useOnAir((s) => s.channelTab);
+  const offAir = channelOffAirReason(game, channel);
+  return (
+    <div className="stack">
+      <div className="schedule-bar">
+        <button type="button" onClick={() => useOnAir.getState().closeChannel()}>‹ All channels</button>
+      </div>
+      <Panel
+        title={
+          <span className="channel-title">
+            <LogoBadge logo={channel.logo} size={36} /> {channel.name} <Tag>{channel.medium === 'tv' ? 'TV' : 'Radio'}</Tag>
+          </span>
+        }
+        help="channels"
+        actions={offAir ? <Tag tone="danger">Off air: {offAir}</Tag> : <Tag tone="good">On air</Tag>}
+      >
+        <div className="channel-schedule-row">
+          <button className="primary" data-guide={`open-schedule-${channel.id}`} onClick={() => useOnAir.getState().show('schedule', channel.id)}>
+            <Icon name="schedule" size={18} /> Schedule
+          </button>
+          <span className="muted small">
+            {channel.schedule.filter(Boolean).length} of {SLOTS.length} slots have a show of their own. Shows are made, changed and put in a slot there.
+          </span>
+        </div>
+        <div className="segmented" role="tablist" aria-label={`${channel.name} page`}>
+          {CHANNEL_TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              className={tab === t.id ? 'active' : undefined}
+              data-guide={`channel-tab-${t.id}-${channel.id}`}
+              onClick={() => useOnAir.setState({ channelTab: t.id })}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'settings' && <ChannelSettings game={game} channel={channel} />}
+        {tab === 'licences' && <ChannelLicenses game={game} channel={channel} />}
+        {tab === 'staffing' && <ChannelStaffing game={game} channel={channel} />}
+        {tab === 'ratings' && <ChannelRatings game={game} channel={channel} />}
+      </Panel>
+    </div>
+  );
+}
+
+/** The Licences tab: where the channel broadcasts and could, and the record of each licence it holds. */
+function ChannelLicenses({ game, channel }: { game: GameState; channel: Channel }) {
+  const own = game.licenses.filter((l) => l.channelId === channel.id);
+  return (
+    <>
+      <RegionTable game={game} channel={channel} />
+      {own.length > 0 && (
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">License</th>
+                <th scope="col">Transmitter</th>
+                <th scope="col">Upheld this term</th>
+                <th scope="col">Advantage at renewal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {own.map((license) => (
+                <tr key={license.id}>
+                  <th scope="row">
+                    {getRegion(license.regionId).name}
+                    <div className="muted small">until {formatDate(license.expiresOn).slice(4)}</div>
+                  </th>
+                  <td>{isUnlocked(game, 'transmitters') ? <TransmitterRow game={game} license={license} /> : <span className="muted small">Not yet</span>}</td>
+                  <RecordCells license={license} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="muted small">Switching licenses to renew by themselves, and the broadcasting authority’s rules and complaints, are under Licenses.</p>
+    </>
+  );
+}
+
+function ChannelSettings({ game, channel }: { game: GameState; channel: Channel }) {
   const run = useGameStore((s) => s.run);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(channel.name);
   const [logo, setLogo] = useState(channel.logo);
-  const offAir = channelOffAirReason(game, channel);
   const specialization = channelSpecialization(game, channel);
   const scheduler = scheduledChannels(game, employeesWithDesk(game)).get(channel.id);
   const episodes = dailyEpisodeCost(game, channel.schedule);
@@ -294,27 +562,15 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
   const managers = game.employees.filter((e) => e.role === 'channelManager');
   const engineers = game.employees.filter((e) => e.role === 'engineer');
   const desked = employeesWithDesk(game);
-  const filled = channel.schedule.filter(Boolean).length;
+  // A live room next to a radio studio of a music show on this station (0.25.0, #614).
+  const livePaired = livePairs(game);
+  const liveShow = channel.medium === 'radio' ? game.shows.find((s) => channel.schedule.includes(s.id) && s.studioId && livePaired.has(s.studioId) && isLiveShow(s)) : undefined;
+  const liveEngineer = channel.engineerId && desked.has(channel.engineerId) ? engineers.find((e) => e.id === channel.engineerId) : undefined;
+  const liveLift = liveShow ? liveAppeal(liveShow, liveEngineer ? effectiveSkill(game, liveEngineer, desked) : 0, false, livePaired) - 1 : 0;
   const nextWeek = nextThemeWeek(game, channel.id);
 
   return (
-    <Panel
-      title={
-        <span className="channel-title">
-          <LogoBadge logo={channel.logo} size={36} /> {channel.name} <Tag>{channel.medium === 'tv' ? 'TV' : 'Radio'}</Tag>
-        </span>
-      }
-      help="channels"
-      actions={offAir ? <Tag tone="danger">Off air: {offAir}</Tag> : <Tag tone="good">On air</Tag>}
-    >
-      <div className="channel-schedule-row">
-        <button className="primary" data-guide={`open-schedule-${channel.id}`} onClick={() => useOnAir.getState().show('schedule', channel.id)}>
-          <Icon name="schedule" size={18} /> Schedule
-        </button>
-        <span className="muted small">
-          {filled} of {SLOTS.length} slots have a show of their own. Shows are made, changed and put in a slot there.
-        </span>
-      </div>
+    <>
       <div className="field">
         <span className="field-label">Channel manager</span>
         {managers.length === 0 ? (
@@ -349,7 +605,7 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
         <div className="field">
           <span className="field-label">Audio engineer</span>
           {engineers.length === 0 ? (
-            <span className="muted small">Hire an audio engineer in the Staff window. They give every produced show on this station its bump.</span>
+            <span className="muted small">Hire an audio engineer in the Staff window. They give every produced show on this station its bump, and make promos and moods for it.</span>
           ) : (
             <div className="choices hosts" role="radiogroup" aria-label={`Audio engineer for ${channel.name}`}>
               {engineers.map((m) => {
@@ -378,6 +634,8 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
           )}
         </div>
       )}
+      {channel.medium === 'radio' && <JinglePackField game={game} channel={channel} />}
+      {channel.medium === 'radio' && <CommercialsField game={game} channel={channel} />}
       <AdDial game={game} channel={channel} />
       <dl className="facts">
         <dt>Specialization</dt>
@@ -391,6 +649,24 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
             <span className="muted small">None: schedule {SPECIALIZATION.minSlots}+ shows from one genre group</span>
           )}
         </dd>
+        {channel.medium === 'radio' && (channel.engineerId || (channel.promos ?? 0) > 0.005) && (
+          <>
+            <dt>Promos and moods</dt>
+            <dd>
+              {formatPercent(channel.promos ?? 0)} · +{Math.round(promosPromotion(game, channel.id) * 100)}% appeal
+              {!(channel.engineerId && desked.has(channel.engineerId)) && <span className="muted small"> · fading, no audio engineer at work</span>}
+            </dd>
+          </>
+        )}
+        {liveShow && (
+          <>
+            <dt>Live room</dt>
+            <dd>
+              <Tag tone={liveLift > 0 ? 'good' : undefined}>+{Math.round(liveLift * 100)}% appeal on music shows</Tag>
+              {!liveEngineer && <span className="muted small"> · needs an audio engineer at work</span>}
+            </dd>
+          </>
+        )}
         {channel.medium === 'radio' && (
           <>
             <dt>Theme week</dt>
@@ -417,8 +693,6 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
           </>
         )}
       </dl>
-
-      <RegionTable game={game} channel={channel} />
 
       {editing ? (
         <form
@@ -452,7 +726,7 @@ function ChannelPanel({ game, channel }: { game: GameState; channel: Channel }) 
           </button>
         </div>
       )}
-    </Panel>
+    </>
   );
 }
 

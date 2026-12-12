@@ -7,10 +7,10 @@ import { createInitialState } from '../sim/newGame';
 import { advance } from '../sim/tick';
 import { unlockAll } from '../sim/unlocks';
 import type { Furniture, GameState } from '../sim/state';
-import { deliveryTripsOf } from './day';
+import { deliveryTripsOf, tripsOf } from './day';
 import { vanBays } from './parking';
 import { SITES } from './sites';
-import { createStreet, stepDeliveries } from './street';
+import { createStreet, stepDeliveries, stepStreet } from './street';
 import { touching } from './touching';
 import { HOUR_SECONDS, clockHours, createTraffic, lotCarFor, stepTraffic } from './traffic';
 
@@ -37,6 +37,22 @@ describe('the delivery van in the town (0.24.0, #523)', () => {
     expect(trips.map((t) => [t.in, t.out])).toEqual([[DELIVERY.morning, DELIVERY.morning + DELIVERY.stay], [DELIVERY.afternoon, DELIVERY.afternoon + DELIVERY.stay]]);
     expect(trips[0]!.bay).toBe(vanBays(BUILDINGS.standard, s.floorsUnlocked)[0]!.id);
     expect(new Set(trips.map((t) => t.key)).size).toBe(2);
+  });
+
+  it('your own van comes at the hours you set when a clerk drives it (#611)', () => {
+    const s = withShop();
+    s.deliveryVan = { boughtOn: 0, price: 20_000, runs: [8, 10, 16] };
+    // No driver: the courier.
+    expect(deliveryTripsOf(s, 0).map((t) => t.in)).toEqual([DELIVERY.morning, DELIVERY.afternoon]);
+    const clerk = { ...structuredClone(s.employees[0]!), id: 'driver', role: 'clerk' as const, clerkTask: 'driver' as const };
+    s.employees.push(clerk);
+    s.rooms.push({
+      roomId: 'post', name: 'Post room', floor: 1, x: 30, y: 0, w: 4, h: 4, door: { x: 31.5, z: 0 }, type: 'postRoom', cleanliness: 100, issue: null,
+      furniture: [piece('case', 'sortingCase', 0, 0)],
+    } as never);
+    const hours = deliveryTripsOf(s, 0).map((t) => t.in);
+    expect(hours.length).toBeGreaterThan(0);
+    for (const h of hours) expect([8, 10, 16]).toContain(h);
   });
 
   it('does not come without a gift shop that works, or without items', () => {
@@ -77,5 +93,52 @@ describe('the delivery van in the town (0.24.0, #523)', () => {
     }
     expect(parked).toBe(true);
     expect(left).toBe(true);
+  }, 120_000);
+});
+
+describe('the driver of your own van walks to it (#662)', () => {
+  it('walks to the door once the van is parked, back out when the visit ends, and the van leaves when they are in', () => {
+    const s = withShop();
+    s.deliveryVan = { boughtOn: 0, price: 20_000, runs: [10] };
+    s.rooms.push({
+      roomId: 'post', name: 'Post room', floor: 1, x: 30, y: 0, w: 4, h: 4, door: { x: 31.5, z: 0 }, type: 'postRoom', cleanliness: 100, issue: null,
+      furniture: [piece('case', 'sortingCase', 0, 0)],
+    } as never);
+    s.employees.push({ ...structuredClone(s.employees[0]!), id: 'driver', name: 'Dee Driver', role: 'clerk', clerkTask: 'driver', away: undefined } as never);
+    const visits = deliveryTripsOf(s, 0);
+    expect(visits.length).toBe(1);
+    const trips = tripsOf(s, 0).filter((t) => t.id === 'driver');
+    const key = visits[0]!.key;
+    const traffic = createTraffic(7, clockHours(0, 8), SITES.capital.traffic, BUILDINGS.standard);
+    const street = createStreet();
+    const dawn = clockHours(0, 8);
+    let walkedIn = false;
+    let walkedOut = false;
+    let wasParkedWhenWalkedIn = false;
+    let leftWhileWalkingOut = false;
+    let left = false;
+    while (traffic.hours < clockHours(0, 13)) {
+      const hours = traffic.hours + FRAME / HOUR_SECONDS;
+      stepTraffic(traffic, FRAME, hours);
+      stepStreet(street, traffic, trips, dawn, hours, FRAME);
+      stepDeliveries(street, traffic, visits, dawn, hours);
+      expect(touching(traffic)).toBeNull();
+      const driver = street.walkers.find((w) => w.id === 'driver');
+      if (driver && !walkedIn && driver.wait === null) {
+        walkedIn = true;
+        wasParkedWhenWalkedIn = lotCarFor(traffic, key)?.state === 'parked';
+      }
+      if (driver?.wait === 'car') {
+        walkedOut = true;
+        if (lotCarFor(traffic, key)?.state !== 'parked') leftWhileWalkingOut = true;
+      }
+      if (lotCarFor(traffic, key)?.state === 'leaving') left = true;
+    }
+    expect(walkedIn).toBe(true);
+    expect(wasParkedWhenWalkedIn).toBe(true);
+    expect(walkedOut).toBe(true);
+    expect(leftWhileWalkingOut).toBe(false);
+    expect(left).toBe(true);
+    expect(street.walkers.some((w) => w.id === 'driver')).toBe(false);
   }, 120_000);
 });

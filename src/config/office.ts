@@ -1,7 +1,7 @@
 // The office building, room types and furniture (prompt.md section 5.1).
 
 import type { Role } from '../sim/state';
-import { DECOR, ROYALTIES, type MerchGroup } from './balance';
+import { DECOR, ROYALTIES, SPEAKERS, type MerchGroup } from './balance';
 import type { TechId, TechLine } from './tech';
 import type { RegionId } from './world';
 import { MAPS } from './maps';
@@ -20,6 +20,7 @@ export type RoomType =
   | 'tvKidsStudio'
   | 'tvRealityStudio'
   | 'weatherStudio'
+  | 'liveRoom'
   | 'eventHall'
   | 'writersRoom'
   | 'editingRoom'
@@ -31,8 +32,10 @@ export type RoomType =
   | 'callCentre'
   | 'workshop'
   | 'securityRoom'
+  | 'psychologistRoom'
   | 'controlRoom'
   | 'masterControl'
+  | 'switchRoom'
   | 'library'
   | 'canteen'
   | 'toilets'
@@ -54,6 +57,7 @@ export const ROOM_TYPE_NAMES: Record<RoomType, string> = {
   tvKidsStudio: 'TV kids’ studio',
   tvRealityStudio: 'TV reality studio',
   weatherStudio: 'Weather studio',
+  liveRoom: 'Live room',
   eventHall: 'Event hall',
   writersRoom: 'Writers’ room',
   editingRoom: 'Editing room',
@@ -65,8 +69,10 @@ export const ROOM_TYPE_NAMES: Record<RoomType, string> = {
   callCentre: 'Call centre',
   workshop: 'Workshop',
   securityRoom: 'Security room',
+  psychologistRoom: 'Psychologist’s room',
   controlRoom: 'Control room',
   masterControl: 'Master control room',
+  switchRoom: 'Switch room',
   library: 'Library',
   canteen: 'Canteen',
   toilets: 'Toilets',
@@ -105,6 +111,7 @@ export const ROOM_GROUP: Record<RoomType, RoomGroup> = {
   tvKidsStudio: 'studios',
   tvRealityStudio: 'studios',
   weatherStudio: 'studios',
+  liveRoom: 'studios',
   eventHall: 'studios',
   writersRoom: 'production',
   editingRoom: 'production',
@@ -112,8 +119,10 @@ export const ROOM_GROUP: Record<RoomType, RoomGroup> = {
   audioRoom: 'production',
   workshop: 'production',
   securityRoom: 'morale',
+  psychologistRoom: 'morale',
   controlRoom: 'production',
   masterControl: 'production',
+  switchRoom: 'production',
   library: 'production',
   canteen: 'morale',
   toilets: 'morale',
@@ -139,20 +148,23 @@ export const ROOM_TYPE_NOTES: Record<RoomType, string> = {
   tvSitcomStudio: 'A TV studio around the sitcom decor, the coffee house where the friends meet. A sitcom has no host: its cast plays it and its writers make it.',
   tvKidsStudio: 'A TV studio around the kids’ show decor: a playroom in every color, for a presenter and the children.',
   tvRealityStudio: 'A TV studio around the reality decor, a house to live in, with a confession booth beside it. Reality TV has no host: its writers make it.',
+  liveRoom: 'A small room with a microphone stand, a keyboard, a guitar and an audio mixer, where a band plays live. Build it wall to wall with a radio studio, and the music shows made there are more appealing while the band plays, the more so with a good audio engineer on the station. After Multitrack recording.',
   weatherStudio: 'A green screen and a weather desk, where a meteorologist presents the weather. Build it wall to wall with a TV news studio or a radio talk studio, and the news made there draws more viewers and listeners. Sports and talk shows gain nothing. From level 9.',
   eventHall: 'A stage with a screen and a truss of lights above, cameras, rows of audience seating and a control room next door. Hold your concerts, galas and other events at home instead of paying for a venue: you save the rent and pay only the catering, the host’s month of salary and a technician on the staff. The more seating, the bigger the events it takes. From level 5.',
   writersRoom: 'Where the writers work, each at a place at the writers’ table, around a story board. They write the sitcoms, soaps and reality TV, and make kids’ shows and radio drama better.',
   editingRoom: 'Where a video editor works, at an editing desk: one to a room. An editor makes the TV shows they edit better.',
   dressingRoom: 'Make-up and wardrobe for the hosts of TV shows, who look better on screen for it. Each make-up table gets two of them ready.',
   musicSchedulingOffice: 'Where a music scheduler works, at a scheduling desk: one to a room. They look after one radio station that specialises in music, and its music shows are a little more appealing.',
-  audioRoom: 'Where an audio engineer works, at an audio desk: one to a room. They keep the sound of the radio shows fresh, so listeners tire of them more slowly. With a recording booth beside the desk they record jingles and promos too, and their shows are a little better.',
+  audioRoom: 'Where an audio engineer works, at an audio desk: one to a room. They keep the sound of the radio shows fresh, so listeners tire of them more slowly, and make promos and moods for their station. With a recording booth beside the desk they record jingles too, and their shows are a little better.',
   meetingRoom: 'A table to sit around. A manager calls their team here for a meeting, and the team is happier for a month.',
   postRoom: 'Where the letters come in and are sorted, by a clerk at a sorting case. Post lifts everyone’s morale, and fan mail makes the hosts famous faster. With the time the letters leave over, the clerks sort the goods of the gift shop: the boxes the delivery van brings, and the parcels of orders.',
   callCentre: 'Where call agents take the phone calls, each at a call desk: listeners phoning in to the radio talk shows, and viewers paying to vote on game shows, talent shows and reality TV. Every call answered is a better show or money in the bank.',
-  securityRoom: 'Where a guard watches the building on a bank of small monitors, at a security desk. A famous host with a guard is safe from fans; one without is on edge, and now and then a fan gets in. A guard looks after four hosts, the most famous first.',
+  securityRoom: 'Where a guard watches the building on a bank of small monitors, at a security desk. A famous host with a guard is safe from fans; one without is on edge, and now and then a fan gets in. A guard looks after four hosts, the most famous first, and needs cameras to do it: a guard watches up to four, wired to the security room, on a wall of camera monitors that shows four.',
+  psychologistRoom: 'Where the psychologist works, in an armchair beside a couch: one to a room. When they are not coaching a host, someone who is bored of their work comes in for a talk each day, and minds it less for a while. From level 6.',
   workshop: 'Where your staff go on a course in the house, taught by a talent manager at a trainer’s desk. It costs less than a course outside, and as many go at once as there are training seats. The talent manager runs the talent programme as well.',
   controlRoom: 'A room beside a studio. Every TV studio needs one of its own, with a control desk and an audio mixer, where a technician runs the show. A radio studio can have an audio mixer here instead of a mixing desk inside, and works a little better for it.',
   masterControl: 'Where all your channels go out from, at a wall of monitors, on their way to the antenna and the dish. Nothing goes on the air without one, and a technician works it.',
+  switchRoom: 'A small room with a switch board, where the cables of the mixers and radio studios on its floor meet. Master control takes the cables of everything within 15 tiles on its own floor; beyond that, or on another floor, a mixer or radio studio is wired to a switch board within 15 tiles, and one line runs from the board to master control.',
   library: 'Keeps the films, series and other titles you have bought, and plays them out.',
   canteen: 'Lunch and coffee for the staff, which lifts morale. With a stove and a cook there are hot meals as well, and morale goes up further.',
   toilets: 'Toilets and sinks. People on the same floor go here instead of down the stairs, and are a little happier for it.',
@@ -172,6 +184,9 @@ export type BuiltInFurniture =
   | 'talkTable'
   | 'camera'
   | 'studioLights'
+  | 'speaker'
+  | 'ceilingMic'
+  | 'ceilingSpot'
   | 'set'
   | 'newsDesk'
   | 'controlDesk'
@@ -201,8 +216,12 @@ export type BuiltInFurniture =
   | 'callDesk'
   | 'trainerDesk'
   | 'securityDesk'
+  | 'psychologistChair'
   | 'greenScreen'
   | 'weatherDesk'
+  | 'micStand'
+  | 'keyboard'
+  | 'guitar'
   | 'stage'
   | 'juryTable'
   | 'trainingSeat'
@@ -219,10 +238,18 @@ export type BuiltInFurniture =
   | 'audioMixer'
   | 'mcrDesk'
   | 'monitorWall'
+  | 'switchBoard'
   | 'recordingBooth'
   | 'recordShelves'
   | 'flipChart'
   | 'calendar'
+  | 'printSmall'
+  | 'oilPainting'
+  | 'oldMaster'
+  | 'flatScreen'
+  | 'securityCamera'
+  | 'domeCamera'
+  | 'securityMonitors'
   | 'salesChart'
   | 'campaignBoard'
   | 'researchBoard'
@@ -249,9 +276,9 @@ export type FurnitureType = BuiltInFurniture | `mod:${string}`;
 const TV_STUDIOS: readonly RoomType[] = ['tvTalkStudio', 'tvGameStudio', 'tvSoapStudio', 'tvNewsStudio', 'tvSitcomStudio', 'tvKidsStudio', 'tvRealityStudio', 'eventHall'];
 /** The studios a show is staged in, where an audience can come and watch. */
 const STAGES: readonly RoomType[] = ['tvTalkStudio', 'tvGameStudio', 'tvSoapStudio', 'tvSitcomStudio', 'tvKidsStudio', 'eventHall'];
-const EVERY_ROOM: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'radioStudio', 'radioTalkStudio', ...TV_STUDIOS, 'writersRoom', 'editingRoom', 'dressingRoom', 'audioRoom', 'musicSchedulingOffice', 'meetingRoom', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'weatherStudio', 'controlRoom', 'masterControl', 'library', 'canteen', 'toilets', 'giftShop', 'storageRoom', 'reception'];
+const EVERY_ROOM: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'radioStudio', 'radioTalkStudio', ...TV_STUDIOS, 'writersRoom', 'editingRoom', 'dressingRoom', 'audioRoom', 'musicSchedulingOffice', 'meetingRoom', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'psychologistRoom', 'weatherStudio', 'liveRoom', 'controlRoom', 'masterControl', 'switchRoom', 'library', 'canteen', 'toilets', 'giftShop', 'storageRoom', 'reception'];
 /** The rooms people sit and work in at a desk, where the pieces for an office stand (0.16.0). */
-const DESK_ROOMS: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'writersRoom', 'editingRoom', 'audioRoom', 'musicSchedulingOffice', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'masterControl'];
+const DESK_ROOMS: readonly RoomType[] = ['office', 'managementOffice', 'ceoOffice', 'writersRoom', 'editingRoom', 'audioRoom', 'musicSchedulingOffice', 'postRoom', 'callCentre', 'workshop', 'securityRoom', 'psychologistRoom', 'masterControl'];
 
 /** Licensed titles one shelving unit holds. */
 export const TITLES_PER_SHELF = 20;
@@ -294,6 +321,8 @@ export interface FurnitureSpec {
   line?: TechLine;
   /** Never wears out, so it needs no technician (see WEAR in balance.ts). */
   durable?: boolean;
+  /** Small and dear enough for a thief in the audience to carry off (0.25.0, #609). */
+  stealable?: true;
   /** Shown under the name in the furniture shop. */
   note?: string;
   /** Not for sale until this technology is researched. */
@@ -313,11 +342,34 @@ export interface FurnitureSpec {
   /** What it is for, in a sentence: shown in the furniture catalog. */
   about: string;
   cost: number;
+  /**
+   * Where it goes (0.25.0, #623): on the floor (the default), against an inside edge of a wall, or on a grid of its own
+   * under the ceiling. A wall piece's `w` is its width along the wall and its `h` is 1; the edge it hangs on is its `turn`.
+   * Wall and ceiling pieces take no floor and block no door.
+   */
+  mount?: Mount;
   /** Footprint in tiles. */
   w: number;
   h: number;
   rooms: readonly RoomType[];
 }
+
+/** Where a piece of furniture is put: see `FurnitureSpec.mount`. */
+export type Mount = 'floor' | 'wall' | 'ceiling';
+
+/** Where a piece of furniture is put: on the floor unless its spec says otherwise. */
+export const mountOf = (type: FurnitureType): Mount => furnitureSpec(type).mount ?? 'floor';
+
+/**
+ * The inside edges of a tile a wall piece hangs on, by `turn`, counted like the turns of floor pieces (counter-clockwise
+ * seen from above, north at the top): the tile that lies beyond the edge is `dx, dy` away.
+ */
+export const WALL_EDGES: readonly { name: string; dx: number; dy: number }[] = [
+  { name: 'north', dx: 0, dy: -1 },
+  { name: 'west', dx: -1, dy: 0 },
+  { name: 'south', dx: 0, dy: 1 },
+  { name: 'east', dx: 1, dy: 0 },
+];
 
 export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   workstation: { name: 'Workstation', about: 'One member of the office staff works here. Newer tiers get more work done.', note: 'A desk and a chair for one', line: 'office', cost: 1_500, w: 2, h: 2, rooms: ['office'] },
@@ -327,8 +379,11 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   microphone: { name: 'Microphone', about: 'A loose microphone on a small table. Mixing desks and talk tables have their own now.', retired: true, line: 'radio', cost: 1_500, w: 1, h: 1, rooms: ['radioStudio', 'radioTalkStudio'] },
   onAirLight: { name: 'On-air light', about: 'Lights up red while a show goes out, so nobody walks in.', cost: 500, w: 1, h: 1, rooms: ['radioStudio', 'radioTalkStudio'] },
   talkTable: { name: 'Talk table', about: 'A round table with a microphone for the presenter and one for a guest. A mixing desk of tier 2 or newer in the studio makes it unnecessary.', cost: 1_000, w: 2, h: 2, rooms: ['radioTalkStudio'] },
-  camera: { name: 'TV camera', about: 'Films the show. Bigger studios need more of them.', line: 'tv', cost: 12_000, w: 1, h: 1, rooms: [...TV_STUDIOS, 'weatherStudio'] },
-  studioLights: { name: 'Studio lights', about: 'A spotlight on a stand. Without light the cameras see nothing.', cost: 4_000, w: 1, h: 1, rooms: [...TV_STUDIOS, 'weatherStudio'] },
+  camera: { name: 'TV camera', about: 'Films the show. Bigger studios need more of them. Small and dear: a thief in the audience may walk off with one.', stealable: true, line: 'tv', cost: 12_000, w: 1, h: 1, rooms: [...TV_STUDIOS, 'weatherStudio'] },
+  studioLights: { name: 'Studio lights', about: 'A spotlight on a stand. Without light the cameras see nothing. From company level 8 a ceiling spotlight can do the same without taking any floor. A thief in the audience may carry one off.', stealable: true, cost: 4_000, w: 1, h: 1, rooms: [...TV_STUDIOS, 'weatherStudio'] },
+  speaker: { name: 'Speaker', about: `A black speaker that hangs on the wall. One covers ${SPEAKERS.blocksEach} blocks of audience seating: a block without one is heard badly, and counts for half.`, note: `One for every ${SPEAKERS.blocksEach} blocks of seating`, cost: 1_500, w: 1, h: 1, mount: 'wall', rooms: STAGES, durable: true },
+  ceilingMic: { name: 'Ceiling microphone', about: 'A microphone on a cable, hung over the set. Every TV studio needs one (the bigger ones two), cabled to the audio mixer in its control room.', note: 'Cabled to the audio mixer', cost: 2_000, w: 1, h: 1, mount: 'ceiling', rooms: TV_STUDIOS },
+  ceilingSpot: { name: 'Ceiling spotlight', about: 'A spotlight on a pipe clamp under the ceiling. It counts as studio lights, and takes no floor.', note: 'Studio lights, from the ceiling', cost: 5_000, w: 1, h: 1, mount: 'ceiling', level: 8, rooms: [...TV_STUDIOS, 'weatherStudio'] },
   set: { name: 'Talk show set', about: 'A desk for the host and a sofa for the guests, in front of a city at dusk. Talk shows are made on it.', note: 'The set of a talk show studio', unlock: 'talkShowFormat', cost: 10_000, w: 3, h: 2, rooms: ['tvTalkStudio'] },
   newsDesk: { name: 'News desk', about: 'The desk the newsreaders sit behind.', cost: 6_000, w: 3, h: 2, rooms: ['tvNewsStudio'] },
   controlDesk: { name: 'Control desk', about: 'Where the director picks the camera that goes out. It stands in the control room beside a TV studio, with an audio mixer.', note: 'Vision mixer and monitors', line: 'tv', cost: 15_000, w: 2, h: 1, rooms: ['controlRoom'] },
@@ -338,7 +393,7 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   planter: { name: 'Planter', about: 'A plant in a pot. It does nothing but make a room nicer.', cost: 150, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, comfort: true },
   tvScreen: { name: 'TV screen', about: 'A television for the canteen, tuned to your own channel, one hopes.', note: 'A new one eases boredom for a while', cost: 900, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
   radio: { name: 'Radio', about: 'A radio for the canteen.', note: 'A new one eases boredom for a while', cost: 200, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
-  couch: { name: 'Couch', about: 'Somewhere soft to sit: in the canteen, for visitors at reception, in a manager’s room or in the dressing room.', cost: 600, w: 2, h: 1, rooms: ['canteen', 'reception', 'managementOffice', 'ceoOffice', 'dressingRoom'], durable: true, comfort: true, level: 6 },
+  couch: { name: 'Couch', about: 'Somewhere soft to sit: in the canteen, for visitors at reception, in a manager’s room or in the dressing room. A psychologist’s room needs one, to lie on.', cost: 600, w: 2, h: 1, rooms: ['canteen', 'reception', 'managementOffice', 'ceoOffice', 'dressingRoom', 'psychologistRoom'], durable: true, comfort: true, level: 6 },
   fridge: { name: 'Fridge', about: 'Keeps lunch cold. A canteen needs one.', cost: 700, w: 1, h: 1, rooms: ['canteen'], durable: true },
   counter: { name: 'Counter', about: 'A kitchen counter. A canteen needs one.', cost: 300, w: 1, h: 1, rooms: ['canteen'], durable: true },
   soapSet: { name: 'Soap opera decor', about: 'A pub of dark wood: the bar with its stools, a table by the window and a red curtain, where everybody meets every day. Soap operas are made on it.', note: 'The set of a soap opera studio', unlock: 'soapOperaFormat', cost: 12_000, w: 3, h: 2, rooms: ['tvSoapStudio'] },
@@ -356,8 +411,12 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   sortingCase: { name: 'Sorting case', about: 'A table with pigeonholes above it, where a clerk sorts the letters for everyone in the building. One clerk works here.', note: 'A place for one clerk', cost: 900, w: 2, h: 2, rooms: ['postRoom'], durable: true },
   callDesk: { name: 'Call desk', about: 'A desk with a phone, a headset and a screen to the side, where a call agent takes the calls of listeners and viewers. One call agent works here.', note: 'A place for one call agent', unlock: 'phoneIns', cost: 1_500, w: 2, h: 2, rooms: ['callCentre'], durable: true },
   trainerDesk: { name: 'Trainer’s desk', about: 'A lectern beside a small desk, where a talent manager teaches the staff on a course and plans the talent programme. One talent manager works here.', note: 'A place for one talent manager', cost: 1_500, w: 2, h: 1, rooms: ['workshop'], durable: true },
-  securityDesk: { name: 'Security desk', about: 'A steel desk with a row of small monitors above it, each showing a camera in grey, and a chair for the guard. One guard works here.', note: 'A place for one guard', cost: 2_000, w: 2, h: 2, rooms: ['securityRoom'], durable: true },
+  psychologistChair: { name: 'Psychologist’s chair', about: 'An armchair with a side table and a notepad on it, beside the couch. One psychologist works here.', note: 'A place for one psychologist', cost: 800, w: 1, h: 1, rooms: ['psychologistRoom'], durable: true },
+  securityDesk: { name: 'Security desk', about: 'A steel desk with a row of small monitors above it, each showing a camera in grey, and a chair for the guard. One guard works here. The guard watches the security cameras hung anywhere in the building.', note: 'A place for one guard', cost: 2_000, w: 2, h: 2, rooms: ['securityRoom'], durable: true },
   greenScreen: { name: 'Green screen', about: 'A wall of green cloth on a frame. The weather map is put in behind the meteorologist where the green is. A weather studio needs one.', note: 'The backdrop of a weather studio', cost: 3_000, w: 3, h: 1, rooms: ['weatherStudio'], durable: true },
+  micStand: { name: 'Microphone stand', about: 'A microphone on a stand, with a pop shield, for the singer of the band. A live room needs one.', note: 'Where the singer stands', unlock: 'multitrack', cost: 800, w: 1, h: 1, rooms: ['liveRoom'], durable: true },
+  keyboard: { name: 'Keyboard', about: 'An electric keyboard on a stand, for the player of the band. A live room needs one.', note: 'Where the keyboard player sits', unlock: 'multitrack', cost: 3_000, w: 2, h: 1, rooms: ['liveRoom'], durable: true },
+  guitar: { name: 'Guitar', about: 'An electric guitar on a stand, with a small amplifier beside it. A live room needs one.', note: 'Where the guitarist stands', unlock: 'multitrack', cost: 1_500, w: 1, h: 1, rooms: ['liveRoom'], durable: true },
   weatherDesk: { name: 'Weather desk', about: 'A desk with a monitor that shows the map, beside the green screen. One meteorologist works here.', note: 'A place for one meteorologist', cost: 5_000, w: 2, h: 2, rooms: ['weatherStudio'], durable: true },
   stage: { name: 'Stage', about: 'A raised black platform with a catwalk out to the front, a big screen behind it and a truss of lights above. Concerts, galas and other events are held on it. An event hall needs one.', note: 'The stage of an event hall', cost: 25_000, w: 4, h: 3, rooms: ['eventHall'], durable: true },
   juryTable: { name: 'Jury table', about: 'A long, dark table with three seats facing the stage, a lamp and a microphone at each. Three of your hosts judge at it while a talent show is on.', note: 'The jury of a talent show', unlock: 'talentShowFormat', cost: 6_000, w: 3, h: 1, rooms: ['eventHall'], durable: true },
@@ -369,24 +428,32 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   audienceSeating: { name: 'Audience seating', about: `Rows of seats on steps. ${AUDIENCE_PER_SEATING} people come to watch while a show is on. A sitcom, a kids' show or a game show is 5% better for each block, up to two.`, cost: 3_000, w: 3, h: 2, rooms: STAGES, durable: true },
   eventBar: { name: 'Bar', about: 'A long counter with taps, bottles and glasses, and a barman behind it. The audience of an event queues here in the breaks. An event hall needs one bar for every 20 seats, or the review is worse.', note: 'One for every 20 seats', cost: 6_000, w: 3, h: 1, rooms: ['eventHall'], durable: true },
   foodStall: { name: 'Food stall', about: 'A little stall with a striped awning, a hot plate and a cook behind it. The audience of an event queues here in the breaks. An event hall needs one stall for every 30 seats, or the review is worse.', note: 'One for every 30 seats', cost: 4_000, w: 2, h: 1, rooms: ['eventHall'], durable: true },
-  serverRack: { name: 'Server rack', about: 'Keeps titles on disks instead of on shelves, many more in the same space.', note: `Holds ${TITLES_PER_RACK[0]} titles, ${TITLES_PER_RACK[1]} at tier 2`, unlock: 'personalComputer', versions: ['cloudProduction'], cost: 9_000, w: 2, h: 1, rooms: ['library'] },
+  serverRack: { name: 'Server rack', about: 'Keeps titles on disks instead of on shelves, many more in the same space. From the PC era a rack, drawn to master control, also carries one channel and up to 15 PCs.', note: `Holds ${TITLES_PER_RACK[0]} titles, ${TITLES_PER_RACK[1]} at tier 2`, unlock: 'personalComputer', versions: ['cloudProduction'], cost: 9_000, w: 2, h: 1, rooms: ['library'] },
   sink: { name: 'Sink', about: 'For washing hands. Toilets need two.', cost: 300, w: 1, h: 1, rooms: ['toilets'] },
   toilet: { name: 'Toilet', about: 'A toilet in its own stall. Toilets need two.', cost: 400, w: 1, h: 1, rooms: ['toilets'] },
   receptionDesk: { name: 'Reception desk', about: 'Where visitors report. The reception needs one, and nothing goes on the air without it.', cost: 2_500, w: 3, h: 1, rooms: ['reception'], durable: true },
-  audioMixer: { name: 'Audio mixer', about: 'A wide console of lit buttons and faders, for the sound of a TV show: the microphones on the set, the music and the applause. It stands in the control room beside a TV studio, with the control desk, and a technician works it. A control room beside a radio studio holds one too, in place of the studio’s mixing desk.', note: 'Microphones, music and applause', line: 'tv', cost: 9_000, w: 2, h: 1, rooms: ['controlRoom'] },
+  audioMixer: { name: 'Audio mixer', about: 'A wide console of lit buttons and faders, for the sound of a TV show: the microphones on the set, the music and the applause. It stands in the control room beside a TV studio, with the control desk, and a technician works it. A control room beside a radio studio holds one too, in place of the studio’s mixing desk.', note: 'Microphones, music and applause', line: 'tv', cost: 9_000, w: 2, h: 1, rooms: ['controlRoom', 'liveRoom'] },
   mcrDesk: { name: 'Master control desk', about: 'A long desk of buttons, faders and monitors, where a technician sees every channel out to the antenna and the dish. From the second version it has keyboards and flat screens. A master control room needs one.', note: 'Every channel goes out from here', versions: ['personalComputer'], cost: 5_000, w: 3, h: 2, rooms: ['masterControl'] },
+  switchBoard: { name: 'Switch board', about: 'A tall rack of patch panels and blinking ports, with cables looped down its front. The mixers and radio studios within 15 tiles on the same floor are wired to it, and one line runs on to master control. Security cameras within 15 tiles are wired to it too, and one line runs on to the security room. It wears, and a broken board carries nothing.', note: 'Gathers the cables of a floor', cost: 4_000, w: 1, h: 1, rooms: ['switchRoom'] },
   monitorWall: { name: 'Wall of monitors', about: 'Monitors from floor to ceiling, one for every channel on the air and for the rivals. A master control room needs one.', cost: 3_000, w: 3, h: 1, rooms: ['masterControl'] },
-  recordingBooth: { name: 'Recording booth', about: 'A small padded booth with a window, a microphone and headphones. With one beside their desk, the audio engineer records jingles and promos too, and the shows they look after are 5% better.', note: 'Jingles and promos', cost: 4_000, w: 2, h: 2, rooms: ['audioRoom'], durable: true, boosts: [{ kind: 'recorded', amount: DECOR.recordingBooth }] },
+  recordingBooth: { name: 'Recording booth', about: 'A small padded booth with a window, a microphone and headphones. With one beside their desk, the audio engineer records jingles too, and the shows they look after are 5% better.', note: 'Jingles', cost: 4_000, w: 2, h: 2, rooms: ['audioRoom'], durable: true, boosts: [{ kind: 'recorded', amount: DECOR.recordingBooth }] },
   recordShelves: { name: 'Record shelves', about: 'A low cabinet with rows of LPs on it and a record player on top. With the records at hand, the Top 40, rock and classical shows made in the studio are 5% better. One set counts.', note: 'Records to choose from', cost: 2_500, w: 2, h: 1, rooms: ['radioStudio'], durable: true, boosts: [{ kind: 'genreQuality', genres: ROYALTIES.genres, amount: DECOR.recordShelves }] },
   flipChart: { name: 'Flip chart', about: 'A pad of paper on an easel, for drawing plans on. In a meeting room it makes every meeting held there lift morale a quarter more.', note: 'Better meetings', cost: 150, w: 1, h: 1, rooms: ['meetingRoom', 'office', 'managementOffice', 'writersRoom'], durable: true, boosts: [{ kind: 'meetingMorale', amount: DECOR.flipChart }] },
-  calendar: { name: 'Production calendar', about: 'A year planner on the wall with every show and its deadlines. Production staff who work in an office with one get 5% more done.', note: 'Production +5%', cost: 100, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'production', amount: DECOR.calendar }] },
+  calendar: { name: 'Production calendar', about: 'A year planner that hangs on the wall with every show and its deadlines. Production staff who work in an office with one get 5% more done.', note: 'Production +5%', cost: 100, w: 1, h: 1, mount: 'wall', rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'production', amount: DECOR.calendar }] },
+  printSmall: { name: 'Framed print', about: 'A small print in a plain black frame, hung on the wall. It makes the room a little nicer for the people who work there. Paintings in a room add up.', note: 'Morale +1', cost: 500, w: 1, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception', 'dressingRoom'], durable: true, boosts: [{ kind: 'morale', amount: DECOR.printSmall, reach: 'room' }] },
+  oilPainting: { name: 'Oil painting', about: 'A sea under a red evening sky, in a wooden frame. It hangs on the wall and cheers up everyone who works in the room. Paintings in a room add up. Dear and easy to carry: it can be stolen.', stealable: true, note: 'Morale +2', cost: 3_000, w: 1, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception', 'dressingRoom'], durable: true, level: 9, boosts: [{ kind: 'morale', amount: DECOR.oilPainting, reach: 'room' }] },
+  oldMaster: { name: 'Old master', about: 'A dark canvas with a figure in the light, in a gilt frame two tiles wide, with a brass lamp over it. People who work beside it walk a little taller. Paintings in a room add up.', note: 'Morale +3', cost: 15_000, w: 2, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception', 'dressingRoom'], durable: true, level: 15, boosts: [{ kind: 'morale', amount: DECOR.oldMaster, reach: 'room' }] },
+  securityCamera: { name: 'Security camera', about: 'A small grey camera on a bracket, hung high on a wall in any room. Wire it to the security room (or to a switch board within 15 tiles): a camera that is not wired watches nothing. A guard at a security desk watches up to four cameras on one wall of monitors, and each keeps one famous host safe from fans.', note: 'Wired to the security room', cost: 600, w: 1, h: 1, mount: 'wall', rooms: EVERY_ROOM, durable: true },
+  domeCamera: { name: 'Dome camera', about: 'A smoked-glass dome under the ceiling, in any room. Wire it to the security room (or to a switch board within 15 tiles). A guard at a security desk watches up to four cameras on one wall of monitors, the domes first, and each dome keeps two famous hosts safe from fans.', note: 'Wired to the security room; keeps 2 hosts safe', cost: 1_500, w: 1, h: 1, mount: 'ceiling', rooms: EVERY_ROOM, durable: true, unlock: 'domeCameras' },
+  securityMonitors: { name: 'Camera monitors', about: 'A bank of screens on the wall, each showing a security camera in grey. One shows four cameras. The cameras are wired to the security room in Cables.', note: 'Shows 4 cameras', cost: 2_500, w: 2, h: 1, mount: 'wall', rooms: ['securityRoom'], durable: true },
+  flatScreen: { name: 'Flat screen TV', about: 'A thin screen hung on the wall, showing your own channel. The people who work in the room, or eat in the canteen, are a little happier for it. One screen counts in a room. Dear and easy to carry: it can be stolen.', stealable: true, note: 'Morale +2', cost: 4_000, w: 1, h: 1, mount: 'wall', rooms: ['office', 'managementOffice', 'ceoOffice', 'canteen', 'dressingRoom'], durable: true, unlock: 'flatScreens', boosts: [{ kind: 'morale', amount: DECOR.flatScreen, reach: 'room' }] },
   salesChart: { name: 'Sales chart', about: 'A flip chart on an easel with the sales figures drawn on it, after the designer’s photo. The sales staff in an office with one work 5% better.', note: 'Sales +5%', cost: 200, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'sales', amount: DECOR.salesChart }] },
-  campaignBoard: { name: 'Campaign board', about: 'A cork board with the posters, the slogans and the dates of the campaigns pinned to it. The marketing staff in an office with one work 5% better.', note: 'Marketing +5%', cost: 200, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'marketing', amount: DECOR.campaignBoard }] },
-  researchBoard: { name: 'Research whiteboard', about: 'A whiteboard on the wall, full of sums, arrows and drawings of new equipment. The researchers in an office with one get 5% more done.', note: 'Research +5%', cost: 250, w: 1, h: 1, rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'researcher', amount: DECOR.researchBoard }] },
+  campaignBoard: { name: 'Campaign board', about: 'A cork board on the wall with the posters, the slogans and the dates of the campaigns pinned to it. The marketing staff in an office with one work 5% better.', note: 'Marketing +5%', cost: 200, w: 1, h: 1, mount: 'wall', rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'marketing', amount: DECOR.campaignBoard }] },
+  researchBoard: { name: 'Research whiteboard', about: 'A whiteboard on the wall, full of sums, arrows and drawings of new equipment. The researchers in an office with one get 5% more done.', note: 'Research +5%', cost: 250, w: 1, h: 1, mount: 'wall', rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'researcher', amount: DECOR.researchBoard }] },
   printer: { name: 'Printer', about: 'A big copier and printer, after the designer’s photo, for the posters and leaflets of your campaigns. With one in an office, every marketing campaign costs 10% less.', note: 'Campaigns −10%', cost: 3_500, w: 3, h: 1, rooms: ['office'], boosts: [{ kind: 'campaignCost', amount: DECOR.printer }] },
   filingCabinet: { name: 'Filing cabinet', about: 'A grey steel cabinet of three drawers with hanging files, after the designer’s photo. It keeps the paperwork out of sight and makes the room a little nicer.', cost: 250, w: 1, h: 1, rooms: DESK_ROOMS, durable: true, comfort: true },
   bin: { name: 'Bin', about: 'A waste paper bin. A room with one gets dirty a fifth more slowly.', note: 'Dirt −20%', cost: 30, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, boosts: [{ kind: 'dirt', amount: DECOR.bin }] },
-  dresser: { name: 'Dresser with certificates', about: 'A low cabinet of dark wood with the company’s framed certificates and a trophy on it. It makes the room a little nicer.', cost: 900, w: 2, h: 1, rooms: ['managementOffice', 'ceoOffice', 'reception', 'meetingRoom'], durable: true, comfort: true, level: 10 },
+  dresser: { name: 'Dresser with certificates', about: 'A low cabinet of dark wood with the company’s framed certificates and a trophy on it. It makes the room a little nicer.', cost: 900, w: 2, h: 1, rooms: ['managementOffice', 'ceoOffice', 'reception', 'meetingRoom', 'dressingRoom'], durable: true, comfort: true, level: 10 },
   dishwasher: { name: 'Dishwasher', about: 'A dishwasher. A canteen with one gets dirty half as fast.', note: 'Canteen dirt −50%', cost: 1_400, w: 1, h: 1, rooms: ['canteen'], boosts: [{ kind: 'dirt', amount: DECOR.dishwasher, roomType: 'canteen' }] },
   aquarium: { name: 'Aquarium', about: 'A tank of tropical fish among green plants, on a low white cabinet, after the designer’s photo. Watching them calms anyone down: it counts as much as three plants.', note: 'Comfort ×3', cost: 2_200, w: 2, h: 1, rooms: ['office', 'managementOffice', 'ceoOffice', 'reception', 'canteen', 'meetingRoom'], durable: true, comfort: 3, level: 13 },
   till: { name: 'Till', about: 'A counter with a cash register, where someone from Sales rings up what the shop sells. One person works here; the better their grade, the more they sell.', note: 'A place for one person', cost: 1_200, w: 2, h: 1, rooms: ['giftShop'], durable: true },
@@ -431,13 +498,13 @@ export const STUDIO_REQUIREMENTS: Partial<Record<RoomType, Partial<Record<Furnit
   radioStudio: { mixingDesk: 1, onAirLight: 1 },
   radioTalkStudio: { mixingDesk: 1, talkTable: 1, onAirLight: 1 },
   // The control desk and the audio mixer of a TV studio stand in its control room next door (0.16.0): see `CONTROL_ROOM_KIT`.
-  tvTalkStudio: { camera: 2, studioLights: 2, set: 1, controlDesk: 1, audioMixer: 1 },
-  tvGameStudio: { camera: 2, studioLights: 2, gameShowSet: 1, controlDesk: 1, audioMixer: 1 },
-  tvSoapStudio: { camera: 3, studioLights: 3, soapSet: 1, controlDesk: 1, audioMixer: 1 },
-  tvNewsStudio: { camera: 2, studioLights: 2, newsDesk: 1, controlDesk: 1, audioMixer: 1 },
-  tvSitcomStudio: { camera: 3, studioLights: 3, sitcomSet: 1, controlDesk: 1, audioMixer: 1 },
-  tvKidsStudio: { camera: 2, studioLights: 2, kidsSet: 1, controlDesk: 1, audioMixer: 1 },
-  tvRealityStudio: { camera: 3, studioLights: 2, realitySet: 1, confessionBooth: 1, controlDesk: 1, audioMixer: 1 },
+  tvTalkStudio: { camera: 2, studioLights: 2, ceilingMic: 1, set: 1, controlDesk: 1, audioMixer: 1 },
+  tvGameStudio: { camera: 2, studioLights: 2, ceilingMic: 1, gameShowSet: 1, controlDesk: 1, audioMixer: 1 },
+  tvSoapStudio: { camera: 3, studioLights: 3, ceilingMic: 2, soapSet: 1, controlDesk: 1, audioMixer: 1 },
+  tvNewsStudio: { camera: 2, studioLights: 2, ceilingMic: 1, newsDesk: 1, controlDesk: 1, audioMixer: 1 },
+  tvSitcomStudio: { camera: 3, studioLights: 3, ceilingMic: 2, sitcomSet: 1, controlDesk: 1, audioMixer: 1 },
+  tvKidsStudio: { camera: 2, studioLights: 2, ceilingMic: 1, kidsSet: 1, controlDesk: 1, audioMixer: 1 },
+  tvRealityStudio: { camera: 3, studioLights: 2, ceilingMic: 2, realitySet: 1, confessionBooth: 1, controlDesk: 1, audioMixer: 1 },
   writersRoom: { storyBoard: 1, writingDesk: 1 },
   editingRoom: { editingDesk: 1 },
   dressingRoom: { makeupTable: 1, clothesRail: 1 },
@@ -448,11 +515,15 @@ export const STUDIO_REQUIREMENTS: Partial<Record<RoomType, Partial<Record<Furnit
   callCentre: { callDesk: 1 },
   workshop: { trainerDesk: 1, trainingSeat: 2, whiteboard: 1 },
   securityRoom: { securityDesk: 1 },
+  psychologistRoom: { psychologistChair: 1, couch: 1 },
   // A weather studio is no TV studio: it has no control room, and no show is made in it (0.22.0).
   weatherStudio: { greenScreen: 1, weatherDesk: 1, camera: 1, studioLights: 1 },
+  // A live room is no studio: it has no control room, and no show is made in it (0.25.0, #614). A band plays there while a music show is on next door.
+  liveRoom: { micStand: 1, keyboard: 1, guitar: 1, audioMixer: 1 },
   // The event hall is a TV studio that no show is made in (0.22.0, #404): it has a control room, and events are held on its stage.
-  eventHall: { camera: 2, studioLights: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 },
+  eventHall: { camera: 2, studioLights: 2, ceilingMic: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 },
   masterControl: { mcrDesk: 1, monitorWall: 1 },
+  switchRoom: { switchBoard: 1 },
   managementOffice: { managerDesk: 1 },
   ceoOffice: { ceoDesk: 1 },
   library: { shelving: 1 },
@@ -473,6 +544,9 @@ export const GUEST_DESK_TIER = 2;
  */
 export const REMOTE_DESKS: Partial<Record<FurnitureType, FurnitureType>> = { mixingDesk: 'audioMixer' };
 
+/** A piece that counts as another in a studio's checklist (0.25.0, #625): a ceiling spotlight is studio lights that take no floor. */
+export const STANDS_IN_FOR: Partial<Record<FurnitureType, FurnitureType>> = { studioLights: 'ceilingSpot' };
+
 /**
  * What a TV studio has in a control room of its own next door, and never in the
  * studio itself (0.16.0): the control desk and the audio mixer. A technician
@@ -484,7 +558,7 @@ export const CONTROL_ROOM_KIT: readonly FurnitureType[] = ['controlDesk', 'audio
  * The rooms that hold one desk (0.16.0): every manager, video editor and audio
  * engineer has a room of their own, and so has a talent manager (0.18.0), in a workshop.
  */
-export const ONE_DESK_ROOMS: Partial<Record<RoomType, FurnitureType>> = { managementOffice: 'managerDesk', editingRoom: 'editingDesk', audioRoom: 'audioDesk', musicSchedulingOffice: 'schedulingDesk', workshop: 'trainerDesk', weatherStudio: 'weatherDesk' };
+export const ONE_DESK_ROOMS: Partial<Record<RoomType, FurnitureType>> = { managementOffice: 'managerDesk', editingRoom: 'editingDesk', audioRoom: 'audioDesk', musicSchedulingOffice: 'schedulingDesk', workshop: 'trainerDesk', psychologistRoom: 'psychologistChair', weatherStudio: 'weatherDesk' };
 
 const STUDIO_TYPES: readonly RoomType[] = ['radioStudio', 'radioTalkStudio', ...TV_STUDIOS];
 
@@ -1141,6 +1215,12 @@ export const RENTABLE_ROOM_TYPES: readonly RoomType[] = (Object.keys(ROOM_TYPE_N
 export const ROOM_MIN_SHORT = 2;
 export const ROOM_MIN_LONG = 3;
 
+/** A kind of room that may be smaller than that: a switch room is a closet of one tile by two (0.25.0, #631). */
+export const ROOM_MIN: Partial<Record<RoomType, { short: number; long: number }>> = { switchRoom: { short: 1, long: 2 } };
+
+/** The smallest a room of this kind may be: `short` tiles on its short side and `long` on its long side. */
+export const roomMin = (type: RoomType | null | undefined): { short: number; long: number } => (type && ROOM_MIN[type]) || { short: ROOM_MIN_SHORT, long: ROOM_MIN_LONG };
+
 /** Two rooms need this many tiles of wall in common to be joined. */
 export const JOIN_MIN_WALL = 3;
 
@@ -1183,6 +1263,7 @@ export const ROOM_SIZES: Record<RoomType, { w: number; h: number }> = {
   tvKidsStudio: { w: 6, h: 5 },
   tvRealityStudio: { w: 8, h: 5 },
   weatherStudio: { w: 3, h: 5 },
+  liveRoom: { w: 3, h: 4 },
   eventHall: { w: 12, h: 5 },
   writersRoom: { w: 6, h: 5 },
   editingRoom: { w: 3, h: 5 },
@@ -1194,8 +1275,10 @@ export const ROOM_SIZES: Record<RoomType, { w: number; h: number }> = {
   callCentre: { w: 3, h: 5 },
   workshop: { w: 4, h: 5 },
   securityRoom: { w: 3, h: 5 },
+  psychologistRoom: { w: 3, h: 4 },
   controlRoom: { w: 3, h: 5 },
   masterControl: { w: 3, h: 5 },
+  switchRoom: { w: 1, h: 2 },
   library: { w: 4, h: 5 },
   canteen: { w: 6, h: 5 },
   toilets: { w: 3, h: 5 },

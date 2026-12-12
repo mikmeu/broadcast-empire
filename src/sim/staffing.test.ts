@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { EXTRA_PRODUCER } from '../config/balance';
-import { getGenre } from '../config/genres';
+import { crewWord, getGenre } from '../config/genres';
 import { SLOTS } from '../config/world';
 import { growthBot, sensibleBot } from './bots';
-import { productionSkill } from './broadcast';
+import { beatFit, productionSkill } from './broadcast';
 import { createInitialState } from './newGame';
+import { scriptsPerDay } from './recording';
+import { producedTvShow, tvStation } from './tvFixtures';
 import { employeesWithDesk, type Desks } from './office';
 import { SAVE_VERSION, fromSaveFile, toSaveFile } from './save';
-import { crewReport, freeHands, shortOfProducers, shortOnAir, showCrew, studioDays, watchCrews } from './staffing';
+import { channelCrews, crewReport, freeHands, shortOfProducers, shortOnAir, showCrew, studioDays, watchCrews } from './staffing';
 import { effectiveSkill } from './staff';
 import type { Employee, GameState, Show } from './state';
 import { meetingFactor } from './teams';
@@ -44,7 +46,7 @@ function productionSkillBefore(state: GameState, show: Show, desked: Desks): num
   const skills = show.staffIds
     .map((id) => state.employees.find((e) => e.id === id))
     .filter((e): e is Employee => e !== undefined && desked.has(e.id))
-    .map((e) => effectiveSkill(state, e, desked) * meetingFactor(state, e))
+    .map((e) => effectiveSkill(state, e, desked) * meetingFactor(state, e) * beatFit(e, getGenre(show.genre).beat))
     .sort((a, b) => b - a);
   if (skills.length === 0) return 0;
   const needed = Math.max(1, getGenre(show.genre).requiredStaff);
@@ -124,7 +126,7 @@ describe('the staffing report (0.17.0)', () => {
     for (const day of days) {
       expect(day.slots).toHaveLength(SLOTS.length);
       day.slots.forEach((cell, slot) => {
-        if (cell) expect(cell.channel.schedule[slot]).toBe(cell.show.id);
+        if (cell?.kind === 'live') expect(cell.channel.schedule[slot]).toBe(cell.show.id);
         if (cell) expect(cell.show.studioId).toBe(day.room.roomId);
       });
     }
@@ -135,6 +137,24 @@ describe('the staffing report (0.17.0)', () => {
       });
     }
     expect(crewReport(s, employeesWithDesk(s)).every((c) => getGenre(c.show.genre).kind === 'produced')).toBe(true);
+  });
+
+  it('puts a show made in advance where it shoots, not where it airs (#590)', () => {
+    const s = producedTvShow(tvStation(), 'kids', 'J', 'tvKidsStudio', 3, 0);
+    const show = s.shows.find((x) => x.id === s.lastId)!;
+    show.scripts = 2;
+    const day = studioDays(s).find((d) => d.room.roomId === 'J')!;
+    // Two scripts, plus a day of writing, make two shoots in the first two free slots; the airing slot is not special.
+    const shoots = Math.floor(2 + scriptsPerDay(s, show));
+    expect(day.slots.filter((c) => c?.kind === 'shoot')).toHaveLength(shoots);
+    expect(shoots).toBeGreaterThanOrEqual(2);
+    expect(day.slots.every((c) => c === null || (c.kind === 'shoot' && c.show.id === show.id))).toBe(true);
+    expect(day.shootsOnly).toEqual([]);
+    // Off the schedule, a show that shoots is not idle: it is "shoots, airs nowhere yet".
+    s.channels.find((c) => c.id === s.tvId)!.schedule[0] = null;
+    const off = studioDays(s).find((d) => d.room.roomId === 'J')!;
+    expect(off.shootsOnly.map((x) => x.id)).toEqual([show.id]);
+    expect(off.unscheduled).toEqual([]);
   });
 
   it('lists hosts without a show and producers with room for one more', () => {
@@ -155,7 +175,7 @@ describe('the news of a show short of producers (0.17.0)', () => {
   const shortStation = () => {
     const s = station();
     const show = producedShow(s);
-    show.genre = 'talk';
+    show.genre = 'morningShow';
     show.staffIds = show.staffIds.filter((id) => employeesWithDesk(s).has(id)).slice(0, 1);
     return { s, show };
   };
@@ -179,7 +199,7 @@ describe('the news of a show short of producers (0.17.0)', () => {
     const watched = structuredClone(fixed);
     watchCrews(watched, employeesWithDesk(watched));
     expect(watched.shortOfProducers).not.toContain(show.id);
-    watched.shows.find((x) => x.id === show.id)!.genre = 'talk';
+    watched.shows.find((x) => x.id === show.id)!.genre = 'morningShow';
     watchCrews(watched, employeesWithDesk(watched));
     expect(told(watched)).toHaveLength(2);
   });
@@ -192,6 +212,37 @@ describe('the news of a show short of producers (0.17.0)', () => {
     without.delete(away);
     watchCrews(s, without);
     expect(s.messages.at(-1)!.text).toBe(`“${show.name}” is short of producers: one of its producers has no workstation, so 1 of the 2 it needs are at work. Its production counts for 50% until it has them all.`);
+  });
+
+  it('says journalists on a news, sports or talk show (#701)', () => {
+    const { s, show } = shortStation();
+    show.genre = 'talk';
+    watchCrews(s, employeesWithDesk(s));
+    expect(s.messages.at(-1)!.text).toBe(`“${show.name}” is short of journalists: it has 1 of the 2 journalists it needs. Its production counts for 50% until it has them all.`);
+    expect(crewWord(getGenre('talk'))).toBe('journalist');
+    expect(crewWord(getGenre('morningShow'))).toBe('producer');
+  });
+
+  it('names the segments each person is on, and the segments nobody at work is on (#718)', () => {
+    const s = station();
+    const show = producedShow(s);
+    const desked = withProducers(s, show, [50, 50]);
+    const [a, b] = show.staffIds.slice(-2) as [string, string];
+    show.genre = 'talk';
+    show.staffIds = [a, b];
+    show.segments = [{ genre: 'entertainment', journalistIds: [a] }, { genre: 'culture', journalistIds: [a, b] }];
+    const crew = showCrew(s, show, desked);
+    expect(crew.producers.people.find((p) => p.employee.id === a)!.segments).toEqual(['entertainment', 'culture']);
+    expect(crew.producers.people.find((p) => p.employee.id === b)!.segments).toEqual(['culture']);
+    expect(crew.unstaffed).toEqual([]);
+    // The one who is on a segment alone loses their desk: that segment has nobody at work.
+    const without = new Map(desked);
+    without.delete(a);
+    show.segments = [{ genre: 'entertainment', journalistIds: [a] }, { genre: 'culture', journalistIds: [b] }];
+    expect(showCrew(s, show, without).unstaffed).toEqual(['entertainment']);
+    // A show without segments has none to name.
+    delete show.segments;
+    expect(showCrew(s, show, desked).unstaffed).toEqual([]);
   });
 
   it('a show in no slot is not on the air, and is not told about', () => {
@@ -209,5 +260,21 @@ describe('the news of a show short of producers (0.17.0)', () => {
     expect(SAVE_VERSION).toBeGreaterThanOrEqual(37);
     expect(state.shortOfProducers).toEqual([]);
     expect(tick(state).shortOfProducers.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the crews of one channel (#734)', () => {
+  const crew = (name: string, ...channels: string[]) =>
+    ({ show: { name }, airs: channels.map((id, slot) => ({ channel: { id }, slot })) }) as unknown as ReturnType<typeof crewReport>[number];
+
+  it('keeps only the shows on that channel, and a show on two channels is on both', () => {
+    const crews = [crew('A', 'c1'), crew('B', 'c2'), crew('C', 'c1', 'c2'), crew('Unscheduled')];
+    expect(channelCrews(crews, 'c1').map((c) => c.show.name)).toEqual(['A', 'C']);
+    expect(channelCrews(crews, 'c2').map((c) => c.show.name)).toEqual(['B', 'C']);
+  });
+
+  it('has no library program, which crewReport leaves out', () => {
+    const state = createInitialState(1);
+    expect(channelCrews(crewReport(state, employeesWithDesk(state)), state.channels[0]?.id ?? 'none')).toEqual([]);
   });
 });
