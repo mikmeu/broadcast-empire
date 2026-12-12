@@ -4,7 +4,43 @@ What changed in each version of Broadcast Empire, newest first. What is still wa
 
 Version numbers are `0.minor.patch` until the game is finished: the minor number goes up with a bundle of requests, the patch number with fixes only.
 
-## 0.24.0 (5 December 2026)
+## 0.25.0 (12 December 2026)
+
+Shows made ahead, and people with something to do: the audio engineer gets tasks, journalists get a beat and investigations, kids, soap, sitcom and reality shows are written and shot before they air, films and series come from studios and production companies, the cables grow switch boards and servers, and managers and hosts start to ask for things.
+
+**New**
+
+- **Tasks for the audio engineer (#580, #581, #582, #583, #584).** An engineer has a task slot, and "promos and moods" is the default: it lifts the appeal of their radio station. Other tasks are a jingle pack for the whole station (once a year), jingles for one show (more on a music station), a jingle for a TV show (every three years) and a commercial for a sponsor. Better engineers are faster. A commercial raises the relationship with the sponsor, and a switch lets the engineer take requests by themselves or you accept them by hand.
+- **Shows made ahead (#589, #590, #591, #592).** Kids, soap, sitcom and reality shows are written at a pace, shot in the studio's free slots and aired from a can of episodes. An empty can airs the show's own rerun. The Staffing and show screens show scripts and the can, and the office brings the cast and audience in for the shoot. A season is now 65 new episodes.
+- **Journalists (#700, #701, #702, #703, #704).** A new job with three grades and a beat. They crew news, sports and talk shows, juniors grow with practice and learn faster beside a medior or senior, and a senior can lead an investigative report that takes a news show's place for a day.
+- **Segments (#717, #718, #719).** News, talk and sports shows are built from segments with a story genre each. The genres bend the fit for each audience, elections and sports events lift a matching segment, and swapping a segment freshens the show. Weather and traffic are switches on the show.
+- **Breaking news is a race (#620).** Put journalists on a story, break it from 80%, and beat the rivals to it: a break after every rival has run it brings nothing.
+- **Film studios and production companies (#683, #684, #685, #686, #687, #693, #694, #695, #696, #697).** Nine film studios sign films and documentaries for months at a price per airing, and fifteen production companies sell series and cartoons a season at a time, or make a show for you. Titles come by van and the post room sorts them. Rivals sign studios, and companies fold and open; you can buy one that is going under.
+- **A hit list (#585, #586).** A radio genre where listeners send requests to the call centre or the post room, one per station, with a mixtape for the gift shop.
+- **Managers write to you (#598, #599, #600, #603).** Channel managers send monthly advice, the head of HR sums up illness and cover in one report, the head of Sales sends one sales report, and a new head of Facilities opens at level 5 and reports on the office.
+- **Switch boards and servers (#630, #631, #632, #610).** The Cables window has tabs. Mixers and radio studios far from master control go through a switch board, which can break. From the PC era every channel needs a server rack and every 15 PCs share one.
+- **Cameras, robberies and decor (#608, #609, #623, #624, #625, #626, #627, #633).** Furniture can hang on walls and ceilings. Paintings, a flat screen TV, speakers, ceiling microphones and spotlights, security cameras and walls of monitors. A guard watches four wired cameras, and thieves in the studio audience take a piece, with insurance paying half.
+- **Rooms for people (#613, #614, #615).** A psychologist's room with a couch where bored staff visit, a live room beside a radio studio for music shows, and a yearly office party.
+- **Demands (#612, #671, #672, #673, #674).** Skilled managers ask for a bigger office, the top floor, a parking space of their own and a company helicopter. Famous hosts ask for a dressing room of their own. An unmet demand costs morale and raises the chance of a rival's offer.
+- **Delivery van and clerk tasks (#611, #662).** Buy your own van, set its trips, and give clerks a task. You see the driver walk to the van.
+- **A channel gets a page (#667, #733, #734, #735, #736, #737).** Channels is a list that opens into one channel with Settings, Licences, Staffing and Ratings. The show form is a window of its own, people are picked with avatar buttons, and logos have eight shapes and four fonts.
+- **A better Staff window (#604).** Tabs for HR, Hosts, Content, Management, Business, Support and Teams, a back-up host grid, and icon buttons.
+- **More ways to run the company (#647, #666, #678, #679).** Executive courses for managers, market research as a task for researchers, a Live, In-house and External filter on the schedule, and channel managers who renew licences and sign deals again.
+
+**Changed**
+
+- **The Marketing manager proposes (#597).** He no longer starts campaigns himself: you accept or decline his proposals.
+- **Brainstorms are an event (#601).** Once a month per channel, over several days, with the crew in a meeting room and a consultant; the shows are fresh again at the end.
+- **Meetings use a room you pick (#602, #638).** A room with too few seats costs work, and you see the team at the table.
+- **Fewer illness pop-ups (#599).** With a head of HR the news goes into one report, and three in ten people never fall ill.
+- **Journalist is now Reporter (#617).** The van's crew is called a reporter, and "journalist" is the new job.
+- **A shorter placing banner (#648).** It no longer lists every room that takes the piece.
+- **The morning show airs only in the morning slot (#587).**
+
+**Saves**
+
+- Saves are at version 156. Older games load with no promos, no switch boards or servers needed until a grace period of 90 days has passed, and existing shows and journalists migrated from producers on news, sports and talk shows.
+
 
 Staff who grow, managers who take work over, and a gift shop and event hall that run like businesses: people have grades, contracts and boredom, three managers automate what you did by hand, you draw your own cables, merchandise comes by van, and events get a window and a review.
 
