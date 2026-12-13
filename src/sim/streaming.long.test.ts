@@ -17,9 +17,13 @@ const play = (bot: Bot, state: GameState, days: number) => {
 
 describe('a streaming service (R74)', () => {
   describe('against the TV test player', () => {
-    // The TV bot's company after a year, moved to 2014 with everything researched: a TV company of the streaming years.
+    // The TV bot's company once its TV channel is on the air, moved to 2014 with everything researched: a TV company of the streaming years.
+    // Not a fixed day (0.25.0): the bot opens TV once it has researched the soap opera, and on seed 2 that day moves with the economy (day
+    // 913 before journalists, 791 with them, 944 with radio news at two), so after 900 days it sometimes had no TV channel to measure.
     const start = (() => {
-      const grown = play(tvBot, createInitialState(2), 900);
+      let grown = createInitialState(2);
+      while (grown.day < 1500 && !grown.bankrupt && !grown.channels.some((c) => c.medium === 'tv')) grown = tick(tvBot(grown));
+      if (!grown.channels.some((c) => c.medium === 'tv')) throw new Error(`the TV bot has no TV channel by day ${grown.day}`);
       const moved = runCheat(grown, 'year 2014');
       if (!moved.ok) throw new Error(moved.error);
       const all = runCheat(moved.state, 'research all');

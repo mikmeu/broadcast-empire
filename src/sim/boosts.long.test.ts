@@ -48,8 +48,8 @@ describe('the strongest pieces a mod may make (0.21.0)', () => {
     };
   }
 
-  function play(bot: Bot, days = 3 * 365) {
-    let s = createInitialState(1);
+  function play(bot: Bot, days = 3 * 365, seed = 1) {
+    let s = createInitialState(seed);
     let black: number | null = null;
     for (let i = 0; i < days && !s.bankrupt; i++) {
       s = tick(bot(s));
@@ -66,32 +66,50 @@ describe('the strongest pieces a mod may make (0.21.0)', () => {
   // €200k (the shopping moves its whole game). So the pieces are measured against a control piece that does nothing.
   const control = () => [at('office', [{ kind: 'recorded', amount: BOOSTS.recorded.max }], 'control')];
 
-  it('the new kinds, with skill and dirt for any role and room, at their most together lift a bot by at most 15% of its money after three years', () => {
-    const base = play(stocked(control()));
-    const most = play(
-      stocked([
-        at('office', [{ kind: 'skill', role: 'writer', amount: BOOSTS.skill.max }, { kind: 'morale', amount: BOOSTS.moraleRoom.max, reach: 'room' }, { kind: 'morale', amount: BOOSTS.moraleFloor.max, reach: 'floor' }, { kind: 'wear', amount: BOOSTS.wear.max }], 'desk-set'),
-        at('office', [{ kind: 'skill', role: 'sales', amount: BOOSTS.skill.max }, { kind: 'campaignCost', amount: BOOSTS.campaignCost.max }, { kind: 'meetingMorale', amount: BOOSTS.meetingMorale.max }, { kind: 'recorded', amount: BOOSTS.recorded.max }], 'copy-set'),
-        at('studio', [{ kind: 'wear', amount: BOOSTS.wear.max }, { kind: 'audience', amount: BOOSTS.audience.max }], 'stage-set'),
-        at('canteen', [{ kind: 'dirt', amount: BOOSTS.dirt.max }, { kind: 'dirt', amount: BOOSTS.dirtRoom.max, roomType: 'canteen' }], 'kitchen-set'),
-      ]),
-    );
-    console.log(`control €${Math.round(base.money)}, strongest new pieces €${Math.round(most.money)}, gap ${(gap(most, base) * 100).toFixed(1)}%; in the black in month ${base.black} and ${most.black}`);
-    expect(base.bankrupt).toBe(false);
-    expect(most.bankrupt).toBe(false);
+  it('the new kinds, with skill and dirt for any role and room, at their most together lift a bot by at most 15% of its money after three years, over five seeds', () => {
+    const kit = [
+      at('office', [{ kind: 'skill', role: 'writer', amount: BOOSTS.skill.max }, { kind: 'morale', amount: BOOSTS.moraleRoom.max, reach: 'room' }, { kind: 'morale', amount: BOOSTS.moraleFloor.max, reach: 'floor' }, { kind: 'wear', amount: BOOSTS.wear.max }], 'desk-set'),
+      at('office', [{ kind: 'skill', role: 'sales', amount: BOOSTS.skill.max }, { kind: 'campaignCost', amount: BOOSTS.campaignCost.max }, { kind: 'meetingMorale', amount: BOOSTS.meetingMorale.max }, { kind: 'recorded', amount: BOOSTS.recorded.max }], 'copy-set'),
+      at('studio', [{ kind: 'wear', amount: BOOSTS.wear.max }, { kind: 'audience', amount: BOOSTS.audience.max }], 'stage-set'),
+      at('canteen', [{ kind: 'dirt', amount: BOOSTS.dirt.max }, { kind: 'dirt', amount: BOOSTS.dirtRoom.max, roomType: 'canteen' }], 'kitchen-set'),
+    ];
+    const controlKit = control();
+    // Over five seeds, not one (0.25.0): seed 1's control ended near nothing after journalists (#700), so a share of its money
+    // meant nothing (as in #723).
+    const base = { money: 0 };
+    const most = { money: 0 };
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const plain = play(stocked(controlKit), 3 * 365, seed);
+      const strong = play(stocked(kit), 3 * 365, seed);
+      console.log(`seed ${seed}: control €${Math.round(plain.money)}, strongest new pieces €${Math.round(strong.money)}; in the black in month ${plain.black} and ${strong.black}`);
+      expect(plain.bankrupt).toBe(false);
+      expect(strong.bankrupt).toBe(false);
+      expect(strong.black).toBeGreaterThanOrEqual(plain.black! - 1);
+      base.money += plain.money;
+      most.money += strong.money;
+    }
+    console.log(`five seeds: gap ${(gap(most, base) * 100).toFixed(1)}%`);
     expect(gap(most, base)).toBeLessThanOrEqual(0.15);
-    expect(most.black).toBeGreaterThanOrEqual(base.black! - 1);
   }, 600_000);
 
-  it('an old master in every office and the reception (#624) leaves a bot within 15% of its money after three years', () => {
+  it('an old master in every office and the reception (#624) leaves a bot within 15% of its money after three years, over five seeds', () => {
     const kit = [at('office', [{ kind: 'recorded', amount: BOOSTS.recorded.max }], 'control-paintings')];
     // The old master opens at level 15: both bots start from it, so the paintings are the only difference.
     const leveled = (bot: Bot): Bot => (state) => bot({ ...state, xp: Math.max(state.xp, xpForLevel(15)) });
-    const base = play(leveled(stocked(kit)));
-    const hung = play(leveled(stocked([...kit, ['office', 'oldMaster'], ['reception', 'oldMaster']])));
-    console.log(`control €${Math.round(base.money)}, an old master in every office €${Math.round(hung.money)}, gap ${(gap(hung, base) * 100).toFixed(1)}%; in the black in month ${base.black} and ${hung.black}`);
-    expect(base.bankrupt).toBe(false);
-    expect(hung.bankrupt).toBe(false);
+    // Over five seeds, not one (0.25.0): on one seed the two games part ways by chance, as in the test above. Seed 1 alone gave
+    // +43% before journalists (#700) and +19.5% after, seed 2 -26%; the five together +4.1% and -5.6%.
+    const base = { money: 0 };
+    const hung = { money: 0 };
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const plain = play(leveled(stocked(kit)), 3 * 365, seed);
+      const painted = play(leveled(stocked([...kit, ['office', 'oldMaster'], ['reception', 'oldMaster']])), 3 * 365, seed);
+      console.log(`seed ${seed}: control €${Math.round(plain.money)}, an old master in every office €${Math.round(painted.money)}`);
+      expect(plain.bankrupt).toBe(false);
+      expect(painted.bankrupt).toBe(false);
+      base.money += plain.money;
+      hung.money += painted.money;
+    }
+    console.log(`five seeds: gap ${(gap(hung, base) * 100).toFixed(1)}%`);
     expect(gap(hung, base)).toBeLessThanOrEqual(0.15);
   }, 600_000);
 

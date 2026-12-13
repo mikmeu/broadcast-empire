@@ -520,8 +520,8 @@ describe('journalists on news, sports and talk shows (#700)', () => {
   it('the ratings and the staffing report weigh a journalist by their fit with the beat of the show', () => {
     const s = structuredClone(company(40));
     const { desked, js } = journalistsAt(s);
-    const crew = js.slice(0, 3);
-    expect(crew).toHaveLength(3);
+    const crew = js.slice(0, getGenre('news').requiredStaff);
+    expect(crew).toHaveLength(getGenre('news').requiredStaff);
     for (const j of crew) Object.assign(j, { skill: 40, seniority: 'medior', beat: 'news' });
     const inBeat = productionSkill(s, newsShow(crew), desked);
     for (const j of crew) j.beat = 'sport';

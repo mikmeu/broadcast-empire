@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getGenre } from '../config/genres';
 import { sensibleBot } from './bots';
 import { toDay } from './calendar';
 import { sendChannelAdvice } from './channelAdvice';
@@ -105,7 +106,7 @@ describe('the monthly advice of a channel manager (#598)', () => {
     show.genre = 'news';
     show.staffIds = [];
     send(s);
-    expect(adviceMails(s)[0]!.text).toContain(`“${show.name}” has 0 of the 3 journalists it needs`);
+    expect(adviceMails(s)[0]!.text).toContain(`“${show.name}” has 0 of the ${getGenre('news').requiredStaff} journalists it needs`);
   });
 
   it('gives last month’s audience against the month before, from the weekly reports', () => {

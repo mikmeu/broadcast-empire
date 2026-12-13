@@ -166,7 +166,10 @@ export const GENRES: readonly Genre[] = [
     medium: 'radio',
     kind: 'produced',
     studio: 'radioTalkStudio',
-    requiredStaff: 3,
+    // Two journalists since 0.25.0 (three before): a journalist works only on news, sports and talk shows (#700), so three on the first
+    // station's one news show left two producers for its morning show and three music shows, and a plain start paid a sixth crew member. Measured on the
+    // sensible bot, 10 seeds, three years: median €180k before journalists, €110k with three, €170k with two.
+    requiredStaff: 2,
     unlockYear: 1970,
     fit: { teens: L, students: M, families: M, workers: M, professionals: H, seniors: H },
     beat: 'news',
