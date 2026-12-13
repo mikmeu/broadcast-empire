@@ -83,7 +83,8 @@ describe('sales staff jobs (0.21.0, #360)', () => {
     for (const e of sales(b)) e.seniority = 'medior';
     const medior = salesGrade(b, seller(b), desked);
     for (const e of sales(b)) e.seniority = 'junior';
-    expect(salesGrade(b, seller(b), desked)).toBe(Math.round(medior * GRADES.work.shortFactor));
+    // Both grades are rounded, so 90% of the medior's rounded grade can be a point off the junior's own (0.25.0: 67 against 68).
+    expect(Math.abs(salesGrade(b, seller(b), desked) - medior * GRADES.work.shortFactor)).toBeLessThanOrEqual(1);
   });
 
   it('a brand with nobody on it earns no points, and nobody on deals works on brands', () => {
