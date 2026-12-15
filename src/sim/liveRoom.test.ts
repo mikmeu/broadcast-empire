@@ -190,7 +190,7 @@ describe('The live room (0.25.0, #614)', () => {
       const line = HINTS.find((h) => h.id === 'live-room')!;
       expect(line.wiki).toBe('live-room');
       expect(line.say).toContain('live room');
-      expect(TO_RECORD['live-room']).toBe('new');
+      expect(TO_RECORD['live-room']).toBeUndefined();
       const due = DUE['live-room']!;
       const base = station(60);
       expect(due(base)).toBe(true);

@@ -174,7 +174,7 @@ describe('Security room and guards (0.18.0, #41)', () => {
     const line = HINTS.find((h) => h.id === 'security')!;
     expect(line.say).toContain('security room');
     expect(line.say).toContain('cameras');
-    expect(TO_RECORD.security).toBe('changed');
+    expect(TO_RECORD.security).toBeUndefined();
   });
 });
 
@@ -366,7 +366,7 @@ describe('robberies in the audience (#609)', () => {
   it('has Penny tell of it once the insurer has paid, and records it', () => {
     const { s } = withStudio(0);
     expect(HINTS.find((h) => h.id === 'robbery')!.say).toContain('Insurance pays half');
-    expect(TO_RECORD.robbery).toBe('new');
+    expect(TO_RECORD.robbery).toBeUndefined();
     expect(DUE.robbery!(s)).toBe(false);
     s.ledger.insurance = 6_000;
     expect(DUE.robbery!(s)).toBe(true);

@@ -12,7 +12,7 @@ Everything Uncle Tabby and Penny Cash say in the tutorial, in the order a player
 
 ## To record
 
-18 lines wait for a recording. Until a file is in, the line is shown and not heard: `canned-low.mp3` (new), `stale-segments.mp3` (new), `event-segments.mp3` (new), `studio-ending.mp3` (new), `season-ending.mp3` (new), `studio-clerk.mp3` (new), `switchboard.mp3` (new), `servers.mp3` (new), `demands.mp3` (new), `dressing-room.mp3` (new), `party.mp3` (new), `news-van.mp3` (new words), `live-room.mp3` (new), `breaking.mp3` (new words), `investigation.mp3` (new), `security.mp3` (new words), `robbery.mp3` (new), `tv-titles.mp3` (new words). Each is marked below.
+Nothing: every line has its recording.
 
 ## The four voices
 
@@ -309,24 +309,21 @@ Said: The first time the bought titles of a programme on the schedule last a wee
 ### 6. Running out of episodes
 
 File: `canned-low.mp3`  
-Said: The first time a show made in advance has a week of episodes or less in the can.  
-**To record: a new line.**
+Said: The first time a show made in advance has a week of episodes or less in the can.
 
 > One of your shows is running out of episodes. Soaps, sitcoms, reality and kids’ shows are shot ahead, and every day on the air uses one up. When the can is empty, the show airs its own reruns, and the viewers notice. More writers write faster, and a studio with free slots shoots more.
 
 ### 7. A stale news show
 
 File: `stale-segments.mp3`  
-Said: The first time a news or talk show drops below 80% freshness.  
-**To record: a new line.**
+Said: The first time a news or talk show drops below 80% freshness.
 
 > One of your news shows is going stale. You can’t revamp the news: swap a segment instead. Crime where the economy was, culture in place of politics, and the audience hears a new show. It costs nothing, but you can only do it once a month.
 
 ### 8. Segments for the big story
 
 File: `event-segments.mp3`  
-Said: The first time an election campaign is on and a news or talk show has no politics segment, or a sports event is on and one has no sports segment.  
-**To record: a new line.**
+Said: The first time an election campaign is on and a news or talk show has no politics segment, or a sports event is on and one has no sports segment.
 
 > The country is watching, and one of your news shows is looking the other way. Put a politics segment on for the election, or sports for the games, and the event lifts it. Swap back when it is over.
 
@@ -340,24 +337,21 @@ Said: The first time a bought title airs at less than half its freshness.
 ### 10. A studio contract ends
 
 File: `studio-ending.mp3`  
-Said: The first time a contract with a film studio has a month or less to run.  
-**To record: a new line.**
+Said: The first time a contract with a film studio has a month or less to run.
 
 > Your contract with a film studio ends within a month. On that day its titles leave the library, and the slot they filled shows reruns. Sign it again when it ends, or sign another studio now.
 
 ### 11. A season ends
 
 File: `season-ending.mp3`  
-Said: The first time a season of one of your series has a month or less to run.  
-**To record: a new line.**
+Said: The first time a season of one of your series has a month or less to run.
 
 > A season of one of your series ends within a month. Then its episodes leave the library. If it drew viewers, sign the next season when it ends. If not, let it go and try another series.
 
 ### 12. The films wait in the post room
 
 File: `studio-clerk.mp3`  
-Said: The first time titles of a film studio wait in the post room and no clerk sorts them.  
-**To record: a new line.**
+Said: The first time titles of a film studio wait in the post room and no clerk sorts them.
 
 > The films are in the post room, but nobody sorts them. Hire a clerk, and set up a sorting case for them to work at.
 
@@ -399,16 +393,14 @@ Said: The first time a cable is left to draw after a show has been on the air be
 ### 18. Too far from a switch board
 
 File: `switchboard.mp3`  
-Said: The first time a mixer or radio studio is out of reach of master control and of every switch board (0.25.0, #631).  
-**To record: a new line.**
+Said: The first time a mixer or radio studio is out of reach of master control and of every switch board (0.25.0, #631).
 
 > That studio is too far from any switch board. Fifteen tiles, same floor: beyond that the signal arrives as a rumour. Build a switch room nearer.
 
 ### 19. No server
 
 File: `servers.mp3`  
-Said: The first time a channel or a PC is without a server, once the time to put servers in is over (0.25.0, #634).  
-**To record: a new line.**
+Said: The first time a channel or a PC is without a server, once the time to put servers in is over (0.25.0, #634).
 
 > A channel needs a server now, and fifteen PCs can share one. A rack in the library, a cable to master control. Computers: they never just work.
 
@@ -464,24 +456,21 @@ Said: The first time a team threatens to strike.
 ### 27. Managers want more
 
 File: `demands.mp3`  
-Said: The first time a manager has a demand you have not met (0.25.0, #671).  
-**To record: a new line.**
+Said: The first time a manager has a demand you have not met (0.25.0, #671).
 
 > Your best managers have started asking for things: a bigger office, a higher floor, something nice to look at. Give them what they want, or a rival will. It says what on the Staff screen.
 
 ### 28. A room of their own
 
 File: `dressing-room.mp3`  
-Said: The first time a host wants a dressing room of their own and has none (0.25.0, #672).  
-**To record: a new line.**
+Said: The first time a host wants a dressing room of their own and has none (0.25.0, #672).
 
 > Your most famous host wants a dressing room of their own. Build one, and in its panel set it for them. Fans find it harder to get to a host behind their own door.
 
 ### 29. Throw a party
 
 File: `party.mp3`  
-Said: The first time the staff’s morale is low, no party has been thrown this calendar year, and a canteen or an event hall could hold one (0.25.0, #615).  
-**To record: a new line.**
+Said: The first time the staff’s morale is low, no party has been thrown this calendar year, and a canteen or an event hall could hold one (0.25.0, #615).
 
 > Your people look worn out. Once a year you can throw an office party, in the canteen or the event hall. It costs a fair bit for each person, and morale lifts for weeks and boredom eases for months. The hall has a stage and music, so it costs more and lifts more. You plan it yourself on the Staff screen.
 
@@ -600,8 +589,7 @@ Said: Once a radio channel has been on the air for a year and has no theme week 
 ### 46. A news van
 
 File: `news-van.mp3`  
-Said: The first time a news or sports show is on the air, the company has no news van and a reporter is in the hiring pool.  
-**To record again: the words have changed.**
+Said: The first time a news or sports show is on the air, the company has no news van and a reporter is in the hiring pool.
 
 > Your newsroom never leaves the building. Buy a news van and hire a reporter, and send the van out on the day shift or the evening shift. The news on the air then, on radio and on television, draws more viewers and listeners. Every trip costs fuel and a crew, so send it where the news is.
 
@@ -615,8 +603,7 @@ Said: Once the weather studio is open, a news show is on the air and the company
 ### 48. A live room
 
 File: `live-room.mp3`  
-Said: Once a music station has an audio engineer and the company has no live room.  
-**To record: a new line.**
+Said: Once a music station has an audio engineer and the company has no live room.
 
 > A live room beside your radio studio lets bands play on your music shows. Put an audio engineer on the station and they sound better still.
 
@@ -630,16 +617,14 @@ Said: Once the helicopter is open, the company has none and a news show is on th
 ### 50. Breaking news
 
 File: `breaking.mp3`  
-Said: The first time a news story breaks while the company has a channel.  
-**To record again: the words have changed.**
+Said: The first time a news story breaks while the company has a channel.
 
 > Something has happened, and the whole country wants to hear it. Put your journalists on the story in the Channels window: more of them, and ones who know the subject, get it ready sooner. From eighty per cent you can break it on every channel at once. Wait for a full story and it draws more, but if every rival runs it first, nobody tunes in for yours.
 
 ### 51. An investigation
 
 File: `investigation.mp3`  
-Said: The first time the company has a senior journalist and a news show.  
-**To record: a new line.**
+Said: The first time the company has a senior journalist and a news show.
 
 > Your senior journalists can dig into a story of their own. Give one a few weeks and up to two mediors, and the report fills a news show of your choosing for a day, with far more viewers than the usual bulletin. The mediors learn from it, but do their own shows at half strength meanwhile. It is in the Staffing window.
 
@@ -653,16 +638,14 @@ Said: The first time one of the company’s shows or hosts is nominated for a ra
 ### 53. Fans at the door
 
 File: `security.mp3`  
-Said: The first time a host is famous enough for fans to come after them, while no guard works at a security desk.  
-**To record again: the words have changed.**
+Said: The first time a host is famous enough for fans to come after them, while no guard works at a security desk.
 
 > One of your hosts is famous now, and fame brings fans to the door. Not all of them are friendly. Build a security room, put a desk in it, hire a guard, hang cameras and wire them to a wall of monitors.
 
 ### 54. Light fingers
 
 File: `robbery.mp3`  
-Said: The first time the insurer has paid for a piece stolen from a studio (0.25.0, #609).  
-**To record: a new line.**
+Said: The first time the insurer has paid for a piece stolen from a studio (0.25.0, #609).
 
 > Someone in the audience walked off with a piece of your set. Insurance pays half, never all. A camera in the studio that a guard is watching would have caught them. Mind the seating.
 
@@ -828,8 +811,7 @@ File: `tv-library.mp3`
 
 ### 6. Series
 
-File: `tv-titles.mp3`  
-**To record again: the words have changed.**
+File: `tv-titles.mp3`
 
 > Now the production companies. Sign a season of a series: a new episode every evening, then reruns. Leave the films for later: they cost far more than a small channel earns.
 

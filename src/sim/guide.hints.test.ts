@@ -170,7 +170,7 @@ describe('Penny says a studio is too far from a switch board (0.25.0, #631)', ()
     expect(DUE.switchboard!({ ...s, rooms: [...rooms(), { roomId: 'sw', name: 'S', type: 'switchRoom' as const, floor: 1, x: 36, y: 0, w: 1, h: 2, door: { x: 36, z: 0 }, furniture: [piece('b', 'switchBoard')], cleanliness: 100, issue: null }] })).toBe(false);
     expect(DUE.switchboard!({ ...s, grace: { switchBoards: s.day + 10 } })).toBe(false);
     expect(HINTS.find((line) => line.id === 'switchboard')!.say).toMatch(/too far from any switch board/);
-    expect(TO_RECORD.switchboard).toBe('new');
+    expect(TO_RECORD.switchboard).toBeUndefined();
   });
 });
 

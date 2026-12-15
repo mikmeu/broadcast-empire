@@ -36,11 +36,13 @@ Shows made ahead, and people with something to do: the audio engineer gets tasks
 - **Journalist is now Reporter (#617).** The van's crew is called a reporter, and "journalist" is the new job.
 - **A shorter placing banner (#648).** It no longer lists every room that takes the piece.
 - **The morning show airs only in the morning slot (#587).**
+- **Penny's new lines are recorded.** The 18 lines that were shown and not heard now have their voice: fourteen new ones, among them switch boards, servers, the live room, the office party, demands and segments, and four with new words (the news van, breaking news, fans at the door and the TV series). All 129 lines in the game are heard.
 
 **Saves**
 
 - Saves are at version 156. Older games load with no promos, no switch boards or servers needed until a grace period of 90 days has passed, and existing shows and journalists migrated from producers on news, sports and talk shows.
 
+## 0.24.0 (5 December 2026)
 
 Staff who grow, managers who take work over, and a gift shop and event hall that run like businesses: people have grades, contracts and boredom, three managers automate what you did by hand, you draw your own cables, merchandise comes by van, and events get a window and a review.
 
