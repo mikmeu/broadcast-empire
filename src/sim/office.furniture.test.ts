@@ -180,7 +180,7 @@ describe('furniture and the room panel (Phase 13e)', () => {
       const room = findRoom(west.s, west.id)!;
       // The door is in the west wall, beside the third row: a room fills up from the wall across from its door.
       expect(doorways(west.s, room)).toEqual([[2, 3]]);
-      expect(findFreeSpot(west.s, room, 'planter')).toEqual({ x: 5, y: 0 });
+      expect(findFreeSpot(west.s, room, 'planter')).toEqual({ x: 5, y: 0, turn: 0 });
       let filled = west.s;
       for (let n = 0; n < 23; n++) filled = ok(autoPlaceFurniture(filled, west.id, 'planter'));
       expect(pieces(filled, west.id).some((f) => f.x === 0 && f.y === 2)).toBe(false);
@@ -192,13 +192,13 @@ describe('furniture and the room panel (Phase 13e)', () => {
       const north = { floor: 1, x: 2, y: 6, w: 8, h: 5, door: { x: 6, z: 6 } };
       let { s, id } = withRoom('office', north);
       expect(doorways(s, findRoom(s, id)!)).toEqual([[5, 6], [6, 6]]);
-      expect(findFreeSpot(s, findRoom(s, id)!, 'workstation')).toEqual({ x: 0, y: 3 });
+      expect(findFreeSpot(s, findRoom(s, id)!, 'workstation')).toEqual({ x: 0, y: 3, turn: 0 });
       for (let n = 0; n < 8; n++) s = ok(autoPlaceFurniture(s, id, 'workstation'));
       expect(pieces(s, id).every((f) => f.y > 0)).toBe(true);
       expect(error(autoPlaceFurniture(s, id, 'workstation'))).toMatch(/no room left/);
       // With its door in the south wall it fills from the north, as rooms always did.
       const south = withRoom('office');
-      expect(findFreeSpot(south.s, findRoom(south.s, south.id)!, 'workstation')).toEqual({ x: 0, y: 0 });
+      expect(findFreeSpot(south.s, findRoom(south.s, south.id)!, 'workstation')).toEqual({ x: 0, y: 0, turn: 0 });
     });
 
     it('holds in the hall too: at its own door, at the entrance, and at the door of a room that opens into it', () => {

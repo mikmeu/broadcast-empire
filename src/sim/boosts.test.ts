@@ -105,7 +105,7 @@ describe('new kinds of boost (0.21.0)', () => {
     it('counts as one more block of seating', () => {
       expect(lift()).toBe(1);
       expect(lift(hall)).toBeCloseTo(1 + STUDIO_AUDIENCE.perBlock);
-      expect(lift(...seats(1), hall)).toBeCloseTo(1 + 2 * STUDIO_AUDIENCE.perBlock);
+      expect(lift(...seats(1), 'speaker', hall)).toBeCloseTo(1 + 2 * STUDIO_AUDIENCE.perBlock);
     });
 
     it('never goes past what seating gives, and counts once', () => {

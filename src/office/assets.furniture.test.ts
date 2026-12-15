@@ -45,7 +45,7 @@ describe('the bar and the food stall of an event hall (#538)', () => {
   });
 
   it('are not on the checklist, so that no working hall becomes unready', () => {
-    expect(STUDIO_REQUIREMENTS.eventHall).toEqual({ camera: 2, studioLights: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 });
+    expect(STUDIO_REQUIREMENTS.eventHall).toEqual({ camera: 2, studioLights: 2, ceilingMic: 2, stage: 1, audienceSeating: 2, controlDesk: 1, audioMixer: 1 });
   });
 
   it('have one place for the person who serves, behind the counter: on the side the queue is not', () => {

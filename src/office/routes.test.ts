@@ -181,8 +181,8 @@ describe('finding the way (Phase 13b)', () => {
     expect(floorGrid(s, 2)).not.toBe(grid);
     expect(floorGrid(s, 2).cluttered.some(Boolean)).toBe(false);
     expect(grid.cluttered.some(Boolean)).toBe(true);
-    const canteen = s.rooms.find((r) => r.type === 'canteen')!;
-    const more = ok(autoPlaceFurniture(s, canteen.roomId, 'planter'));
+    const office = s.rooms.find((r) => r.type === 'office')!;
+    const more = ok(autoPlaceFurniture(s, office.roomId, 'planter'));
     expect(floorGrid(more, 1)).not.toBe(grid);
     // The middle of a doorway can be stood on; the wall beside it can't.
     const door = s.rooms.find((r) => r.type === 'radioStudio')!.door;

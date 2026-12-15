@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RECORDED } from '../config/balance';
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
 import { SLOTS } from '../config/world';
 import { DAY_BEATS, castName, peopleAt, slotAt, whereabouts } from './layout';
@@ -6,6 +7,7 @@ import { buildRoom, buyLicense, createChannel, createShow, hire, scheduleShow, s
 import { sensibleBot } from '../sim/bots';
 import { addMissingEquipment, autoPlaceFurniture, withoutRecordRooms } from '../sim/fixtures';
 import { createInitialState } from '../sim/newGame';
+import { shootsTomorrow } from '../sim/recording';
 import { proposeRoom } from '../sim/rooms';
 import type { GameState, Person } from '../sim/state';
 import { advance } from '../sim/tick';
@@ -77,32 +79,81 @@ function producers(state: GameState, n: number): GameState & { staff: string[] }
   return Object.assign(s, { staff: ids });
 }
 
+/** A TV station with a sitcom or reality show of its own, with its writers and five producers. It is not on a schedule. */
+function withSet(genre: 'sitcom' | 'reality', type: 'tvSitcomStudio' | 'tvRealityStudio'): GameState & { lastId?: string; studio: string } {
+  let s: GameState & { lastId?: string } = withTv(structuredClone(station()));
+  s.techs.push('realityFormat');
+  s = room(s, type);
+  const studio = s.lastId!;
+  const team = writers(s, 2);
+  s = producers(team, 5);
+  const staff = (s as GameState & { staff: string[] }).staff;
+  s = ok(createShow(s, { name: 'On the set', genre, hostId: null, staffIds: staff, writerIds: team.writers, studioId: studio }));
+  return Object.assign(s, { studio });
+}
+
+/** The first beat of a slot. */
+const beatOfSlot = (slot: number) => Array.from({ length: DAY_BEATS }, (_, b) => b).find((b) => slotAt(b) === slot)!;
+const castAt = (s: GameState, beat: number) => [...peopleAt(s, beat).values()].filter((p) => p.id.startsWith('visitor-cast-'));
+
 describe('version 0.14.0', () => {
   describe('a cast on the set (R87)', () => {
-    it('plays a sitcom or reality show while it is on, one of them in the confession booth', () => {
+    it('plays a sitcom or reality show while it is shot, one of them in the confession booth', () => {
       for (const [genre, type, cast] of [['sitcom', 'tvSitcomStudio', 3], ['reality', 'tvRealityStudio', 5]] as const) {
-        let s: GameState & { lastId?: string } = withTv(structuredClone(station()));
-        s.techs.push('realityFormat');
-        s = room(s, type);
-        const studio = s.lastId!;
-        const team = writers(s, 2);
-        s = producers(team, 5);
-        const staff = (s as GameState & { staff: string[] }).staff;
-        s = ok(createShow(s, { name: 'On the set', genre, hostId: null, staffIds: staff, writerIds: team.writers, studioId: studio }));
-        const showId = s.lastId!;
+        const made = withSet(genre, type);
+        const { studio } = made;
+        let s: GameState = made;
+        const showId = made.lastId!;
         const tv = s.channels.find((c) => c.medium === 'tv')!;
-        const slot = SLOTS.indexOf('evening');
-        s = ok(scheduleShow(s, tv.id, slot, showId));
-        const beat = Array.from({ length: DAY_BEATS }, (_, b) => b).find((b) => slotAt(b) === slot)!;
-        const people = [...peopleAt(s, beat).values()].filter((p) => p.id.startsWith('visitor-cast-'));
+        s = ok(scheduleShow(s, tv.id, SLOTS.indexOf('evening'), showId));
+        // A new show starts with scripts: it shoots in the slots its studio has free (see shootsTomorrow).
+        const slot = shootsTomorrow(s).get(showId)![0]!;
+        const people = castAt(s, beatOfSlot(slot));
         expect(people, genre).toHaveLength(cast);
         expect(people.every((p) => p.roomId === studio)).toBe(true);
         expect(people.map((p) => p.name)).toEqual(people.map((_, i) => castName(showId, i)));
-        expect(whereabouts(s, people[0]!)).toMatch(/in the cast of “On the set”/);
-        // Not while something else is on.
-        const other = Array.from({ length: DAY_BEATS }, (_, b) => b).find((b) => slotAt(b) === 0)!;
-        expect([...peopleAt(s, other).values()].some((p) => p.id.startsWith('visitor-cast-'))).toBe(false);
+        expect(whereabouts(s, people[0]!)).toMatch(/Shooting “On the set” in .*, in the cast/);
+        // Not while no slot is on: before the first show.
+        expect(castAt(s, 0)).toEqual([]);
       }
     });
+  });
+});
+
+describe('the cast comes for the shoot (#591)', () => {
+  const sitcom = () => withSet('sitcom', 'tvSitcomStudio');
+
+  it('is there for a show that shoots but airs nowhere', () => {
+    const s = sitcom();
+    const showId = s.lastId!;
+    const slots = shootsTomorrow(s).get(showId)!;
+    expect(slots.length).toBeGreaterThan(0);
+    expect(castAt(s, beatOfSlot(slots[0]!))).toHaveLength(3);
+  });
+
+  it('is not there in the slot it airs in when it does not shoot, with the can full', () => {
+    const made = sitcom();
+    const showId = made.lastId!;
+    let s: GameState = made;
+    const tv = s.channels.find((c) => c.medium === 'tv')!;
+    s = ok(scheduleShow(s, tv.id, SLOTS.indexOf('evening'), showId));
+    s.shows.find((x) => x.id === showId)!.canned = { episodes: RECORDED.maxCanned, quality: 60 };
+    s = structuredClone(s);
+    expect(shootsTomorrow(s).has(showId)).toBe(false);
+    for (let slot = 0; slot < SLOTS.length; slot++) expect(castAt(s, beatOfSlot(slot)), `slot ${slot}`).toEqual([]);
+  });
+
+  it('is not there when there are no scripts to shoot', () => {
+    const made = sitcom();
+    const showId = made.lastId!;
+    let s: GameState = made;
+    const tv = s.channels.find((c) => c.medium === 'tv')!;
+    s = ok(scheduleShow(s, tv.id, SLOTS.indexOf('evening'), showId));
+    const show = s.shows.find((x) => x.id === showId)!;
+    show.scripts = 0;
+    show.writerIds = [];
+    s = structuredClone(s);
+    expect(shootsTomorrow(s).has(showId)).toBe(false);
+    for (let slot = 0; slot < SLOTS.length; slot++) expect(castAt(s, beatOfSlot(slot)), `slot ${slot}`).toEqual([]);
   });
 });

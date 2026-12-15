@@ -1,7 +1,7 @@
 // The panel for building, reshaping and removing a room.
 
 import { BUILD_COST_PER_TILE } from '../../../config/balance';
-import { furnitureSpec, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_SIZES, ROOM_TYPE_NAMES, ROOM_TYPE_NOTES, STUDIO_REQUIREMENTS, inText, type FurnitureType, type RoomType } from '../../../config/office';
+import { furnitureSpec, roomMin, ROOM_SIZES, ROOM_TYPE_NAMES, ROOM_TYPE_NOTES, STUDIO_REQUIREMENTS, inText, type FurnitureType, type RoomType } from '../../../config/office';
 import { GENRES } from '../../../config/genres';
 import { kindError, proposeDoor, proposeRoom, roomError } from '../../../sim/rooms';
 import { monthlyRent, rentPerTile } from '../../../sim/office';
@@ -20,8 +20,8 @@ import { drawingStatus, stepBack } from './drawingStatus';
  */
 export function withRect(game: GameState, floor: number, drawing: Drawing, rect: NonNullable<Drawing['rect']>): Drawing {
   const roomId = drawing.roomId ?? undefined;
-  const keeps = drawing.door && roomError(game, { floor, ...rect, door: drawing.door }, roomId) === null;
-  return { ...drawing, rect, door: keeps ? drawing.door : proposeDoor(game, { floor, ...rect }, roomId), proposed: false };
+  const keeps = drawing.door && roomError(game, { floor, ...rect, door: drawing.door, type: drawing.kind }, roomId) === null;
+  return { ...drawing, rect, door: keeps ? drawing.door : proposeDoor(game, { floor, ...rect, type: drawing.kind }, roomId), proposed: false };
 }
 
 /** A drawing with the place the game proposes for its kind of room, if a place of the usual size is left. */
@@ -89,7 +89,7 @@ export function BuildPanel({ game, floor, drawing }: { game: GameState; floor: n
               <span className="small">{ROOM_TYPE_NOTES[kind]}{made.length > 0 && ` Made here: ${made.join(', ')}.`}</span>
               <dl className="facts">
                 <dt>Smallest</dt>
-                <dd>{ROOM_MIN_SHORT} × {ROOM_MIN_LONG} tiles, either way round</dd>
+                <dd>{roomMin(kind).short} × {roomMin(kind).long} tiles, either way round</dd>
                 <dt>Usual size</dt>
                 <dd>{usual.w} × {usual.h} tiles</dd>
                 {needs.length > 0 && (
@@ -110,7 +110,7 @@ export function BuildPanel({ game, floor, drawing }: { game: GameState; floor: n
           : rect && drawing.proposed
             ? 'Its outline is on the floor, at the usual size. For another place or size, drag a rectangle of your own.'
             : 'Drag a rectangle on the floor, from one corner to the opposite one.'}{' '}
-        At least {ROOM_MIN_SHORT} by {ROOM_MIN_LONG} tiles; the floor you leave open is corridor.
+        At least {roomMin(kind).short} by {roomMin(kind).long} tiles; the floor you leave open is corridor.
       </p>
       {kind && !room && !proposal && !rect && <p className="muted small">There is no free place left for one of the usual size in the two rows along the hall: draw it yourself.</p>}
       {rect && (

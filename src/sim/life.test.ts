@@ -9,7 +9,7 @@ import { sensibleBot } from './bots';
 import { showQuality } from './broadcast';
 import { monthlyCosts } from './economy';
 import { generateCandidates } from './generate';
-import { ageOf, birthFor, deathChance, leaveChance, lifeEvents, retiresOn, sickChance, sicknessFactor } from './life';
+import { ageOf, birthFor, deathChance, illnessCause, isRobust, leaveChance, lifeEvents, retiresOn, sendStaffReport, sickChance, sicknessFactor, warnUncovered } from './life';
 import { CHARACTER_COUNTS, isWoman } from './names';
 import { createInitialState } from './newGame';
 import { Rng } from './rng';
@@ -201,6 +201,88 @@ describe('sickness', () => {
 
   it("a cleaner's spell gets no pop-up", () => {
     expect(sickAlerts('cleaner').alerts).toBe(0);
+  });
+});
+
+describe('the HR report (#599)', () => {
+  /** The first spell of sickness of someone in this job, with the day turning as in a tick, with or without a head of HR. */
+  function firstSpell(role: Employee['role'], digest: boolean, morale = 10) {
+    const { s, e } = lone(`${MAN} Albers`, 20, morale);
+    e.role = role;
+    for (let i = 0; i < 40_000; i++) {
+      s.day += 1;
+      lifeEvents(s, digest);
+      if (e.away?.reason === 'sick') return { s, e };
+      e.away = null;
+    }
+    throw new Error('never fell ill');
+  }
+  const popUps = (s: GameState) => s.messages.filter((m) => m.about === 'staff');
+
+  it('logs an illness and sends no message when a head of HR works', () => {
+    const { s, e } = firstSpell('cleaner', true);
+    expect(s.messages.filter((m) => /ill until/.test(m.text))).toHaveLength(0);
+    expect(s.staffLog).toEqual([expect.objectContaining({ kind: 'ill', name: e.name, role: 'cleaner', until: e.away!.until })]);
+  });
+
+  it('sends the messages as before without one', () => {
+    const { s } = firstSpell('host', false);
+    expect(s.staffLog).toEqual([]);
+    expect(popUps(s)).toHaveLength(1);
+  });
+
+  it('warns at once of a host nobody covers, and not of one a temp covers', () => {
+    const { s, e } = firstSpell('host', true);
+    expect(popUps(s)).toHaveLength(0);
+    warnUncovered(s);
+    expect(popUps(s)).toHaveLength(1);
+    e.away!.temp = { name: 'Temp', salary: 100 };
+    s.messages = [];
+    warnUncovered(s);
+    expect(s.messages).toHaveLength(0);
+  });
+
+  it('chooses the cause from the biggest factor, and none when nothing raised the chance', () => {
+    const { s, e } = lone(`${MAN} Albers`, 30);
+    expect(illnessCause(s, e, 30)).toBeUndefined();
+    expect(illnessCause(s, e, 60)).toBe('age');
+    e.morale = STRIKES.below;
+    expect(illnessCause(s, e, 30)).toBe('morale');
+    e.morale = MORALE.neutral - 1;
+    expect(illnessCause(s, e, 30)).toBeUndefined();
+  });
+
+  it('keeps a flex worker’s cover and a return in the log, and loses the pop-up of an illness a flex worker covers without HR', () => {
+    const { s, e } = lone(`${MAN} Albers`, 20, 10);
+    e.role = 'channelManager';
+    s.flexWorkers = [{ id: 'f1', name: 'Flo Flex', salary: 2_500, hiredOn: s.day }];
+    for (let i = 0; i < 40_000 && e.away?.reason !== 'sick'; i++) {
+      s.day += 1;
+      lifeEvents(s);
+    }
+    expect(e.away!.temp?.flexId).toBe('f1');
+    expect(popUps(s)).toHaveLength(0);
+    expect(s.messages.some((m) => /is ill until/.test(m.text))).toBe(true);
+  });
+
+  it('sends one report on the 1st, clears the log, and sends nothing for a month without news', () => {
+    const { s, e } = firstSpell('cleaner', true);
+    s.staffLog.push({ day: s.day, kind: 'standIn', name: e.name, role: e.role, by: 'Flo Flex' });
+    s.messages = [];
+    sendStaffReport(s);
+    expect(s.messages).toHaveLength(1);
+    expect(s.messages[0]).toMatchObject({ topic: 'routine', about: 'staff' });
+    expect(s.messages[0]!.text).toMatch(/HR report\. 1 of 1 people fell ill.*Ill: .*Stood in: Flo Flex for /);
+    expect(s.staffLog).toEqual([]);
+    sendStaffReport(s);
+    expect(s.messages).toHaveLength(1);
+  });
+
+  it('some people never fall ill', () => {
+    const s = station();
+    const ids = Array.from({ length: 400 }, (_, i) => `x${i}`);
+    const share = ids.filter((id) => isRobust(s, id)).length / ids.length;
+    expect(Math.abs(share - LIFE.sick.robust)).toBeLessThan(0.08);
   });
 });
 

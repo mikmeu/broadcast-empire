@@ -246,6 +246,8 @@ describe('version 0.14.0', () => {
       // As it was saved before buildings differed: in the standard building, with a room upstairs on floor 3.
       s = { ...s, building: 'standard', money: 5_000_000, floorsUnlocked: 3 };
       s = ok(setRoomType(ok(rentRoom(s, 'U')), 'U', 'office'));
+      // A game as old as that has no journalists (#700): migration 118 would rename them to reporters.
+      s = { ...s, candidates: s.candidates.filter((c) => c.role !== 'journalist') };
       const old = JSON.parse(JSON.stringify(toSaveFile(s, 0)));
       delete old.state.building;
       const { state, version } = fromSaveFile({ ...old, version: 21 });

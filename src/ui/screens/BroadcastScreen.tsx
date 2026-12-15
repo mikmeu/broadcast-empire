@@ -51,7 +51,7 @@ export function BroadcastScreen() {
             // A schedule belongs to Channels.
             <button key={id} role="tab" data-guide={`section-${id}`} aria-selected={id === current || (id === 'channels' && current === 'schedule')} className={id === current || (id === 'channels' && current === 'schedule') ? 'active' : undefined} onClick={() => show(id)}>
               {SECTIONS[id].label}
-              {id === 'staffing' && short && <span className="dot" role="img" aria-label="A show on the air is short of producers" />}
+              {id === 'staffing' && short && <span className="dot" role="img" aria-label="A show on the air is short of staff" />}
             </button>
           ),
         )}

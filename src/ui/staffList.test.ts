@@ -115,7 +115,7 @@ describe('the staff list (#70)', () => {
     s.employees = staff;
     expect(staff.map((e) => isAway(s, e))).toEqual([true, true, false, false]);
     expect(listStaff(s, staff, { ...ALL_STAFF, away: true }).map((e) => e.id)).toEqual(['i', 'l']);
-    expect(awayStaff(s).map(({ employee, tab }) => [employee.id, tab])).toEqual([['i', 'other'], ['l', 'host']]);
+    expect(awayStaff(s).map(({ employee, tab, group }) => [employee.id, group, tab])).toEqual([['i', 'support', 'other'], ['l', 'hosts', 'host']]);
   });
 
   it('offers Shows where people are on shows, and Fame for hosts only', () => {

@@ -93,27 +93,44 @@ describe('what an event hall needs for its audience (#538)', () => {
     expect(eventNeeds(two, roomOf(two, hall)).toilets.have).toBe(4);
   });
 
-  it('scores each need up to what is needed, and averages the three', () => {
-    const none = { bars: { have: 0, need: 2 }, stalls: { have: 0, need: 2 }, toilets: { have: 0, need: 4 } };
+  it('scores each need up to what is needed, and averages the four', () => {
+    const none = { bars: { have: 0, need: 2 }, stalls: { have: 0, need: 2 }, toilets: { have: 0, need: 4 }, speakers: { have: 0, need: 1 } };
     expect(reviewScore(none)).toBe(0);
-    expect(reviewScore({ ...none, bars: { have: 1, need: 2 } })).toBeCloseTo(1 / 6);
+    expect(reviewScore({ ...none, bars: { have: 1, need: 2 } })).toBeCloseTo(1 / 8);
     // More than is needed does not count for more.
-    expect(reviewScore({ bars: { have: 5, need: 2 }, stalls: { have: 2, need: 2 }, toilets: { have: 9, need: 4 } })).toBe(1);
+    expect(reviewScore({ bars: { have: 5, need: 2 }, stalls: { have: 2, need: 2 }, toilets: { have: 9, need: 4 }, speakers: { have: 3, need: 1 } })).toBe(1);
     // Nothing needed is a need that is met.
-    expect(reviewScore({ bars: { have: 0, need: 0 }, stalls: { have: 0, need: 0 }, toilets: { have: 0, need: 0 } })).toBe(1);
+    expect(reviewScore({ bars: { have: 0, need: 0 }, stalls: { have: 0, need: 0 }, toilets: { have: 0, need: 0 }, speakers: { have: 0, need: 0 } })).toBe(1);
   });
 
   it('is a good review when nothing is short, a mixed one from a score of a half, and a poor one below', () => {
-    const met = { bars: { have: 2, need: 2 }, stalls: { have: 2, need: 2 }, toilets: { have: 4, need: 4 } };
+    const met = { bars: { have: 2, need: 2 }, stalls: { have: 2, need: 2 }, toilets: { have: 4, need: 4 }, speakers: { have: 1, need: 1 } };
     expect(reviewGrade({ score: reviewScore(met), needs: met })).toBe('good');
     const nearly = { ...met, toilets: { have: 3, need: 4 } };
     expect(reviewGrade({ score: reviewScore(nearly), needs: nearly })).toBe('mixed');
-    const bare = { bars: { have: 0, need: 2 }, stalls: { have: 0, need: 2 }, toilets: { have: 0, need: 4 } };
+    const bare = { bars: { have: 0, need: 2 }, stalls: { have: 0, need: 2 }, toilets: { have: 0, need: 4 }, speakers: { have: 0, need: 1 } };
     expect(reviewGrade({ score: reviewScore(bare), needs: bare })).toBe('poor');
-    const half = { bars: { have: 1, need: 2 }, stalls: { have: 1, need: 2 }, toilets: { have: 2, need: 4 } };
+    const half = { bars: { have: 1, need: 2 }, stalls: { have: 1, need: 2 }, toilets: { have: 2, need: 4 }, speakers: { have: 1, need: 2 } };
     expect(reviewScore(half)).toBe(0.5);
     expect(reviewGrade({ score: 0.5, needs: half })).toBe('mixed');
     expect(Object.values(GRADE_NAMES)).toHaveLength(3);
+  });
+
+  it('wants a speaker for every two blocks of seating (#625): a hall that has all else but its speakers gets a mixed review', () => {
+    const { s, hall } = withHall(1);
+    const needs = eventNeeds(s, roomOf(s, hall));
+    expect(needs.speakers).toEqual({ have: 0, need: 2 });
+    const two = withHall(0);
+    expect(eventNeeds(two.s, roomOf(two.s, two.hall)).speakers.need).toBe(1);
+    const stocked = stockHall(s, hall, { bars: 2, stalls: 1, toilets: 3, speakers: 1 });
+    expect(eventNeeds(stocked, roomOf(stocked, hall)).speakers).toEqual({ have: 1, need: 2 });
+    expect(shortLine(eventNeeds(stocked, roomOf(stocked, hall)))).toBe('1 more speaker');
+    expect(needsLine(eventNeeds(stocked, roomOf(stocked, hall)))).toContain('Speakers 1/2');
+    const review = reviewOf(stocked, roomOf(stocked, hall));
+    expect(review.score).toBeCloseTo(0.875);
+    expect(reviewGrade(review)).toBe('mixed');
+    const full = stockHall(stocked, hall, { speakers: 1 });
+    expect(reviewGrade(reviewOf(full, roomOf(full, hall)))).toBe('good');
   });
 
   it('gives half of the rewards for nothing, all of them for everything, and at least 1 prestige where there was any', () => {
@@ -131,10 +148,10 @@ describe('what an event hall needs for its audience (#538)', () => {
     const { s, hall } = withHall(2);
     const stocked = stockHall(s, hall, { bars: 1, toilets: 4 });
     const review = reviewOf(stocked, roomOf(stocked, hall));
-    expect(needsLine(review.needs)).toBe('Bars 1/2 · Food stalls 0/2 · Toilets on this floor 4/4');
-    expect(shortLine(review.needs)).toBe('1 more bar, 2 more food stalls');
-    expect(shortLine(reviewOf(s, roomOf(s, hall)).needs)).toBe('2 more bars, 2 more food stalls, 4 more toilets on its floor');
-    const full = stockHall(stocked, hall, { bars: 1, stalls: 2 });
+    expect(needsLine(review.needs)).toBe('Bars 1/2 · Food stalls 0/2 · Toilets on this floor 4/4 · Speakers 0/2');
+    expect(shortLine(review.needs)).toBe('1 more bar, 2 more food stalls, 2 more speakers');
+    expect(shortLine(reviewOf(s, roomOf(s, hall)).needs)).toBe('2 more bars, 2 more food stalls, 4 more toilets on its floor, 2 more speakers');
+    const full = stockHall(stocked, hall, { bars: 1, stalls: 2, speakers: 2 });
     const done = reviewOf(full, roomOf(full, hall));
     expect(done.score).toBe(1);
     expect(shortLine(done.needs)).toBe('');

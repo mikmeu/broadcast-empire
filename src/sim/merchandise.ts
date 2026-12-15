@@ -4,19 +4,19 @@
 // follows a show's devoted fans and its hype, not just its listeners. The numbers are in MERCH, MERCH_KINDS, MERCH_ERAS,
 // MIXTAPE_ERAS and ORDERS in config/balance.ts.
 
-import { MERCH, MERCH_BY_GENRE, MERCH_ERAS, MERCH_KINDS, MIXTAPE_ERAS, ORDERS, SEASON, SHIRT_FAME, TAPE_PAY, type MerchGroup, type MerchKind } from '../config/balance';
+import { MERCH, isRecorded, MERCH_BY_GENRE, MERCH_ERAS, MERCH_KINDS, MIXTAPE_ERAS, ORDERS, SEASON, SHIRT_FAME, TAPE_PAY, type MerchGroup, type MerchKind } from '../config/balance';
 import { furnitureSpec } from '../config/office';
 import { getGenre } from '../config/genres';
 import { orderFactor, walkInFactor, weekChristmasFactor } from './busySpells';
 import { toCalendarDate } from './calendar';
-import { mailLift } from './calls';
+import { mailLift, requestFanLift } from './calls';
 import { hasPostRoom, isLicensed } from './content';
 import { employeesWithDesk, findRoom, isBroken, isFurnished, sharesWall, type Desks } from './office';
 import { addParcel, deliveriesStuck, onTheWay, pileLeft } from './deliveries';
 import { onOrders, onTill, salesGrade } from './staff';
 import { ownsTech } from './tech';
 import { isUnlocked } from './unlocks';
-import { addMessage, type Channel, type DayResult, type Employee, type Furniture, type GameState, type Id, type MerchItem, type RentedRoom, type Show } from './state';
+import { addMessage, logSale, type Channel, type DayResult, type Employee, type Furniture, type GameState, type Id, type MerchItem, type RentedRoom, type Show } from './state';
 
 // --- The era, the prices and what a subject can sell ---
 
@@ -57,7 +57,7 @@ export function kindTerms(kind: MerchKind, year: number, show?: Pick<Show, 'genr
 export const showHype = (show: Pick<Show, 'hype'>) => show.hype ?? MERCH.hype.start;
 
 /** Whole seasons a show has been on the air. */
-export const seasonsAired = (show: Pick<Show, 'daysAired'>) => Math.floor((show.daysAired ?? 0) / SEASON.days);
+export const seasonsAired = (show: Pick<Show, 'episodesAired'>) => Math.floor((show.episodesAired ?? 0) / SEASON.episodes);
 
 /** The name of a kind for the player, in a year: "CD" once the mixtapes are CDs, "Season tape (VHS tapes)". */
 export function kindLabel(kind: MerchKind, year: number, show?: Pick<Show, 'genre'>): string {
@@ -116,9 +116,9 @@ export function kindBlocker(state: GameState, kind: MerchKind, subjectId: Id, se
   if (kind === 'mixtape' && !hasAudioEngineer(state)) return 'Mixtapes open when an audio engineer works at an audio desk.';
   if (kind === 'seasonTape' || kind === 'boxSet') {
     if (!kindTerms(kind, year, show)) return 'There are no tapes of TV shows yet: the first come in 1978.';
-    const needed = (kind === 'boxSet' ? season + SEASON.boxSet - 1 : season) * SEASON.days;
-    const left = needed - (show.daysAired ?? 0);
-    if (left > 0) return kind === 'boxSet' ? `A box set needs four finished seasons: ${left} days to go.` : `Opens after ${season === 1 ? '3 months' : `${season} seasons`} on the air: ${left} days to go.`;
+    const needed = (kind === 'boxSet' ? season + SEASON.boxSet - 1 : season) * SEASON.episodes;
+    const left = needed - (show.episodesAired ?? 0);
+    if (left > 0) return kind === 'boxSet' ? `A box set needs four finished seasons: ${left} new episodes to go.` : `Opens after ${season === 1 ? `${SEASON.episodes} new episodes` : `${season} seasons`}: ${left} new episodes to go.`;
   }
   return null;
 }
@@ -394,8 +394,11 @@ export function growFans(draft: GameState, result: DayResult): void {
       show.fans = Math.max(0, fans - MERCH.fade);
     } else {
       show.hype = Math.min(1, Math.max(0, hype + (quality * MERCH.hype.rest - hype) * MERCH.hype.fade + Math.max(0, quality - fans) * MERCH.hype.gain + campaign));
-      show.fans = fans + (quality - fans) * MERCH.grow;
-      show.daysAired = (show.daysAired ?? 0) + 1;
+      // A hit list whose requests are answered wins its fans faster (0.25.0, #585).
+      const lift = show.genre === 'hitList' ? requestFanLift(result.calls) : 1;
+      show.fans = fans + (quality - fans) * Math.min(1, MERCH.grow * lift);
+      // A live show counts each day on the air; a recorded show counts its new episodes as they leave the can (takeEpisodes, #592).
+      if (!isRecorded(show.genre)) show.episodesAired = (show.episodesAired ?? 0) + 1;
     }
   }
 }
@@ -427,7 +430,7 @@ function takeFromStock(item: MerchItem, units: number): void {
  * packing orders handle, less the refunds. No shop, no sales, and nothing here draws from the random stream.
  * A game in its days of grace after the 0.21.0 update keeps the old daily share until then.
  */
-export function sellMerchandise(draft: GameState, result: DayResult, desked: Desks): void {
+export function sellMerchandise(draft: GameState, result: DayResult, desked: Desks, digest = false): void {
   if ((draft.merchGraceUntil ?? -1) > draft.day) {
     sellOldShare(draft, result, desked);
     return;
@@ -481,6 +484,8 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
     if (today > 0 || (item.sold ?? []).some((n) => n > 0)) item.sold = [...(item.sold ?? []), today].slice(-7);
   }
   if (Object.keys(units).length === 0) return;
+  // The month's units per item, for the best sellers in the head of Sales's report (0.25.0, #603): counted whoever is at the desk.
+  for (const [id, n] of Object.entries(units)) draft.salesLog.units[id] = (draft.salesLog.units[id] ?? 0) + n;
   if (total > 0) {
     draft.money += total;
     draft.ledger.revenue += total;
@@ -492,7 +497,9 @@ export function sellMerchandise(draft: GameState, result: DayResult, desked: Des
     const show = draft.shows.find((s) => s.id === id);
     if (show && !show.sells) {
       show.sells = true;
-      addMessage(draft, 'good', `Merchandise from “${show.name}” is selling in the gift shop.`, 'routine', undefined, undefined, 'salesReports');
+      const text = `Merchandise from “${show.name}” is selling in the gift shop.`;
+      if (digest) logSale(draft, 'merchSelling', text);
+      else addMessage(draft, 'good', text, 'routine', undefined, undefined, 'salesReports');
     }
   }
 }

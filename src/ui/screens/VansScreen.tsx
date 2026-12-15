@@ -1,8 +1,8 @@
-import { HELICOPTER, NEWS_VAN } from '../../config/balance';
+import { EXEC_HELICOPTER, HELICOPTER, NEWS_VAN } from '../../config/balance';
 import { getGenre } from '../../config/genres';
 import { SLOTS } from '../../config/world';
-import { assignVan, buyHelicopter, buyNewsVan, sellHelicopter, sellNewsVan } from '../../sim/actions';
-import { helicopterBlocker, helicopterValue, rushShows } from '../../sim/helicopter';
+import { assignVan, buyExecHelicopter, buyHelicopter, buyNewsVan, sellExecHelicopter, sellHelicopter, sellNewsVan } from '../../sim/actions';
+import { execHelicopterBlocker, helicopterBlocker, helicopterValue, rushShows, wantsExecHelicopter } from '../../sim/helicopter';
 import { formatDate } from '../../sim/calendar';
 import { eventContext } from '../../sim/events';
 import { SHIFT_NAMES, VAN_SHIFTS, vanBlocker, crewRates, shiftOf, shiftSlots, vanAppeal, vanCovers, vanCrews, vanValue } from '../../sim/newsVans';
@@ -57,6 +57,33 @@ function HelicopterPanel({ game }: { game: GameState }) {
   );
 }
 
+/** The executive helicopter (0.25.0, #674): buy it, sell it, and see which managers want it. */
+function ExecHelicopterPanel({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const blocked = execHelicopterBlocker(game);
+  const heli = game.executiveHelicopter;
+  const wanting = wantsExecHelicopter(game);
+  return (
+    <Panel title="Executive helicopter" help="helicopter" actions={heli && <span className="muted small">Bought {formatDate(heli.boughtOn)} · worth {formatMoney(helicopterValue(heli, game.day))}</span>}>
+      <p className="muted small">
+        A second machine on a pad of its own. It flies your managers over the town at lunch on each day one of them wants a company helicopter, and the day costs {formatMoney(EXEC_HELICOPTER.flight)}.
+        It does nothing for the shows.
+      </p>
+      <p className="small">{wanting.length > 0 ? `Wanted by: ${wanting.map((e) => e.name).join(', ')}.` : 'Nobody wants it yet: it stays on the pad.'}</p>
+      {heli ? (
+        <button onClick={() => run((s) => sellExecHelicopter(s))}>Sell for {formatMoney(helicopterValue(heli, game.day))}</button>
+      ) : (
+        <>
+          <button className="primary" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => run((s) => buyExecHelicopter(s))}>
+            Buy an executive helicopter ({formatMoney(EXEC_HELICOPTER.price)})
+          </button>
+          {blocked && <p className="muted small">{blocked}</p>}
+        </>
+      )}
+    </Panel>
+  );
+}
+
 /** The news vans (0.20.0, #20): buy one, send it out on a shift, and see what it lifts. One column on a small screen. */
 export function VansScreen() {
   const game = useGame();
@@ -66,23 +93,24 @@ export function VansScreen() {
   const rates = crewRates(game, desked);
   const events = eventContext(game);
   const blocked = vanBlocker(game);
-  const journalists = game.employees.filter((e) => e.role === 'journalist').length;
+  const reporters = game.employees.filter((e) => e.role === 'reporter').length;
   return (
     <div className="two-col">
       <div className="stack">
         <Panel title="Your news vans" help="news-van">
           <p className="muted small">
-            A van goes out with a journalist on a shift, the day (morning, lunch and afternoon) or the evening (evening and late night), and every radio and TV
+            A van goes out with a reporter on a shift, the day (morning, lunch and afternoon) or the evening (evening and late night), and every radio and TV
             news show on the air then draws about {Math.round((NEWS_VAN.lift - 1) * 100)}% more ({Math.round((NEWS_VAN.uplinkLift - 1) * 100)}% with a satellite uplink). Sports shows gain on days with a sports
-            event on, and in an election campaign. A trip costs {formatMoney(NEWS_VAN.trip)} on each day the van goes out. Each van needs a journalist at a workstation.
+            event on, and in an election campaign. A trip costs {formatMoney(NEWS_VAN.trip)} on each day the van goes out. Each van needs a reporter at a workstation.
           </p>
           <button className="primary" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => run((s) => buyNewsVan(s))}>
             Buy a news van ({formatMoney(NEWS_VAN.price)})
           </button>
           {blocked && <p className="muted small">{blocked}</p>}
-          {journalists < game.vans.length && <p className="muted small">You have more vans than journalists: hire one in Staff.</p>}
+          {reporters < game.vans.length && <p className="muted small">You have more vans than reporters: hire one in Staff.</p>}
         </Panel>
         <HelicopterPanel game={game} />
+        <ExecHelicopterPanel game={game} />
         {game.vans.length === 0 ? (
           <Empty>No news van yet.</Empty>
         ) : (
@@ -101,7 +129,7 @@ export function VansScreen() {
                   ))}
                 </div>
                 <p className="small">
-                  {van.shift === null ? 'Parked in the lot.' : crew ? <>Crewed by <strong>{crew.name}</strong>.</> : <Tag tone="warning">No journalist at a desk</Tag>}
+                  {van.shift === null ? 'Parked in the lot.' : crew ? <>Crewed by <strong>{crew.name}</strong>.</> : <Tag tone="warning">No reporter at a desk</Tag>}
                 </p>
                 <button onClick={() => run((s) => sellNewsVan(s, van.id))}>Sell for {formatMoney(vanValue(van, game.day))}</button>
               </Panel>

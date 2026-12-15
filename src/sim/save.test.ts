@@ -44,6 +44,8 @@ describe('save migrations', () => {
 
   it('gives everyone the grade their skill wants, at the pay they have, from version 107 (#558)', () => {
     const old = createInitialState(1);
+    // A game as old as that has no journalists (#700): migration 118 would rename them to reporters.
+    old.candidates = old.candidates.filter((c) => c.role !== 'journalist');
     for (const e of old.employees) delete e.seniority;
     for (const c of old.candidates) delete c.seniority;
     const { automation, ...rest } = old;
@@ -54,6 +56,13 @@ describe('save migrations', () => {
     for (const p of [...state.employees, ...state.candidates]) expect(p.seniority).toBe(wantedSeniority(p));
     expect(state.candidates.some((c) => c.seniority)).toBe(true);
     expect(automation).toBeDefined();
+  });
+
+  it('loads an older game with both channel manager switches off, from version 149 (#679)', () => {
+    const old = createInitialState(1);
+    const { licenses: _l, contentDeals: _c, ended: _e, ...automation } = old.automation;
+    const { state } = fromSaveFile({ version: 148, savedAt: 5, state: { ...old, automation } });
+    expect(state.automation).toMatchObject({ licenses: false, contentDeals: false, ended: [] });
   });
 
   it('starts everyone with changing work counting from a year ago, or their hiring day, from version 108 (#560)', () => {
@@ -75,5 +84,28 @@ describe('save migrations', () => {
     old.employees = [{ ...base, id: 'a', role: 'production', hiredOn: 100 }];
     const { state } = fromSaveFile({ version: 109, savedAt: 5, state: old });
     expect(state.employees[0]!.quitting).toBeNull();
+  });
+
+  it('gives every logo the display font from version 155 (#735)', () => {
+    const old = createInitialState(1);
+    old.channels = [{ id: 'ch1', name: 'Radio One', logo: { shape: 'circle', font: 'display', color: '#000', initials: 'R1' }, medium: 'radio', managerId: null, schedule: [], reputation: {}, social: null, adMinutes: 5 }];
+    for (const c of old.channels) delete (c.logo as any).font;
+    for (const r of old.rivals) for (const c of r.channels) delete (c.logo as any).font;
+    const { state } = fromSaveFile({ version: 155, savedAt: 5, state: old });
+    expect(state.channels.length).toBeGreaterThan(0);
+    expect(state.rivals.some((r) => r.channels.length > 0)).toBe(true);
+    for (const c of state.channels) expect(c.logo.font).toBe('display');
+    for (const r of state.rivals) for (const c of r.channels) expect(c.logo.font).toBe('display');
+  });
+
+  it('keeps the same rival logos in a seeded game, all in the display font (#735)', () => {
+    const a = createInitialState(7);
+    const b = createInitialState(7);
+    const logos = a.rivals.flatMap((r) => r.channels.map((c) => c.logo));
+    expect(logos).toEqual(b.rivals.flatMap((r) => r.channels.map((c) => c.logo)));
+    for (const l of logos) {
+      expect(['circle', 'square', 'diamond', 'shield']).toContain(l.shape);
+      expect(l.font).toBe('display');
+    }
   });
 });

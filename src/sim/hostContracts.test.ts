@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { HOST_CONTRACTS, SEVERANCE_MONTHS } from '../config/balance';
+import { DEMANDS, HOST_CONTRACTS, SEVERANCE_MONTHS } from '../config/balance';
 import { endContract, fire, hire, promote, renewContract, setBackupHost, updateShow, type ActionResult } from './actions';
 import { backupBlocker } from './backup';
 import { sensibleBot } from './bots';
 import { hostTaken } from './broadcast';
-import { askFor, breakFine, contractsToRenew, holds, payForLength, runHostContracts, showsLeft } from './hostContracts';
+import { askFor, breakFine, contractsToRenew, holds, payForLength, refusesRenewal, runHostContracts, showsLeft } from './hostContracts';
 import { createInitialState } from './newGame';
 import { rivalPoachAttempt } from './poaching';
 import { Rng } from './rng';
@@ -60,6 +60,28 @@ describe('host contracts (#550)', () => {
     runHostContracts(s);
     expect(s.messages.filter((m) => m.text.includes(`${host.name}’s contract runs out`))).toHaveLength(1);
     expect(contractsToRenew(s)).toContain(host);
+  });
+
+  it('a host with demands not met may turn down renewal, by a chance for each (#671); one with none never does', () => {
+    const s = station();
+    const host = hostOf(s);
+    expect(refusesRenewal(s, host, 0)).toBe(false);
+    expect(refusesRenewal(s, host, 7)).toBe(true);
+    // The same host, the same answer; and over many hosts about DEMANDS.refusePerUnmet each.
+    expect(refusesRenewal(s, host, 2)).toBe(refusesRenewal(s, host, 2));
+    let refused = 0;
+    for (let i = 0; i < 400; i++) if (refusesRenewal(s, { ...host, id: `h${i}` }, 2)) refused++;
+    expect(refused / 400).toBeGreaterThan(DEMANDS.refusePerUnmet * 2 - 0.1);
+    expect(refused / 400).toBeLessThan(DEMANDS.refusePerUnmet * 2 + 0.1);
+  });
+
+  it('a host who has no demands asks as before (#671: hosts get theirs in part 2)', () => {
+    const s = station();
+    const host = hostOf(s);
+    host.contract = { shows: 365, endsOn: s.day + HOST_CONTRACTS.noticeDays };
+    runHostContracts(s);
+    expect(host.contract.ending).toBeUndefined();
+    expect(host.contract.ask).toBeGreaterThan(0);
   });
 
   it('the ask is never under what they are paid, is at most 10% over the higher of that and the going rate, and is the same each time asked', () => {

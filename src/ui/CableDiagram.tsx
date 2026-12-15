@@ -5,15 +5,53 @@ import type { DiagramLayout, DiagramLine, DiagramPoint } from './cableLayout';
 
 const COLOUR = { live: 'var(--good)', cut: 'var(--negative)', idle: 'var(--text-muted)' } as const;
 
-/** The little picture of a point: a camera, a mixer with sliders, a mast, a dish. */
+/** The little picture of a point: a camera, a microphone, a mixer with sliders, a mast, a dish. */
 function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
   const line = { stroke: 'var(--text)', strokeWidth: 1.5, fill: 'none' };
   switch (kind) {
+    case 'security':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <rect x={0} y={1} width={17} height={13} />
+          <path d="M8.5 1 V14 M0 7.5 H17" />
+          <path d="M3 4 H5.5 M11 4 H13.5 M3 11 H5.5 M11 11 H13.5" strokeWidth={2} />
+        </g>
+      );
+    case 'server':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <rect x={2} y={0} width={13} height={14} />
+          <path d="M2 4.5 H15 M2 9 H15" />
+          <path d="M4.5 2.3 H7 M4.5 6.8 H7 M4.5 11.3 H7" strokeWidth={2} />
+        </g>
+      );
+    case 'pc':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <rect x={1} y={1} width={15} height={10} />
+          <path d="M8.5 11 V14 M4.5 14 H12.5" />
+        </g>
+      );
+    case 'seccam':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <path d="M1 2 H5 M3 2 V5" />
+          <path d="M3 5 L14 3 L16 9 L5 11 Z" />
+        </g>
+      );
     case 'camera':
       return (
         <g transform={`translate(${x} ${y})`} {...line}>
           <rect x={0} y={3} width={12} height={9} />
           <path d="M12 6 L17 3 L17 12 L12 9 Z" />
+        </g>
+      );
+    case 'mic':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <path d="M8.5 0 V4" />
+          <rect x={5} y={4} width={7} height={8} rx={3.5} />
+          <path d="M5 8 H12 M8.5 12 V15" />
         </g>
       );
     case 'video':
@@ -24,6 +62,14 @@ function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
           <rect x={0} y={1} width={17} height={13} />
           <path d="M4 3 V12 M8.5 3 V12 M13 3 V12" />
           <path d="M2.5 6 H5.5 M7 9 H10 M11.5 5 H14.5" strokeWidth={2.5} />
+        </g>
+      );
+    case 'board':
+      return (
+        <g transform={`translate(${x} ${y})`} {...line}>
+          <rect x={1} y={1} width={15} height={13} />
+          <path d="M1 5 H16 M1 9 H16" />
+          <path d="M4 3 H5 M7 3 H8 M4 7 H5 M7 7 H8 M4 11 H5 M7 11 H8 M11 3 H13 M11 7 H13 M11 11 H13" strokeWidth={2} />
         </g>
       );
     case 'studio':
@@ -53,18 +99,18 @@ function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
 type Role = 'origin' | 'ok' | 'dim' | 'rest';
 
 function PointBox({ p, role, picked }: { p: DiagramPoint; role: Role; picked: boolean }) {
-  const note = p.missing ? 'missing' : p.loose ? 'to draw' : '';
+  const note = p.missing ? 'missing' : p.broken ? 'broken' : p.loose ? 'to draw' : '';
   return (
     <g
       className={`cable-point ${role}${p.loose ? ' loose' : ''}`}
       data-point={p.id}
       role="button"
       tabIndex={0}
-      aria-label={`${p.label}${p.missing ? ', missing' : ''}${p.loose ? ', needs a cable' : ''}`}
+      aria-label={`${p.label}${p.missing ? ', missing' : ''}${p.broken ? ', broken' : ''}${p.loose ? ', needs a cable' : ''}`}
       aria-pressed={picked}
       style={{ touchAction: 'none' }}
     >
-      <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={5} fill="var(--surface)" stroke={role === 'ok' ? 'var(--good)' : 'var(--border)'} strokeWidth={role === 'ok' || role === 'origin' ? 3 : 1.5} strokeDasharray={p.missing ? '4 3' : undefined} />
+      <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={5} fill="var(--surface)" stroke={p.broken ? 'var(--red-deep)' : role === 'ok' ? 'var(--good)' : 'var(--border)'} strokeWidth={p.broken || role === 'ok' || role === 'origin' ? 3 : 1.5} strokeDasharray={p.missing ? '4 3' : undefined} />
       <Symbol kind={p.kind} x={p.x + p.w / 2 - 8.5} y={p.y + 5} />
       <text x={p.x + p.w / 2} y={p.y + 38} textAnchor="middle" fontSize={13} fill={p.missing ? 'var(--text-muted)' : 'var(--text)'}>
         {p.label}

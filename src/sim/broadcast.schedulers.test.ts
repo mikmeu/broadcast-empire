@@ -75,7 +75,10 @@ describe('music schedulers (R44)', () => {
     slots.forEach((group, slot) => {
       const before = listeners(base, channel.id, slot);
       const after = listeners(s, channel.id, slot);
-      if (group === 'Music') expect(after).toBeGreaterThan(before);
+      // A music slot still short of its crew airs a rerun, which a scheduler does not lift (the test player fills it the next day).
+      const aired = simulateDay(base).channels.find((c) => c.channelId === channel.id)!.slots[slot]!.showId;
+      if (group === 'Music' && aired) expect(after).toBeGreaterThan(before);
+      else if (group === 'Music') expect(after).toBeGreaterThanOrEqual(before);
       else expect(after).toBe(before);
     });
   });
@@ -133,7 +136,7 @@ describe('music schedulers (R44)', () => {
     // Everybody else comes in the order they did, with the schedulers right after the recruiters.
     // (The guards of 0.18.0 come right after the schedulers, and the lawyers of 0.19.0 after the guards.)
     // (The head of HR of 0.24.0 comes last of all.)
-    const roles = pool.filter((p) => p.department !== 'hr').map((p) => p.role).filter((r) => r !== 'lawyer' && r !== 'callAgent' && r !== 'journalist' && r !== 'meteorologist' && r !== 'psychologist').slice(0, -GUARD_CANDIDATES);
+    const roles = pool.filter((p) => p.department !== 'hr' && p.department !== 'facilities').map((p) => p.role).filter((r) => r !== 'lawyer' && r !== 'callAgent' && r !== 'reporter' && r !== 'journalist' && r !== 'meteorologist' && r !== 'psychologist').slice(0, -GUARD_CANDIDATES);
     expect(roles.slice(-SCHEDULER_CANDIDATES)).toEqual(Array(SCHEDULER_CANDIDATES).fill('scheduler'));
     expect(roles.slice(-SCHEDULER_CANDIDATES - 1)[0]).toBe('recruiter');
     expect(new Set(pool.map((p) => p.id)).size).toBe(pool.length);

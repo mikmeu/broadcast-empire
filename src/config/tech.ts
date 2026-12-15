@@ -28,8 +28,10 @@ export type TechId =
   | 'digitalRadioStudio'
   | 'digitalEditing'
   | 'internet'
+  | 'domeCameras'
   | 'digitalLibrary'
   | 'realityFormat'
+  | 'flatScreens'
   | 'hdBroadcasting'
   | 'socialMedia'
   | 'visualRadio'
@@ -108,12 +110,12 @@ export const TECHS: readonly Tech[] = [
   { id: 'phoneIns', name: 'Phone-in lines', year: 1974, category: 'jobs', cost: 300, description: 'Call agents, in a call centre: listeners phone in to the radio talk shows.', effects: { hires: 'callAgent' } },
   { id: 'electricTypewriter', name: 'Electric typewriter', year: 1975, category: 'upgrades', cost: 300, description: 'Workstations tier 2: +10% office output.', effects: { tier: { line: 'office', tier: 2 } } },
   { id: 'videotapeEditing', name: 'Videotape editing', year: 1976, category: 'jobs', cost: 400, description: 'Video editors, and the editing room and desk they work at.', effects: { hires: 'editor' } },
-  { id: 'newsGathering', name: 'Electronic news gathering', year: 1976, category: 'jobs', cost: 400, description: 'The news van: a journalist and a camera on the street.', effects: { van: true } },
+  { id: 'newsGathering', name: 'Electronic news gathering', year: 1976, category: 'jobs', cost: 400, description: 'The news van: a reporter and a camera on the street.', effects: { van: true } },
   { id: 'videotapeLibrary', name: 'Videotape library', year: 1977, category: 'upgrades', cost: 400, description: 'Licensed titles +10% quality and 10% cheaper.', effects: { licensedQuality: 1.1, contentPrice: 0.9 } },
   { id: 'satelliteUplink', name: 'Satellite uplink', year: 1979, category: 'upgrades', cost: 600, description: 'TV studio equipment tier 2; sports rights 25% cheaper.', effects: { tier: { line: 'tv', tier: 2 }, sportsPrice: 0.75 } },
   { id: 'musicVideoFormat', name: 'Music video format', year: 1981, category: 'genres', cost: 400, description: 'Unlocks music videos on the content market.', effects: { unlocks: 'musicVideos' } },
   { id: 'computerPlaylists', name: 'Computer playlists', year: 1981, category: 'jobs', cost: 400, description: 'Music schedulers, and the music scheduling office and desk they work at.', effects: { hires: 'scheduler' } },
-  { id: 'personalComputer', name: 'Personal computer', year: 1982, category: 'jobs', cost: 800, description: 'Workstations tier 3: +25% office output. Server racks for the library.', effects: { tier: { line: 'office', tier: 3 } } },
+  { id: 'personalComputer', name: 'Personal computer', year: 1982, category: 'jobs', cost: 800, description: 'Workstations tier 3: +25% office output. Server racks for the library. Every channel then needs a server, and every 15 PCs share one.', effects: { tier: { line: 'office', tier: 3 } } },
   { id: 'cableDistribution', name: 'Cable distribution', year: 1984, category: 'upgrades', cost: 800, description: 'Your TV channels reach 15% more viewers.', effects: { tvReach: 1.15 } },
   { id: 'solidStateTransmitters', name: 'Solid-state transmitters', year: 1985, category: 'upgrades', cost: 800, description: 'Transmitters tier 1: each licence can reach more of its region.', effects: { transmitter: 1 } },
   { id: 'teleshoppingFormat', name: 'Teleshopping format', year: 1988, category: 'genres', cost: 500, description: 'Unlocks teleshopping on the content market.', effects: { unlocks: 'teleshopping' } },
@@ -122,10 +124,12 @@ export const TECHS: readonly Tech[] = [
   { id: 'digitalEditing', name: 'Digital editing', year: 1993, category: 'upgrades', cost: 1200, description: '+15% production skill on every show.', effects: { productionSkill: 1.15 } },
   { id: 'internet', name: 'Internet', year: 1995, category: 'upgrades', cost: 1500, description: 'Marketing +20%, one extra sponsor offer a week.', effects: { marketing: 1.2, extraOffers: 1 } },
   { id: 'singleFrequency', name: 'Single-frequency networks', year: 1995, category: 'upgrades', cost: 1500, description: 'Transmitters tier 2.', effects: { transmitter: 2 } },
+  { id: 'domeCameras', name: 'Dome cameras', year: 1997, category: 'upgrades', cost: 1200, description: 'A dome camera for the security room’s ceiling: it keeps two famous hosts safe, where a wall camera keeps one.', effects: {} },
   { id: 'digitalLibrary', name: 'Digital library', year: 1998, category: 'upgrades', cost: 1200, description: 'Licensed titles another +10% quality and 20% cheaper.', effects: { licensedQuality: 1.1, contentPrice: 0.8 } },
   { id: 'realityFormat', name: 'Reality format', year: 2000, category: 'genres', cost: 1000, description: 'Unlocks reality TV shows.', effects: { unlocks: 'reality' } },
   { id: 'talentShowFormat', name: 'Talent shows', year: 2001, category: 'genres', cost: 1000, description: 'Unlocks talent shows: the jury table and the genre.', effects: { unlocks: 'talentShow' } },
   { id: 'digitalTerrestrial', name: 'Digital terrestrial', year: 2003, category: 'upgrades', cost: 2000, description: 'Transmitters tier 3.', effects: { transmitter: 3 } },
+  { id: 'flatScreens', name: 'Flat screens', year: 2004, category: 'upgrades', cost: 1500, description: 'A flat screen TV for the wall: more morale in offices, management offices, CEO’s offices and canteens.', effects: {} },
   { id: 'hdBroadcasting', name: 'HD broadcasting', year: 2005, category: 'upgrades', cost: 2000, description: 'TV studio equipment tier 3.', effects: { tier: { line: 'tv', tier: 3 } } },
   { id: 'socialMedia', name: 'Social media', year: 2008, category: 'jobs', cost: 2000, description: 'Marketing +30%; host fame grows twice as fast; your channels can open social media accounts, in Marketing.', effects: { marketing: 1.3, fameGrowth: 2 } },
   { id: 'visualRadio', name: 'Visual radio', year: 2010, category: 'upgrades', cost: 2000, description: 'Radio studio equipment tier 4: a studio that is filmed as well as heard.', effects: { tier: { line: 'radio', tier: 4 } } },

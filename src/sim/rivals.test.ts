@@ -36,6 +36,15 @@ describe('rivals', () => {
     for (let i = 0; i < 40; i++) refreshRivalShows(s, rng);
     for (const rival of s.rivals) for (const channel of rival.channels) expect(channel.schedule.map((sh) => sh.genre)).not.toContain('talentShow');
   });
+
+  it('make hit lists (#585), one to a channel, however often the shows are replaced', () => {
+    const s = structuredClone(unlockAll(createInitialState(1)));
+    const rng = new Rng(4);
+    const count = () => s.rivals.flatMap((r) => r.channels).map((c) => c.schedule.filter((sh) => sh.genre === 'hitList').length);
+    expect(Math.max(...count())).toBe(1);
+    for (let i = 0; i < 40; i++) refreshRivalShows(s, rng);
+    expect(Math.max(...count())).toBe(1);
+  });
 });
 
 describe('radio expansion costs the list price (#414)', () => {
@@ -299,7 +308,11 @@ describe('counter-programming (#411)', () => {
     for (const rival of s.rivals) {
       rival.rivalry = RIVALRY.watch + 0.01;
       rival.move = null;
-      for (const channel of rival.channels.filter((c) => c.medium === 'radio')) channel.regionIds = ['north'];
+      for (const channel of rival.channels.filter((c) => c.medium === 'radio')) {
+        channel.regionIds = ['north'];
+        // The morning show can't move (#587): these tests are about moves, so no show here is one.
+        for (const show of channel.schedule) if (show.genre === 'morningShow') show.genre = 'top40';
+      }
     }
     const radio = (r: (typeof s.rivals)[number]) => r.channels.find((c) => c.medium === 'radio')!;
     const channels = [{ channelId: 'me', name: 'My Radio', ownerId: PLAYER, isPlayer: true, medium: 'radio', slots: HEARD.map((listeners) => ({ programName: 'x', listeners, share: 0 })), regionListeners: {}, audienceListeners: {}, revenue: 0 }];
@@ -368,6 +381,22 @@ describe('counter-programming (#411)', () => {
     radio(news(s)).schedule[2]!.quality = 0.98;
     planRivalMoves(s);
     expect(news(s).move!.from).toBe(2);
+  });
+
+  it('never moves its morning show out of the morning slot (#587)', () => {
+    const { s, radio } = setUp();
+    for (const r of s.rivals) if (r !== news(s)) r.rivalry = 0;
+    const channel = radio(news(s));
+    channel.schedule[0]!.genre = 'morningShow';
+    for (const show of channel.schedule) show.quality = 0.5;
+    channel.schedule[0]!.quality = 0.99;
+    planRivalMoves(s);
+    expect(news(s).move?.from).not.toBe(0);
+    // A swap planned before the rule is skipped when it would break it.
+    news(s).move = { kind: 'move', channelId: channel.id, slot: 3, from: 0, against: { channelId: 'me', show: 'Show d' }, on: s.day };
+    const before = channel.schedule.map((x) => x.name);
+    applyRivalMoves(s, new Rng(1));
+    expect(channel.schedule.map((x) => x.name)).toEqual(before);
   });
 
   it('makes no move when its best show already sits in the slot', () => {

@@ -1,8 +1,9 @@
 import { REGION_ARTICLES } from '../../wiki/articles';
 import { useState } from 'react';
 import { AUDIENCES, getRegion, type Medium, type RegionId } from '../../config/world';
-import { buyLicense, dropLicense, upgradeTransmitter } from '../../sim/actions';
-import { ADS, LICENSE_RAMP, LICENSE_RISE, REGULATOR, RENEWAL } from '../../config/balance';
+import { buyLicense, dropLicense, setAutomation, upgradeTransmitter } from '../../sim/actions';
+import { channelAutomationWaiting } from '../../sim/automation';
+import { ADS, AUTOMATION, LICENSE_RAMP, LICENSE_RISE, REGULATOR, RENEWAL } from '../../config/balance';
 import { AD_LAW_DAY, adLimit } from '../../sim/adMinutes';
 import { formatDate } from '../../sim/calendar';
 import { holderAdvantage, recordOf } from '../../sim/regulator';
@@ -69,9 +70,30 @@ export function LicensesScreen() {
         </Panel>
         <RegionPanel key={regionId} game={game} medium={medium} regionId={regionId} />
       </div>
+      <LicenseSwitch game={game} />
       <AuctionsPanel game={game} />
       <RegulatorPanel game={game} />
     </div>
+  );
+}
+
+/** A channel manager defends the licences of their channel in a renewal round (0.25.0, #679). Only once you have a channel manager to switch it for. */
+function LicenseSwitch({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  if (!game.employees.some((e) => e.role === 'channelManager')) return null;
+  const waiting = channelAutomationWaiting(game, game.channels);
+  return (
+    <label className="settings-row">
+      <input type="checkbox" checked={game.automation.licenses} onChange={(e) => run((s) => setAutomation(s, 'licenses', e.target.checked))} />
+      <span>
+        Renew licenses by themselves
+        <span className="muted small">
+          {' '}
+          · when a rival wants one of your licenses, its channel manager bids the most that no rival can beat. That costs more than the reserve. Not if it would leave less than {AUTOMATION.reserveDays} days of running costs in the bank.
+          {waiting ? ` ${waiting}` : ''}
+        </span>
+      </span>
+    </label>
   );
 }
 
@@ -108,8 +130,7 @@ function RegulatorPanel({ game }: { game: GameState }) {
                     <th scope="row">
                       {channel?.name ?? 'Channel'} in {getRegion(license.regionId).name}
                     </th>
-                    <td className="num">{recordOf(license).upheld}</td>
-                    <td className="num">{formatPercent(holderAdvantage(license))}</td>
+                    <RecordCells license={license} />
                   </tr>
                 );
               })}
@@ -147,8 +168,18 @@ function RegulatorPanel({ game }: { game: GameState }) {
   );
 }
 
+/** The two cells of a licence's record this term: the complaints upheld and the advantage at renewal. A channel's own page shows them too (0.25.0, #733). */
+export function RecordCells({ license }: { license: License }) {
+  return (
+    <>
+      <td className="num">{recordOf(license).upheld}</td>
+      <td className="num">{formatPercent(holderAdvantage(license))}</td>
+    </>
+  );
+}
+
 /** A licence's transmitter (0.23.0, #478): its tier, and the button for the next step, or what is missing for it. */
-function TransmitterRow({ game, license }: { game: GameState; license: License }) {
+export function TransmitterRow({ game, license }: { game: GameState; license: License }) {
   const run = useGameStore((s) => s.run);
   const tier = transmitterTier(license);
   if (tier >= 3) return <span className="transmitter-row muted small">Transmitter tier 3: the strongest there is.</span>;

@@ -15,8 +15,8 @@ import { ownsTech } from '../../sim/tech';
 import { cableSpot } from '../cableSpots';
 import type { CableDraw } from './props';
 import { HELICOPTER_ROTOR_AT, HELICOPTER_TAIL_AT, ROOF_ASSETS, type Part } from '../assets';
-import { helicopterHoursOf } from '../day';
-import { airConditioningOf, ANTENNA_Z, DISH_Z, flightAt, helipadSpot, hourOfDay, type HelipadSpot } from '../helipad';
+import { execHelicopterHoursOf, helicopterHoursOf } from '../day';
+import { airConditioningOf, ANTENNA_Z, DISH_Z, flightAt, helipadSpot, hourOfDay, secondHelipadSpot, type HelipadSpot } from '../helipad';
 import { siteOfGame } from '../sites';
 import { PartMesh } from './Room';
 import { Town } from './Town';
@@ -256,7 +256,7 @@ function RemoveButton({ at, link, draw, done }: { at: [number, number]; link: Ch
 
 /** What a point is called, for the label of its plug: the unit, and the room it is in. */
 function pointLabel(game: GameState, point: ChainPoint): string {
-  const kind = { camera: 'Camera', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' }[point.kind];
+  const kind = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', seccam: 'Security camera', security: 'Camera monitors', server: 'Server', pc: 'PC', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' }[point.kind];
   return point.room ? `${kind} in ${roomName(game, point.room)}` : kind;
 }
 
@@ -349,13 +349,15 @@ function RoofCables({ game, materials, antenna, dish, draw }: { game: GameState;
  * it climbs from the pad, circles twice and comes down again. The rotors turn while it is off the pad. With motion reduced
  * (`still`) it stays on the pad. It only reads the game and the clock of the world.
  */
-function Helicopter({ game, still, materials, pad }: { game: GameState; still: boolean; materials: Materials; pad: HelipadSpot }) {
+function Helicopter({ game, still, materials, pad, executive = false }: { game: GameState; still: boolean; materials: Materials; pad: HelipadSpot; executive?: boolean }) {
   const building = useContext(Shape);
   const { hours } = useContext(World);
   const body = useRef<THREE.Group>(null);
   const rotor = useRef<THREE.Group>(null);
   const tail = useRef<THREE.Group>(null);
-  const windows = useMemo(() => helicopterHoursOf(game), [game]);
+  const windows = useMemo(() => (executive ? execHelicopterHoursOf(game) : helicopterHoursOf(game)), [game, executive]);
+  // The executive helicopter (0.25.0, #674) is its own model, on the second pad, in the lunch hours.
+  const bodyParts = executive ? ROOF_ASSETS.executiveHelicopter : ROOF_ASSETS.helicopter;
   useFrame((_, delta) => {
     const node = body.current;
     if (!node) return;
@@ -369,7 +371,7 @@ function Helicopter({ game, still, materials, pad }: { game: GameState; still: b
   });
   return (
     <group ref={body} position={[pad.x, 0, pad.z]}>
-      {ROOF_ASSETS.helicopter.map((part, i) => (
+      {bodyParts.map((part, i) => (
         <PartMesh key={i} part={part} materials={materials} />
       ))}
       <group ref={rotor} position={HELICOPTER_ROTOR_AT}>
@@ -419,6 +421,7 @@ export function Roof({ game, still, materials, cables, cableDraw }: { game: Game
   const label = point(1.2, CORE.entry.y + 0.5);
   useRedraw([game.techs, materials, cables, cableDraw?.picked, cableDraw?.message]);
   const pad = useMemo(() => helipadSpot(building), [building]);
+  const second = useMemo(() => (game.executiveHelicopter ? secondHelipadSpot(building) : null), [building, game.executiveHelicopter]);
   // The Building Kit's plain wall (#305), a low edge all the way round.
   const edge = useMemo(() => wallPieces(building, { plain: true, shut: true }), [building]);
   const edgeTones = useMemo(() => ({ facade: materials.trim, trim: materials.trim, glass: materials.glass }), [materials]);
@@ -458,6 +461,15 @@ export function Roof({ game, still, materials, cables, cableDraw }: { game: Game
       {/* The helipad every roof has (0.22.0, #395), and the traffic helicopter on it or over the town. */}
       {pad && parts('helipad', ROOF_ASSETS.helipad, [pad.x, pad.z])}
       {pad && game.helicopter && <Helicopter game={game} still={still} materials={materials} pad={pad} />}
+      {/* The second pad, drawn once the company owns an executive helicopter (0.25.0, #674), smaller if the roof is tight. */}
+      {second && (
+        <group position={[second.x, 0, second.z]} scale={second.size / 4}>
+          {ROOF_ASSETS.helipad.map((part, i) => (
+            <PartMesh key={i} part={part} materials={materials} />
+          ))}
+        </group>
+      )}
+      {second && <Helicopter game={game} still={still} materials={materials} pad={second} executive />}
       {parts('antenna', ROOF_ASSETS.antenna, [building.w - 4, ANTENNA_Z])}
       {ownsTech(game, 'satelliteUplink') && parts('dish', ROOF_ASSETS.dish, [building.w - 10, DISH_Z])}
       {cables && <RoofCables game={game} materials={materials} antenna={[building.w - 4, ANTENNA_Z]} dish={[building.w - 10, DISH_Z]} draw={cableDraw} />}

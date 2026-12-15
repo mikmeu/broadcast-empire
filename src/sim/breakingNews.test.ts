@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BREAKING } from '../config/balance';
 import { BREAKING_STORIES } from '../config/breakingNews';
-import { getGenre } from '../config/genres';
+import { STORY_GENRES, getGenre } from '../config/genres';
 import { SLOTS } from '../config/world';
-import { breakIn } from './actions';
+import { assignToStory, breakIn } from './actions';
 import { sensibleBot } from './bots';
 import { simulateDay } from './broadcast';
-import { breakInOn, breakRandomStory, eligibleStories, leadStory, runBreakingNews, startStory, storiesRunning } from './breakingNews';
-import { breakInBlocker } from './breakingNewsBooking';
+import { breakInOn, breakRandomStory, breakValue, eligibleStories, leadStory, runBreakingNews, startStory, storiesRunning } from './breakingNews';
+import { breakInBlocker, breakInPlan, storyPace } from './breakingNewsBooking';
 import { runCheat } from './cheats';
 import { toDay } from './calendar';
 import { eventAppeal, eventContext } from './events';
@@ -27,7 +27,7 @@ const station = (): GameState => {
   return s;
 };
 
-const story = { id: 'x', major: true, light: false, headline: 'Something happens.' };
+const story = { id: 'x', major: true, light: false, genre: 'politics' as const, headline: 'Something happens.' };
 
 /** The station's slots: one with its news show, one with another show. */
 function slotsOf(s: GameState) {
@@ -51,7 +51,7 @@ function told(start: GameState, days: number): { id: string; day: number }[] {
 
 const slotListeners = (s: GameState, slot: number) => simulateDay(s).channels.find((c) => c.isPlayer)!.slots[slot]!;
 
-describe('Breaking news (0.20.0, #21)', () => {
+describe('Breaking news (0.20.0, #21; a race since #620)', () => {
   describe('the stories', () => {
     it('come the same for the same seed, and leave the main stream of chance alone', () => {
       const a = told(sensibleBot(createInitialState(7)), 600);
@@ -101,70 +101,186 @@ describe('Breaking news (0.20.0, #21)', () => {
   });
 
   describe('the lift', () => {
-    it('lifts every news show, for as long as the story runs, and no other', () => {
+    it('lifts the news shows of a channel only from the day it ran the story, for the days a story lifts', () => {
       const s = station();
       startStory(s, story);
       expect(storiesRunning(s)).toHaveLength(1);
       const news = getGenre('tvNews');
+      // Nobody has run it yet: no news show draws more.
+      expect(eventAppeal(eventContext(s), news, PLAYER)).toBe(1);
+      expect(eventAppeal(eventContext(s), getGenre('news'), 'r1')).toBe(1);
+      s.breakingNews.stories[0]!.brokeOn = s.day;
+      s.breakingNews.stories[0]!.rivalsOn = { r1: s.day };
       const context = eventContext(s);
       expect(eventAppeal(context, news, PLAYER)).toBe(BREAKING.majorLift);
-      // A rival's news show gets it too; a music show does not.
+      // A rival's news show gets it too, from the day it runs it; a music show does not.
       expect(eventAppeal(context, getGenre('news'), 'r1')).toBe(BREAKING.majorLift);
+      expect(eventAppeal(context, getGenre('news'), 'r2')).toBe(1);
       expect(eventAppeal(context, getGenre('top40'), PLAYER)).toBe(1);
       const minor = station();
       startStory(minor, { ...story, major: false });
+      minor.breakingNews.stories[0]!.brokeOn = minor.day;
       expect(eventAppeal(eventContext(minor), news, PLAYER)).toBe(BREAKING.minorLift);
+      // The lift ends after its days, while the story is still open.
+      const later = structuredClone(s);
+      later.day += BREAKING.majorDays;
+      expect(leadStory(later)).not.toBeNull();
+      expect(eventAppeal(eventContext(later), news, PLAYER)).toBe(1);
       const over = structuredClone(s);
-      over.day += BREAKING.majorDays;
+      over.day += BREAKING.raceDays.major;
       expect(leadStory(over)).toBeNull();
-      expect(eventAppeal(eventContext(over), news, PLAYER)).toBe(1);
     });
 
-    it('draws more listeners to the news show of the station', () => {
+    it('draws more listeners to the news show of the station once it has run the story', () => {
       const s = station();
       const { news } = slotsOf(s);
       const plain = slotListeners(s, news).listeners;
       startStory(s, story);
+      expect(slotListeners(s, news).listeners).toBe(plain);
+      s.breakingNews.stories[0]!.brokeOn = s.day;
       expect(slotListeners(s, news).listeners).toBeGreaterThan(plain);
     });
   });
 
-  describe('breaking in', () => {
-    const ready = () => {
+  describe('the race (#620)', () => {
+    const journalist = (beat: 'news' | 'sport', seniority: 'junior' | 'medior' = 'medior') => ({ role: 'journalist' as const, seniority, beat, skill: 60, beatXp: {} });
+
+    it('gives every story a genre', () => {
+      for (const spec of BREAKING_STORIES) expect(STORY_GENRES.some((g) => g.id === spec.genre), spec.id).toBe(true);
+    });
+
+    it('draws the days the rivals run it from the story’s own stream: the same for a seed, inside the race, and nothing from the main stream', () => {
+      const s = station();
+      const a = structuredClone(s);
+      const b = structuredClone(s);
+      const before = s.rngState;
+      startStory(a, story);
+      startStory(b, story);
+      expect(a.breakingNews.stories[0]!.rivalsOn).toEqual(b.breakingNews.stories[0]!.rivalsOn);
+      expect(a.rngState).toBe(before);
+      const days = Object.values(a.breakingNews.stories[0]!.rivalsOn);
+      expect(days.length).toBe(a.rivals.filter((r) => r.channels.some((c) => c.schedule.some((x) => x.genre === 'news' || x.genre === 'tvNews'))).length);
+      for (const day of days) {
+        expect(day).toBeGreaterThanOrEqual(a.day + BREAKING.rivalFirstDay);
+        expect(day).toBeLessThan(a.day + BREAKING.raceDays.major);
+      }
+    });
+
+    it('is built faster by a journalist whose beat matches the genre, and by a better one', () => {
+      const politics = { genre: 'politics' as const };
+      const inBeat = storyPace(journalist('news'), politics);
+      expect(inBeat).toBeGreaterThan(storyPace(journalist('sport'), politics) * BREAKING.inGenreFit);
+      expect(storyPace({ ...journalist('news'), skill: 90 }, politics)).toBeGreaterThan(inBeat);
+      // A junior has no beat to count yet.
+      expect(storyPace(journalist('news', 'junior'), politics)).toBeLessThan(inBeat);
+    });
+
+    it('moves on each working day of the journalists put on it, and frees them when the story is over', () => {
+      const s = station();
+      const crew = s.employees.filter((e) => e.role === 'journalist');
+      expect(crew.length).toBeGreaterThan(0);
+      startStory(s, story);
+      const done = assignToStory(s, crew.map((e) => e.id));
+      if (!done.ok) throw new Error(done.error);
+      expect(leadStory(done.state)!.journalistIds).toHaveLength(crew.length);
+      const next = advance(done.state, 1);
+      const progress = leadStory(next)!.progress;
+      expect(progress).toBeGreaterThan(0);
+      expect(progress).toBeLessThanOrEqual(1);
+      // Someone who is not a journalist cannot be put on it.
+      const host = s.employees.find((e) => e.role === 'host')!;
+      expect(assignToStory(s, [host.id]).ok).toBe(false);
+      const over = structuredClone(done.state);
+      over.day = leadStory(over)!.until - 2;
+      expect(advance(over, 3).breakingNews.stories[0]!.journalistIds).toEqual([]);
+    });
+
+    it('lets a journalist on a story pause their investigation', () => {
+      const s = station();
+      const lead = s.employees.find((e) => e.role === 'journalist')!;
+      lead.seniority = 'senior';
+      s.investigations.push({ id: 'i1', leadId: lead.id, mediorIds: [], showId: null, topic: 'T', startedOn: s.day, daysDone: 3 });
+      startStory(s, story);
+      const done = assignToStory(s, [lead.id]);
+      if (!done.ok) throw new Error(done.error);
+      expect(done.state.investigations).toHaveLength(1);
+      const next = advance(done.state, 1);
+      expect(next.investigations[0]!.daysDone).toBe(3);
+    });
+
+    it('values a break by how developed the story is and how many rivals are still behind', () => {
       const s = station();
       startStory(s, story);
+      const open = s.breakingNews.stories[0]!;
+      open.rivalsOn = {};
+      open.progress = BREAKING.breakAt;
+      expect(breakValue(open, s.day).scale).toBeCloseTo(BREAKING.at80);
+      open.progress = 1;
+      expect(breakValue(open, s.day).scale).toBeCloseTo(1);
+      expect(breakValue(open, s.day).lift).toBeCloseTo(BREAKING.breakInLift.major);
+      open.rivalsOn = { a: s.day, b: s.day + 3 };
+      expect(breakValue(open, s.day).scale).toBeCloseTo(0.5);
+      open.rivalsOn = { a: s.day, b: s.day };
+      expect(breakValue(open, s.day)).toEqual({ lift: 1, scale: 0 });
+    });
+  });
+
+  describe('breaking in', () => {
+    const ready = (progress = 1) => {
+      const s = station();
+      startStory(s, story);
+      s.breakingNews.stories[0]!.progress = progress;
+      s.breakingNews.stories[0]!.rivalsOn = {};
       return s;
     };
 
-    it('is refused without a story, in a news slot, and twice for one story', () => {
+    it('is refused without a story, below 80%, and twice for one story', () => {
       const s = station();
-      const { channel, news, other } = slotsOf(s);
-      expect(breakInBlocker(s, channel.id, other)).toMatch(/No story/);
+      const { other } = slotsOf(s);
+      expect(breakInBlocker(s, other)).toMatch(/No story/);
+      expect(breakInBlocker(ready(0.5), other)).toMatch(/80%/);
       const r = ready();
-      expect(breakInBlocker(r, channel.id, news)).toMatch(/news/i);
-      expect(breakInBlocker(r, channel.id, other)).toBeNull();
-      const done = breakIn(r, channel.id, other);
+      expect(breakInBlocker(r, other)).toBeNull();
+      const done = breakIn(r, other);
       expect(done.ok).toBe(true);
-      if (done.ok) expect(breakInBlocker(done.state, channel.id, SLOTS.findIndex((_, i) => i !== news && i !== other && done.state.shows.some((x) => x.id === channel.schedule[i])))).toMatch(/already/);
+      if (done.ok) expect(breakInBlocker(done.state, other)).toMatch(/already/);
     });
 
-    it('is refused without a news show of your own on the air', () => {
+    it('is refused when no channel can carry it', () => {
       const r = ready();
-      const { channel, news, other } = slotsOf(r);
+      const { news, other } = slotsOf(r);
       r.channels[0]!.schedule[news] = null as never;
-      expect(breakInBlocker(r, channel.id, other)).toMatch(/news show of your own/);
-      const result = breakIn(r, channel.id, other);
-      expect(result.ok).toBe(false);
+      r.employees = r.employees.filter((e) => e.role !== 'host');
+      expect(breakInBlocker(r, other)).toMatch(/Nothing can go out/);
+      expect(breakIn(r, other).ok).toBe(false);
     });
 
-    it('draws more listeners, loses ads and counts as a day missed for the sponsor', () => {
+    it('is carried by the news show of a channel, with all its ads', () => {
+      const r = ready();
+      const { channel, news } = slotsOf(r);
+      const plan = breakInPlan(r, news);
+      expect(plan.lines.find((l) => l.channelId === channel.id)!.kind).toBe('news');
+      const before = slotListeners(r, news);
+      const done = breakIn(r, news);
+      if (!done.ok) throw new Error(done.error);
+      const after = slotListeners(done.state, news);
+      expect(breakInOn(done.state, channel.id, news)).toBeDefined();
+      expect(after.listeners).toBeGreaterThan(before.listeners);
+      expect(after.revenue / after.listeners).toBeCloseTo(before.revenue / before.listeners, 4);
+    });
+
+    it('draws more listeners, loses ads and counts as a day missed for the sponsor, on a show that gives way', () => {
       const r = ready();
       const { channel, other } = slotsOf(r);
+      const plan = breakInPlan(r, other);
+      expect(plan.blocker).toBeNull();
+      expect(plan.lines.find((l) => l.channelId === channel.id)!.kind).toBe('bulletin');
+      expect(plan.hostId).toBeDefined();
+      expect(plan.studioId).toBeDefined();
       const before = slotListeners(r, other);
-      const done = breakIn(r, channel.id, other);
+      const done = breakIn(r, other);
       if (!done.ok) throw new Error(done.error);
       const after = slotListeners(done.state, other);
-      expect(breakInOn(done.state, channel.id, other)).toBeDefined();
       expect(after.listeners).toBeGreaterThan(before.listeners);
       // Revenue per listener falls to the share that stays.
       expect(after.revenue / after.listeners).toBeCloseTo((before.revenue / before.listeners) * BREAKING.adsKept, 4);
@@ -177,10 +293,27 @@ describe('Breaking news (0.20.0, #21)', () => {
       expect(state.contracts[0]!.daysRun).toBe(1);
     });
 
-    it('lifts the reputation of the channel when the day is played, and is forgotten after', () => {
+    it('draws more at 100% than at 80%, and nothing extra when every rival has run it', () => {
+      const listeners = (progress: number, rivalsOn: Record<string, number> = {}) => {
+        const r = ready(progress);
+        r.breakingNews.stories[0]!.rivalsOn = rivalsOn;
+        const { other } = slotsOf(r);
+        const done = breakIn(r, other);
+        if (!done.ok) throw new Error(done.error);
+        return slotListeners(done.state, other).listeners;
+      };
+      const base = station();
+      const { other } = slotsOf(base);
+      const plain = slotListeners(base, other).listeners;
+      expect(listeners(1)).toBeGreaterThan(listeners(BREAKING.breakAt));
+      expect(listeners(BREAKING.breakAt)).toBeGreaterThan(plain);
+      expect(listeners(1, { a: 0, b: 0 })).toBeCloseTo(plain, 6);
+    });
+
+    it('lifts the reputation of the channels when the day is played, and is forgotten after', () => {
       const r = ready();
       const { channel, other } = slotsOf(r);
-      const done = breakIn(r, channel.id, other);
+      const done = breakIn(r, other);
       if (!done.ok) throw new Error(done.error);
       const regions = done.state.licenses.filter((l) => l.channelId === channel.id).map((l) => l.regionId);
       const after = advance(done.state, 1);

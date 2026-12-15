@@ -4,7 +4,8 @@
 // Sports shows never gain, and nor do titles bought. The numbers are in HELICOPTER in config/balance.ts. Like
 // newsVans.ts, this file imports no broadcasting code; broadcast.ts and the others call into it.
 
-import { HELICOPTER } from '../config/balance';
+import { DEMANDS, EXEC_HELICOPTER, HELICOPTER } from '../config/balance';
+import { demandsOf } from './demands';
 import { isUnlocked, lockedReason } from './unlocks';
 import { airedToday } from './newsVans';
 import { worthAt } from './tech';
@@ -40,6 +41,29 @@ export function payFlight(draft: GameState, result: DayResult): boolean {
   if (flew) {
     draft.money -= HELICOPTER.flight;
     draft.ledger.helicopter += HELICOPTER.flight;
+  }
+  return flew;
+}
+
+/** Why an executive helicopter can't be bought: the level that opens it (the traffic helicopter's), or the one the company has. Null if it can. */
+export function execHelicopterBlocker(state: GameState): string | null {
+  if (!isUnlocked(state, 'helicopter')) return lockedReason('helicopter');
+  if (state.executiveHelicopter) return 'You have an executive helicopter already.';
+  return null;
+}
+
+/** Who wants a company helicopter: managers above the skill that asks for one, whether the company has it or not. */
+export const wantsExecHelicopter = (state: GameState) => state.employees.filter((e) => e.skill > DEMANDS.helicopter.above && demandsOf(state, e).some((d) => d.kind === 'helicopter'));
+
+/** Whether the executive helicopter flies today: you own it and someone who wants it works for you. It does not depend on the shows. */
+export const execFlies = (state: GameState) => state.executiveHelicopter !== null && wantsExecHelicopter(state).length > 0;
+
+/** Daily: on a day the executive helicopter flies it costs its fee, on the same line of the books as the traffic helicopter. Returns whether it flew. */
+export function payExecFlight(draft: GameState): boolean {
+  const flew = execFlies(draft);
+  if (flew) {
+    draft.money -= EXEC_HELICOPTER.flight;
+    draft.ledger.helicopter += EXEC_HELICOPTER.flight;
   }
   return flew;
 }

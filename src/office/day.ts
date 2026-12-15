@@ -11,20 +11,23 @@ import { getGenre } from '../config/genres';
 import { presenterOf } from '../sim/backup';
 import { onAirIds, slotsOf } from '../sim/deals';
 import { eventContext } from '../sim/events';
-import { rushShows } from '../sim/helicopter';
+import { execFlies, rushShows } from '../sim/helicopter';
 import { nameFromKey } from '../sim/names';
 import { eventAt } from '../sim/ownEvents';
+import { driverOf, tripHours } from '../sim/deliveryVan';
 import { shiftOf as vanShiftOf, vanCovers, vanCrews } from '../sim/newsVans';
 import { buildingOf, employeesWithDesk, isBroken } from '../sim/office';
-import { DELIVERY, type OwnEventKind } from '../config/balance';
-import { notWorking } from '../sim/teams';
+import { brainstormRoom, channelMeetingLeader, channelTeamText, meetingLeader, meetingRoomsToday } from '../sim/morale';
+import { BRAINSTORM, DELIVERY, MEETINGS, isRecorded, type OwnEventKind } from '../config/balance';
+import { shootsTomorrow } from '../sim/recording';
+import { TEAMS, channelMembers, departmentMembers, notWorking } from '../sim/teams';
 import { shops } from '../sim/merchandise';
 import { carBays, parkedVans, vanBays } from './parking';
 import { siteOfGame } from './sites';
 import { layoutOf } from './townLayout';
 import { roadsOf } from './traffic';
 import { BUS_WALK, busWalkOf } from './walks';
-import type { Employee, GameState, Id, Show } from '../sim/state';
+import type { Employee, GameState, Id, RentedRoom, Show, TeamId } from '../sim/state';
 
 /** How someone comes to work and goes home. */
 export type Travel = 'walk' | 'bus' | 'taxi' | 'car';
@@ -71,6 +74,8 @@ export const DAY = {
   /** A car is in its bay this long before its owner is at the door, and stays this long after they have come out of it. */
   parkedBefore: 0.5,
   parkedAfter: 0.25,
+  /** The walk of the driver of your own delivery van (0.25.0, #662) between its bay and the door, hours on the clock: they are at the door this long after the van is in, and out of it this long before it leaves. */
+  vanWalk: 0.1,
 } as const;
 
 /**
@@ -162,21 +167,29 @@ export function chance(id: Id, day: number, salt: number): number {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
 
-/** The shows that are on a schedule and have a studio: the ones that are really made today. */
+/**
+ * The slots a show is made in today (0.25.0, #591): the slots it airs in if it is live, the slots it shoots in if it is made in
+ * advance (the plan of tomorrow's shoots that the Staffing screen shows): the cast and the audience come for these, not for the airing.
+ */
+export function studioSlots(state: GameState, show: Show): number[] {
+  return isRecorded(show.genre) ? shootsTomorrow(state).get(show.id) ?? [] : slotsOf(state, show.id);
+}
+
+/** The shows that are made today: live ones on a schedule, and recorded ones that shoot (also those that air nowhere yet), all with a studio. */
 const made = (state: GameState): Show[] => {
   const scheduled = onAirIds(state);
-  return state.shows.filter((show) => show.studioId !== null && scheduled.has(show.id));
+  return state.shows.filter((show) => show.studioId !== null && (isRecorded(show.genre) ? studioSlots(state, show).length > 0 : scheduled.has(show.id)));
 };
 
-/** The hours a show is on the air today: one stretch for every slot it fills. */
-export function airtimes(state: GameState, show: Show): [from: number, to: number][] {
-  const slots = new Set(slotsOf(state, show.id));
+/** The hours a show is made today: one stretch for every slot it fills on the air, or shoots in if it is made in advance. */
+export function studioHours(state: GameState, show: Show): [from: number, to: number][] {
+  const slots = new Set(studioSlots(state, show));
   return [...slots].sort((a, b) => a - b).map((slot) => [SLOT_HOURS[SLOTS[slot]!][0], SLOT_HOURS[SLOTS[slot]!][1]]);
 }
 
 /** The first start and the last end of the shows someone presents or works on today, or null if they have none. */
 function span(state: GameState, mine: (show: Show) => boolean): [first: number, last: number] | null {
-  const times = made(state).filter(mine).flatMap((show) => airtimes(state, show));
+  const times = made(state).filter(mine).flatMap((show) => studioHours(state, show));
   return times.length === 0 ? null : [Math.min(...times.map((t) => t[0])), Math.max(...times.map((t) => t[1]))];
 }
 
@@ -210,7 +223,7 @@ export function shiftOf(state: GameState, employee: Employee): Shift | null {
     return { from: early ? from : Math.min(from, event[0]), to: Math.max(to, event[1]), early };
   }
   if (employee.role === 'technician' && playing) return { from: event[0], to: event[1], early: false };
-  if (employee.role !== 'production') return { ...office, early: false };
+  if (employee.role !== 'production' && employee.role !== 'journalist') return { ...office, early: false };
   const shows = span(state, (show) => show.staffIds.includes(employee.id));
   if (!shows) return { ...office, early: false };
   const early = shows[0] - DAY.crewBefore < office.from;
@@ -233,11 +246,15 @@ export const ceoOf = (state: GameState) => ({ id: CEO_ID, name: state.playerName
  * the others walk, take the bus, drive or take a taxi as the day has it. Whether
  * there is a bay for the car is another matter: see `travelFor`.
  */
-export function travelOf(employee: { id: Id; role: Employee['role'] | 'ceo' }, day: number): Travel {
+export function travelOf(employee: { id: Id; role: Employee['role'] | 'ceo'; parkingBay?: number }, day: number): Travel {
+  if (employee.parkingBay != null) return 'car';
   const roll = chance(employee.id, day, 1);
   if (employee.role === 'host') return roll < DAY.hostsByCar ? 'car' : 'taxi';
   return roll < DAY.onFoot ? 'walk' : roll < DAY.onFoot + DAY.byBus ? 'bus' : roll < DAY.onFoot + DAY.byBus + DAY.byCar ? 'car' : 'taxi';
 }
+
+/** The bays for cars that are open in this game's car park. */
+export const companyCarBays = (state: GameState) => carBays(buildingOf(state), state.floorsUnlocked, layoutOf(siteOfGame(state)));
 
 /** The bays of the company's car park that go to the cars of a day, by the id of whoever parks there (0.20.0). */
 export type CarPlan = Map<Id, number>;
@@ -248,14 +265,21 @@ let planned: { state: GameState; employees: GameState['employees']; floors: numb
  * Who parks where on a day. Everyone who would come by car (`travelOf`) gets a
  * bay of the open part of the lot (parking.ts) that is free for as long as
  * their car is there, starting from a place in the lot that follows from their
- * id; someone for whom there is none takes a taxi instead. No random numbers
+ * id; a manager with a bay of their own always parks in it; someone for whom there is none takes a taxi instead. No random numbers
  * are drawn, so nothing else in a seeded game moves.
  */
 export function carPlan(state: GameState, day: number): CarPlan {
   if (planned?.state === state && planned.employees === state.employees && planned.floors === state.floorsUnlocked && planned.day === day) return planned.plan;
-  const bays = carBays(buildingOf(state), state.floorsUnlocked, layoutOf(siteOfGame(state)));
+  const open = companyCarBays(state);
+  // A manager's own bay (#673) is theirs alone: it leaves the pool, and their car goes straight into it.
+  const own = new Map<Id, number>();
+  for (const e of state.employees) if (e.parkingBay != null && open.some((b) => b.id === e.parkingBay) && ![...own.values()].includes(e.parkingBay)) own.set(e.id, e.parkingBay);
+  const reserved = new Set(own.values());
+  const bays = open.filter((b) => !reserved.has(b.id));
+  // The driver of your own van (#662) comes and goes with the van, not in a car of their own.
+  const driver = vanDriverDay(state, day)?.id;
   const wishes = [...state.employees, ceoOf(state)].flatMap((person) => {
-    if (travelOf(person, day) !== 'car') return [];
+    if (travelOf(person, day) !== 'car' || person.id === driver) return [];
     const shift = person.role === 'ceo' ? CEO_SHIFT : shiftOf(state, person);
     if (!shift) return [];
     const from = (doorTime(shift, 'car') ?? OFFICE_DAY.from) - DAY.parkedBefore;
@@ -265,6 +289,10 @@ export function carPlan(state: GameState, day: number): CarPlan {
   const plan: CarPlan = new Map();
   const taken: { bay: number; from: number; to: number }[] = [];
   for (const { id, from, to } of wishes.sort((a, b) => a.from - b.from || (a.id < b.id ? -1 : 1))) {
+    if (own.has(id)) {
+      plan.set(id, own.get(id)!);
+      continue;
+    }
     const first = Math.floor(chance(id, day, 7) * bays.length);
     for (let n = 0; n < bays.length; n++) {
       const bay = bays[(first + n) % bays.length]!.id;
@@ -319,6 +347,8 @@ export interface Trip {
   at: number;
   /** For those who come by car (0.20.0): the car of the day, the same on the way in and the way out, and the bay it stands in (parking.ts). */
   car?: { key: string; bay: number };
+  /** For the driver of your own delivery van (0.25.0, #662): the car is the van, which the street moves by its visits (`stepDeliveries`), so the walk neither orders, parks nor sends it off by itself. */
+  van?: true;
 }
 
 /** A made-up name, the same every time for the same key: for the people who come here but don't work here. */
@@ -361,11 +391,55 @@ export const contestantName = (showId: string, n: number): string => madeUpName(
 export function guestStays(state: GameState, studioId: string): { show: Show; from: number; to: number }[] {
   return made(state)
     .filter((show) => show.studioId === studioId)
-    .flatMap((show) => airtimes(state, show).map(([from, to]) => ({ show, from: from - DAY.guestBefore, to: to + DAY.guestAfter })));
+    .flatMap((show) => studioHours(state, show).map(([from, to]) => ({ show, from: from - DAY.guestBefore, to: to + DAY.guestAfter })));
 }
 
 /** The id of the guest of the talk show in a studio: the same in the office and in the street. */
 export const guestId = (studioId: string) => `visitor-guest-${studioId}`;
+
+/** The id of the consultant of a channel's brainstorm (0.25.0, #601): the same in the office and in the street. */
+export const consultantId = (channelId: string) => `visitor-consultant-${channelId}`;
+
+/** The name of the consultant of a channel's brainstorm: made up, and the same for that channel and brainstorm. */
+export const consultantName = (channelId: string, from: number): string => madeUpName(`${channelId}:consultant:${from}`);
+
+/** The channels whose brainstorm sits in a meeting room today, with the hours of the session: the consultant is there from a little before it until a little after. */
+export function consultantStays(state: GameState): { channelId: Id; name: string; from: number; to: number }[] {
+  return state.channels
+    .filter((c) => brainstormRoom(state, c.id))
+    .map((c) => ({ channelId: c.id, name: consultantName(c.id, state.brainstorms[c.id]!.from), from: BRAINSTORM.from - DAY.guestBefore, to: BRAINSTORM.to + DAY.guestAfter }));
+}
+
+/** A team's or a channel's production team's meeting that sits in a meeting room today (#638): who sits in it, the leader first, and what it is called. */
+export interface MeetingSession {
+  /** In the middle of a sentence: “a meeting of the sales team”. */
+  text: string;
+  room: RentedRoom;
+  leaderId: Id | null;
+  memberIds: Id[];
+  from: number;
+  to: number;
+}
+
+/** The team and channel meetings held today that have a room, in the order the rooms were handed out. */
+export function meetingSessions(state: GameState): MeetingSession[] {
+  const sessions: MeetingSession[] = [];
+  for (const { kind, id, room } of meetingRoomsToday(state)) {
+    if (!room || kind === 'brainstorm') continue;
+    const channel = kind === 'channel' ? state.channels.find((c) => c.id === id) : undefined;
+    if (kind === 'channel' && !channel) continue;
+    const team = id as TeamId;
+    sessions.push({
+      text: `a meeting of ${channel ? channelTeamText(channel) : TEAMS[team].inText}`,
+      room,
+      leaderId: (channel ? channelMeetingLeader(state, id) : meetingLeader(state, team))?.id ?? null,
+      memberIds: (channel ? channelMembers(state, id) : departmentMembers(state, team)).map((e) => e.id),
+      from: MEETINGS.from,
+      to: MEETINGS.to,
+    });
+  }
+  return sessions;
+}
 
 /**
  * Everyone's journeys of a day: staff coming in and going home, the audiences
@@ -376,9 +450,19 @@ export function tripsOf(state: GameState, day: number, audiences: { studioId: st
   const trips: Trip[] = [];
   const cars = carPlan(state, day);
   const busWalk = busWalkFor(state);
+  const driving = vanDriverDay(state, day);
   for (const person of [...state.employees, ceoOf(state)]) {
     const shift = person.role === 'ceo' ? CEO_SHIFT : shiftOf(state, person);
     if (!shift) continue;
+    // The driver of your own van (#662) walks to the door from the van and back to it, for each of its visits, and has no commute.
+    if (driving && person.id === driving.id) {
+      driving.visits.forEach((visit, n) => {
+        const car = { key: visit.key, bay: visit.bay };
+        trips.push({ key: `${day}:${person.id}:van${n}:in`, id: person.id, name: person.name, way: 'in', travel: 'car', at: visit.in + DAY.vanWalk, car, van: true });
+        trips.push({ key: `${day}:${person.id}:van${n}:out`, id: person.id, name: person.name, way: 'out', travel: 'car', at: visit.out - DAY.vanWalk, car, van: true });
+      });
+      continue;
+    }
     const travel = travelFor(state, person, day);
     const bay = travel === 'car' ? cars.get(person.id) : undefined;
     const car = bay === undefined ? {} : { car: { key: `${day}:${person.id}`, bay } };
@@ -393,7 +477,7 @@ export function tripsOf(state: GameState, day: number, audiences: { studioId: st
   for (const { studioId, seats } of audiences) {
     const first = counted.get(studioId) ?? 0;
     counted.set(studioId, first + seats);
-    const slots = made(state).filter((show) => show.studioId === studioId).flatMap((show) => airtimes(state, show).map((hours) => [show, ...hours] as const));
+    const slots = made(state).filter((show) => show.studioId === studioId).flatMap((show) => studioHours(state, show).map((hours) => [show, ...hours] as const));
     for (const [show, from, to] of slots) {
       for (let n = first; n < first + seats; n++) {
         const id = `audience-${studioId}-${from}-${n}`;
@@ -432,6 +516,12 @@ export function tripsOf(state: GameState, day: number, audiences: { studioId: st
       if (from > OFFICE_DAY.from + 0.5) trips.push({ key: `${day}:${id}:${from}:in`, id, name, way: 'in', travel: 'taxi', at: from });
       if (to + DAY.wayOut < OFFICE_DAY.to) trips.push({ key: `${day}:${id}:${from}:out`, id, name, way: 'out', travel: 'taxi', at: to + DAY.wayOut });
     }
+  }
+  // The consultant of a brainstorm comes by taxi and goes home by taxi, like the guest of a talk show (#601).
+  for (const { channelId, name, from, to } of consultantStays(state)) {
+    const id = consultantId(channelId);
+    trips.push({ key: `${day}:${id}:in`, id, name, way: 'in', travel: 'taxi', at: from });
+    if (to + DAY.wayOut < OFFICE_DAY.to) trips.push({ key: `${day}:${id}:out`, id, name, way: 'out', travel: 'taxi', at: to + DAY.wayOut });
   }
   return trips.sort((a, b) => a.at - b.at);
 }
@@ -487,6 +577,8 @@ export interface DeliveryTrip {
   bay: number;
   in: number;
   out: number;
+  /** The clerk who drives it, when it is your own van (0.25.0, #662); never the hired courier. */
+  driver?: { id: Id; name: string };
 }
 
 /**
@@ -499,12 +591,44 @@ export function deliveryTripsOf(state: GameState, day: number): DeliveryTrip[] {
   if (state.merch.items.length === 0 || shops(state).length === 0) return [];
   const news = vanTripsOf(state, day);
   const bays = vanBays(buildingOf(state), state.floorsUnlocked, layoutOf(siteOfGame(state)));
-  return [DELIVERY.morning, DELIVERY.afternoon].flatMap((from, n): DeliveryTrip[] => {
+  // Your own van (0.25.0, #611) comes at the hours you set when a driver is at work; else the hired courier at his two.
+  const desked = employeesWithDesk(state);
+  const { hours, own } = tripHours(state, desked);
+  const clerk = own ? driverOf(state, desked) : null;
+  const driver = clerk ? { driver: { id: clerk.id, name: clerk.name } } : {};
+  return hours.flatMap((from, n): DeliveryTrip[] => {
     const to = from + DELIVERY.stay;
     const bay = bays.find((b) => news.every((t) => t.bay !== b.id || (t.out !== null && t.out <= from && (t.back === null || t.back >= to))));
-    return bay ? [{ key: `${day}:delivery:${n}`, bay: bay.id, in: from, out: to }] : [];
+    return bay ? [{ key: `${day}:delivery:${n}`, bay: bay.id, in: from, out: to, ...driver }] : [];
   });
 }
+
+/** The driver of your own delivery van on a day it drives (0.25.0, #662), with the visits they come to the building for. */
+export interface VanDriverDay {
+  id: Id;
+  name: string;
+  visits: DeliveryTrip[];
+}
+
+const driverCache = new WeakMap<GameState, { day: number; plan: VanDriverDay | null }>();
+
+/**
+ * Who drives your own van on a day, or null on a day it does not drive (no van, no driver, no gift shop or goods, no bay free for any visit):
+ * then the clerk keeps their normal day. A driver is on the road with the van, so they are in the building only while it stands unloaded:
+ * from `DAY.vanWalk` after it is in to `DAY.vanWalk` before it leaves, for each visit that is drawn. The town only reads the game.
+ */
+export function vanDriverDay(state: GameState, day: number): VanDriverDay | null {
+  const cached = driverCache.get(state);
+  if (cached && cached.day === day) return cached.plan;
+  const visits = deliveryTripsOf(state, day);
+  const first = visits[0]?.driver;
+  const plan = first ? { ...first, visits } : null;
+  driverCache.set(state, { day, plan });
+  return plan;
+}
+
+/** The hours the driver of a van day is in the building: from the van's walk to the door to the walk back out, for each visit. */
+export const vanStays = (plan: VanDriverDay): [from: number, to: number][] => plan.visits.map((v) => [v.in + DAY.vanWalk, v.out - DAY.vanWalk]);
 
 /**
  * When the traffic helicopter of the company flies (0.22.0, #395), by the clock of the office day: the hours of each rush slot
@@ -515,6 +639,14 @@ export function helicopterHoursOf(state: GameState): [number, number][] {
   if (!state.helicopter) return [];
   const slots = new Set(rushShows(state).map((a) => a.slot));
   return [...slots].sort((a, b) => a - b).map((slot) => [SLOT_HOURS[SLOTS[slot]!][0], SLOT_HOURS[SLOTS[slot]!][1]]);
+}
+
+/**
+ * When the executive helicopter flies (0.25.0, #674): the lunch hours of a day someone who wants it works for the company, so never
+ * together with the traffic helicopter, which keeps to the rush slots. Nothing otherwise: it stays on its pad.
+ */
+export function execHelicopterHoursOf(state: GameState): [number, number][] {
+  return execFlies(state) ? [[SLOT_HOURS.lunch[0], SLOT_HOURS.lunch[1]]] : [];
 }
 
 /** A meal in the canteen: who eats on which seat, from when to when. */
@@ -536,8 +668,9 @@ export function mealPlan(state: GameState, day: number, seats: number): Meal[] {
   const meals: Meal[] = [];
   const busWalk = busWalkFor(state);
   const free = (seat: number, from: number, to: number) => !meals.some((meal) => meal.seat === seat && meal.from < to && from < meal.to);
+  const driver = vanDriverDay(state, day)?.id;
   const wishes = state.employees.flatMap((employee) => {
-    if (employee.role === 'host') return [];
+    if (employee.role === 'host' || employee.id === driver) return [];
     const shift = shiftOf(state, employee);
     if (!shift) return [];
     const door = doorTime(shift, travelOf(employee, day), busWalk) ?? shift.from;

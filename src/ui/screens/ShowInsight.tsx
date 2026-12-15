@@ -4,8 +4,9 @@
 // fresh they stay.
 
 import { Fragment, useMemo } from 'react';
-import { DAYS_PER_YEAR, GRADES } from '../../config/balance';
-import { getGenre, hasFormat } from '../../config/genres';
+import { DAYS_PER_YEAR, GRADES, RECORDED } from '../../config/balance';
+import { CAN_LOW_DAYS, canSupply } from '../../sim/recording';
+import { crewWord, getGenre, hasFormat, hasSwappableSegments } from '../../config/genres';
 import { AUDIENCES, type AudienceId } from '../../config/world';
 import { slotFactors } from '../../sim/broadcast';
 import { audienceMatch, changesSince, drawnAudience, describeChange, settledFreshness, showEarnings, snapshotOf, titleSupply, TITLES_FOR_FULL_FRESHNESS, TITLES_LOW_DAYS } from '../../sim/insight';
@@ -51,13 +52,14 @@ export function ShowAppeal({ game, show }: { game: GameState; show: Show }) {
   const rows: Row[] = [
     { label: 'Quality', value: now.quality, shown: formatPercent(now.quality), before: before?.quality, tone: 'green', title: 'Host or writers, producers, studio and conditions; for bought titles the title that airs' },
     { label: 'Suits who is tuned in', value: now.fit, shown: formatPercent(now.fit), before: before?.fit, tone: 'green', title: 'How much the audiences tuned in to this slot like the genre, counted by what advertisers pay for them' },
-    { label: licensed ? 'Freshness of the title' : 'Freshness', value: now.freshness, shown: formatPercent(now.freshness), before: before?.freshness, tone: 'yellow', title: licensed ? 'A title loses freshness with each airing and gains some back while it rests' : hasFormat(show.genre) ? 'Falls a little every day; rewriting its format brings it back' : 'Falls a little every day; a revamp makes the show new' },
+    { label: licensed ? 'Freshness of the title' : 'Freshness', value: now.freshness, shown: formatPercent(now.freshness), before: before?.freshness, tone: 'yellow', title: licensed ? 'A title loses freshness with each airing and gains some back while it rests' : hasFormat(show.genre) ? 'Falls a little every day; rewriting its format brings it back' : hasSwappableSegments(show.genre) ? 'Falls a little every day; swapping a segment brings it back' : 'Falls a little every day; a revamp makes the show new' },
     { label: 'Channel reputation', value: now.reputation, shown: formatPercent(now.reputation), before: before?.reputation, tone: 'yellow', title: 'Moves towards the average quality of all five slots: reruns and weak shows pull it down' },
   ];
   if (now.fame > 0 || (before?.fame ?? 0) > 0) rows.push({ label: show.jury ? 'Fame (host and jury)' : 'Host’s fame', value: now.fame / 100, shown: String(Math.round(now.fame)), before: before && before.fame / 100, tone: 'yellow', title: 'Fame makes a show more appealing; it grows while the host is on the air' });
   if (now.promotion > 0.005 || (before?.promotion ?? 0) > 0.005) rows.push({ label: 'Marketing', value: now.promotion * 2, shown: `+${formatPercent(now.promotion)}`, before: before && before.promotion * 2, tone: 'green', title: 'What campaigns and social media add; a campaign fades after it ends' });
   if (Math.abs(now.bonus - 1) > 0.001) rows.push({ label: 'Bonus', value: Math.min(1, now.bonus - 0.5), shown: `${now.bonus > 1 ? '+' : '−'}${formatPercent(Math.abs(now.bonus - 1))}`, title: 'Specialization of the channel, sports rights, big sports events and breaking news' });
 
+  const rerun = game.lastDay?.channels.find((c) => c.channelId === place.channelId)?.slots[place.slot]?.rerun === true;
   const changes = before ? changesSince(before, now).slice(0, 2) : [];
   const against = now.rival ? now.appeal / Math.max(0.0001, now.rival.appeal) : null;
   return (
@@ -68,9 +70,14 @@ export function ShowAppeal({ game, show }: { game: GameState; show: Show }) {
           <AppealRow key={r.label} row={r} />
         ))}
       </div>
+      {rerun && (
+        <p className="small">
+          <Tag tone="danger">Own rerun yesterday: the can was empty, quality ×{Math.round(RECORDED.rerun * 100)}%</Tag>
+        </p>
+      )}
       {now.noSenior && (
         <p className="small">
-          <Tag tone="warning">No senior producer in the best slot: −{formatPercent(GRADES.work.bestSlot)} quality</Tag>
+          <Tag tone="warning">No senior {crewWord(getGenre(show.genre))} in the best slot: −{formatPercent(GRADES.work.bestSlot)} quality</Tag>
         </p>
       )}
       {now.rival && against !== null && (
@@ -84,7 +91,7 @@ export function ShowAppeal({ game, show }: { game: GameState; show: Show }) {
           ? 'Arrows compare with a week ago, from the next week on.'
           : changes.length === 0
             ? 'Nothing much changed since a week ago.'
-            : `Since a week ago: ${changes.map((c) => describeChange(c, before, now, licensed)).join('; ')}.`}
+            : `Since a week ago: ${changes.map((c) => describeChange(c, before, now, licensed, rerun)).join('; ')}.`}
       </p>
     </section>
   );
@@ -170,7 +177,7 @@ export function ShowTitles({ game, show }: { game: GameState; show: Show }) {
       {titles.length > 0 && (
         <div className="quality-grid">
           {titles.slice(0, 8).map((t) => (
-            <TitleRow key={t.id} name={t.name} freshness={t.freshness} left={t.airingsLeft} />
+            <TitleRow key={t.id} name={t.name} freshness={t.freshness} left={t.dealId === undefined ? `${t.airingsLeft} left` : 'under contract'} />
           ))}
         </div>
       )}
@@ -187,13 +194,43 @@ export function ShowTitles({ game, show }: { game: GameState; show: Show }) {
   );
 }
 
-function TitleRow({ name, freshness, left }: { name: string; freshness: number; left: number }) {
+/** For a show made in advance: the can, the scripts, the pace of the writers against the airings, and how long the can lasts (0.25.0, #590). */
+export function ShowCan({ game, show }: { game: GameState; show: Show }) {
+  const supply = canSupply(game).find((c) => c.show.id === show.id);
+  if (!supply) return null;
+  const week = (n: number) => Math.round(n * 10) / 10;
+  return (
+    <section className="show-titles">
+      <h4>Episodes in the can</h4>
+      <p className="small">
+        {supply.episodes <= 0 && supply.airsPerWeek > 0 ? (
+          <Tag tone="danger">None left: it airs its own rerun until new ones are shot</Tag>
+        ) : supply.airsPerWeek > 0 && supply.days <= CAN_LOW_DAYS ? (
+          <Tag tone="warning">Enough for {supply.days} more day{supply.days === 1 ? '' : 's'}</Tag>
+        ) : supply.days === Infinity ? (
+          <>The writers keep up with the airings.</>
+        ) : (
+          <>Enough for {supply.days} more days.</>
+        )}
+      </p>
+      <p className="small">
+        {supply.episodes} episode{supply.episodes === 1 ? '' : 's'} at {formatPercent(supply.quality)} quality, {Math.floor(supply.scripts)} script{Math.floor(supply.scripts) === 1 ? '' : 's'} waiting to be shot. Its writers turn in {week(supply.scriptsPerWeek)} a week
+        {supply.airsPerWeek > 0 ? ` and it airs ${supply.airsPerWeek}` : ''}.
+      </p>
+      <p className="muted small">
+        Each new episode aired takes one from the can and costs its price; its own rerun is free, at {Math.round(RECORDED.rerun * 100)}% of the last new episode’s quality. More writers write faster, and free slots in its studio let its producers shoot more.
+      </p>
+    </section>
+  );
+}
+
+function TitleRow({ name, freshness, left }: { name: string; freshness: number; left: string }) {
   return (
     <>
       <span className="muted">{name}</span>
       <Meter value={freshness} tone="yellow" label={`Freshness ${formatPercent(freshness)}`} />
       <span className="muted">
-        {formatPercent(freshness)} · {left} left
+        {formatPercent(freshness)} · {left}
       </span>
     </>
   );

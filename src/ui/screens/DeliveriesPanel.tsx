@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { DELIVERY } from '../../config/balance';
-import { deliveryProblem, incomingUnits, parcelsToSort, pileUnits, sortCapacity, staffFor, unsortedUnits, vanUnits } from '../../sim/deliveries';
+import { DELIVERY, DELIVERY_VAN } from '../../config/balance';
+import { tripHours } from '../../sim/deliveryVan';
+import { deliveryProblem, incomingUnits, parcelsToSort, pileUnits, sortCapacity, staffFor, titlesAtTheDoor, titlesToSort, unsortedUnits, vanUnits } from '../../sim/deliveries';
 import { groupOnShow, inStorage, orderPackers, ordersBlocker, storageHolds } from '../../sim/merchandise';
 import { MERCH_GROUPS } from '../../config/balance';
 import { employeesWithDesk } from '../../sim/office';
 import type { GameState } from '../../sim/state';
 import { Tag } from '../components';
-import { formatCount } from '../format';
+import { formatCount, formatMoney } from '../format';
 
 const units = (n: number) => `${formatCount(Math.round(n))} units`;
 
@@ -30,25 +31,32 @@ export function DeliveriesPanel({ game }: { game: GameState }) {
   const day = game.lastDay?.deliveries;
   const packers = orderPackers(game, desked);
   const packCan = packers.reduce((n, p) => n + p.units, 0);
-  const sorting = sortCapacity(game, desked);
+  const sorting = sortCapacity(game, desked, game.lastDay?.calls);
   const problem = deliveryProblem(game, desked);
   const ordersStop = ordersBlocker(game);
   const waitingIn = unsortedUnits(game);
   const toSort = parcelsToSort(game);
+  const atTheDoor = titlesAtTheDoor(game);
+  const titlesIn = titlesToSort(game);
   const onShow = MERCH_GROUPS.reduce((n, group) => n + groupOnShow(game, group), 0);
   const sold = Object.values(game.lastDay?.merchUnits ?? {}).reduce((a, b) => a + b, 0);
   const hint = staffFor(game, desked, perWeek, packers.length > 0 ? packCan / packers.length : undefined);
   const postProblem = problem?.stage === 'post' ? problem.text : null;
+  // Your own van's trips (0.25.0, #611), or the hired courier's two.
+  const { hours, own } = tripHours(game, desked);
+  const before = hours.filter((h) => h < DELIVERY_VAN.noon);
+  const after = hours.filter((h) => h >= DELIVERY_VAN.noon);
+  const clock = (list: number[]) => (list.length === 0 ? 'no trip' : list.map((h) => `${h}:00`).join(', '));
   return (
     <>
       <p className="muted small">
-        Boxes you buy come on the delivery van the next day: a morning van and an afternoon van, each with up to {formatCount(vanUnits())} units. The clerks of the post room sort them into storage with the time the staff’s letters leave over, so a clerk at a sorting case is needed. What the afternoon van brings waits until the next day. Orders go the other way: packers make parcels, the post room sorts them, and the afternoon van takes them out. The money for an order comes then.
+        Boxes you buy come on the delivery van the next day, {own ? `on your own van’s trips (${clock(hours)})` : 'a morning van and an afternoon van, from the hired courier'}, each with up to {formatCount(vanUnits())} units. The clerks of the post room on packages or everything sort them into storage, so a clerk at a sorting case is needed; a clerk on letters never sorts goods. What a trip from {DELIVERY_VAN.noon}:00 on brings waits until the next day. Orders go the other way: packers make parcels, the post room sorts them, and the afternoon van takes them out. The money for an order comes then.
       </p>
       <h3 className="small">Goods in</h3>
       <div className="flow" aria-label="Goods in">
-        <Stage title="Van in" waiting={`${units(game.merch.deliveries.ordered.reduce((n, l) => n + l.units, 0))} ordered`} yesterday={`Yesterday: ${units(day?.arrived ?? 0)} came`} perDay={`Up to ${formatCount(2 * vanUnits())} units a day`} />
+        <Stage title="Van in" waiting={`${units(game.merch.deliveries.ordered.reduce((n, l) => n + l.units, 0))} ordered${atTheDoor > 0 ? ` · ${atTheDoor} titles` : ''}`} yesterday={`Yesterday: ${units(day?.arrived ?? 0)} came`} perDay={`${own ? 'Your van' : 'The courier'}: ${clock(before)} · up to ${formatCount(hours.length * vanUnits())} units a day`} />
         <span className="flow-arrow" aria-hidden="true" />
-        <Stage title="Post room" waiting={`${units(waitingIn)} waiting`} yesterday={`Yesterday: ${units(day?.sortedIn ?? 0)} sorted in`} perDay={`Can sort ${units(sorting)} a day`} problem={postProblem} />
+        <Stage title="Post room" waiting={`${units(waitingIn)} waiting${titlesIn > 0 ? ` · ${titlesIn} titles waiting` : ''}`} yesterday={`Yesterday: ${units(day?.sortedIn ?? 0)} sorted in`} perDay={`Can sort ${units(sorting)} a day`} problem={postProblem} />
         <span className="flow-arrow" aria-hidden="true" />
         <Stage title="Storage" waiting={`${units(inStorage(game))} of ${formatCount(storageHolds(game))}`} yesterday={`${units(incomingUnits(game))} on their way`} perDay={null} />
         <span className="flow-arrow" aria-hidden="true" />
@@ -58,11 +66,11 @@ export function DeliveriesPanel({ game }: { game: GameState }) {
       <div className="flow" aria-label="Orders out">
         <Stage title="Packers" waiting={`${packers.length} on orders`} yesterday={`Yesterday: ${units(day?.packed ?? 0)} packed`} perDay={`Can pack ${units(packCan)} a day`} problem={packers.length === 0 ? (ordersStop ?? 'Nobody is on orders.') : null} />
         <span className="flow-arrow" aria-hidden="true" />
-        <Stage title="Post room" waiting={`${units(toSort)} of parcels waiting`} yesterday={`Yesterday: ${units(day?.sortedOut ?? 0)} sorted out`} perDay={`Parcels first, then goods in`} problem={postProblem} />
+        <Stage title="Post room" waiting={`${units(toSort)} of parcels waiting`} yesterday={`Yesterday: ${units(day?.sortedOut ?? 0)} sorted out`} perDay={`Parcels first, then titles, then goods`} problem={postProblem} />
         <span className="flow-arrow" aria-hidden="true" />
         <Stage title="Parcel pile" waiting={`${units(pileUnits(game))} of ${formatCount(DELIVERY.pile)}`} yesterday={'Packers stop when it is full'} perDay={null} problem={problem?.stage === 'parcels' ? problem.text : null} />
         <span className="flow-arrow" aria-hidden="true" />
-        <Stage title="Afternoon van" waiting="Takes the sorted parcels" yesterday={`Yesterday: ${units(day?.sent ?? 0)} sent`} perDay={null} />
+        <Stage title="Afternoon van" waiting="Takes the sorted parcels" yesterday={`Yesterday: ${units(day?.sent ?? 0)} sent`} perDay={`${clock(after)}${day?.tripCost ? ` · trips cost ${formatMoney(day.tripCost)}` : ''}`} problem={own && after.length === 0 ? 'Your van makes no trip from noon on, so parcels stay.' : null} />
       </div>
       <h3 className="small">How many people</h3>
       <div className="merch-line small">

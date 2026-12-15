@@ -1,13 +1,14 @@
 // Phone lines (0.20.0): call agents at call desks in a call centre answer the calls of listeners and viewers.
 // They take them in turn: listeners phoning in to radio talk shows (free, and the show is better for it), then
-// viewers paying to vote on game shows and reality TV, then orders for the merchandise with what is left.
+// requests for the hit list (0.25.0, #585; the clerks of the post room take those too), then viewers paying to vote on game shows and
+// reality TV, then orders for the merchandise with what is left.
 // A day with many votes unanswered may bring a complaint to the authority. The numbers are in CALLS, VOTES and
 // MAIL in config/balance.ts. This file imports no broadcasting code; broadcast.ts and the others call into it.
 
-import { CALLS, MAIL, VOTES } from '../config/balance';
+import { CALLS, MAIL, REQUESTS, VOTES } from '../config/balance';
 import type { Desks } from './office';
 import { ownsTech } from './tech';
-import { helperRate } from './upkeep';
+import { helperRate, postSorted } from './upkeep';
 import type { CallsDay, GameState } from './state';
 
 /** Whether the genre of a show gets listeners phoning in. */
@@ -35,23 +36,48 @@ export const callInAppeal = (share: number) => 1 + (CALLS.callInBonus - 1) * sha
 /** The viewers' votes a slot would have today, wanted: share of its viewers. */
 export const votesWanted = (viewers: number) => viewers * VOTES.share;
 
+/** Requests the clerks can answer in a day: the time their letters leave over (the staff's post comes first), REQUESTS.perStaff for each person's worth of it (0.25.0, #585). */
+export function letterRoom(state: GameState, desked: Desks): number {
+  return Math.max(0, postSorted(state, desked) - state.employees.length) * REQUESTS.perStaff;
+}
+
+/** The share of today's requests that are answered (0–1), given the room the agents and the clerks have for them and how many hit lists are on the air. */
+export function requestShare(room: number, slots: number): number {
+  return slots === 0 ? 0 : Math.min(1, room / (slots * REQUESTS.perShow));
+}
+
+/** What a hit list with this share of its requests answered is worth in appeal: 1 for none, REQUESTS.bonus for all. */
+export const requestAppeal = (share: number) => 1 + (REQUESTS.bonus - 1) * share;
+
+/** What the day's answered requests do to the growth of a hit list's fans: 1 for none, REQUESTS.fans for all. */
+export function requestFanLift(calls: CallsDay | undefined): number {
+  const requests = calls?.requests;
+  return requests && requests.wanted > 0 ? 1 + (REQUESTS.fans - 1) * (requests.answered / requests.wanted) : 1;
+}
+
 /**
- * The day's calls, from what is wanted: `callInSlots` radio shows with call-ins on the air and the votes wanted in each
- * vote slot. Agents answer call-ins first, then votes; the spare capacity takes mail orders, up to MAIL.max.
- * Null where there are no agents at their desks.
+ * The day's calls, from what is wanted: `callInSlots` radio shows with call-ins on the air, `requestSlots` hit lists
+ * with requests, and the votes wanted in each vote slot. Agents answer call-ins first, then requests, then votes; the
+ * clerks (`letters`, requests they can take) answer the requests the agents could not; the spare capacity takes mail
+ * orders, up to MAIL.max. Null where there is nothing: no agents at their desks, and no clerks for requests.
  */
-export function dayCalls(capacity: number, callInSlots: number, votes: readonly number[]): CallsDay | null {
-  if (capacity <= 0) return null;
+export function dayCalls(capacity: number, callInSlots: number, votes: readonly number[], requestSlots = 0, letters = 0): CallsDay | null {
+  const requestsWanted = requestSlots * REQUESTS.perShow;
+  if (capacity <= 0 && !(requestsWanted > 0 && letters > 0)) return null;
+  capacity = Math.max(0, capacity);
   const callInsWanted = callInSlots * CALLS.callIn;
   const callInsAnswered = Math.min(capacity, callInsWanted);
+  const byPhone = Math.min(capacity - callInsAnswered, requestsWanted);
+  const byLetter = Math.min(letters, requestsWanted - byPhone);
   const votesTotal = votes.reduce((sum, v) => sum + v, 0);
-  const votesAnswered = Math.min(capacity - callInsAnswered, votesTotal);
-  const spare = capacity - callInsAnswered - votesAnswered;
+  const votesAnswered = Math.min(capacity - callInsAnswered - byPhone, votesTotal);
+  const spare = capacity - callInsAnswered - byPhone - votesAnswered;
   return {
     capacity,
     callIns: { wanted: callInsWanted, answered: callInsAnswered },
     votes: { wanted: votesTotal, answered: votesAnswered },
     orders: Math.min(spare, (MAIL.max / MAIL.lift) * CALLS.each),
+    ...(requestsWanted > 0 && { requests: { wanted: requestsWanted, answered: byPhone + byLetter, letters: byLetter } }),
   };
 }
 

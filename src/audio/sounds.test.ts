@@ -74,6 +74,8 @@ describe('sounds (Phase 8c)', () => {
     // Closing wins over what kind of button it is.
     expect(clickSound(button(['primary'], { label: 'Close' }))).toBe('close');
     expect(clickSound({ tag: 'input', type: 'checkbox', classes: [] })).toBe('toggle');
+    // A person picked on an avatar button (#737) toggles like a checkbox.
+    expect(clickSound(button(['choice'], { role: 'checkbox' }))).toBe('toggle');
     expect(clickSound({ tag: 'path', role: 'button', classes: ['map-region', 'coast'] })).toBe('tab');
   });
 

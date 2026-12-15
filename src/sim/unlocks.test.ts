@@ -86,6 +86,16 @@ describe('what a new company can do (Phase 12e)', () => {
     expect(station().candidates.filter((c) => c.department === 'hr')).toHaveLength(1);
   });
 
+  it('opens the head of Facilities at level 5 (#600), once a month in the pool', () => {
+    expect(featureOfRole('manager', 'facilities')).toBe('facilityManager');
+    expect(UNLOCKS.facilityManager.level).toBe(5);
+    const s = station();
+    expect(canHire(s, 'manager', 'facilities')).toBe(false);
+    expect(lockedReason('facilityManager')).toMatch(/level 5/);
+    expect(canHire({ ...s, unlocked: ['facilityManager'] }, 'manager', 'facilities')).toBe(true);
+    expect(s.candidates.filter((c) => c.department === 'facilities')).toHaveLength(1);
+  });
+
   it('sells the first license anywhere, and until more regions open no license outside that region', () => {
     for (const region of ACTIVE_REGIONS) {
       let s: GameState = { ...createInitialState(2), money: 2_000_000 };

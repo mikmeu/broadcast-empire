@@ -1,11 +1,13 @@
 // Event rights, licenses and channels.
 
 import { ACTIVE_REGIONS, ADS, MAX_PLAYER_CHANNELS, TAKEOVER } from '../../config/balance';
-import { defaultFormat, getGenre, hasFormat, hasHost } from '../../config/genres';
+import { defaultFormat, getGenre, hasFormat, hasHost, segmentsOf } from '../../config/genres';
+import { defaultSegments } from './shows';
 import { SLOTS, getRegion, type Medium, type RegionId } from '../../config/world';
 import { barPlayer } from '../auctions';
 import { freshWork } from '../boredom';
 import { formatDate } from '../calendar';
+import { beginJinglePack, beginShowJingles, jingleBlocker, showJingleBlocker } from '../jingles';
 import { barredUntil, freeLicenses, licensePrice, licenseTermDays, MEDIUM_NAMES, playerLicensePrice, startReputation } from '../licenses';
 import { clearItemsOf } from '../merchClear';
 import { checkMilestones } from '../milestones';
@@ -14,7 +16,7 @@ import { rivalHostEmployee } from '../poaching';
 import { findRivalChannel, keptRegions, takeoverBlocker, takeoverPrice, takeoverSince, wholeTakeoverBlocker, wholeTakeoverHosts, wholeTakeoverPrice } from '../takeovers';
 import { transmitterBlocker, transmitterPrice, transmitterTier } from '../transmitters';
 import { isUnlocked, lockedReason, regionOpen, tvLicenseBlocker } from '../unlocks';
-import { addHeadline, addMessage, newId, PLAYER, type Channel, type GameState, type Id, type Logo } from '../state';
+import { addHeadline, addMessage, newId, PLAYER, type Channel, type GameState, type Id, type Logo, type LogoFont } from '../state';
 import { type ActionResult, act, fail, formatEuro, pay } from './core';
 
 /** Places (or replaces) the player's sealed bid for an event's TV rights. The money is only paid if the bid wins. */
@@ -179,6 +181,7 @@ export function takeOverRival(state: GameState, rivalId: Id, keep: Id[]): Action
           editorIds: [],
           studioId: null,
           ...(hasFormat(rs.genre) ? { format: defaultFormat(rs.genre), formatChangedOn: draft.day } : {}),
+          ...(segmentsOf(rs.genre) ? { segments: defaultSegments(rs.genre, []) } : {}),
           freshness: 1,
           tone: 'normal',
           fans: 0,
@@ -213,6 +216,7 @@ export function takeOverRival(state: GameState, rivalId: Id, keep: Id[]): Action
     }
     for (const candidate of draft.candidates) if (candidate.rivalOffer?.rivalId === rival.id) delete candidate.rivalOffer;
     draft.showSales = draft.showSales.filter((s) => s.rivalId !== rival.id);
+    draft.studioDeals = draft.studioDeals.filter((d) => d.ownerId !== rival.id);
     for (const rights of draft.eventRights) if (rights.holderId === rival.id) rights.holderId = PLAYER;
 
     draft.rivals = draft.rivals.filter((r) => r !== rival);
@@ -248,7 +252,8 @@ export function dropLicense(state: GameState, licenseId: Id): ActionResult {
 
 export interface ChannelInput {
   name: string;
-  logo: Logo;
+  /** The font is optional: without one, the display font (#735). */
+  logo: Omit<Logo, 'font'> & { font?: LogoFont };
 }
 
 export function createChannel(state: GameState, input: ChannelInput & { medium?: Medium }): ActionResult {
@@ -260,7 +265,7 @@ export function createChannel(state: GameState, input: ChannelInput & { medium?:
     draft.channels.push({
       id,
       name,
-      logo: { ...input.logo, initials: input.logo.initials.trim().slice(0, 3).toUpperCase() },
+      logo: { ...input.logo, font: input.logo.font ?? 'display', initials: input.logo.initials.trim().slice(0, 3).toUpperCase() },
       medium: input.medium ?? 'radio',
       managerId: null,
       schedule: SLOTS.map(() => null),
@@ -279,6 +284,7 @@ export function closeChannel(state: GameState, channelId: Id): ActionResult {
     if (!channel) return fail('That channel doesn’t exist.');
     for (const event of draft.ownEvents.filter((e) => e.channelId === channelId && e.status === 'planned')) callOffEvent(draft, event, `${channel.name} was closed.`);
     for (const event of draft.ownEvents.filter((e) => e.broadcastOn === channelId && e.status === 'planned')) dropBroadcast(draft, event, `${channel.name} was closed.`);
+    for (const e of draft.employees) if (e.task?.channelId === channelId) e.task = null;
     clearItemsOf(draft, channelId, `the mugs of ${channel.name}`);
     draft.channels = draft.channels.filter((c) => c.id !== channelId);
     draft.licenses = draft.licenses.filter((l) => l.channelId !== channelId);
@@ -297,7 +303,7 @@ export function updateChannel(state: GameState, channelId: Id, patch: Partial<Ch
       if (!patch.name.trim()) return fail('Give your channel a name.');
       channel.name = patch.name.trim();
     }
-    if (patch.logo) channel.logo = { ...patch.logo, initials: patch.logo.initials.trim().slice(0, 3).toUpperCase() };
+    if (patch.logo) channel.logo = { ...patch.logo, font: patch.logo.font ?? 'display', initials: patch.logo.initials.trim().slice(0, 3).toUpperCase() };
   });
 }
 
@@ -326,6 +332,24 @@ export function setChannelManager(state: GameState, channelId: Id, employeeId: I
   });
 }
 
+/** The station's audio engineer starts a jingle pack (0.25.0, #581): days of work, no money; see sim/jingles.ts. */
+export function startJinglePack(state: GameState, channelId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = jingleBlocker(draft, channelId);
+    if (blocked) return fail(blocked);
+    beginJinglePack(draft, channelId);
+  });
+}
+
+/** The station's audio engineer starts jingles for one of its shows (0.25.0, #582): a day or so of work, no money; see sim/jingles.ts. */
+export function startShowJingles(state: GameState, channelId: Id, showId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = showJingleBlocker(draft, showId, channelId);
+    if (blocked) return fail(blocked);
+    beginShowJingles(draft, showId, channelId);
+  });
+}
+
 /** Puts an audio engineer on a radio station, or takes them off (0.24.0). One engineer to a station and one station to an engineer. */
 export function setChannelEngineer(state: GameState, channelId: Id, employeeId: Id | null): ActionResult {
   return act(state, (draft) => {
@@ -341,6 +365,8 @@ export function setChannelEngineer(state: GameState, channelId: Id, employeeId: 
     }
     // A different station is new work.
     if (employeeId !== null && channel.engineerId !== employeeId) freshWork(draft, [employeeId]);
+    // Whoever had the station, and whoever takes it, starts with no task: the old station's promos fade.
+    for (const e of draft.employees) if (e.id === employeeId || e.id === channel.engineerId) e.task = null;
     channel.engineerId = employeeId;
   });
 }

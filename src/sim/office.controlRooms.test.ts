@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WEAR } from '../config/balance';
+import { xpForLevel } from '../config/levels';
 import { furnitureTypes, furnitureSpec, BUILDINGS, isStudioType, plotsOf, type FurnitureType, type RoomType } from '../config/office';
-import { DAY_BEATS, peopleAt, showsOnAir, slotAt, whereabouts } from '../office/layout';
+import { DAY_BEATS, peopleAt, showsInStudio, slotAt, whereabouts } from '../office/layout';
 import { buildRoom, placeFurniture, sellFurniture, setRoomType, type ActionResult } from './actions';
 import { addMissingEquipment, autoPlaceFurniture, rentRoom } from './fixtures';
 import { studioLevel } from './broadcast';
@@ -52,8 +53,8 @@ describe('control rooms (Phase 8b)', () => {
 
   it('is not a studio, and takes only the desks', () => {
     expect(isStudioType('controlRoom')).toBe(false);
-    // The control desk and the audio mixer, which a TV studio has here (0.16.0) and a radio studio has in place of its mixing desk (0.19.0); besides a planter and a bin, which go anywhere.
-    expect(furnitureTypes().filter((t) => furnitureSpec(t).rooms.includes('controlRoom'))).toEqual(['controlDesk', 'planter', 'audioMixer', 'bin']);
+    // The control desk and the audio mixer, which a TV studio has here (0.16.0) and a radio studio has in place of its mixing desk (0.19.0); besides a planter and a bin, which go anywhere, and the security cameras (#627), which hang in any room.
+    expect(furnitureTypes().filter((t) => furnitureSpec(t).rooms.includes('controlRoom'))).toEqual(['controlDesk', 'planter', 'audioMixer', 'securityCamera', 'domeCamera', 'bin']);
     expect(placeFurniture(wing(), 'B', 'mixingDesk', 0, 0).ok).toBe(false);
     expect(placeFurniture(wing(), 'B', 'onAirLight', 0, 0).ok).toBe(false);
   });
@@ -112,6 +113,45 @@ describe('control rooms (Phase 8b)', () => {
     expect(missingFurniture(s, room(s, 'F'))).toEqual([['audioMixer', 1]]);
   });
 
+  describe('ceiling pieces of a TV studio (#625)', () => {
+    /** A news studio with a control room next door and everything on its checklist. */
+    function news(): GameState {
+      let s = rent(rich(createInitialState(1)), 'F', 'tvNewsStudio');
+      s = rent(s, 'G', 'controlRoom');
+      return ok(addMissingEquipment(s, 'F'));
+    }
+    const count = (s: GameState, type: FurnitureType) => room(s, 'F').furniture.filter((f) => f.type === type).length;
+
+    it('a news studio needs a ceiling microphone, hung under the ceiling', () => {
+      let s = news();
+      expect(count(s, 'ceilingMic')).toBe(1);
+      expect(isStudioReady(s, room(s, 'F'))).toBe(true);
+      s = sellAll(s, 'F', 'ceilingMic');
+      expect(missingFurniture(s, room(s, 'F'))).toEqual([['ceilingMic', 1]]);
+      expect(isStudioReady(s, room(s, 'F'))).toBe(false);
+    });
+
+    it('a studio that has no microphone yet is ready while the game from before is given time, and not after', () => {
+      const s = { ...sellAll(news(), 'F', 'ceilingMic'), day: 10, grace: { ceilingMics: 100 } };
+      expect(isStudioReady(s, room(s, 'F'))).toBe(true);
+      expect(missingFurniture(s, room(s, 'F'))).toEqual([['ceilingMic', 1]]);
+      expect(isStudioReady({ ...s, day: 100 }, room(s, 'F'))).toBe(false);
+      // The grace is for microphones only: a missing light still stops it.
+      const dark = sellAll(s, 'F', 'studioLights');
+      expect(isStudioReady(dark, room(dark, 'F'))).toBe(false);
+    });
+
+    it('a ceiling spotlight counts as studio lights, and a stand with a spotlight as two', () => {
+      let s = { ...sellAll(news(), 'F', 'studioLights'), xp: xpForLevel(8) };
+      expect(missingFurniture(s, room(s, 'F'))).toEqual([['studioLights', 2]]);
+      s = ok(autoPlaceFurniture(s, 'F', 'ceilingSpot'));
+      expect(missingFurniture(s, room(s, 'F'))).toEqual([['studioLights', 1]]);
+      s = ok(autoPlaceFurniture(s, 'F', 'studioLights'));
+      expect(isStudioReady(s, room(s, 'F'))).toBe(true);
+      expect(count(s, 'studioLights')).toBe(1);
+    });
+  });
+
   /**
    * The sensible bot's station after a month, with its first show made in a studio of its own on the second
    * floor (`before`), and then with the mixing desk of that studio moved to a control room next door (`s`).
@@ -165,7 +205,7 @@ describe('control rooms (Phase 8b)', () => {
     for (let beat = 0; beat < DAY_BEATS; beat++) {
       const inControl = everyone(beat).filter((p) => p.roomId === control && p.status === 'onAir');
       // The shows going out from the studio next door, as far as they have production staff.
-      const live = showsOnAir(s, slotAt(beat)).filter((x) => x.studioId === studio && x.staffIds.length > 0);
+      const live = showsInStudio(s, slotAt(beat)).map((x) => x.show).filter((x) => x.studioId === studio && x.staffIds.length > 0);
       expect(inControl.length, `beat ${beat}`).toBe(live.length > 0 ? 1 : 0);
       for (const person of inControl) {
         seen++;

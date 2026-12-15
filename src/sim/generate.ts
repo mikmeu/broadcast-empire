@@ -1,5 +1,5 @@
-import { CALL_AGENT_CANDIDATES, CANDIDATE_POOL, CLERK_CANDIDATES, COOK_CANDIDATES, EDITOR_CANDIDATES, ENGINEER_CANDIDATES, GUARD_CANDIDATES, HR_CANDIDATES, JOURNALIST_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, OPENING_SHOWS, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, RIVAL_DIFFICULTY, RIVAL_ERA, RIVAL_QUALITY_CAP, RIVALRY, TV_HOST_CANDIDATES, RIVAL_START_REPUTATION, SCHEDULER_CANDIDATES, SKILL_RANGE, START_YEAR, TALENT_MANAGER_CANDIDATES, WRITER_CANDIDATES } from '../config/balance';
-import { GENRES, getGenre, hasHost, type GenreId } from '../config/genres';
+import { CALL_AGENT_CANDIDATES, CANDIDATE_POOL, CLERK_CANDIDATES, COOK_CANDIDATES, EDITOR_CANDIDATES, ENGINEER_CANDIDATES, FACILITY_CANDIDATES, GUARD_CANDIDATES, HR_CANDIDATES, JOURNALIST_CANDIDATES, REPORTER_CANDIDATES, LAWYER_CANDIDATES, METEOROLOGIST_CANDIDATES, OPENING_SHOWS, PSYCHOLOGIST_CANDIDATES, RECRUITER_CANDIDATES, RIVAL_DIFFICULTY, RIVAL_ERA, RIVAL_QUALITY_CAP, RIVALRY, TV_HOST_CANDIDATES, RIVAL_START_REPUTATION, SCHEDULER_CANDIDATES, SKILL_RANGE, START_YEAR, TALENT_MANAGER_CANDIDATES, WRITER_CANDIDATES } from '../config/balance';
+import { GENRES, getGenre, hasHost, type Beat, type GenreId } from '../config/genres';
 import { LOGO_COLORS } from '../config/names';
 import { PERSONALITIES, type Personality, type RivalChannelSpec } from '../config/rivals';
 import type { Medium, RegionId } from '../config/world';
@@ -52,8 +52,8 @@ export function generatePerson(draft: GameState, rng: Rng, role: Role, year: num
   const fame = isHost ? rng.int(0, Math.round(skill / 3)) : 0;
   const specialties: GenreId[] = [];
   if (isHost) {
-    // Nobody is best at a talent show (0.23.0, #405): it is left out of the draw, so that seeded games stay the same.
-    const available = GENRES.filter((g) => g.kind === 'produced' && g.id !== 'talentShow' && g.medium === medium && g.unlockYear <= year);
+    // Nobody is best at a talent show (0.23.0, #405) or a hit list (0.25.0, #585, the Top 40 hosts do it): they are left out of the draw, so that seeded games stay the same.
+    const available = GENRES.filter((g) => g.kind === 'produced' && g.id !== 'talentShow' && g.id !== 'hitList' && g.medium === medium && g.unlockYear <= year);
     const count = rng.int(1, 2);
     while (specialties.length < count) {
       const genre = rng.pick(available).id;
@@ -67,9 +67,12 @@ export function generatePerson(draft: GameState, rng: Rng, role: Role, year: num
   const personId = id ?? newId(draft, 'p');
   // They come at the grade their skill wants, and ask what it pays (0.24.0, #558). No random number is drawn for it.
   const seniority = wantedSeniority({ role, skill });
+  const name = personName(rng);
+  // A journalist covers a beat from the day they are hired (0.25.0, #700); drawn only for them, after the name, so no one else is any different.
+  const beat: Beat | undefined = role === 'journalist' ? rng.pick(BEATS) : undefined;
   return {
     id: personId,
-    name: personName(rng),
+    name,
     role,
     skill,
     salary: isHost ? hostAsking(draft, skill, fame) : seniority ? goingRate({ role, skill, fame, seniority }, draft) : salaryFor(role, skill, fame, draft),
@@ -79,8 +82,11 @@ export function generatePerson(draft: GameState, rng: Rng, role: Role, year: num
     // Their age comes from a hash of their id, not from the game's stream, so seeded games stay the same (0.20.0).
     bornOn: birthFor(draft, personId),
     ...(seniority && { seniority }),
+    ...(beat && { beat }),
   };
 }
+
+const BEATS: readonly Beat[] = ['news', 'sport', 'entertainment'];
 
 /**
  * `opening` is the first pool of a new game: its radio hosts are at home in the shows Penny plans (see OPENING_SHOWS).
@@ -121,9 +127,9 @@ export function generateCandidates(draft: GameState, rng: Rng, year: number, ope
   for (let i = 0; i < LAWYER_CANDIDATES; i++) people.push(generatePerson(draft, side, 'lawyer', year, 'radio', `p${draft.nextId}l${i}`));
   // Call agents (0.20.0) after the lawyers.
   for (let i = 0; i < CALL_AGENT_CANDIDATES; i++) people.push(generatePerson(draft, side, 'callAgent', year, 'radio', `p${draft.nextId}c${i}`));
-  // Journalists (0.20.0) after the call agents.
-  for (let i = 0; i < JOURNALIST_CANDIDATES; i++) people.push(generatePerson(draft, side, 'journalist', year, 'radio', `p${draft.nextId}j${i}`));
-  // Meteorologists (0.22.0) after the journalists.
+  // Reporters (0.20.0) after the call agents.
+  for (let i = 0; i < REPORTER_CANDIDATES; i++) people.push(generatePerson(draft, side, 'reporter', year, 'radio', `p${draft.nextId}j${i}`));
+  // Meteorologists (0.22.0) after the reporters.
   for (let i = 0; i < METEOROLOGIST_CANDIDATES; i++) people.push(generatePerson(draft, side, 'meteorologist', year, 'radio', `p${draft.nextId}o${i}`));
   // Psychologists (0.22.0) after the meteorologists.
   for (let i = 0; i < PSYCHOLOGIST_CANDIDATES; i++) people.push(generatePerson(draft, side, 'psychologist', year, 'radio', `p${draft.nextId}y${i}`));
@@ -136,6 +142,10 @@ export function generateCandidates(draft: GameState, rng: Rng, year: number, ope
   }
   // The head of HR (0.24.0, #511) comes last of all, so that nobody drawn before is any different.
   for (let i = 0; i < HR_CANDIDATES; i++) people.push({ ...generatePerson(draft, side, 'manager', year, 'radio', `p${draft.nextId}h${i}`), department: 'hr' });
+  // The head of Facilities (0.25.0, #600) after him, for the same reason.
+  for (let i = 0; i < FACILITY_CANDIDATES; i++) people.push({ ...generatePerson(draft, side, 'manager', year, 'radio', `p${draft.nextId}f${i}`), department: 'facilities' });
+  // Journalists (0.25.0, #700) after him, for the same reason.
+  for (let i = 0; i < JOURNALIST_CANDIDATES; i++) people.push(generatePerson(draft, side, 'journalist', year, 'radio', `p${draft.nextId}q${i}`));
   return people.map((p) => ({ ...p, foundFor: null }));
 }
 
@@ -146,7 +156,7 @@ function recruitedJobs(draft: GameState): Role[] {
 }
 
 /** Every job, in a fixed order, so that seeded pools stay the same. */
-const ROLES: readonly Role[] = ['host', 'production', 'channelManager', 'sales', 'marketing', 'researcher', 'manager', 'cleaner', 'technician', 'maintenance', 'writer', 'editor', 'engineer', 'cook', 'clerk', 'recruiter', 'scheduler', 'guard', 'lawyer', 'callAgent', 'journalist', 'meteorologist', 'psychologist'];
+const ROLES: readonly Role[] = ['host', 'production', 'channelManager', 'sales', 'marketing', 'researcher', 'manager', 'cleaner', 'technician', 'maintenance', 'writer', 'editor', 'engineer', 'cook', 'clerk', 'recruiter', 'scheduler', 'guard', 'lawyer', 'callAgent', 'reporter', 'meteorologist', 'psychologist', 'journalist'];
 
 /** Rivals get better over the decades (staff, formats, technology). */
 export const rivalEraQuality = (year: number) => Math.min(RIVAL_ERA.max, 1 + RIVAL_ERA.perYear * Math.max(0, year - START_YEAR));
@@ -174,7 +184,8 @@ export function generateRivalShow(rng: Rng, personality: Personality, genre: Gen
   };
 }
 
-const LOGO_SHAPES: readonly LogoShape[] = ['circle', 'square', 'diamond', 'shield'];
+// Rivals draw from these four only. Never make this the player list (PLAYER_LOGO_SHAPES): one more entry changes rng.pick, and so every seeded game.
+const LOGO_SHAPES: readonly LogoShape[] =['circle', 'square', 'diamond', 'shield'];
 
 /** A rival channel with a fresh schedule, broadcasting in `regionIds`. */
 export function generateRivalChannel(
@@ -209,7 +220,7 @@ export function generateRivalChannel(
 export function generateRival(draft: GameState, rng: Rng, personality: Personality, name: string): Rival {
   const spec = PERSONALITIES[personality];
   const id = newId(draft, 'r');
-  const logo = { shape: rng.pick(LOGO_SHAPES), color: rng.pick(LOGO_COLORS) };
+  const logo = { shape: rng.pick(LOGO_SHAPES), color: rng.pick(LOGO_COLORS), font: 'display' as const };
   const owner = { name: spec.company ?? name, personality, logo };
   const channels = spec.channels.map((channel, i) =>
     generateRivalChannel(draft, rng, owner, channel, 'radio', spec.regions, spec.channels.length > 1 ? i + 1 : 0),

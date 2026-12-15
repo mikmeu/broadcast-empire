@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LINES, getLine } from '../config/guide';
 import { UNLOCKS } from '../config/unlocks';
 import { createInitialState } from '../sim/newGame';
+import { deliveryVanBlocker } from '../sim/deliveryVan';
 import { vanBlocker } from '../sim/newsVans';
 import { GAME_ARTICLES } from '../wiki/game';
 
@@ -17,6 +18,13 @@ describe('the Garage (#261)', () => {
 
   it('is closed to a new company, until the news van is researched', () => {
     expect(vanBlocker(createInitialState(1))).not.toBeNull();
+  });
+
+  it('holds your own delivery van, bought with merchandise (#611)', () => {
+    const s = createInitialState(1);
+    expect(deliveryVanBlocker(s)).not.toBeNull();
+    expect(deliveryVanBlocker({ ...s, unlocked: [...s.unlocked, 'merchandise'] })).toBeNull();
+    expect(deliveryVanBlocker({ ...s, unlocked: [...s.unlocked, 'merchandise'], deliveryVan: { boughtOn: 0, price: 1, runs: [9] } })).toMatch(/already/);
   });
 
   it('is in the wiki, where the Milestones button is now a small one in the bar', () => {

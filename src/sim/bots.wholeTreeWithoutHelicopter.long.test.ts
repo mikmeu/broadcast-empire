@@ -16,11 +16,12 @@ describe('the whole tree without the helicopter (#470)', () => {
   it('a headless game plays from 1970 to 2030 and the growth bot never buys the helicopter', () => {
     let s = unlockAll(createInitialState(1));
     const end = jan1(2030);
-    const bot = without('helicopter')(growthBot);
+    const bot = without('executiveHelicopter')(without('helicopter')(growthBot));
     while (s.day < end && !s.bankrupt) s = tick(bot(s));
     expect(s.bankrupt).toBe(false);
     expect(s.day).toBe(end);
     expect(s.helicopter).toBeFalsy();
+    expect(s.executiveHelicopter).toBeFalsy();
     expect(s.techs).toHaveLength(TECHS.length);
   // The same game as bots.wholeTree.long.test.ts: 300 s (900 s on GitHub). It ran past 600 s there once the bots
   // took deliveries into account (#523).

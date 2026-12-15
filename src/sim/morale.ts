@@ -3,6 +3,7 @@
 // production staff of a channel meet with its channel manager (0.17.0).
 
 import { BRAINSTORM, MEETINGS, STRIKES } from '../config/balance';
+import { hasSwappableSegments } from '../config/genres';
 import { SEATS_PER_MEETING_TABLE } from '../config/office';
 import { roomBoost, roomBoostAmount } from './boosts';
 import { formatDate } from './calendar';
@@ -15,7 +16,7 @@ import { fromChannel, type From } from './inbox';
 import { minutesOf, type MinutesFacts } from './minutes';
 import { managerOf } from './staff';
 import { addMessage, type Channel, type Employee, type GameState, type Id, type Meeting, type RentedRoom, type Show, type TeamId } from './state';
-import { TEAMS, TEAM_IDS, channelMembers, departmentMembers, isStriking, teamMembers } from './teams';
+import { TEAMS, TEAM_IDS, brainstormOn, brainstormRuns, channelMembers, departmentMembers, isStriking, teamMembers } from './teams';
 
 // --- Meetings ---
 
@@ -40,21 +41,50 @@ export const nextMeeting = (state: GameState, team: TeamId): number => nextAfter
 
 const nextAfter = (state: GameState, meeting: Meeting | undefined) => (meeting?.on == null ? state.day : meeting.on + MEETINGS.every);
 
-/** How many meetings and brainstorms are held today, of teams, of channels' production teams and for channels' shows: each takes a meeting room. */
-const heldToday = (state: GameState) =>
-  TEAM_IDS.filter((id) => state.meetings[id]?.on === state.day).length +
-  Object.values(state.channelMeetings).filter((m) => m?.on === state.day).length +
-  Object.values(state.brainstorms).filter((day) => day === state.day).length;
+/** The meeting rooms no meeting or brainstorm sits in today (#602), the largest first: each meeting and each brainstorm takes one. */
+export function freeMeetingRooms(state: GameState): RentedRoom[] {
+  const taken = new Set(meetingRoomsToday(state).map((m) => m.room?.roomId));
+  return meetingRooms(state).filter((r) => !taken.has(r.roomId));
+}
 
-/** The morale a meeting of so many people today would lift them by: in full when everyone has a seat in the room it gets. */
-function liftToday(state: GameState, people: number): number {
-  const room = meetingRooms(state)[heldToday(state)];
-  if (!room || people === 0) return 0;
-  return Math.round(MEETINGS.morale * Math.min(1, meetingSeats(room) / people) * (1 + roomBoostAmount(room, 'meetingMorale')) * 10) / 10;
+/** The room a meeting called today gets (#602): the one chosen if it is free, else the largest free one. Undefined when every room is taken. */
+export function roomFor(state: GameState, chosen?: Id): RentedRoom | undefined {
+  const free = freeMeetingRooms(state);
+  return free.find((r) => r.roomId === chosen) ?? free[0];
+}
+
+/** What a meeting of so many people would be today (#602): the room it gets, how many of them stand, the lift and the share of the work done. */
+export interface MeetingPlan {
+  room: RentedRoom;
+  seats: number;
+  standing: number;
+  lift: number;
+  work: number;
+}
+
+/**
+ * The room, lift and work of a meeting of so many people today. Each person with a seat adds MEETINGS.morale, each who stands costs MEETINGS.standing,
+ * and the lift is the average of the team, never below nothing. Each person standing also costs MEETINGS.standingWork of a day's work.
+ */
+export function planMeeting(state: GameState, people: number, chosen?: Id): MeetingPlan | null {
+  const room = roomFor(state, chosen);
+  if (!room || people === 0) return null;
+  const seats = meetingSeats(room);
+  const standing = Math.max(0, people - seats);
+  const seated = people - standing;
+  const each = MEETINGS.morale * (1 + roomBoostAmount(room, 'meetingMorale'));
+  const lift = Math.max(0, Math.round(((seated * each - standing * MEETINGS.standing) / people) * 10) / 10);
+  return { room, seats, standing, lift, work: MEETINGS.workOnTheDay - (MEETINGS.standingWork * standing) / people };
 }
 
 /** The morale a meeting today would lift the team by: those of the team who meet with their department manager. */
-export const meetingLiftToday = (state: GameState, team: TeamId): number => liftToday(state, departmentMembers(state, team).length);
+export const meetingLiftToday = (state: GameState, team: TeamId): number => teamPlan(state, team)?.lift ?? 0;
+
+/** The meeting a team's call today would be: the room it chose, or the largest free one. */
+export const teamPlan = (state: GameState, team: TeamId): MeetingPlan | null => planMeeting(state, departmentMembers(state, team).length, state.meetings[team]?.roomChoice);
+
+/** As `teamPlan`, for a channel's production team. */
+export const channelPlan = (state: GameState, channelId: Id): MeetingPlan | null => planMeeting(state, channelMembers(state, channelId).length, state.channelMeetings[channelId]?.roomChoice);
 
 /** Why a team can't meet today, or null if it can. */
 export function meetingBlocker(state: GameState, team: TeamId, desked: Desks = employeesWithDesk(state)): string | null {
@@ -74,7 +104,7 @@ function roomBlocker(state: GameState, meeting: Meeting | undefined, team: TeamI
   if (meeting?.on === state.day) return `${capital(inText)} met today.`;
   if (nextAfter(state, meeting) > state.day) return `${capital(inText)} met on ${formatDate(meeting!.on!)}: the next meeting can be on ${formatDate(nextAfter(state, meeting))}.`;
   if (meetingRooms(state).length === 0) return 'Build a meeting room and put a meeting table in it first.';
-  if (heldToday(state) >= meetingRooms(state).length) return 'Every meeting room is taken today.';
+  if (freeMeetingRooms(state).length === 0) return 'Every meeting room is taken today.';
   return null;
 }
 
@@ -82,16 +112,27 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** A team meets today: it is happier for a month, and gets less done today. Call on a draft that `meetingBlocker` allows. */
 export function holdMeeting(draft: GameState, team: TeamId): void {
-  const lift = meetingLiftToday(draft, team);
+  const plan = teamPlan(draft, team);
   const previous = draft.meetings[team];
-  const facts = minutesFacts(draft, { team }, TEAMS[team].inText, meetingLeader(draft, team), departmentMembers(draft, team), previous?.monthly ?? false);
-  draft.meetings[team] = { on: draft.day, lift, monthly: previous?.monthly ?? false, minutes: previous?.minutes ?? true };
+  const facts = minutesFacts(draft, { team }, TEAMS[team].inText, meetingLeader(draft, team), departmentMembers(draft, team), previous?.monthly ?? false, plan);
+  draft.meetings[team] = held(previous, draft.day, plan);
   if (facts && draft.meetings[team]!.minutes) sendMinutes(draft, facts, TEAMS[team].ledBy!);
 }
 
-/** What the minutes of a meeting held today in the next free meeting room need (call before the meeting is recorded), or null if there is no room or no leader. */
-function minutesFacts(state: GameState, of: MinutesFacts['of'], inText: string, leader: Employee | undefined, members: Employee[], monthly: boolean): MinutesFacts | null {
-  const room = meetingRooms(state)[heldToday(state)];
+/** The record of a meeting held today, keeping what its team chose. */
+const held = (previous: Meeting | undefined, day: number, plan: MeetingPlan | null): Meeting => ({
+  on: day,
+  lift: plan?.lift ?? 0,
+  work: plan?.work ?? MEETINGS.workOnTheDay,
+  monthly: previous?.monthly ?? false,
+  minutes: previous?.minutes ?? true,
+  room: plan?.room.roomId,
+  ...(previous?.roomChoice ? { roomChoice: previous.roomChoice } : {}),
+});
+
+/** What the minutes of a meeting held today in the room it gets need (call before the meeting is recorded), or null if there is no room or no leader. */
+function minutesFacts(state: GameState, of: MinutesFacts['of'], inText: string, leader: Employee | undefined, members: Employee[], monthly: boolean, plan: MeetingPlan | null): MinutesFacts | null {
+  const room = plan?.room;
   if (!room || !leader) return null;
   return {
     of,
@@ -121,7 +162,7 @@ export function channelMeetingLeader(state: GameState, channelId: Id, desked: De
 export const nextChannelMeeting = (state: GameState, channelId: Id): number => nextAfter(state, state.channelMeetings[channelId]);
 
 /** The morale a meeting today would lift a channel's production team by. */
-export const channelMeetingLiftToday = (state: GameState, channelId: Id): number => liftToday(state, channelMembers(state, channelId).length);
+export const channelMeetingLiftToday = (state: GameState, channelId: Id): number => channelPlan(state, channelId)?.lift ?? 0;
 
 /** Why a channel's production team can't meet today, or null if it can. */
 export function channelMeetingBlocker(state: GameState, channelId: Id, desked: Desks = employeesWithDesk(state)): string | null {
@@ -134,11 +175,11 @@ export function channelMeetingBlocker(state: GameState, channelId: Id, desked: D
 
 /** A channel's production team meets today: happier for a month, less done today. Call on a draft that `channelMeetingBlocker` allows. */
 export function holdChannelMeeting(draft: GameState, channelId: Id): void {
-  const lift = channelMeetingLiftToday(draft, channelId);
+  const plan = channelPlan(draft, channelId);
   const previous = draft.channelMeetings[channelId];
   const channel = draft.channels.find((c) => c.id === channelId);
-  const facts = channel && minutesFacts(draft, { channelId }, channelTeamText(channel), channelMeetingLeader(draft, channelId), channelMembers(draft, channelId), previous?.monthly ?? false);
-  draft.channelMeetings[channelId] = { on: draft.day, lift, monthly: previous?.monthly ?? false, minutes: previous?.minutes ?? true };
+  const facts = channel && minutesFacts(draft, { channelId }, channelTeamText(channel), channelMeetingLeader(draft, channelId), channelMembers(draft, channelId), previous?.monthly ?? false, plan);
+  draft.channelMeetings[channelId] = held(previous, draft.day, plan);
   if (facts && draft.channelMeetings[channelId]!.minutes) sendMinutes(draft, facts, fromChannel(channelId));
 }
 
@@ -154,38 +195,101 @@ export function runMeetings(draft: GameState, desked: Desks): void {
 
 // --- Brainstorms (0.21.0, #252) ---
 
-/** The shows a brainstorm for a channel makes fresh: those you made yourself in its slots that have lost some freshness. Bought titles get fresh by resting. */
+/** The shows a brainstorm for a channel makes fresh: those you made yourself in its slots that have lost some freshness. Bought titles get fresh by resting; news and talk shows by swapping a segment (0.25.0, #717). */
 export function brainstormShows(state: GameState, channelId: Id): Show[] {
   const channel = state.channels.find((c) => c.id === channelId);
   if (!channel) return [];
   const ids = new Set(channel.schedule);
-  return state.shows.filter((s) => ids.has(s.id) && !isLicensed(s.genre) && s.freshness < 1);
+  return state.shows.filter((s) => ids.has(s.id) && !isLicensed(s.genre) && !hasSwappableSegments(s.genre) && s.freshness < 1);
 }
 
 /** What a brainstorm for a channel costs: the consultant, and each show it makes fresh. */
 export const brainstormCost = (state: GameState, channelId: Id): number => BRAINSTORM.consultant + BRAINSTORM.perShow * brainstormShows(state, channelId).length;
+
+/** How many days a brainstorm for a channel takes: one for each show it covers, a week at most. */
+export const brainstormDays = (state: GameState, channelId: Id): number => Math.min(BRAINSTORM.maxDays, brainstormShows(state, channelId).length);
+
+/** The day a channel may have its next brainstorm: a month after the last started. */
+export const nextBrainstorm = (state: GameState, channelId: Id): number => {
+  const last = state.brainstorms[channelId];
+  return last ? last.from + BRAINSTORM.every : state.day;
+};
 
 /** Why a brainstorm can't be held for a channel today, or null if it can. */
 export function brainstormBlocker(state: GameState, channelId: Id): string | null {
   const channel = state.channels.find((c) => c.id === channelId);
   if (!channel) return 'That channel doesn’t exist.';
   if (!isUnlocked(state, 'brainstorms')) return lockedReason('brainstorms');
+  if (brainstormRuns(state, channelId)) return `${channel.name} has a brainstorm until ${formatDate(state.brainstorms[channelId]!.until)}.`;
+  if (nextBrainstorm(state, channelId) > state.day) return `${channel.name} had a brainstorm on ${formatDate(state.brainstorms[channelId]!.from)}: the next can be on ${formatDate(nextBrainstorm(state, channelId))}.`;
   if (brainstormShows(state, channelId).length === 0) return `None of the shows of ${channel.name} that you made needs freshening up.`;
-  if (state.brainstorms[channelId] === state.day) return `${channel.name} had a brainstorm today.`;
   if (meetingRooms(state).length === 0) return 'Build a meeting room and put a meeting table in it first.';
-  if (heldToday(state) >= meetingRooms(state).length) return 'Every meeting room is taken today.';
+  if (freeMeetingRooms(state).length === 0) return 'Every meeting room is taken today.';
   if (state.money < brainstormCost(state, channelId)) return `Not enough money (${formatEuro(brainstormCost(state, channelId))} needed).`;
   return null;
 }
 
-/** A consultant runs a brainstorm for a channel: it pays, its shows are fresh again and its production team gets less done today. Call on a draft that `brainstormBlocker` allows. */
+/**
+ * A consultant starts a brainstorm for a channel (#601): it pays now, and the production team meets the consultant in a meeting room on each of its days,
+ * with less of its work done. The shows are fresh again when it ends (`endBrainstorms`). Call on a draft that `brainstormBlocker` allows.
+ */
 export function holdBrainstorm(draft: GameState, channelId: Id): void {
   const channel = draft.channels.find((c) => c.id === channelId)!;
   const shows = brainstormShows(draft, channelId);
+  const days = brainstormDays(draft, channelId);
   spend(draft, brainstormCost(draft, channelId), 'revamps');
-  for (const show of shows) show.freshness = 1;
-  draft.brainstorms[channelId] = draft.day;
-  addMessage(draft, 'good', `A consultant ran a brainstorm for ${channel.name}: ${shows.length === 1 ? '1 show is' : `${shows.length} shows are`} fresh again.`);
+  draft.brainstorms[channelId] = { from: draft.day, until: draft.day + days - 1, shows: shows.map((s) => s.id), done: false };
+  addMessage(draft, 'info', `A consultant starts a brainstorm for ${channel.name}: ${days === 1 ? 'one day' : `${days} days`} in a meeting room, until ${formatDate(draft.day + days - 1)}.`);
+}
+
+/** A meeting or brainstorm held today, and the meeting room it sits in (undefined when every room is taken: a brainstorm skips the day). */
+export interface MeetingToday {
+  kind: 'team' | 'channel' | 'brainstorm';
+  /** The team, or the channel. */
+  id: Id;
+  room: RentedRoom | undefined;
+}
+
+/**
+ * Every meeting and brainstorm of today with its room (#638): the teams first, then the channels, then the brainstorms. A meeting sits in the room it was held in;
+ * one held before rooms were remembered, and every brainstorm, takes the next room no other has today.
+ */
+export function meetingRoomsToday(state: GameState): MeetingToday[] {
+  const rooms = meetingRooms(state);
+  const held: Omit<MeetingToday, 'room'>[] = [
+    ...TEAM_IDS.filter((id) => state.meetings[id]?.on === state.day).map((id) => ({ kind: 'team' as const, id })),
+    ...state.channels.filter((c) => state.channelMeetings[c.id]?.on === state.day).map((c) => ({ kind: 'channel' as const, id: c.id })),
+  ];
+  const remembered = (m: Omit<MeetingToday, 'room'>) => (m.kind === 'team' ? state.meetings[m.id as TeamId] : state.channelMeetings[m.id])?.room;
+  const taken = new Set(held.map(remembered).filter((id): id is Id => rooms.some((r) => r.roomId === id)));
+  const free = () => rooms.find((r) => !taken.has(r.roomId));
+  const placed = (m: Omit<MeetingToday, 'room'>): MeetingToday => {
+    const room = rooms.find((r) => r.roomId === remembered(m)) ?? free();
+    if (room) taken.add(room.roomId);
+    return { ...m, room };
+  };
+  const brainstorms = state.channels.filter((c) => brainstormOn(state, c.id)).map((c) => ({ kind: 'brainstorm' as const, id: c.id }));
+  return [...held, ...brainstorms].map(placed);
+}
+
+/** The meeting room a team's meeting, a channel's meeting or a channel's brainstorm sits in today, or undefined when it is not held or has no room. */
+export const meetingRoomOf = (state: GameState, kind: MeetingToday['kind'], id: Id): RentedRoom | undefined => meetingRoomsToday(state).find((m) => m.kind === kind && m.id === id)?.room;
+
+/** The meeting room a channel's brainstorm sits in today. Undefined when the brainstorm is not on, or when every room is taken (it skips the day). */
+export const brainstormRoom = (state: GameState, channelId: Id): RentedRoom | undefined => meetingRoomOf(state, 'brainstorm', channelId);
+
+/** The day after a brainstorm's last: the shows it covers that are still on the channel are fresh again. */
+export function endBrainstorms(draft: GameState): void {
+  for (const [channelId, brainstorm] of Object.entries(draft.brainstorms)) {
+    if (!brainstorm || brainstorm.done || draft.day <= brainstorm.until) continue;
+    brainstorm.done = true;
+    const channel = draft.channels.find((c) => c.id === channelId);
+    if (!channel) continue;
+    const onChannel = new Set(channel.schedule);
+    const fresh = draft.shows.filter((s) => brainstorm.shows.includes(s.id) && onChannel.has(s.id));
+    for (const show of fresh) show.freshness = 1;
+    addMessage(draft, 'good', `The brainstorm for ${channel.name} is over: ${fresh.length === 1 ? '1 show is' : `${fresh.length} shows are`} fresh again.`);
+  }
 }
 
 // --- Strikes ---

@@ -6,6 +6,7 @@ import type { Employee, GameState, Role } from '../../../sim/state';
 import { CEO_ID, whereaboutsOf } from '../../../office/layout';
 import { DEPARTMENT_NAMES } from '../../../sim/staff';
 import { SENIORITY_NAMES } from '../../../sim/grades';
+import { BEAT_NAMES, type Beat } from '../../../config/genres';
 import { describeMorale, thoughtContext, thoughtsOf } from '../../../sim/thoughts';
 import { moraleParts } from '../../../sim/upkeep';
 import { Avatar } from '../../Avatar';
@@ -41,6 +42,20 @@ export function PersonPanel({ game, person, beat, onClose }: { game: GameState; 
           <>
             <dt>Grade</dt>
             <dd>{SENIORITY_NAMES[person.seniority]}</dd>
+          </>
+        )}
+        {person.role === 'journalist' && person.beat && (
+          <>
+            <dt>Beat</dt>
+            <dd>{BEAT_NAMES[person.beat]}</dd>
+            <dt>Experience</dt>
+            <dd>
+              {(Object.entries(person.beatXp ?? {}) as [Beat, number][])
+                .filter(([, days]) => days > 0)
+                .sort((a, b) => b[1] - a[1])
+                .map(([b, days]) => `${BEAT_NAMES[b]} ${days} days`)
+                .join(' · ') || 'None yet'}
+            </dd>
           </>
         )}
         <dt>Now</dt>
@@ -106,6 +121,7 @@ export const ROLE_TITLES: Record<Role, string> = {
   recruiter: 'Recruiter',
   lawyer: 'Lawyer',
   callAgent: 'Call agent',
+  reporter: 'Reporter',
   journalist: 'Journalist',
   meteorologist: 'Meteorologist',
   psychologist: 'Psychologist',

@@ -12,25 +12,32 @@ import { takeoversForSale, takeoverPrice } from './takeovers';
 import { transmitterBlocker, transmitterPrice } from './transmitters';
 import { unsafeHost } from './conduct';
 import { contractsToRenew } from './hostContracts';
+import { demandsOf, unmetDemands } from './demands';
 import { hasRushNews, helicopterBlocker } from './helicopter';
-import { ACTIVE_REGIONS, MAX_PLAYER_CHANNELS, NEWS_VAN, RECORDS, RIVALRY, WEATHER } from '../config/balance';
+import { daysLeft, playerDeals } from './filmStudios';
+import { playerSeasons, seasonDaysLeft } from './productions';
+import { ACTIVE_REGIONS, FILM_STUDIOS, MAX_PLAYER_CHANNELS, NEWS_VAN, PARTY, PRODUCTION, RECORDS, RIVALRY, WEATHER } from '../config/balance';
 import { HINTS, OFFER, STEPS, TV_STEPS, WELCOME, type Line } from '../config/guide';
 import { SLOTS } from '../config/world';
 import { AD_LAW_NEWS_DAY } from './adMinutes';
 import { toCalendarDate } from './calendar';
 import { hasPostRoom, hasServerRack, libraryCapacity, libraryUsed } from './content';
 import { dividendDue, dividendReserve, runningResult } from './economy';
-import { storiesRunning } from './breakingNews';
-import { electionOn, recessionIn, sportsEventOn } from './events';
+import { isNewsGenre, storiesRunning } from './breakingNews';
+import { electionOn, eventRightsHolder, recessionIn, sportsEventOn } from './events';
 import { freeLicenses, licensePrice, playerLicensePrice } from './licenses';
+import { sortBlocker, titlesToSort } from './deliveries';
 import { buildingOf, employeesWithDesk, isFurnished, isManager, isStudioReady, needsDesk, wearsOut } from './office';
-import { getGenre, hasFormat } from '../config/genres';
-import { channelOffAirReason, channelRegions, talksOnly } from './broadcast';
+import { getGenre, hasFormat, hasSwappableSegments } from '../config/genres';
+import { channelOffAirReason, channelRegions, isMusicStation, talksOnly } from './broadcast';
 import { eventHosts, firstEventDay, isOutside, ownEventBlocker, ownEventCost } from './ownEvents';
 import { titleSupply, TITLES_LOW_DAYS } from './insight';
-import { canteenCoverage, guardCapacity, targets } from './upkeep';
+import { canSupply, CAN_LOW_DAYS } from './recording';
+import { partyHeldThisYear, partyRooms } from './party';
+import { averageMorale, canteenCoverage, guardCapacity, targets } from './upkeep';
 import { PLAYER, type GameState, type Role } from './state';
-import { ANTENNA_CABLE_PROBLEM, cablesToDraw, headquartersMissing, isDrawn, masterControlProblem, masterControlRoom, studioConnected } from './control';
+import { ANTENNA_CABLE_PROBLEM, SERVER_PROBLEM, cablePlan, cablesToDraw, headquartersMissing, isDrawn, licensedChannels, masterControlProblem, masterControlRoom, studioConnected } from './control';
+import { serversRequired, unservedPcs } from './servers';
 import { notWorking } from './teams';
 import { vanBlocker } from './newsVans';
 import { takesVotes, votingOpen } from './calls';
@@ -109,8 +116,9 @@ const DONE: Record<string, (state: GameState) => boolean> = {
 const tvChannel = (state: GameState) => state.channels.find((c) => c.medium === 'tv');
 /** Whether that channel has a program on its schedule. */
 const tvOnAir = (state: GameState) => tvChannel(state)?.schedule.some(Boolean) ?? false;
-/** Episodes of series in the library that can still be aired. */
-const seriesEpisodes = (state: GameState) => state.library.filter((t) => t.genre === 'series').reduce((sum, t) => sum + t.airingsLeft, 0);
+/** Episodes of series in the library that can still be aired, and the new episodes of a season on its way (0.25.0, #693). */
+const seriesEpisodes = (state: GameState) =>
+  [...state.library, ...state.merch.deliveries.titles.flatMap((l) => l.titles)].filter((t) => t.genre === 'series').reduce((sum, t) => sum + t.airingsLeft + (t.newEpisodes ?? 0), 0);
 /** What Penny has the player buy before a first evening of television: about three weeks of series. */
 export const TV_EPISODES = 20;
 
@@ -177,7 +185,7 @@ const TALK_START = 40_000;
 /** Days between two hints, so a company that qualifies for several hears them one at a time. */
 export const HINT_PAUSE = 7;
 /** Hints about something with a deadline, or that is costing money now: these don't wait their turn. */
-const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'bore-out', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law'];
+const URGENT = ['red', 'bailout', 'maintenance', 'auction', 'renewal', 'poaching', 'notice', 'bore-out', 'rights', 'titles-low', 'strike', 'master-control', 'cable-loose', 'awards', 'lawsuit', 'contract-case', 'unsafe-host', 'host-contract', 'regulator', 'ad-law', 'studio-ending', 'season-ending', 'studio-clerk'];
 /**
  * Urgent hints that the TV channel itself sets off: a license or rights auction for the new medium, and titles
  * running low while she says to keep the library stocked. These wait until the chapter on television is done.
@@ -193,6 +201,9 @@ export const HINT_NEEDS: Record<string, Feature> = {
   research: 'research',
   auction: 'regions',
   rights: 'content',
+  'studio-ending': 'content',
+  'season-ending': 'content',
+  'studio-clerk': 'content',
   'sports-rights': 'content',
   'own-event': 'events',
   'event-hall': 'events',
@@ -202,11 +213,32 @@ export const HINT_NEEDS: Record<string, Feature> = {
 export const DUE: Record<string, (state: GameState) => boolean> = {
   red: (s) => s.negativeMonths > 0 || s.money < 0,
   bailout: (s) => s.bailedOut,
-  stale: (s) => s.shows.some((show) => show.freshness < 0.8 && !hasFormat(show.genre)),
+  // A news or talk show is not revamped but gets a segment swapped (0.25.0, #717).
+  stale: (s) => s.shows.some((show) => show.freshness < 0.8 && !hasFormat(show.genre) && !hasSwappableSegments(show.genre)),
   'stale-format': (s) => s.shows.some((show) => show.freshness < 0.8 && hasFormat(show.genre)),
+  // A news or talk show that is going stale gets a segment swapped (0.25.0, #718).
+  'stale-segments': (s) => s.shows.some((show) => show.freshness < 0.8 && hasSwappableSegments(show.genre)),
+  // An election or a sports event is on, and a news or talk show of yours has no segment it would lift (0.25.0, #718). A sports event on TV counts only with the rights.
+  'event-segments': (s) => {
+    const sports = sportsEventOn(s.day);
+    const election = electionOn(s);
+    return s.shows.some((show) => {
+      if (!hasSwappableSegments(show.genre) || !show.segments) return false;
+      const covers = (genre: string) => show.segments!.some((g) => g.genre === genre);
+      const sportsLifts = sports !== null && (getGenre(show.genre).medium === 'radio' || eventRightsHolder(s, sports) === PLAYER);
+      return (election && !covers('politics')) || (sportsLifts && !covers('sports'));
+    });
+  },
   'titles-low': (s) => titleSupply(s).some((x) => x.perDay > 0 && x.left > 0 && x.days <= TITLES_LOW_DAYS),
+  'canned-low': (s) => canSupply(s).some((x) => x.airsPerWeek > 0 && x.days <= CAN_LOW_DAYS),
   'stale-titles': (s) =>
     (s.lastDay?.channels ?? []).some((c) => c.isPlayer && c.slots.some((slot) => (s.library.find((t) => t.id === slot.titleId)?.freshness ?? 1) < 0.5)),
+  // A contract with a film studio has a month or less to run (0.25.0, #684).
+  'studio-ending': (s) => playerDeals(s).some((d) => daysLeft(s, d) <= FILM_STUDIOS.warnDays),
+  // A season of one of your series has a month or less to run (0.25.0, #694).
+  'season-ending': (s) => playerSeasons(s).some((d) => seasonDaysLeft(s, d) <= PRODUCTION.warnDays),
+  // Titles of a film studio wait in the post room and nobody sorts them (0.25.0, #685).
+  'studio-clerk': (s) => titlesToSort(s) > 0 && sortBlocker(s, employeesWithDesk(s)) !== null,
   audiences: (s) => guideFinished(s) && s.monthlyReports.length >= 4 && earning(s),
   'second-region': (s) => {
     const price = nextRegion(s);
@@ -217,12 +249,23 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
     return earning(s) && s.channels.length === 1 && s.channels[0]!.medium === 'radio' && s.money >= price + TALK_START;
   },
   technician: (s) => count(s, 'technician') === 0 && s.rooms.some((r) => r.furniture.some((f) => wearsOut(f.type) && f.condition < 70)),
-  'master-control': (s) => !inTvChapter(s) && s.channels.some((c) => { const problem = masterControlProblem(s, c); return problem !== null && problem !== ANTENNA_CABLE_PROBLEM; }),
+  'master-control': (s) => !inTvChapter(s) && s.channels.some((c) => { const problem = masterControlProblem(s, c); return problem !== null && problem !== ANTENNA_CABLE_PROBLEM && problem !== SERVER_PROBLEM; }),
   // New equipment starts unconnected (0.24.0, #516): once a show has gone out, a cable left to draw is worth a word.
-  'cable-loose': (s) => cablesToDraw(s) > 0 && s.shows.some((show) => (show.daysAired ?? 0) > 0),
+  'cable-loose': (s) => cablesToDraw(s) > 0 && s.shows.some((show) => (show.episodesAired ?? 0) > 0),
+  // A mixer or radio studio that master control and every switch board are too far from (0.25.0, #631).
+  switchboard: (s) => cablePlan(s).far.some((u) => !u.owner.startsWith('servers:')),
+  // A channel or a PC with no server, once the time to put one in is over (0.25.0, #634).
+  servers: (s) => serversRequired(s) && (licensedChannels(s).some((c) => masterControlProblem(s, c) === SERVER_PROBLEM) || unservedPcs(s).size > 0),
+  // The insurer has paid for a stolen piece (0.25.0, #609).
+  robbery: (s) => s.ledger.insurance > 0 || s.monthlyReports.some((r) => (r.insurance ?? 0) > 0),
   maintenance: (s) => count(s, 'maintenance') === 0 && s.rooms.some((r) => r.issue),
   canteen: (s) => s.employees.length >= 10 && !s.rooms.some((r) => r.type === 'canteen') && s.money >= CUSHION * 2,
   cook: (s) => s.employees.length >= 15 && count(s, 'cook') === 0 && canteenCoverage(s) > 0 && s.money >= CUSHION * 2,
+  // A tired staff, a room for a party and none thrown this year (0.25.0, #615).
+  demands: (s) => s.employees.some((e) => e.role !== 'host' && unmetDemands(s, e) > 0),
+  // A host who wants a dressing room of their own and has none (0.25.0, #672).
+  'dressing-room': (s) => s.employees.some((e) => demandsOf(s, e).some((d) => d.kind === 'room' && !d.met)),
+  party: (s) => s.employees.length > 0 && averageMorale(s) < PARTY.hintBelow && !partyHeldThisYear(s) && partyRooms(s).length > 0,
   strike: (s) => Object.values(s.unrest).some((unrest) => unrest?.warnedOn != null || unrest?.strikeUntil != null),
   research: (s) => count(s, 'researcher') === 0 && s.monthlyReports.length >= 4 && s.money >= CUSHION * 2,
   television: (s) => {
@@ -254,10 +297,14 @@ export const DUE: Record<string, (state: GameState) => boolean> = {
   // Talent shows are researched and no event hall has a jury table (0.23.0, #405).
   'talent-show': (s) => s.techs.includes('talentShowFormat') && !s.rooms.some((r) => r.type === 'eventHall' && r.furniture.some((f) => f.type === 'juryTable')),
   'theme-week': (s) => s.monthlyReports.length >= 12 && s.channels.some((c) => c.medium === 'radio' && channelOffAirReason(s, c) === null) && !s.themeWeeks.some((w) => w.startDay + 7 > s.day),
-  'news-van': (s) => s.vans.length === 0 && vanBlocker(s) === null && s.candidates.some((c) => c.role === 'journalist') && s.channels.some((c) => c.schedule.some((id) => (NEWS_VAN.newsGenres as readonly string[]).includes(s.shows.find((x) => x.id === id)?.genre ?? ''))),
+  'news-van': (s) => s.vans.length === 0 && vanBlocker(s) === null && s.candidates.some((c) => c.role === 'reporter') && s.channels.some((c) => c.schedule.some((id) => (NEWS_VAN.newsGenres as readonly string[]).includes(s.shows.find((x) => x.id === id)?.genre ?? ''))),
   'weather-studio': (s) => isUnlocked(s, 'weather') && !s.rooms.some((r) => r.type === 'weatherStudio') && s.channels.some((c) => c.schedule.some((id) => (WEATHER.newsGenres as readonly string[]).includes(s.shows.find((x) => x.id === id)?.genre ?? ''))),
+  // A music station has an audio engineer and the company has no live room (0.25.0, #614).
+  'live-room': (s) => !s.rooms.some((r) => r.type === 'liveRoom') && s.channels.some((c) => isMusicStation(s, c) && !!c.engineerId && s.employees.some((e) => e.id === c.engineerId && e.role === 'engineer')),
   'traffic-helicopter': (s) => helicopterBlocker(s) === null && hasRushNews(s),
   breaking: (s) => s.channels.length > 0 && storiesRunning(s).length > 0,
+  // A senior journalist and a news show (0.25.0, #703).
+  investigation: (s) => s.employees.some((e) => e.role === 'journalist' && e.seniority === 'senior') && s.shows.some((show) => isNewsGenre(getGenre(show.genre))),
   awards: (s) => s.awards.nominations?.some((n) => n.ownerId === PLAYER) ?? false,
   security: (s) => targets(s).length > 0 && guardCapacity(s, employeesWithDesk(s)) === 0,
   calls: (s) => votingOpen(s) && s.channels.some((c) => c.schedule.some((id) => takesVotes(s.shows.find((x) => x.id === id)?.genre ?? ''))),

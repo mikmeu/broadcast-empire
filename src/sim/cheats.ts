@@ -54,7 +54,7 @@ export const CHEAT_LIMITS = { lastYear: 2099, days: 3660 };
  * calendar, so a license keeps the years it had left and nothing expires
  * because of the jump. A new day-stamped field must be added here.
  */
-const DAY_FIELDS = new Set(['day', 'hiredOn', 'expiresOn', 'endDay', 'endsOn', 'startDay', 'fromDay', 'bornOn', 'from', 'until', 'lastPoachDay', 'boughtOn', 'trainingUntil', 'talentUntil', 'on', 'since', 'warnedOn', 'strikeUntil', 'masterControl', 'controlRooms', 'headquarters', 'nextElection']);
+const DAY_FIELDS = new Set(['day', 'hiredOn', 'expiresOn', 'endDay', 'endsOn', 'startDay', 'fromDay', 'bornOn', 'from', 'until', 'lastPoachDay', 'boughtOn', 'trainingUntil', 'talentUntil', 'on', 'since', 'brokeOn', 'storyDay', 'warnedOn', 'strikeUntil', 'masterControl', 'controlRooms', 'ceilingMics', 'securityCameras', 'switchBoards', 'headquarters', 'nextElection']);
 
 /** Moves every day stamp in a value by `days`, in place. */
 function shiftDays(value: unknown, days: number): void {
@@ -77,6 +77,8 @@ function shiftDays(value: unknown, days: number): void {
  */
 function moveCalendar(draft: GameState, day: number): void {
   const months = monthNumber(day) - monthNumber(draft.day);
+  // The day each rival runs a story is keyed by rival, so it moves by hand (0.25.0, #620).
+  for (const story of draft.breakingNews.stories) for (const id of Object.keys(story.rivalsOn)) story.rivalsOn[id]! += day - draft.day;
   shiftDays(draft, day - draft.day);
   for (const report of draft.monthlyReports) {
     const month = report.year * 12 + report.month - 1 + months;

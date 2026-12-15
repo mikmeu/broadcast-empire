@@ -9,6 +9,7 @@ import { AUDIENCES, SLOTS, SLOT_NAMES, type AudienceId } from '../config/world';
 import { channelOffAirReason, channelRegions, showQuality, slotFactors } from './broadcast';
 import type { Desks } from './office';
 import { isLicensed } from './content';
+import { dealEndDay } from './productions';
 import { fromChannel } from './inbox';
 import { addMessage, PLAYER, type Channel, type GameState, type Id, type SlotFactors, type SlotSnapshot } from './state';
 import { reach } from './world';
@@ -163,7 +164,9 @@ export function titleSupply(state: GameState): TitleSupply[] {
   }
   return [...perDay].map(([genre, n]) => {
     const titles = state.library.filter((t) => t.genre === genre);
-    const left = titles.reduce((sum, t) => sum + t.airingsLeft, 0);
+    // A title under a studio contract has no airings count: it airs until the contract ends (0.25.0, #683), the days of the longest one for every slot.
+    const dealDays = Math.max(0, ...titles.filter((t) => t.dealId !== undefined).map((t) => (dealEndDay(state, t.dealId!) ?? state.day) - state.day));
+    const left = titles.reduce((sum, t) => sum + (t.dealId === undefined ? t.airingsLeft : 0), 0) + dealDays * n;
     return { genre, left, perDay: n, days: n > 0 ? Math.floor(left / n) : Infinity, titles: titles.length };
   });
 }
@@ -242,12 +245,12 @@ export function changesSince(before: SlotFactors, now: SlotFactors): Change[] {
 }
 
 /** A change in words: "its freshness fell from 80% to 62%". */
-export function describeChange(change: Change, before: SlotFactors, now: SlotFactors, licensed: boolean): string {
+export function describeChange(change: Change, before: SlotFactors, now: SlotFactors, licensed: boolean, rerun = false): string {
   const pct = (n: number) => `${Math.round(n * 100)}%`;
   const moved = (from: number, to: number) => `${to < from ? 'fell' : 'rose'} from ${pct(from)} to ${pct(to)}`;
   switch (change.factor) {
     case 'quality':
-      return `its quality ${moved(before.quality, now.quality)}`;
+      return `its quality ${moved(before.quality, now.quality)}${rerun && now.quality < before.quality ? ', because its can ran empty and it aired its own rerun' : ''}`;
     case 'freshness':
       return licensed ? `its titles' freshness ${moved(before.freshness, now.freshness)}` : `its freshness ${moved(before.freshness, now.freshness)}`;
     case 'reputation':

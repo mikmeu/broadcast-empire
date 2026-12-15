@@ -5,6 +5,8 @@ import { buildingFor } from '../config/office';
 import type { MapFile } from '../mods/mapFile';
 import type { RegionId } from '../config/world';
 import { refreshMarket } from './content';
+import { PRODUCTION_COMPANIES } from '../config/productionCompanies';
+import { createSeries } from './productions';
 import { generateCandidates, generateRivals } from './generate';
 import { initialIssued } from './licenses';
 import { startingPolitics } from './politics';
@@ -72,11 +74,13 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     shows: [],
     rivals: [],
     offers: [],
+    commercialRequests: [],
     contracts: [],
     makegoods: [],
     showSales: [],
     studioLets: [],
     campaigns: [],
+    campaignProposals: [],
     promotion: {},
     campaignHistory: [],
     record: { merchSold: 0, lawsuitsSettled: 0, eventsHeld: 0, campaignMedia: [], managersHired: [], suedRival: false, coachings: 0, gradeUps: [] },
@@ -90,13 +94,23 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     market: { titles: [], rights: [] },
     relations: {},
     sportsRights: [],
+    studioDeals: [],
+    companies: PRODUCTION_COMPANIES.map((c) => structuredClone(c)),
+    series: createSeries(seed),
+    seasonDeals: [],
+    productionOrders: [],
     rightsAuctions: [],
     eventRights: [],
     themeWeeks: [],
     ownEvents: [],
     vans: [],
+    deliveryVan: null,
+    officeParty: null,
     helicopter: null,
+    executiveHelicopter: null,
     breakingNews: { stories: [], told: [], breakIns: [] },
+    investigations: [],
+    publishedReports: [],
     poachOffers: [],
     awards: { nominations: null, past: [], raises: [] },
     lastPoachDay: null,
@@ -118,7 +132,7 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     mailOff: [],
     todos: [],
     nextTodoId: 1,
-    merch: { items: [], deliveries: { ordered: [], unsorted: [], parcels: [] } },
+    merch: { items: [], deliveries: { ordered: [], unsorted: [], parcels: [], titles: [] } },
     negativeMonths: 0,
     bailedOut: false,
     bankrupt: false,
@@ -139,7 +153,10 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     levelUps: { count: 0, raise: 0, name: null },
     complaints: [],
     flexWorkers: [],
-    automation: { sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget },
+    staffLog: [],
+    salesLog: { entries: [], units: {} },
+    marketResearch: 0,
+    automation: { sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget, licenses: false, contentDeals: false, ended: [] },
     modFurniture: {},
     // The game's own copy: nothing that happens to the map in the folder (or to the list the form holds) reaches it.
     customMap: setup.customMap ? structuredClone(setup.customMap) : null,

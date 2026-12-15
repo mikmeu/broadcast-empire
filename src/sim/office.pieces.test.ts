@@ -121,7 +121,7 @@ describe('sets', () => {
       const s = rent(owning(rich(unlockAll(createInitialState(1))), 'soapOperaFormat', 'gameShowFormat', 'realityFormat', 'talkShowFormat', 'sitcomFormat', 'kidsFormat'), 'F', studios[set as keyof typeof studios]);
       // The reality studio also needs its confession booth (0.14.0).
       const booth = set === 'realitySet' ? ['confessionBooth'] : [];
-      expect(missingFurniture(s, room(s, 'F')).map(([type]) => type), set).toEqual(['camera', 'studioLights', set, ...booth, 'controlDesk', 'audioMixer']);
+      expect(missingFurniture(s, room(s, 'F')).map(([type]) => type), set).toEqual(['camera', 'studioLights', 'ceilingMic', set, ...booth, 'controlDesk', 'audioMixer']);
       const full = ok(addMissingEquipment(s, 'F'));
       expect(isStudioReady(full, room(full, 'F'))).toBe(true);
       expect(room(full, 'F').furniture.filter((f) => SET_TYPES.includes(f.type)).map((f) => f.type)).toEqual([set]);

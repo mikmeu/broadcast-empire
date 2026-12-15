@@ -2,9 +2,10 @@
 // New work (a new show, station, sales job, campaign or grade) starts the count again. A new TV screen or radio in the canteen eases it for a while.
 // The day they get bored is drawn for each person from the day their work began, so nothing but `sameWorkSince` is saved.
 
-import { BOREDOM, BOREOUT, DAYS_PER_YEAR, LIFE } from '../config/balance';
+import { BOREDOM, BOREOUT, DAYS_PER_YEAR, LIFE, PSYCHOLOGY } from '../config/balance';
 import { formatDate } from './calendar';
 import { lifeRng, retiresOn } from './life';
+import { partyBoredRelief } from './party';
 import { removeEmployee } from './staff';
 import { addMessage, type Employee, type GameState, type Id } from './state';
 import { isAway } from './teams';
@@ -38,7 +39,7 @@ export function boredStart(state: Pick<GameState, 'seed'>, e: Pick<Employee, 'id
 
 /** What a canteen's newest TV screen or radio takes off boredom: BOREDOM.relief while it is new, as far as the canteens serve the staff. 0 to 1. */
 export function boredomRelief(state: GameState): number {
-  const fresh = state.rooms.some((r) => canteenSeats(r) > 0 && r.furniture.some((f) => (f.type === 'tvScreen' || f.type === 'radio') && state.day - f.boughtOn < BOREDOM.reliefDays));
+  const fresh = state.rooms.some((r) => canteenSeats(r) > 0 && r.furniture.some((f) => (f.type === 'tvScreen' || f.type === 'flatScreen' || f.type === 'radio') && state.day - f.boughtOn < BOREDOM.reliefDays));
   return fresh ? BOREDOM.relief * canteenCoverage(state) : 0;
 }
 
@@ -47,7 +48,9 @@ export function boredom(state: GameState, e: Employee): number {
   const start = boredStart(state, e);
   if (start === undefined || state.day <= start) return 0;
   const grown = BOREDOM.max * Math.min(1, (state.day - start) / BOREDOM.grows);
-  return grown * (1 - boredomRelief(state));
+  // A visit to the psychologist halves it for a while, on top of the canteen's relief (0.25.0, #613), and so does the yearly party (#615).
+  const visited = e.visitedOn !== undefined && state.day - e.visitedOn < PSYCHOLOGY.visitDays ? 1 - PSYCHOLOGY.visitRelief : 1;
+  return grown * (1 - boredomRelief(state)) * visited * (1 - partyBoredRelief(state));
 }
 
 /** How bored someone is, from 0 to 1 (0.24.0, #561): what bore-out makes them ill by. */

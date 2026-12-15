@@ -4,15 +4,15 @@ import { Html } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Suspense, useContext, useMemo, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
-import { CORE, ROOM_SIZES, ROOM_TYPE_NAMES, buildable, buildableAt, coreFrame, coreIn, coreTurn, coreWalls, frameOf, wallsOf, type RoomLayout } from '../../config/office';
+import { CORE, mountOf, WALL_EDGES, ROOM_SIZES, ROOM_TYPE_NAMES, buildable, buildableAt, coreFrame, coreIn, coreTurn, coreWalls, frameOf, wallsOf, type RoomLayout } from '../../config/office';
 import { outerRuns, wallPieces } from '../buildingPieces';
 import { BuildingKit } from './BuildingKit';
-import { borrowedDesks, tvControlRooms, deskHolders, doorways, findRoom, footprint, placementError, roomsTaking, workplacesIn } from '../../sim/office';
+import { borrowedDesks, tvControlRooms, deskHolders, doorways, findRoom, footprint, nearestWallSpot, placementError, roomsTaking, workplacesIn } from '../../sim/office';
 import { doorSpots, kindError, roomError } from '../../sim/rooms';
-import type { GameState } from '../../sim/state';
+import type { GameState, RentedRoom } from '../../sim/state';
 import { purchaseTier } from '../../sim/tech';
 import { siteOfGame } from '../sites';
-import { peopleOnFloor, roomsOnFloor, showsOnAir, slotAt, spotsInUse } from '../layout';
+import { peopleOnFloor, roomsOnFloor, showsInStudio, slotAt, spotsInUse } from '../layout';
 import type { Foot } from '../aside';
 import { Character, lookKey } from './Character';
 import { FurnitureModel, PartMesh, Room } from './Room';
@@ -56,7 +56,7 @@ export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, select
   const inUse = useMemo(() => spotsInUse(game, floor, beat, people), [game, floor, beat, people]);
   /** Where everyone who is walking is right now, so that people coming the other way can step aside for each other. */
   const crowd = useRef(new Map<string, Foot>());
-  const live = useMemo(() => showsOnAir(game, slotAt(beat)), [game, beat]);
+  const live = useMemo(() => showsInStudio(game, slotAt(beat)), [game, beat]);
   // What is being placed is drawn as itself, in one see-through color: green where it fits, red where it doesn't.
   const ghostMaterials = useMemo(() => {
     const all = (source: THREE.MeshLambertMaterial) => {
@@ -76,6 +76,11 @@ export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, select
     x: Math.floor(e.point.x) - layout.x,
     y: Math.floor(e.point.z) - layout.y,
   });
+  /** Where the pointer puts the piece: the tile under it, or for a piece on a wall (0.25.0, #623) the wall edge nearest to it, so a finger need not hit the tile by the wall. */
+  const spotAt = (e: ThreeEvent<PointerEvent | MouseEvent>, layout: RoomLayout, room: RentedRoom): { x: number; y: number; turn?: number } => {
+    const snapped = carried && mountOf(carried) === 'wall' ? nearestWallSpot(game, room, carried, e.point.x, e.point.z) : null;
+    return snapped ?? tileAt(e, layout);
+  };
   const under = hover ? targets.find((t) => t.layout.id === hover.roomId) : undefined;
   const ghost = carried && hover && under ? { ...hover, layout: under.layout, valid: placementError(game, under.room, carried, hover.x, hover.y, placingTurn, lifted?.id) === null } : null;
 
@@ -111,7 +116,7 @@ export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, select
           faded={layout.id === drawing?.roomId}
           liftedId={lifted?.id}
           note={occupancy.get(layout.id)}
-          onAir={live.filter((show) => show.studioId === layout.id || borrowed.get(show.studioId!)?.roomId === layout.id || controls.get(show.studioId!)?.roomId === layout.id)}
+          onAir={live.filter(({ show }) => show.studioId === layout.id || borrowed.get(show.studioId!)?.roomId === layout.id || controls.get(show.studioId!)?.roomId === layout.id)}
           inUse={inUse}
           materials={materials}
           onSelect={() => onSelectRoom(layout.id)}
@@ -135,17 +140,17 @@ export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, select
       ))}
 
       {/* While placing, the floor of every room the piece can go in catches the pointer, also where furniture stands in front of it. */}
-      {targets.map(({ layout }) => (
+      {targets.map(({ layout, room }) => (
         <mesh
           key={layout.id}
           position={[layout.x + layout.w / 2, 0.03, layout.y + layout.h / 2]}
           rotation={[-Math.PI / 2, 0, 0]}
-          onPointerMove={(e) => onPoint({ roomId: layout.id, ...tileAt(e, layout) })}
+          onPointerMove={(e) => onPoint({ roomId: layout.id, ...spotAt(e, layout, room) })}
           onPointerOut={() => hover?.roomId === layout.id && onPoint(null)}
           onClick={(e) => {
             e.stopPropagation();
-            const tile = tileAt(e, layout);
-            onPlace(layout.id, tile.x, tile.y);
+            const spot = spotAt(e, layout, room);
+            onPlace(layout.id, spot.x, spot.y, false, spot.turn);
           }}
         >
           <planeGeometry args={[layout.w, layout.h]} />
@@ -169,8 +174,9 @@ export function Floor({ game, floor, selectedRoomId, selectedFurnitureId, select
       {picked && <Anchor el={anchor} box={{ x: picked.layout.x + picked.item.x, z: picked.layout.y + picked.item.y, w: picked.size.w, d: picked.size.h, height: 1.6 }} />}
       {ghost && ghostSize && carried && (
         <>
-          <mesh position={[ghost.layout.x + ghost.x + ghostSize.w / 2, 0.04, ghost.layout.y + ghost.y + ghostSize.h / 2]}>
-            <boxGeometry args={[ghostSize.w - 0.06, 0.04, ghostSize.h - 0.06]} />
+          <mesh position={[ghost.layout.x + ghost.x + ghostSize.w / 2 + (mountOf(carried) === 'wall' ? WALL_EDGES[placingTurn % 4]!.dx * (ghostSize.w / 2 - 0.06) : 0), 0.04, ghost.layout.y + ghost.y + ghostSize.h / 2 + (mountOf(carried) === 'wall' ? WALL_EDGES[placingTurn % 4]!.dy * (ghostSize.h / 2 - 0.06) : 0)]}>
+            {/* A piece on a wall marks its edge, not the tile: a floor piece's whole footprint. */}
+            <boxGeometry args={mountOf(carried) === 'wall' ? (placingTurn % 2 === 0 ? [ghostSize.w - 0.06, 0.04, 0.12] : [0.12, 0.04, ghostSize.h - 0.06]) : [ghostSize.w - 0.06, 0.04, ghostSize.h - 0.06]} />
             <meshBasicMaterial color={(ghost.valid ? materials.good : materials.bad).color} transparent opacity={0.45} depthWrite={false} />
           </mesh>
           {/* A piece that was never shown before has its model to fetch. Only the piece waits for that: without a boundary of its own the whole floor would, and the view would go blank for a moment. */}
@@ -313,12 +319,12 @@ function DrawingLayer({ game, floor, drawing, drag, setDrag, onDrawRect, onDrawD
   const door = drag?.moved ? null : drawing.door;
   // A kind of room that can't be built yet is in the way wherever the outline is.
   const kind = drawing.roomId ? null : drawing.kind;
-  const error = rect ? ((kind && kindError(game, kind, undefined, floor)) ?? roomError(game, { floor, ...rect, door }, drawing.roomId ?? undefined)) : null;
+  const error = rect ? ((kind && kindError(game, kind, undefined, floor)) ?? roomError(game, { floor, ...rect, door, type: kind }, drawing.roomId ?? undefined)) : null;
   /** The size the game would give a room of this kind, where the outline is another size. */
   const usual = kind && rect && !(Math.min(rect.w, rect.h) === Math.min(ROOM_SIZES[kind].w, ROOM_SIZES[kind].h) && Math.max(rect.w, rect.h) === Math.max(ROOM_SIZES[kind].w, ROOM_SIZES[kind].h)) ? ROOM_SIZES[kind] : null;
   // The place the pointer is at shows as a door too, in the color of whether one can be there.
   const hint = near && rect && !drag?.moved && !(door && door.x === near.x && door.z === near.z) ? near : null;
-  const hintFits = hint && rect ? roomError(game, { floor, ...rect, door: hint }, drawing.roomId ?? undefined) === null : false;
+  const hintFits = hint && rect ? roomError(game, { floor, ...rect, door: hint, type: kind }, drawing.roomId ?? undefined) === null : false;
   const tone = error ? materials.bad : materials.good;
 
   return (

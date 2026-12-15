@@ -2,7 +2,7 @@
 // after its peak, works less well when the target saw the same medium in the last two years, and shows the listeners it should bring.
 // What it really brings is drawn once, when it starts, from a stream of its own, so the game's main stream does not move.
 
-import { CAMPAIGN_MEDIA, MARKETING, SHARE_EXPONENT, SOCIAL, type CampaignMedium } from '../config/balance';
+import { CAMPAIGN_MEDIA, MARKETING, PROMOS, SHARE_EXPONENT, SOCIAL, type CampaignMedium } from '../config/balance';
 import { AUDIENCES, type AudienceId, type RegionId } from '../config/world';
 import { freshWork } from './boredom';
 import { spend, weeklyCost } from './economy';
@@ -169,6 +169,13 @@ export function socialPromotion(state: GameState, channelId: Id, audience: Audie
   return SOCIAL.maxPromotion * social.following * SOCIAL.reach[audience] * techMultiplier(state, 'marketing');
 }
 
+/** Promotion a radio station's promos and moods give every audience alike (0.25.0, #580): their value, and the marketing tech. */
+export function promosPromotion(state: GameState, channelId: Id): number {
+  const promos = state.channels.find((c) => c.id === channelId)?.promos;
+  if (!promos) return 0;
+  return PROMOS.maxPromotion * promos * techMultiplier(state, 'marketing');
+}
+
 /** Marketers who run a campaign, a social media account or the team of a planned event (a marketer does one of them). */
 export function busyMarketers(state: GameState): Set<Id> {
   const busy = new Set(state.campaigns.flatMap((c) => c.team));
@@ -189,9 +196,9 @@ export function freeMarketers(state: GameState, desked: Desks, medium?: Campaign
 /** The most skilled free marketer; with a medium, one who may lead it (0.24.0, #566). */
 export const freeMarketer = (state: GameState, desked: Desks, medium?: CampaignMedium): Employee | undefined => freeMarketers(state, desked, medium)[0];
 
-/** Promotion for a show in its channel in a region, per audience: campaigns and social media together, capped at MARKETING.maxPromotion. */
+/** Promotion for a show in its channel in a region, per audience: campaigns, social media and promos together, capped at MARKETING.maxPromotion. */
 export function promotionFor(state: GameState, ids: readonly Id[], region: RegionId, audience: AudienceId): number {
-  const total = ids.reduce((sum, id) => sum + (state.promotion[id]?.[region]?.[audience] ?? 0) + socialPromotion(state, id, audience), 0);
+  const total = ids.reduce((sum, id) => sum + (state.promotion[id]?.[region]?.[audience] ?? 0) + socialPromotion(state, id, audience) + promosPromotion(state, id), 0);
   return Math.min(MARKETING.maxPromotion, total);
 }
 

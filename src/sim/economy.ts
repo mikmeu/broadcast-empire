@@ -2,10 +2,12 @@ import {
   BAILOUT,
   BANKRUPTCY_MONTHS,
   DAYS_PER_YEAR,
+  DEMANDS,
   DIVIDEND,
   EPISODE_COST,
   LOAN,
   NEWS_VAN,
+  EXEC_HELICOPTER,
   HELICOPTER,
   PRESTIGE,
   SALARY,
@@ -18,10 +20,10 @@ import { toCalendarDate } from './calendar';
 import { addDividendXp } from './levels';
 import { costFactor, regionCostFactor } from './difficulty';
 import { playerLicenseMonthly } from './licenses';
-import { employeesWithDesk, monthlyRent } from './office';
+import { employeesWithDesk, monthlyRent, rentPerTile } from './office';
 import { eventContext } from './events';
 import { plannedTrips, vanValue } from './newsVans';
-import { helicopterValue, plannedFlight } from './helicopter';
+import { execFlies, helicopterValue, plannedFlight } from './helicopter';
 import { resaleValue } from './tech';
 import { pickTitles } from './content';
 import { streamingCosts, subscriptionIncome } from './streaming';
@@ -60,12 +62,15 @@ export interface MonthlyCosts {
   licenseFees: number;
 }
 
+/** What a manager's own parking bay costs a month (0.25.0, #673): the rent of DEMANDS.parking.tiles tiles, in this game. */
+export const bayRent = (state: Pick<GameState, 'difficulty'> & Partial<Pick<GameState, 'headquarters'>>): number => Math.round((DEMANDS.parking.tiles * rentPerTile(state)) / 10) * 10;
+
 /** What the company currently pays per month in recurring costs (excluding loan payments). */
 export function monthlyCosts(state: GameState): MonthlyCosts {
   return {
     // Not those on parental leave (the state pays them), and what the agency charges for their temps (0.20.0).
     salaries: state.employees.reduce((sum, e) => sum + (e.away?.reason === 'leave' && state.day >= e.away.from && state.day < e.away.until ? 0 : e.salary) + (e.away?.temp?.salary ?? 0), 0) + state.flexWorkers.reduce((sum, f) => sum + f.salary, 0),
-    rent: state.rooms.reduce((sum, r) => sum + monthlyRent(r, state), 0),
+    rent: state.rooms.reduce((sum, r) => sum + monthlyRent(r, state), 0) + state.employees.filter((e) => e.parkingBay != null).length * bayRent(state),
     licenseFees: state.licenses.reduce((sum, l) => sum + playerLicenseMonthly(state, l.medium, l.regionId), 0),
   };
 }
@@ -85,10 +90,10 @@ export function payTitles(draft: GameState, airedTitleIds: ReadonlySet<Id>): voi
   for (const title of draft.library) if (airedTitleIds.has(title.id) && title.perAiring > 0) spend(draft, title.perAiring, 'titles');
 }
 
-/** Daily: every produced TV show that aired today costs its episode budget. */
+/** Daily: every produced TV show that aired today costs its episode budget; a recorded show's own rerun costs nothing (0.25.0, #589). */
 export function payEpisodes(draft: GameState, result: DayResult): void {
   for (const slot of result.channels.filter((c) => c.isPlayer).flatMap((c) => c.slots)) {
-    const show = slot.showId && !slot.titleId ? draft.shows.find((s) => s.id === slot.showId) : undefined;
+    const show = slot.showId && !slot.titleId && !slot.rerun ? draft.shows.find((s) => s.id === slot.showId) : undefined;
     const cost = show ? (EPISODE_COST[show.genre] ?? 0) : 0;
     if (cost > 0) spend(draft, cost, 'production');
   }
@@ -103,7 +108,7 @@ export function dailyEpisodeCost(state: GameState, schedule: readonly (string | 
 }
 
 /** The share of what a show earns that goes to music royalties, in a game of this difficulty: 0 for a show that plays no records (0.18.0). */
-export const royaltyShare = (state: Pick<GameState, 'difficulty'>, genre: string) => (ROYALTIES.genres.includes(genre) ? ROYALTIES.share * costFactor(state) : 0);
+export const royaltyShare = (state: Pick<GameState, 'difficulty'>, genre: string) => (ROYALTIES.genres.includes(genre) || genre in ROYALTIES.plays ?ROYALTIES.share * costFactor(state) : 0);
 
 /** Daily: every music show that aired today pays its share of what its slot earned in royalties (0.18.0). */
 export function payRoyalties(draft: GameState, result: DayResult): void {
@@ -187,7 +192,8 @@ export function outlook(state: GameState): { income: number; sponsors: number; f
   // The trips of the news vans that are crewed and have a show to report on (0.20.0).
   const newsVans = state.vans.length === 0 ? 0 : plannedTrips(state, employeesWithDesk(state), eventContext(state)).size * NEWS_VAN.trip * perMonth;
   // The flights of the traffic helicopter, if news is on in a rush hour (0.22.0).
-  const helicopter = plannedFlight(state) ? HELICOPTER.flight * perMonth : 0;
+  // And of the executive helicopter, on the days someone who wants it works for you (0.25.0, #674).
+  const helicopter = (plannedFlight(state) ? HELICOPTER.flight * perMonth : 0) + (execFlies(state) ? EXEC_HELICOPTER.flight * perMonth : 0);
   const loan = state.loan?.monthlyPayment ?? 0;
   const monthly = monthlyCosts(state);
   const costs = monthly.salaries + monthly.rent + monthly.licenseFees + episodes + titles + royalties + newsVans + helicopter + streaming + loan;
@@ -204,7 +210,8 @@ export function monthlyNet(ledger: Ledger): number {
   return (
     ledger.revenue +
     ledger.gifts +
-    ledger.contractFines -
+    ledger.contractFines +
+    ledger.insurance -
     bills(ledger) -
     ledger.purchases -
     ledger.severance -
@@ -239,7 +246,7 @@ export function companyValue(state: GameState): number {
     .reduce((sum, f) => sum + resaleValue(f, state.day), 0);
   const licenses = state.licenses.reduce((sum, l) => sum + l.price, 0);
   const vans = state.vans.reduce((sum, v) => sum + vanValue(v, state.day), 0);
-  const heli = state.helicopter ? helicopterValue(state.helicopter, state.day) : 0;
+  const heli = (state.helicopter ? helicopterValue(state.helicopter, state.day) : 0) + (state.executiveHelicopter ? helicopterValue(state.executiveHelicopter, state.day) : 0);
   const recent = state.monthlyReports.slice(-3);
   const avgRevenue = recent.length > 0 ? recent.reduce((sum, r) => sum + r.revenue, 0) / recent.length : 0;
   return Math.max(0, state.money) + furniture + vans + heli + licenses + LOAN.revenueMonths * avgRevenue - (state.loan?.balance ?? 0);

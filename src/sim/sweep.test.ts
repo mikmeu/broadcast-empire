@@ -4,7 +4,7 @@ import { createInitialState } from './newGame';
 import type { DayResult, GameState, MonthlyReport, SlotResult } from './state';
 import { EPISODE_COST } from '../config/balance';
 import type { RegionId } from '../config/world';
-import { channelResult, channelWages, FEATURE_PURCHASE, lateMoneySummary, median, paybackSummary, purchasesMade, summarise, summaryTable, takeChannelFigures, takenFromOthers, takeTvFigures, tallyChannelDay, tallyPurchase, tallyTvDay, tvSummary, yearRecord, type ChannelTallies, type GameRecord, type TvTallies, type YearRecord } from './sweep';
+import { channelResult, channelWages, FEATURE_PURCHASE, lateMoneySummary, median, paybackSummary, purchasesMade, reportsAired, summarise, summaryTable, takeChannelFigures, takenFromOthers, takeTvFigures, tallyChannelDay, tallyPurchase, tallyTvDay, tvSummary, yearRecord, type ChannelTallies, type GameRecord, type TvTallies, type YearRecord } from './sweep';
 import { tick } from './tick';
 
 const report = (year: number, month: number, over: Partial<MonthlyReport>): MonthlyReport => ({ ...createInitialState(1).ledger, year, month, net: 0, balance: 0, ...over });
@@ -48,6 +48,15 @@ describe('the sweep: a year of a game (#441)', () => {
     expect(y.hostSkill).toBe(41);
     state.employees = [];
     expect(yearRecord(state)!.hostSkill).toBe(0);
+  });
+
+  it('counts the reports that aired on a day, not the ones dropped (#704)', () => {
+    const before = createInitialState(1);
+    const inv = (id: string, airsOn?: number) => ({ id, leadId: 'l', mediorIds: [], showId: 's', topic: 't', startedOn: 0, daysDone: 30, ...(airsOn === undefined ? {} : { airsOn, quality: 0.8 }) });
+    before.investigations = [inv('a', 5), inv('b', 5), inv('c')];
+    const after = structuredClone(before);
+    after.investigations = [inv('b', 5)];
+    expect(reportsAired(before, after)).toBe(1);
   });
 
   it('holds the average reputation of the channels at the year\'s end (#458)', () => {
@@ -358,13 +367,25 @@ describe('the sweep: the TV breakdown (#467)', () => {
     tallyTvDay(tallies, state, day({ listeners: 200, revenue: 3_000 }));
     const figures = takeTvFigures(tallies, state)!;
     expect(figures.slots).toEqual([
-      { channel: 'Bot TV', slot: 0, kind: 'title', days: 2, viewers: 150, revenue: 4_000, cost: 4_000 },
+      { channel: 'Bot TV', slot: 0, kind: 'title', days: 2, viewers: 150, revenue: 4_000, cost: 4_000, genre: 'movies', freshness: 1 },
       { channel: 'Bot TV', slot: 1, kind: 'own', days: 2, viewers: 50, revenue: 800, cost: 1_600 },
       { channel: 'Bot TV', slot: 2, kind: 'rerun', days: 2, viewers: 10, revenue: 40, cost: 0 },
     ]);
     expect(figures.titleCost).toBe(4_000);
     expect(figures.episodeCost).toBe(2 * EPISODE_COST.soap!);
     expect(tallies.size).toBe(0);
+  });
+
+  it('counts an own rerun apart, at no cost, and episodes only for new ones (#589)', () => {
+    const { state, day } = setUp();
+    const tallies: TvTallies = new Map();
+    const reran = day({});
+    reran.channels[0]!.slots[1] = slot({ showId: 'soap1', rerun: true, listeners: 30, revenue: 200 });
+    tallyTvDay(tallies, state, day({}));
+    tallyTvDay(tallies, state, reran);
+    const figures = takeTvFigures(tallies, state)!;
+    expect(figures.slots.find((s) => s.kind === 'ownRerun')).toMatchObject({ days: 1, viewers: 30, cost: 0 });
+    expect(figures.episodeCost).toBe(EPISODE_COST.soap!);
   });
 
   it('weighs the title quality by airings', () => {

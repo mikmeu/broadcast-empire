@@ -7,9 +7,10 @@ import { DAYS_PER_YEAR, LEGAL, PSYCHOLOGY } from '../config/balance';
 import type { RegionId } from '../config/world';
 import { formatDate } from './calendar';
 import type { Desks } from './office';
+import { boredom, canGetBored } from './boredom';
 import { lifeRng } from './life';
 import { addHeadline, addMessage, type Employee, type GameState } from './state';
-import { TEAMS } from './teams';
+import { isAway, TEAMS } from './teams';
 
 /** Whether a host is unsafe to work with today: they have turned and have not been coached yet. */
 export const isUnsafe = (employee: Employee) => !!employee.conduct && !employee.conduct.cleared;
@@ -38,8 +39,30 @@ export function coachBlocker(state: GameState, host: Employee, desked: Desks): s
   if (!isUnsafe(host)) return `${host.name} needs no coaching.`;
   if (isCoached(host)) return `${host.name} is being coached until ${formatDate(host.conduct!.coachedUntil!)}.`;
   if (!state.employees.some((e) => e.role === 'psychologist')) return 'You need a psychologist.';
-  if (freePsychologists(state, desked).length === 0) return 'Your psychologist has no workstation, or is coaching someone else.';
+  if (freePsychologists(state, desked).length === 0) return 'Your psychologist has no room of their own, or is coaching someone else.';
   return null;
+}
+
+/** Whether this person is seeing the psychologist today, or has done so within PSYCHOLOGY.visitDays: they are less bored for that long. */
+export const hasVisited = (state: Pick<GameState, 'day'>, e: Pick<Employee, 'visitedOn'>): boolean => e.visitedOn !== undefined && state.day - e.visitedOn < PSYCHOLOGY.visitDays;
+
+/** Who sees a psychologist today, in the order they were seen: the most bored first, then the longest hired. Only those at work who can get bored, are bored and have not been seen for PSYCHOLOGY.visitDays. */
+export function visitors(state: GameState, count: number): Employee[] {
+  return state.employees
+    .filter((e) => canGetBored(e) && !isAway(state, e) && !hasVisited(state, e) && boredom(state, e) > 0)
+    .sort((a, b) => boredom(state, b) - boredom(state, a) || a.hiredOn - b.hiredOn)
+    .slice(0, count);
+}
+
+/** Who sees which psychologist today: the people seen today, paired in order with the psychologists who are free. */
+export function visitsToday(state: GameState, desked: Desks): { psychologist: Employee; visitor: Employee }[] {
+  const seen = state.employees.filter((e) => e.visitedOn === state.day);
+  return freePsychologists(state, desked).flatMap((psychologist, i) => (seen[i] ? [{ psychologist, visitor: seen[i]! }] : []));
+}
+
+/** Daily (0.25.0, #613): each psychologist who is free sees one bored person, who is then half as bored for PSYCHOLOGY.visitDays. There is no message for a visit: the Staff window says who was seen. */
+export function runVisits(draft: GameState, desked: Desks): void {
+  for (const e of visitors(draft, freePsychologists(draft, desked).length)) e.visitedOn = draft.day;
 }
 
 /** Starts the coaching of a host by the first free psychologist. */

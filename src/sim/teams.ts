@@ -5,7 +5,7 @@
 // broadcast.ts import this file), and they are called only inside functions.
 
 import { MEETINGS } from '../config/balance';
-import { employeesWithDesk } from './office';
+import { employeesWithDesk, isFurnished } from './office';
 import type { Department, Employee, GameState, Id, Meeting, Role, TeamId } from './state';
 
 export interface Team {
@@ -19,7 +19,7 @@ export interface Team {
 
 export const TEAMS: Record<TeamId, Team> = {
   hosts: { name: 'Hosts', inText: 'the hosts', roles: ['host'], ledBy: null },
-  production: { name: 'Production', inText: 'the production team', roles: ['production', 'writer', 'editor', 'engineer', 'scheduler', 'journalist', 'meteorologist'], ledBy: 'production' },
+  production: { name: 'Production', inText: 'the production team', roles: ['production', 'writer', 'editor', 'engineer', 'scheduler', 'reporter', 'journalist', 'meteorologist'], ledBy: 'production' },
   sales: { name: 'Sales', inText: 'the sales team', roles: ['sales'], ledBy: 'sales' },
   marketing: { name: 'Marketing', inText: 'the marketing team', roles: ['marketing'], ledBy: 'marketing' },
   research: { name: 'R&D', inText: 'the researchers', roles: ['researcher'], ledBy: 'research' },
@@ -134,9 +134,19 @@ export const departmentMembers = (state: GameState, team: TeamId): Employee[] =>
 
 // --- Meetings ---
 
+/** Whether a channel's brainstorm (0.25.0, #601) is on its days today, whether or not there is a room for it. */
+export const brainstormRuns = (state: Pick<GameState, 'brainstorms' | 'day'>, channelId: Id): boolean => {
+  const b = state.brainstorms[channelId];
+  return !!b && !b.done && state.day >= b.from && state.day <= b.until;
+};
+
+/** Whether a channel's brainstorm sits in a meeting room today: one of its days, and a meeting room to sit in (a day without one is skipped). */
+export const brainstormOn = (state: GameState, channelId: Id): boolean =>
+  brainstormRuns(state, channelId) && state.rooms.some((r) => r.type === 'meetingRoom' && isFurnished(r));
+
 /** Whether any channel's production team sits in a meeting today. */
 const channelMeetingToday = (state: GameState) =>
-  Object.values(state.channelMeetings).some((m) => m?.on === state.day) || Object.values(state.brainstorms).some((day) => day === state.day);
+  Object.values(state.channelMeetings).some((m) => m?.on === state.day) || Object.keys(state.brainstorms).some((id) => brainstormOn(state, id));
 
 /** The meeting someone sits in: their channel's, or their team's. */
 function meetingOf(state: GameState, employee: Pick<Employee, 'id' | 'role'>, team: TeamId): Meeting | undefined {
@@ -151,13 +161,19 @@ export function inMeeting(state: GameState, employee: Pick<Employee, 'id' | 'rol
   // Most days nobody meets: then there is no need to ask who meets with whom.
   if (state.meetings[team]?.on !== state.day && !(team === 'production' && channelMeetingToday(state))) return false;
   if (meetingOf(state, employee, team)?.on === state.day) return true;
-  // A brainstorm (0.21.0, #252) keeps a channel's production team from its work for half a day too.
+  // A brainstorm (0.21.0, #252) keeps a channel's production team from its work for half a day too, on each of its days (0.25.0).
   const channel = team === 'production' ? crewOf(state, employee) : null;
-  return channel !== null && state.brainstorms[channel] === state.day;
+  return channel !== null && brainstormOn(state, channel);
 }
 
 /** What someone gets done today against a normal day: less on the day of their meeting. */
-export const meetingFactor = (state: GameState, employee: Pick<Employee, 'id' | 'role'>) => (inMeeting(state, employee) ? MEETINGS.workOnTheDay : 1);
+export function meetingFactor(state: GameState, employee: Pick<Employee, 'id' | 'role'>): number {
+  if (!inMeeting(state, employee)) return 1;
+  const team = teamOf(employee.role);
+  const meeting = team === null ? undefined : meetingOf(state, employee, team);
+  // A brainstorm has no record of its own: the production team gets the usual share. A meeting held in a room too small gets less (#602).
+  return meeting?.on === state.day ? meeting.work ?? MEETINGS.workOnTheDay : MEETINGS.workOnTheDay;
+}
 
 /** The morale a meeting lifts by on a day: its lift, while it lasts. */
 export const liftOf = (meeting: Meeting | undefined, day: number): number => (meeting?.on != null && day - meeting.on < MEETINGS.lasts ? meeting.lift : 0);

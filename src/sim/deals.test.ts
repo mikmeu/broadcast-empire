@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DAYS_PER_YEAR, RIVALRY, SHOW_SALES, STUDIO_LETS } from '../config/balance';
-import { airtimes } from '../office/day';
+import { studioHours } from '../office/day';
 import { buildRoom, buyOut, createShow, deleteShow, hire, letStudio, releaseRoom, scheduleShow, sellShow, setRoomType, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
 import { simulateDay } from './broadcast';
@@ -91,8 +91,8 @@ describe('selling a show (#148)', () => {
     expect(slotsOf(sold, showId)).toEqual([soldSlot]);
     expect(onAirIds(s).has(showId)).toBe(false);
     // The host walks to the studio at the hours of the buyer’s slot.
-    expect(airtimes(sold, sold.shows.find((x) => x.id === showId)!)).toHaveLength(1);
-    expect(airtimes(s, s.shows.find((x) => x.id === showId)!)).toHaveLength(0);
+    expect(studioHours(sold, sold.shows.find((x) => x.id === showId)!)).toHaveLength(1);
+    expect(studioHours(s,s.shows.find((x) => x.id === showId)!)).toHaveLength(0);
     // The crew report ranks it with the shows on the air, and the producers it lacks are noticed.
     expect(crewReport(sold, employeesWithDesk(sold)).findIndex((c) => c.show.id === showId)).toBeLessThan(crewReport(s, employeesWithDesk(s)).findIndex((c) => c.show.id === showId) + 1);
     const short = structuredClone(sold);

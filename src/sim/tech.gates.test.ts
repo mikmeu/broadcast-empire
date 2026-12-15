@@ -47,8 +47,8 @@ describe('jobs wait for their research', () => {
     expect(ok(hire(open, `c-${role}`)).employees.some((e) => e.role === role)).toBe(true);
   });
 
-  it('journalists and the other jobs need no research', () => {
-    for (const role of ['journalist', 'host', 'production', 'writer', 'cleaner'] as const) expect(canHire(unlockAll(createInitialState(1)), role)).toBe(true);
+  it('reporters and the other jobs need no research', () => {
+    for (const role of ['reporter', 'host', 'production', 'writer', 'cleaner'] as const) expect(canHire(unlockAll(createInitialState(1)), role)).toBe(true);
   });
 });
 
@@ -72,6 +72,17 @@ describe('formats wait for their research', () => {
       expect(saleBlocker(createInitialState(1), desk)).not.toBeNull();
       expect(saleBlocker(withTechs(createInitialState(1), tech), desk)).toBeNull();
     }
+  });
+
+  it('the flat screen TV waits for Flat screens (#626)', () => {
+    expect(furnitureSpec('flatScreen').unlock).toBe('flatScreens');
+    expect(saleBlocker(createInitialState(1), 'flatScreen')).toBe('Research Flat screens first.');
+    expect(saleBlocker(withTechs(createInitialState(1), 'flatScreens'), 'flatScreen')).toBeNull();
+  });
+
+  it('the dome camera waits for Dome cameras (#627)', () => {
+    expect(saleBlocker(createInitialState(1), 'domeCamera')).toBe('Research Dome cameras first.');
+    expect(saleBlocker(withTechs(createInitialState(1), 'domeCameras'), 'domeCamera')).toBeNull();
   });
 });
 

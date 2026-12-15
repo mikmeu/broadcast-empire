@@ -6,9 +6,11 @@ import { cleanName } from '../newGame';
 import { decadeBlocker, decadeCost, researchBlocker, researchCost } from '../tech';
 import { isUnlocked, lockedReason } from '../unlocks';
 import { getTech, type TechId } from '../../config/tech';
-import { MAX_TODOS, TODO_LENGTH } from '../../config/balance';
+import { GRACE, MAX_TODOS, TODO_LENGTH } from '../../config/balance';
+import { serversWarning } from '../servers';
 import { MAIL_GROUPS, type MailGroup } from '../inbox';
-import { addMessage, type GameState } from '../state';
+import { marketResearchBlocker } from '../marketResearch';
+import { addMessage, type GameState, type Id, type ResearchTask } from '../state';
 import { type ActionResult, act, fail } from './core';
 
 /** Changes the name of the player and of the company. The headquarters stay where they are. */
@@ -98,6 +100,17 @@ export function readAllMessages(state: GameState): ActionResult {
   });
 }
 
+/** Sets what a researcher works on (0.25.0, #666): research points, or market research for the Ratings window, which needs a head of R&D at work. */
+export function setResearchTask(state: GameState, employeeId: Id, task: ResearchTask): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee || employee.role !== 'researcher') return fail('Only a researcher has a task to set.');
+    const waiting = task === 'market' ? marketResearchBlocker(draft) : null;
+    if (waiting) return fail(waiting);
+    employee.researchTask = task;
+  });
+}
+
 export function research(state: GameState, techId: TechId): ActionResult {
   return act(state, (draft) => {
     if (!isUnlocked(draft, 'research')) return fail(lockedReason('research'));
@@ -107,6 +120,12 @@ export function research(state: GameState, techId: TechId): ActionResult {
     draft.researchPoints -= researchCost(tech, toCalendarDate(draft.day).year);
     draft.techs.push(techId);
     addMessage(draft, 'good', `We have completed research on ${tech.name}. You have now unlocked ${tech.description.charAt(0).toLowerCase()}${tech.description.slice(1)}`, undefined, techId === 'socialMedia' ? 'marketing' : undefined, 'researcher', 'research');
+    // The PC era (0.25.0, #634): from now on every channel needs a server, and every 15 PCs share one.
+    if (techId === 'personalComputer') {
+      draft.grace ??= {};
+      draft.grace.servers = draft.day + GRACE.days;
+      addMessage(draft, 'warning', serversWarning(draft.grace.servers));
+    }
   });
 }
 

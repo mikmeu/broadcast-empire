@@ -42,7 +42,10 @@ describe('the new room rules, gentler (#110)', () => {
     const s = game(true, {});
     const { state } = load(s, 45);
     expect(state.money).toBe(s.money);
-    expect(state.grace).toEqual({});
+    // The ceiling microphones (#625) are the one rule a game with a TV studio gets time for here, and not through step 45.
+    const { ceilingMics, ...rest } = state.grace;
+    expect(ceilingMics).toBe(s.day + GRACE.days);
+    expect(rest).toEqual({});
   });
 
   it('gives a studio that still lacks a control room time again', () => {
@@ -50,6 +53,6 @@ describe('the new room rules, gentler (#110)', () => {
     const { state } = load(s, 45);
     expect(state.money).toBe(s.money);
     expect(state.grace.controlRooms).toBe(s.day + GRACE.days);
-    expect(state.messages.at(-1)!.text).toMatch(/no control room/);
+    expect(state.messages.some((m) => /no control room/.test(m.text))).toBe(true);
   });
 });

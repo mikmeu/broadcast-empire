@@ -17,14 +17,19 @@ const play = (bot: Bot, state: GameState, days: number) => {
 
 describe('a streaming service (R74)', () => {
   describe('against the TV test player', () => {
-    // The TV bot's company after a year, moved to 2014 with everything researched: a TV company of the streaming years.
+    // The TV bot's company once its TV channel is on the air, moved to 2014 with everything researched: a TV company of the streaming years.
+    // Not a fixed day (0.25.0): the bot opens TV once it has researched the soap opera, and on seed 2 that day moves with the economy (day
+    // 913 before journalists, 791 with them, 944 with radio news at two), so after 900 days it sometimes had no TV channel to measure.
     const start = (() => {
-      const grown = play(tvBot, createInitialState(2), 900);
+      let grown = createInitialState(2);
+      while (grown.day < 1500 && !grown.bankrupt && !grown.channels.some((c) => c.medium === 'tv')) grown = tick(tvBot(grown));
+      if (!grown.channels.some((c) => c.medium === 'tv')) throw new Error(`the TV bot has no TV channel by day ${grown.day}`);
       const moved = runCheat(grown, 'year 2014');
       if (!moved.ok) throw new Error(moved.error);
       const all = runCheat(moved.state, 'research all');
       if (!all.ok) throw new Error(all.error);
-      return all.state;
+      // From the PC era on a licensed channel needs a server rack drawn to master control (#634). The bot buys its racks on its turn, so it plays one before we measure: until then the channel is off the air.
+      return tick(tvBot(all.state));
     })();
 
     it('a game without a service draws the viewers it did; one with a service draws fewer on its own TV, and rivals none fewer', () => {
@@ -34,6 +39,7 @@ describe('a streaming service (R74)', () => {
       const total = (r: typeof plain, pick: (c: (typeof plain.channels)[number]) => boolean) =>
         r.channels.filter(pick).reduce((sum, c) => sum + c.slots.reduce((x, slot) => x + slot.listeners, 0), 0);
       const ownTv = (c: (typeof plain.channels)[number]) => c.isPlayer && c.medium === 'tv';
+      expect(total(plain, ownTv)).toBeGreaterThan(0);
       expect(total(streaming, ownTv)).toBeLessThan(total(plain, ownTv));
       expect(total(streaming, ownTv)).toBeGreaterThan(total(plain, ownTv) * 0.98);
       expect(total(streaming, (c) => !ownTv(c))).toBeCloseTo(total(plain, (c) => !ownTv(c)));

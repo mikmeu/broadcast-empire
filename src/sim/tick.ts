@@ -20,43 +20,53 @@ import { resolveRaises, runAwards } from './awards';
 import { engineeredShows, isMarketLeader, simulateDay } from './broadcast';
 import { isFirstOfMonth, isStartOfWeek, toCalendarDate } from './calendar';
 import { refreshMarket, updateLibrary } from './content';
+import { signRivalStudios, warnAboutStudios } from './filmStudios';
+import { closeSeasons, deliverOrders, recordSeasonAirings, runCompanyTurnover, warnAboutSales, warnAboutSeasons } from './productions';
 import { dividendDue, payDailyCosts, payEpisodes, payRoyalties, payTitles, runningResult, settleMonth } from './economy';
 import { reportLosses, type Loss, snapshotSlots, titleSupply, warnAboutTitles, watchOffAir } from './insight';
 import { watchCrews } from './staffing';
 import { eventContext, runEvents } from './events';
 import { payTrips } from './newsVans';
-import { payFlight } from './helicopter';
+import { payExecFlight, payFlight } from './helicopter';
 import { settleBreakIns } from './breakingNews';
+import { workOnStories } from './breakingNewsBooking';
+import { settleReports, workOnInvestigations } from './investigations';
 import { runOwnEvents, staffEvents } from './ownEventBooking';
 import { runThemeWeeks } from './themeWeekBooking';
 import { fileLawsuits, hearLawsuits } from './legal';
 import { adReputation, unsoldShare } from './adMinutes';
 import { checkRules, checkVotes, decideComplaints } from './regulator';
 import { generateCandidates } from './generate';
-import { runAutomation } from './automation';
+import { automatingManager, runAutomation } from './automation';
+import { askForCommercials, takeCommercials } from './commercials';
+import { runEngineers } from './engineers';
 import { runCampaigns } from './marketing';
 import { checkMilestones, hasMilestone } from './milestones';
 import { buildingOf, employeesWithDesk, type Desks } from './office';
-import { runMeetings, runUnrest } from './morale';
-import { conductEvents } from './conduct';
+import { endBrainstorms, runMeetings, runUnrest } from './morale';
+import { conductEvents, runVisits } from './conduct';
 import { runBoreOut } from './boredom';
-import { lifeEvents } from './life';
+import { sendChannelAdvice } from './channelAdvice';
+import { sendSalesReport } from './salesReport';
+import { lifeEvents,sendStaffReport, warnUncovered } from './life';
 import { runHostContracts } from './hostContracts';
 import { resolvePoachOffers, resolvePoolOffers, runAgreedHosts, rivalManagerOffer, rivalPoachAttempt, rivalPoolOffer } from './poaching';
 import { findReplacements, recruitedCandidates } from './recruiting';
 import { runDeals } from './deals';
+import { runRecording, takeEpisodes, warnAboutCans } from './recording';
 import { presenterOf } from './backup';
 import { notWorking } from './teams';
 import { applyRivalMoves, expandRivals, isSeasonStart, payRival, planRivalMoves, refreshRivalShows, updateRivalry } from './rivals';
 import { Rng } from './rng';
 import { refreshOffers, showListeners, trackContracts, workOnRelations } from './sales';
-import { departmentPower, finishTraining, gainExperience } from './staff';
+import { addMarketDetail, marketResearchPower, pointsPower } from './marketResearch';
+import { finishTraining, gainBeatExperience, gainExperience } from './staff';
 import { decadeBlocker, nextDecade, researchable, techMultiplier } from './tech';
 import { openRivalServices, runStreaming } from './streaming';
-import { afternoonVan, morningVan, sortGoods } from './deliveries';
+import { afternoonVan, morningVan, sortGoods, warnAboutStudioTitles } from './deliveries';
 import { blackFriday } from './busySpells';
 import { growFans, sellMerchandise, shops } from './merchandise';
-import { postCoverage, runFans, runUpkeep } from './upkeep';
+import { postCoverage, runFans, runRobberies, runUpkeep } from './upkeep';
 import { isUnlocked } from './unlocks';
 import type { TechId } from '../config/tech';
 import { COUNTRY } from '../config/world';
@@ -74,9 +84,15 @@ export function tick(state: GameState): GameState {
   const inReach = new Set(researchable(state).map((tech) => tech.id));
   const decadeWasReady = decadeReady(state);
   const desked = employeesWithDesk(draft);
+  // With a head of Sales at work, the day's everyday sales news goes into his report on the 1st (0.25.0, #603). Decided once, before the day's sales.
+  const salesDigest = automatingManager(draft, 'sales', desked) !== undefined;
+  endBrainstorms(draft);
   runMeetings(draft, desked);
+  runRecording(draft, desked);
 
   const result = simulateDay(draft);
+  takeEpisodes(draft, result);
+  warnAboutCans(draft, desked);
   applyBroadcast(draft, result, desked);
   checkRules(draft, result);
   checkVotes(draft, result);
@@ -84,33 +100,50 @@ export function tick(state: GameState): GameState {
   payRoyalties(draft, result);
   payTrips(draft, result, desked, eventContext(draft));
   payFlight(draft, result);
+  payExecFlight(draft);
   growFans(draft, result);
   // Deliveries (0.24.0, #523): the morning van and the sorting come before the shop sells; the afternoon van after it.
-  morningVan(draft, result);
+  morningVan(draft, result, desked);
   sortGoods(draft, result, desked);
-  sellMerchandise(draft, result, desked);
-  afternoonVan(draft, result);
-  trackContracts(draft, result);
+  warnAboutStudioTitles(draft, desked);
+  sellMerchandise(draft, result, desked, salesDigest);
+  afternoonVan(draft, result, desked);
+  trackContracts(draft, result, salesDigest);
   settleBreakIns(draft, result);
-  workOnRelations(draft, desked);
+  settleReports(draft, result);
+  workOnRelations(draft, desked, salesDigest);
   const aired = showListeners(result);
   for (const sale of result.sold ?? []) aired.set(sale.showId, Math.max(aired.get(sale.showId) ?? 0, sale.listeners));
   const hostsOnAir = new Set(draft.shows.filter((s) => (aired.get(s.id) ?? 0) > 0 && s.hostId).map((s) => presenterOf(draft, s)?.id ?? s.hostId!));
-  runDeals(draft, result, rng);
+  runDeals(draft, result, rng, salesDigest);
   gainExperience(draft, rng, desked, hostsOnAir);
+  gainBeatExperience(draft, desked, aired);
+  workOnInvestigations(draft, desked);
+  workOnStories(draft, desked);
   finishTraining(draft, rng);
   // An event in its last weeks gets its team and stand-ins before a social media account takes a free marketer (#568); `draft.day + 1` is the day that begins.
   staffEvents(draft, desked, draft.day + 1);
+  runEngineers(draft, desked, salesDigest);
+  takeCommercials(draft, desked);
   runCampaigns(draft, desked);
-  draft.researchPoints += departmentPower(draft, 'researcher', desked);
+  draft.researchPoints += pointsPower(draft, desked);
+  draft.marketResearch += marketResearchPower(draft, desked);
   runUpkeep(draft, rng, desked);
   runFans(draft, rng, desked);
+  runRobberies(draft, rng, desked);
   runUnrest(draft);
   const titlesAired = new Set(result.channels.flatMap((c) => c.slots.map((s) => s.titleId)).filter((id): id is Id => id !== null));
   payTitles(draft, titlesAired);
   runStreaming(draft);
   const supply = titleSupply(draft);
+  warnAboutStudios(draft);
+  recordSeasonAirings(draft, result);
+  warnAboutSeasons(draft);
+  warnAboutSales(draft);
   updateLibrary(draft, titlesAired);
+  closeSeasons(draft);
+  deliverOrders(draft);
+  signRivalStudios(draft);
   warnAboutTitles(draft, supply);
   watchOffAir(draft, desked);
   watchCrews(draft, desked);
@@ -130,9 +163,12 @@ export function tick(state: GameState): GameState {
   resolvePoachOffers(draft);
   runAgreedHosts(draft);
   runHostContracts(draft);
-  lifeEvents(draft);
+  // With a head of HR at work, the day's staff news goes into their report on the 1st (0.25.0, #599). Decided once, before the day's illnesses.
+  const digest = automatingManager(draft, 'hr', employeesWithDesk(draft)) !== undefined;
+  lifeEvents(draft, digest);
   runBoreOut(draft);
   conductEvents(draft);
+  runVisits(draft, desked);
   resolveRaises(draft);
   findReplacements(draft, desked);
   resolvePoolOffers(draft);
@@ -143,11 +179,17 @@ export function tick(state: GameState): GameState {
     draft.weekAgo = snapshotSlots(draft);
     if (draft.streaming) draft.streaming.weekAgo = draft.streaming.subscribers;
     refreshOffers(draft, rng, desked);
+    askForCommercials(draft, rng, desked);
   }
   // The managers who automate work after the day has turned and the Monday offers are in (0.24.0, #511).
   runAutomation(draft);
+  // After the HR temps: someone they covered is not warned of (#599).
+  if (digest) warnUncovered(draft);
   if (isFirstOfMonth(draft.day)) {
     settleMonth(draft, dueBeforeBills);
+    sendStaffReport(draft);
+    sendSalesReport(draft, employeesWithDesk(draft));
+    sendChannelAdvice(draft, desked);
     const { year, month } = toCalendarDate(draft.day);
     // Whoever a recruiter found in the place of a leaving host stays in the pool (0.17.0).
     const found = draft.candidates.filter((c) => c.foundFor);
@@ -156,6 +198,7 @@ export function tick(state: GameState): GameState {
     expandRivals(draft, rng);
     issueLicenses(draft);
     refreshMarket(draft, rng);
+    runCompanyTurnover(draft);
     if (isSeasonStart(month)) {
       const copied = applyRivalMoves(draft, rng);
       refreshRivalShows(draft, rng, copied);
@@ -358,6 +401,9 @@ function fileWeeklyReport(draft: GameState, losses: Loss[]): void {
       };
     }),
   };
+  // What the researchers on market research did this week says how much the report tells (0.25.0, #666).
+  addMarketDetail(draft, report, days, draft.marketResearch);
+  draft.marketResearch = 0;
   const previous = draft.weeklyReports[draft.weeklyReports.length - 1];
   for (const medium of ['radio', 'tv'] as const) {
     const leads = isMarketLeader(report, medium);

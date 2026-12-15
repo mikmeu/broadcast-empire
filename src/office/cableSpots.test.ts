@@ -52,6 +52,14 @@ describe('where the cable points stand in the office (#548)', () => {
     expect(cableSpot(lent, 'studio:r')).toMatchObject({ floor: 1 });
   });
 
+  it('a switch board has its plug on the board, from any floor of the plan (#631)', () => {
+    const board = { ...room('sw', 'switchRoom', 1, 4, 6, 1, 2, ['switchBoard']) };
+    board.furniture[0]!.y = 1;
+    const s = game([...rooms(), board]);
+    expect(cableSpot(s, 'board:sw')).toEqual({ floor: 1, x: 4 + footprint('switchBoard').w / 2, z: 6 + 1 + footprint('switchBoard').h / 2 });
+    expect(cablePlan(s).points.some((p) => p.id === 'board:sw')).toBe(true);
+  });
+
   it('a point that is not there has no spot', () => {
     expect(cableSpot(game(rooms()), 'video:nowhere')).toBeNull();
   });

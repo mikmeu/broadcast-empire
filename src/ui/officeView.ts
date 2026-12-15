@@ -32,6 +32,8 @@ export interface Tile {
   roomId: string;
   x: number;
   y: number;
+  /** For a piece that hangs on a wall (0.25.0, #623): the edge the pointer snapped to; it becomes the turn of the piece. */
+  turn?: number;
 }
 
 interface OfficeView {
@@ -135,7 +137,13 @@ export const useOfficeView = create<OfficeView>()((setState) => ({
   turnPlacing: () => setState((s) => ({ placingTurn: (s.placingTurn + 1) % 4 })),
   move: (piece) => setState(piece ? { moving: { roomId: piece.roomId, furnitureId: piece.furnitureId }, placingTurn: piece.turn, placing: null, drawing: null, furnitureId: null, personId: null, tray: null } : { moving: null, cursor: null }),
   seat: (seating) => setState({ seating }),
-  point: (cursor) => setState((s) => (s.cursor?.roomId === cursor?.roomId && s.cursor?.x === cursor?.x && s.cursor?.y === cursor?.y ? s : { cursor })),
+  point: (cursor) =>
+    setState((s) => {
+      const turn = cursor?.turn;
+      const same = s.cursor?.roomId === cursor?.roomId && s.cursor?.x === cursor?.x && s.cursor?.y === cursor?.y;
+      if (same && (turn === undefined || turn === s.placingTurn)) return s;
+      return { cursor: cursor && { roomId: cursor.roomId, x: cursor.x, y: cursor.y }, ...(turn !== undefined && { placingTurn: turn }) };
+    }),
   draw: (drawing) => setState(drawing ? { drawing, placing: null, moving: null, furnitureId: null, personId: null, tray: null } : { drawing }),
   openTray: (tray) => setState({ tray }),
   openCatalog: (catalogTab, catalogItem = null, catalogTier = null) => setState({ catalogTab, catalogItem, catalogTier }),

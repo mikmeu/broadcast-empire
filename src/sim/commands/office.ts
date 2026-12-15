@@ -1,12 +1,12 @@
 // The rooms and the furniture of the office.
 
 import { getGenre } from '../../config/genres';
-import { RENTABLE_ROOM_TYPES, furnitureSpec, tileCount, type FurnitureType, type RoomType } from '../../config/office';
+import { RENTABLE_ROOM_TYPES, furnitureSpec, mountOf, tileCount, type FurnitureType, type RoomType } from '../../config/office';
 import { furnitureAsset } from '../../office/assets';
 import { pruneWires } from '../control';
 import { cleanName } from '../newGame';
 import { letRefusal } from '../deals';
-import { findRoom, placementError } from '../office';
+import { findRoom, fitError, nextWallTurn, placementError } from '../office';
 import { buildCost, hasOwnKindOfName, joinPlan, kindError, reshapeCost, roomError, roomNameFor, type RoomPlan } from '../rooms';
 import { furniturePrice, outdatedItems, purchaseTier, resaleValue, saleBlocker } from '../tech';
 import { newId, type BuildingIssue, type GameState, type Id, type RentedRoom } from '../state';
@@ -105,6 +105,12 @@ export function joinRooms(state: GameState, keepId: string, otherId: string): Ac
     keep.furniture.push(...other.furniture);
     keep.type = joined.type;
     Object.assign(keep, { x: plan.x, y: plan.y, w: plan.w, h: plan.h, parts: plan.parts });
+    // A piece on a wall that came down hangs on nothing now: it goes to storage, as a stored piece does.
+    for (const item of keep.furniture.filter((f) => mountOf(f.type) === 'wall' && fitError(keep, f.type, f.x, f.y, f.turn, f.id) !== null)) {
+      keep.furniture = keep.furniture.filter((f) => f !== item);
+      delete item.goods;
+      draft.storage.push(item);
+    }
     draft.rooms = draft.rooms.filter((r) => r !== other);
     for (const show of draft.shows) if (show.studioId === otherId) show.studioId = keepId;
   });
@@ -137,7 +143,25 @@ export function setRoomType(state: GameState, roomId: string, type: RoomType): A
     // A room that is called after its kind is called after its new one.
     if (hasOwnKindOfName(room)) room.name = roomNameFor(draft, type, roomId);
     room.type = type;
+    delete room.hostId;
     for (const show of draft.shows) if (show.studioId === roomId && getGenre(show.genre).studio !== type) show.studioId = null;
+  });
+}
+
+/** Sets a dressing room for one host, or for everyone again (0.25.0, #672). A host has one room of their own: giving them this one frees the other. */
+export function setRoomHost(state: GameState, roomId: string, hostId: Id | null): ActionResult {
+  return act(state, (draft) => {
+    const room = findRoom(draft, roomId);
+    if (!room) return fail('You don’t have this room.');
+    if (room.type !== 'dressingRoom') return fail('Only a dressing room can be set for a host.');
+    const target = ownRoom(draft, roomId)!;
+    if (hostId === null) {
+      delete target.hostId;
+      return;
+    }
+    if (!draft.employees.some((e) => e.id === hostId && e.role === 'host')) return fail('Only a host can have a dressing room.');
+    for (const other of draft.rooms) if (other.hostId === hostId) delete other.hostId;
+    target.hostId = hostId;
   });
 }
 
@@ -179,6 +203,13 @@ export function rotateFurniture(state: GameState, roomId: string, furnitureId: I
     const room = findRoom(draft, roomId);
     const item = room?.furniture.find((f) => f.id === furnitureId);
     if (!room || !item) return fail('That furniture isn’t here.');
+    if (mountOf(item.type) === 'wall') {
+      // A piece on a wall moves to the next wall of its tile, the way a turned one faces the next way.
+      const next = nextWallTurn(draft, room, item.type, item.x, item.y, item.turn, item.id);
+      if (next === undefined) return fail('There’s no other wall on this tile for it to hang on. Move it to a place with another wall.');
+      item.turn = next;
+      return;
+    }
     const turn = (item.turn + 1) % 4;
     const error = placementError(draft, room, item.type, item.x, item.y, turn, item.id);
     if (error) return fail('There’s no room to turn it here. Move it to a place where it fits turned.');

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BANKRUPTCY_MONTHS } from '../config/balance';
+import { BANKRUPTCY_MONTHS, DEMANDS } from '../config/balance';
 import { hire } from './actions';
-import { bills, monthlyCosts } from './economy';
+import { bayRent, bills, monthlyCosts } from './economy';
+import { rentPerTile } from './office';
 import { createInitialState } from './newGame';
 import type { GameState } from './state';
 import { advance } from './tick';
@@ -30,6 +31,18 @@ describe('monthly bills', () => {
     // The 1st itself takes no more than any other day.
     expect(lastDayOfJanuary.money - february.money).toBeCloseTo((salary * 12) / 365.25);
     expect(bills(february.ledger)).toBe(0);
+  });
+
+  it('charges the rent of 6 tiles a month for every manager’s parking bay, on top of the rooms (#673)', () => {
+    const state = withEmployee();
+    const base = monthlyCosts(state).rent;
+    state.employees[0]!.parkingBay = 2;
+    expect(bayRent(state)).toBe(Math.round((DEMANDS.parking.tiles * rentPerTile(state)) / 10) * 10);
+    expect(monthlyCosts(state).rent).toBe(base + bayRent(state));
+    state.employees.push({ ...structuredClone(state.employees[0]!), id: 'second', parkingBay: 3 });
+    expect(monthlyCosts(state).rent).toBe(base + 2 * bayRent(state));
+    const hard = { ...state, difficulty: 'hard' as const };
+    expect(bayRent(hard)).not.toBe(bayRent({ ...state, difficulty: 'easy' as const }));
   });
 
   it(`goes bankrupt after ${BANKRUPTCY_MONTHS} month-ends in the red, and stops the clock`, () => {

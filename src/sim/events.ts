@@ -6,7 +6,7 @@
 
 import { ADS, AUCTION, BREAKING, EVENTS, START_YEAR } from '../config/balance';
 import { RECESSIONS, SPORTS_EVENTS, type SportsEventKind } from '../config/events';
-import type { Genre } from '../config/genres';
+import { hasSwappableSegments, type Genre, type StoryGenre } from '../config/genres';
 import { TECHS } from '../config/tech';
 import { COUNTRY } from '../config/world';
 import { AD_LAW_DAY, AD_LAW_NEWS_DAY } from './adMinutes';
@@ -15,9 +15,9 @@ import { spend } from './economy';
 import { campaignStart, governmentFalls, holdElection } from './politics';
 import { chargeRival, growthLimit, pushed } from './rivalMoney';
 import type { Rng } from './rng';
-import { isNewsGenre, leadStory, runBreakingNews, startStory, storyLift } from './breakingNews';
+import { isNewsGenre, leadStory, runBreakingNews, startStory, storyLift, storyReaches } from './breakingNews';
 import { SPORTS_DRAMAS } from '../config/breakingNews';
-import { PLAYER, addHeadline, addMessage, newId, type BreakingStory, type GameState, type Id, type Rival } from './state';
+import { PLAYER, addHeadline, addMessage, newId, type BreakingStory, type GameState, type Id, type Rival, type Show } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -87,23 +87,30 @@ export interface EventContext {
   holderId: Id | undefined;
   /** The breaking story that counts today (0.20.0): news shows draw more while it runs. */
   breaking: BreakingStory | null;
+  /** The day it is for (0.25.0, #620): a story lifts the news shows of a channel only from the day it ran it. */
+  day: number;
 }
 
 export function eventContext(state: GameState): EventContext {
   const sports = sportsEventOn(state.day);
-  return { election: electionOn(state), sports, holderId: sports ? eventRightsHolder(state, sports) : undefined, breaking: leadStory(state) };
+  return { election: electionOn(state), sports, holderId: sports ? eventRightsHolder(state, sports) : undefined, breaking: leadStory(state), day: state.day };
 }
 
 /**
  * Appeal multiplier from today's events for a show of this genre: news during
  * an election campaign; sports during a World Cup or Olympics, on radio for
  * everyone and on TV only for the holder of the event's rights.
+ * A news or talk show with segments (0.25.0, #717) gains from an election only with a politics segment, and from a sports event
+ * only with a sports segment (the full lift, and on TV only with the rights too).
  */
-export function eventAppeal(context: EventContext, genre: Genre, ownerId: Id): number {
+export function eventAppeal(context: EventContext, genre: Genre, ownerId: Id, segments?: Show['segments']): number {
   let multiplier = 1;
-  if (context.election && isNewsGenre(genre)) multiplier *= EVENTS.electionNewsAppeal;
-  if (context.breaking && isNewsGenre(genre)) multiplier *= storyLift(context.breaking);
-  if (context.sports && genre.group === 'Sports' && (genre.medium === 'radio' || context.holderId === ownerId)) multiplier *= EVENTS.sportsAppeal;
+  const swappable = segments !== undefined && hasSwappableSegments(genre.id);
+  const covers = (story: StoryGenre) => !swappable || (segments ?? []).some((s) => s.genre === story);
+  const hasRights = genre.medium === 'radio' || context.holderId === ownerId;
+  if (context.election && (isNewsGenre(genre) || swappable) && covers('politics')) multiplier *= EVENTS.electionNewsAppeal;
+  if (context.breaking && isNewsGenre(genre) && storyReaches(context.breaking, ownerId, context.day)) multiplier *= storyLift(context.breaking);
+  if (context.sports && hasRights && (genre.group === 'Sports' || (swappable && covers('sports')))) multiplier *= EVENTS.sportsAppeal;
   return multiplier;
 }
 
@@ -185,13 +192,13 @@ function runElections(draft: GameState): void {
           ? `Election day: vice-president ${president.name} wins and becomes president, ${vp}.`
           : `Election day: ${president.name} wins, ${vp}.`;
     addHeadline(draft, text, true);
-    startStory(draft, { id: 'polling', major: false, light: false, headline: text }, { headline: false });
+    startStory(draft, { id: 'polling', major: false, light: false, genre: 'politics', headline: text }, { headline: false });
   }
   if (draft.day === governmentFalls(p)) {
     const on = formatDate(p.nextElection);
     const text = `The government of ${p.president.name} falls: a snap election is called for ${on.slice(4)}.`;
     addHeadline(draft, text, true);
-    startStory(draft, { id: 'snap', major: true, light: false, headline: text }, { headline: false, message: false });
+    startStory(draft, { id: 'snap', major: true, light: false, genre: 'politics', headline: text }, { headline: false, message: false });
     addMessage(draft, 'info', `The government has fallen: there is a snap election on ${on}. News shows draw bigger audiences in the month before it.`, 'event', undefined, undefined, 'events');
   }
   if (draft.day === campaignStart(p)) {
@@ -247,7 +254,7 @@ export function runEvents(draft: GameState, rng: Rng): void {
   // One drama in each World Cup and Olympics, a week or so in.
   const playing = sportsEventOn(day);
   if (playing && day === playing.startDay + BREAKING.sportsDramaDay) {
-    startStory(draft, { id: 'sports', major: false, light: true, headline: SPORTS_DRAMAS[playing.kind] });
+    startStory(draft, { id: 'sports', major: false, light: true, genre: 'sports', headline: SPORTS_DRAMAS[playing.kind] });
   }
   runBreakingNews(draft);
   if (dayOfMonth !== 1) return;

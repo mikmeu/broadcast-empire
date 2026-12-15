@@ -19,7 +19,7 @@ const LEDGER_LABELS: Partial<Record<keyof Ledger, string>> = {
   production: 'TV episode budgets',
   titles: 'Airings of bought titles',
   royalties: 'Music royalties',
-  newsVans: 'News van trips',
+  newsVans: 'Van trips',
   helicopter: 'Helicopter flights',
   streaming: 'Streaming service',
   loanPayments: 'Loan repayments',
@@ -88,7 +88,7 @@ export function FinanceScreen() {
               {ahead.titles > 0 && <tr><th scope="row">Airings of bought titles</th><td className="num"><Money value={-ahead.titles} /></td></tr>}
               {ahead.royalties > 0 && <tr><th scope="row" title="A share of what your Top 40, rock and classical shows earn">Music royalties</th><td className="num"><Money value={-ahead.royalties} /></td></tr>}
               {ahead.newsVans > 0 && <tr><th scope="row" title="Each day a crewed news van goes out">News van trips</th><td className="num"><Money value={-ahead.newsVans} /></td></tr>}
-              {ahead.helicopter > 0 && <tr><th scope="row" title="Each day the helicopter flies">Helicopter flights</th><td className="num"><Money value={-ahead.helicopter} /></td></tr>}
+              {ahead.helicopter > 0 && <tr><th scope="row" title="Each day a helicopter flies">Helicopter flights</th><td className="num"><Money value={-ahead.helicopter} /></td></tr>}
               {ahead.streaming > 0 && <tr><th scope="row">Streaming service</th><td className="num"><Money value={-ahead.streaming} /></td></tr>}
               {ahead.loan > 0 && <tr><th scope="row">Loan repayment</th><td className="num"><Money value={-ahead.loan} /></td></tr>}
               <tr className="total"><th scope="row">Running costs</th><td className="num"><Money value={-ahead.costs} /></td></tr>
@@ -139,7 +139,8 @@ export function FinanceScreen() {
               ))}
               {ledger.gifts > 0 && <tr><th scope="row">From Uncle Tabby, for milestones</th><td className="num"><Money value={ledger.gifts} signed /></td></tr>}
               {ledger.contractFines > 0 && <tr><th scope="row">Contract fines received</th><td className="num"><Money value={ledger.contractFines} signed /></td></tr>}
-              {(spent.length > 0 || ledger.gifts > 0 || ledger.contractFines > 0) && (
+              {ledger.insurance > 0 && <tr><th scope="row">Insurance paid for stolen pieces</th><td className="num"><Money value={ledger.insurance} signed /></td></tr>}
+              {(spent.length > 0 || ledger.gifts > 0 || ledger.contractFines > 0 || ledger.insurance > 0) && (
                 <tr className="total result">
                   <th scope="row">Result so far, after all spending</th>
                   <td className="num"><Money value={monthlyNet(ledger)} signed /></td>
@@ -336,6 +337,7 @@ function MonthColumn({ report, previous }: { report: MonthlyReport; previous: Mo
       <h4>The month</h4>
       {report.gifts > 0 && <LedgerRow label="From Uncle Tabby" value={report.gifts} />}
       {report.contractFines > 0 && <LedgerRow label="Contract fines received" value={report.contractFines} />}
+      {report.insurance > 0 && <LedgerRow label="Insurance paid for stolen pieces" value={report.insurance} />}
       <LedgerRow className="sum" label="Result after all spending" value={report.net} before={previous?.net} higherIsBetter />
       {report.dividends > 0 && <LedgerRow label="Dividend paid" value={-report.dividends} />}
       <LedgerRow label="Money at month-end" value={report.balance} before={previous?.balance} higherIsBetter />

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MEETINGS } from '../config/balance';
 import { STUDIO_REQUIREMENTS, type FurnitureType, type RoomType, SEATS_PER_MEETING_TABLE } from '../config/office';
-import { buildRoom, buyLicense, callChannelMeeting, callMeeting, createChannel, hire, setChannelEngineer, setChannelManager, setMonthlyChannelMeeting, setMonthlyMeeting, type ActionResult } from './actions';
+import { buildRoom, buyLicense, callChannelMeeting, callMeeting, createChannel, hire, setChannelEngineer, setChannelManager, setChannelMeetingRoom, setMeetingMinutes, setMeetingRoom, setMonthlyChannelMeeting, setMonthlyMeeting, type ActionResult } from './actions';
 import { growthBot, sensibleBot } from './bots';
 import { engineeredShows, showQuality } from './broadcast';
 import { addMissingEquipment, autoPlaceFurniture, withoutRecordRooms } from './fixtures';
-import { channelMeetingBlocker, channelMeetingLiftToday, meetingBlocker, meetingLiftToday } from './morale';
+import { channelMeetingBlocker, channelMeetingLiftToday, meetingBlocker, meetingLiftToday, meetingRooms, planMeeting, roomFor } from './morale';
 import { createInitialState } from './newGame';
 import { employeesWithDesk } from './office';
 import { proposeRoom } from './rooms';
@@ -174,7 +174,7 @@ describe('version 0.17.0', () => {
       const lift = channelMeetingLiftToday(s, channel);
       expect(lift).toBeGreaterThan(0);
       const met = ok(callChannelMeeting(s, channel));
-      expect(met.channelMeetings[channel]).toEqual({ on: s.day, lift, monthly: false, minutes: true });
+      expect(met.channelMeetings[channel]).toEqual({ on: s.day, lift, work: expect.any(Number), monthly: false, minutes: true, room: expect.any(String) });
       expect(met.meetings.production).toBeUndefined();
       expect(crew).toBe(channelMembers(met, channel).length);
       const producer = channelMembers(met, channel).find((e) => e.role === 'production')!;
@@ -309,7 +309,7 @@ describe('version 0.15.0', () => {
       const met = ok(callMeeting(s, 'production'));
       const people = teamMembers(met, 'production').length;
       const lift = Math.round(MEETINGS.morale * Math.min(1, SEATS_PER_MEETING_TABLE / people) * 10) / 10;
-      expect(met.meetings.production).toEqual({ on: s.day, lift, monthly: false, minutes: true });
+      expect(met.meetings.production).toEqual({ on: s.day, lift, work: expect.any(Number), monthly: false, minutes: true, room: expect.any(String) });
       const producer = met.employees.find((e) => e.role === 'production')!;
       const salesperson = met.employees.find((e) => e.role === 'sales');
       const desked = employeesWithDesk(met);
@@ -356,6 +356,99 @@ describe('version 0.15.0', () => {
       const met = ok(callMeeting(s, 'sales'));
       expect(departmentPower(met, 'sales', employeesWithDesk(met))).toBeCloseTo(before * MEETINGS.workOnTheDay);
     });
+  });
+});
+
+describe('a meeting room you choose, and standing for want of seats (#602)', () => {
+  const unmanaged = () => {
+    const s = station();
+    for (const channel of s.channels) channel.managerId = null;
+    return s;
+  };
+  /** The station with a meeting room and managers of Production and Sales at desks, and someone in sales. */
+  const ready = () => {
+    let s = room(unmanaged(), 'meetingRoom');
+    for (const department of ['production', 'sales'] as const) {
+      s = hirePerson(s, { role: 'manager', department, skill: 60 });
+      s = ok(autoPlaceFurniture(s, s.rooms.find((r) => r.type === 'managementOffice')!.roomId, 'managerDesk'));
+    }
+    return teamMembers(s, 'sales').length === 0 ? hirePerson(s, { role: 'sales' }) : s;
+  };
+
+  it('each person standing costs morale and work, shared over the team; the lift stops at nothing', () => {
+    const s = ready();
+    const seats = SEATS_PER_MEETING_TABLE;
+    const plan = (people: number) => planMeeting(s, people)!;
+    expect(plan(seats)).toMatchObject({ standing: 0, lift: MEETINGS.morale, work: MEETINGS.workOnTheDay });
+    expect(plan(1)).toMatchObject({ standing: 0, lift: MEETINGS.morale });
+    // Twice the size of the table: half sit (+8), half stand (−4).
+    expect(plan(seats * 2)).toMatchObject({ standing: seats, lift: (MEETINGS.morale - MEETINGS.standing) / 2, work: MEETINGS.workOnTheDay - MEETINGS.standingWork / 2 });
+    // Three times the size: it comes to a little under nothing, and stays at nothing.
+    expect(plan(seats * 3).lift).toBe(0);
+    expect(plan(seats * 10)).toMatchObject({ lift: 0 });
+    expect(plan(seats * 10).work).toBeGreaterThan(MEETINGS.workOnTheDay - MEETINGS.standingWork);
+    expect(planMeeting(s, 0)).toBeNull();
+  });
+
+  it('a team too big for the room gets less lift and does less work that day', () => {
+    let s = ready();
+    for (let n = 0; n < 2 * SEATS_PER_MEETING_TABLE; n++) s = hirePerson(s, { role: 'production' });
+    const people = departmentMembers(s, 'production').length;
+    const standing = people - SEATS_PER_MEETING_TABLE;
+    expect(standing).toBeGreaterThan(0);
+    expect(meetingLiftToday(s, 'production')).toBeLessThan(MEETINGS.morale);
+    const met = ok(callMeeting(s, 'production'));
+    const work = MEETINGS.workOnTheDay - (MEETINGS.standingWork * standing) / people;
+    expect(met.meetings.production!.work).toBeCloseTo(work);
+    const producer = departmentMembers(met, 'production')[0]!;
+    expect(meetingFactor(met, producer)).toBeCloseTo(work);
+    // The next day the work is whole again.
+    expect(meetingFactor({ ...met, day: met.day + 1 }, producer)).toBe(1);
+  });
+
+  it('a chosen room is the one the meeting is held in; a taken one falls back to the largest free one', () => {
+    const first = ready();
+    const small = first.rooms.find((r) => r.type === 'meetingRoom')!.roomId;
+    const second = room(first, 'meetingRoom', 'meetingTable');
+    const large = second.lastId!;
+    expect(meetingRooms(second).map((r) => r.roomId)[0]).toBe(large);
+    // Nothing chosen: the largest.
+    expect(ok(callMeeting(second, 'production')).meetings.production!.room).toBe(large);
+    // Chosen: that room, even if it is smaller.
+    const chosen = ok(setMeetingRoom(second, 'production', small));
+    expect(chosen.meetings.production!.roomChoice).toBe(small);
+    const met = ok(callMeeting(chosen, 'production'));
+    expect(met.meetings.production).toMatchObject({ room: small, roomChoice: small });
+    // Sales chose the same room, and it is taken: it meets in the other.
+    const both = ok(callMeeting(ok(setMeetingRoom(met, 'sales', small)), 'sales'));
+    expect(both.meetings.sales!.room).toBe(large);
+    expect(roomFor(met, small)!.roomId).toBe(large);
+    // With every room taken, nobody meets.
+    expect(meetingBlocker(both, 'sales')).toMatch(/met today/);
+  });
+
+  it('refuses a room that is no meeting room, and null goes back to any free room', () => {
+    const s = ready();
+    const office = s.rooms.find((r) => r.type === 'managementOffice')!.roomId;
+    expect(error(setMeetingRoom(s, 'production', office))).toMatch(/not a meeting room/);
+    expect(error(setMeetingRoom(s, 'production', 'nowhere'))).toMatch(/not a meeting room/);
+    expect(error(setMeetingRoom(s, 'hosts', null))).toMatch(/no meetings/);
+    expect(error(setChannelMeetingRoom(s, 'nowhere', null))).toMatch(/doesn’t exist/);
+    const chosen = ok(setMeetingRoom(s, 'production', s.rooms.find((r) => r.type === 'meetingRoom')!.roomId));
+    // The other settings keep the choice, and it keeps them.
+    const kept = ok(setMeetingMinutes(ok(setMonthlyMeeting(chosen, 'production', true)), 'production', false));
+    expect(kept.meetings.production).toMatchObject({ monthly: true, minutes: false, roomChoice: chosen.meetings.production!.roomChoice });
+    const cleared = ok(setMeetingRoom(kept, 'production', null)).meetings.production!;
+    expect(cleared).toMatchObject({ monthly: true, minutes: false });
+    expect(cleared.roomChoice).toBeUndefined();
+  });
+
+  it('a choice of a room that is gone counts as any', () => {
+    const s = ok(setMeetingRoom(ready(), 'production', ready().rooms.find((r) => r.type === 'meetingRoom')!.roomId));
+    s.rooms = s.rooms.map((r) => (r.type === 'meetingRoom' ? { ...r, furniture: [] } : r));
+    expect(roomFor(s, s.meetings.production!.roomChoice)).toBeUndefined();
+    const other = room(s, 'meetingRoom');
+    expect(roomFor(other, other.meetings.production!.roomChoice)!.roomId).toBe(other.lastId);
   });
 });
 }

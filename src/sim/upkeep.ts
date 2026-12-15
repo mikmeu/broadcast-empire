@@ -3,7 +3,8 @@
 // Support staff are assigned automatically: every day each of them goes to the
 // room or item in the worst state.
 
-import { BARE, CLEANLINESS, COMFORT, COOKS, GRADES, ISSUES, MORALE, POST, SECURITY, SPONSOR_TERMS, SUPPORT, TOGETHER, WEAR } from '../config/balance';
+import { privateRoomOf, unmetDemands } from './demands';
+import { BARE, CLEANLINESS, COMFORT, COOKS, DEMANDS, GRADES, ISSUES, MORALE, POST, ROBBERY, SECURITY, SPONSOR_TERMS, SUPPORT, TOGETHER, WEAR } from '../config/balance';
 import { furnitureSpec, furnitureTypes, STAFF_PER_TABLE, isStudioType, type FurnitureType } from '../config/office';
 import { apartPeople } from './seating';
 import { boredom } from './boredom';
@@ -11,12 +12,13 @@ import { gradesShort } from './grades';
 import { floorBoostAmount, roomBoostAmount } from './boosts';
 import { unsafePenalty } from './conduct';
 import { airings } from './deals';
-import { SUPPORT_ROLES, findRoom, isBroken, isFurnished, missingFurniture, wearsOut, type Desks } from './office';
+import { SUPPORT_ROLES, findRoom, inGrace, isBroken, isFurnished, missingFurniture, wearsOut, type Desks } from './office';
 import { Rng } from './rng';
 import { ownsTech } from './tech';
-import { addMessage, type Employee, type Furniture, type GameState, type Id, type RentedRoom, type Role } from './state';
+import { addMessage, type ClerkTask, type Employee, type Furniture, type GameState, type Id, type RentedRoom, type Role } from './state';
+import { partyLift } from './party';
 import { meetingFactor, meetingLift, notWorking } from './teams';
-import { crewPosts, crewing } from './control';
+import { crewPosts, crewing, pruneWires, wiredCameras } from './control';
 
 // --- Factors in the quality and output formulas ---
 
@@ -85,9 +87,24 @@ export function hotMealCoverage(state: GameState, desked: Desks): number {
   return Math.min(canteenCoverage(state), hotMeals(state, desked) / state.employees.length);
 }
 
-/** Staff whose post the clerks at a sorting case sort in a day. */
+/** What a clerk works on: missing or null is everything (0.25.0, #611). */
+export const taskOf = (e: Pick<Employee, 'clerkTask'>): 'everything' | ClerkTask => e.clerkTask ?? 'everything';
+
+/** Persons' worth of a day's time of the clerks at a sorting case, by what they work on: letters, packages and everything (the driver sorts nothing). */
+export function clerkTime(state: GameState, desked: Desks): { letters: number; packages: number; everything: number } {
+  const time = { letters: 0, packages: 0, everything: 0 };
+  for (const e of state.employees) {
+    if (e.role !== 'clerk' || !desked.has(e.id)) continue;
+    const task = taskOf(e);
+    if (task !== 'driver') time[task] += POST.staffEach * helperRate(state, e, desked);
+  }
+  return time;
+}
+
+/** Staff whose post the clerks at a sorting case sort in a day: those on letters or everything (#611). */
 export function postSorted(state: GameState, desked: Desks): number {
-  return state.employees.filter((e) => e.role === 'clerk' && desked.has(e.id)).reduce((sum, e) => sum + POST.staffEach * helperRate(state, e, desked), 0);
+  const time = clerkTime(state, desked);
+  return time.letters + time.everything;
 }
 
 /** Share of the staff whose post is sorted (0–1). */
@@ -107,9 +124,43 @@ export function guardCapacity(state: GameState, desked: Desks): number {
   return Math.floor(state.employees.filter((e) => e.role === 'guard' && desked.has(e.id)).reduce((sum, e) => sum + SECURITY.hostsEach * helperRate(state, e, desked), 0));
 }
 
-/** The hosts a guard looks after: as many targets as the guards cover, the most famous first. */
+/**
+ * How many hosts the cameras keep safe (0.25.0, #627): the guards at their desks watch `camerasEach` cameras each, the
+ * dome cameras first. A wall camera keeps one host safe, a dome camera `domeHosts`. Cameras count in any room. While
+ * the camera rule waits in a game from before it (`grace.securityCameras`), no camera is needed.
+ */
+export function camerasCover(state: GameState, desked: Desks): number {
+  if (inGrace(state, 'securityCameras')) return Infinity;
+  return watchedCameras(state, desked).reduce((sum, f) => sum + (f.type === 'domeCamera' ? SECURITY.domeHosts : 1), 0);
+}
+
+/**
+ * The cameras the guards actually watch (0.25.0, #609): the wired ones, the domes first and then the wall cameras, as
+ * many as the guards' `camerasEach` and the walls of monitors allow. `camerasCover` counts the hosts they keep safe;
+ * a studio with one of them in it has its thieves caught.
+ */
+export function watchedCameras(state: GameState, desked: Desks): Furniture[] {
+  const guarded = Math.floor(state.employees.filter((e) => e.role === 'guard' && desked.has(e.id)).reduce((sum, e) => sum + SECURITY.camerasEach * helperRate(state, e, desked), 0));
+  const pieces = wiredCameras(state);
+  const ordered = [...pieces.filter((f) => f.type === 'domeCamera'), ...pieces.filter((f) => f.type === 'securityCamera')];
+  return ordered.slice(0, Math.min(guarded, shownCameras(state)));
+}
+
+/** How many cameras the walls of monitors show (0.25.0, #633): `camerasPerWall` for each, in every security room. */
+export const shownCameras = (state: GameState): number => state.rooms.filter((r) => r.type === 'securityRoom').reduce((n, r) => n + r.furniture.filter((f) => f.type === 'securityMonitors').length, 0) * SECURITY.camerasPerWall;
+
+/** The hosts a guard looks after: as many targets as the guards and their cameras cover, the most famous first. */
 export function guardedHosts(state: GameState, desked: Desks): Set<Id> {
-  return new Set(targets(state).slice(0, guardCapacity(state, desked)).map((e) => e.id));
+  return new Set(targets(state).slice(0, Math.min(guardCapacity(state, desked), camerasCover(state, desked))).map((e) => e.id));
+}
+
+/** What stops the cameras from covering a host, in a few words (#633): cameras hung but not wired, a wall of monitors too few, or the guards' four each. */
+function cameraAdvice(state: GameState): string {
+  const hung = state.rooms.flatMap((r) => r.furniture).filter((f) => f.type === 'securityCamera' || f.type === 'domeCamera').length;
+  const wired = wiredCameras(state).length;
+  if (hung > wired) return 'wire the cameras to the security room in Cables.';
+  if (wired > shownCameras(state)) return `a wall of monitors shows ${SECURITY.camerasPerWall}.`;
+  return `a guard watches up to ${SECURITY.camerasEach}.`;
 }
 
 /** Mixed into the state of the game's chance to start the stream of the fans who get in. */
@@ -125,10 +176,53 @@ export function runFans(draft: GameState, main: Rng, desked: Desks): void {
   const exposed = targets(draft).filter((e) => !guarded.has(e.id));
   if (exposed.length === 0) return;
   const side = new Rng((main.state ^ SECURITY_STREAM) >>> 0);
+  // A guard sat at a desk but no camera was on the host: say so (0.25.0, #627).
+  const uncovered = guardCapacity(draft, desked) > camerasCover(draft, desked);
   for (const host of exposed) {
-    if (side.next() >= SECURITY.incidentChance) continue;
+    // A host with a dressing room of their own is harder to reach (0.25.0, #672); the same draw, a lower threshold.
+    if (side.next() >= SECURITY.incidentChance * (privateRoomOf(draft, host.id) ? DEMANDS.privateRoomCut : 1)) continue;
     host.morale = Math.max(0, host.morale - SECURITY.incidentMorale);
-    addMessage(draft, 'warning', `A fan got into the studio and cornered ${host.name}. ${host.name} is shaken. A guard at a security desk would have kept the fans out.`, undefined, 'staff');
+    const why = uncovered ? `No camera was on ${host.name}: ${cameraAdvice(draft)}` : 'A guard at a security desk would have kept the fans out.';
+    addMessage(draft, 'warning', `A fan got into the studio and cornered ${host.name}. ${host.name} is shaken. ${why}`, undefined, 'staff');
+  }
+}
+
+// --- Robberies (0.25.0, #609) ---
+
+/** Mixed into the state of the game's chance to start the stream of the thieves in the audience. */
+const ROBBERY_STREAM = 0x5eed_0609;
+
+const euros = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
+
+/**
+ * Daily: in each studio with audience seating that has a show, a visitor with bad habits comes with chance
+ * `ROBBERY.perBlock` for each block of seating. If a camera a guard watches is in the studio, the thief is caught and
+ * nothing is lost. Otherwise the dearest stealable piece is gone, and the insurer pays `ROBBERY.insured` of its price.
+ * The chance comes from a stream of its own, so a game without seating or stealable pieces goes as it did.
+ */
+export function runRobberies(draft: GameState, main: Rng, desked: Desks): void {
+  if (inGrace(draft, 'securityCameras')) return;
+  const studios = draft.rooms.filter((r) => r.furniture.some((f) => f.type === 'audienceSeating') && r.furniture.some((f) => furnitureSpec(f.type).stealable) && draft.shows.some((s) => s.studioId === r.roomId));
+  if (studios.length === 0) return;
+  const side = new Rng((main.state ^ ROBBERY_STREAM) >>> 0);
+  const watched = new Set(watchedCameras(draft, desked).map((f) => f.id));
+  for (const room of studios) {
+    const blocks = room.furniture.filter((f) => f.type === 'audienceSeating').length;
+    if (side.next() >= ROBBERY.perBlock * blocks) continue;
+    const loot = room.furniture.filter((f) => furnitureSpec(f.type).stealable).sort((a, b) => furnitureSpec(b.type).cost - furnitureSpec(a.type).cost)[0];
+    if (!loot) continue;
+    const spec = furnitureSpec(loot.type);
+    const piece = spec.name.toLowerCase();
+    if (room.furniture.some((f) => watched.has(f.id))) {
+      addMessage(draft, 'good', `The guard on the cameras caught a visitor in ${room.name} taking the ${piece}. Nothing was lost.`, undefined, 'staff');
+      continue;
+    }
+    room.furniture = room.furniture.filter((f) => f !== loot);
+    pruneWires(draft);
+    const paid = Math.round(spec.cost * ROBBERY.insured);
+    draft.money += paid;
+    draft.ledger.insurance += paid;
+    addMessage(draft, 'warning', `A visitor in the audience walked off with the ${piece} in ${room.name}. SafeSure Insurance pays ${euros(paid)} of its ${euros(spec.cost)}. A camera a guard watches would have caught them${room.furniture.some((f) => f.type === 'securityCamera' || f.type === 'domeCamera') ? `: ${cameraAdvice(draft)}` : '.'}`, undefined, 'staff');
   }
 }
 
@@ -178,14 +272,38 @@ export function bareCost(room: RentedRoom): number {
   return BARE.perMissing * (lacks.comfort + (lacks.bin ? 1 : 0));
 }
 
-/** Morale points everyone gets from the nicest canteen, as far as the canteens have a seat for them. */
+/**
+ * Morale points everyone gets from the nicest canteen, as far as the canteens have a seat for them: its comfort
+ * pieces and its morale boosts on the wall, such as a flat screen (#626).
+ */
 export function canteenComfort(state: GameState): number {
-  const best = Math.max(0, ...state.rooms.filter((r) => canteenSeats(r) > 0).map(roomComfort));
+  const best = Math.max(0, ...state.rooms.filter((r) => canteenSeats(r) > 0).map((r) => roomComfort(r) + roomMoraleBoost(r)));
   return best * canteenCoverage(state);
 }
 
 /** Whether a floor has toilets with everything on their checklist. */
 export const hasToilets = (state: GameState, floor: number) => state.rooms.some((r) => r.type === 'toilets' && isFurnished(r) && r.floor === floor);
+
+/**
+ * The morale boosts of a room's own pieces (#624): the strongest floor piece counts, and every piece on the wall
+ * adds its points, so paintings stack. Flat screens (#626) count once per room, and on top of the paintings.
+ */
+function roomMoraleBoost(room: RentedRoom): number {
+  const isRoom = (b: { reach: string }) => b.reach === 'room';
+  let wall = 0;
+  let floor = 0;
+  let screen = 0;
+  for (const item of room.furniture) {
+    const spec = furnitureSpec(item.type);
+    for (const b of spec.boosts ?? []) {
+      if (b.kind !== 'morale' || !isRoom(b)) continue;
+      if (item.type === 'flatScreen') screen = Math.max(screen, b.amount);
+      else if (spec.mount === 'wall') wall += b.amount;
+      else floor = Math.max(floor, b.amount);
+    }
+  }
+  return floor + wall + screen;
+}
 
 /**
  * Morale points for what makes someone's own rooms nicer: comfort pieces there, and toilets on the same floor.
@@ -195,7 +313,7 @@ export function comfort(state: GameState, employee: Employee, desked: Desks): nu
   const rooms = workplaces(state, employee, desked);
   const pieces = Math.max(0, ...rooms.map(roomComfort));
   const toilets = rooms.some((r) => hasToilets(state, r.floor)) ? COMFORT.toilets : 0;
-  const inRoom = Math.max(0, ...rooms.map((r) => roomBoostAmount(r, 'morale', (b) => b.reach === 'room')));
+  const inRoom = Math.max(0, ...rooms.map(roomMoraleBoost));
   const onFloor = Math.max(0, ...rooms.map((r) => floorBoostAmount(state, r.floor, 'morale', (b) => b.reach === 'floor')));
   return pieces + toilets + inRoom + onFloor;
 }
@@ -219,6 +337,8 @@ export interface MoraleParts {
   meals: number;
   post: number;
   meeting: number;
+  /** The yearly office party, for everyone (0.25.0, #615). */
+  party: number;
   /** Comfort pieces and toilets in their own rooms. */
   comfort: number;
   /** The comfort of the nicest canteen. */
@@ -241,6 +361,8 @@ export interface MoraleParts {
   ambition: number;
   /** Lost to doing the same work for years (0.24.0, #560): up to BOREDOM.max, less with a new TV or radio in the canteen. */
   bored: number;
+  /** Lost to demands not met (0.25.0, #671): DEMANDS.moralePerUnmet for each. */
+  demands: number;
 }
 
 /** The parts of an employee's morale target. `shared` is `sharedMorale`, `guarded` is `guardedHosts` and `apart` is `apartPeople`, worked out once for everyone. */
@@ -258,6 +380,7 @@ export function moraleParts(
     meals: shared.meals,
     post: shared.post,
     meeting: meetingLift(state, employee),
+    party: partyLift(state),
     comfort: comfort(state, employee, desked),
     canteenComfort: canteenComfort(state),
     dirt: MORALE.dirtPenalty * Math.max(0, ...rooms.map(dirtiness)),
@@ -269,6 +392,7 @@ export function moraleParts(
     unsafe: unsafePenalty(state, employee),
     ambition: GRADES.ambition * gradesShort(employee),
     bored: boredom(state, employee),
+    demands: DEMANDS.moralePerUnmet * unmetDemands(state, employee),
   };
 }
 
@@ -282,7 +406,7 @@ export function moraleTarget(
   apart: ReadonlySet<Id> = apartPeople(state, desked),
 ): number {
   const p = moraleParts(state, employee, desked, shared, guarded, apart);
-  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + (p.comfort + p.canteenComfort) - p.dirt - p.bare - p.apart - p.issue - p.fans - p.strings - p.unsafe - p.ambition - p.bored;
+  const target = MORALE.neutral + p.canteen + p.meals + p.post + p.meeting + p.party + (p.comfort + p.canteenComfort) - p.dirt - p.bare - p.apart - p.issue - p.fans - p.strings - p.unsafe - p.ambition - p.bored - p.demands;
   return Math.max(0, Math.min(100, target));
 }
 
@@ -404,10 +528,14 @@ function clean(draft: GameState): void {
   });
 }
 
+/** A switch board or a server rack that is nearly gone (0.25.0, #632, #634): a board takes a floor off the air, a rack a channel. */
+const isUrgentBoard = (item: Furniture) => (item.type === 'switchBoard' || item.type === 'serverRack') && item.condition <= WEAR.boardFirstBelow;
+
 function repair(draft: GameState): void {
   const worn = wearingItems(draft)
     .filter(({ item }) => item.condition < 100)
-    .sort((a, b) => a.item.condition - b.item.condition);
+    // A switch board that is nearly gone goes first (0.25.0, #632): one board can take a floor off the air.
+    .sort((a, b) => Number(isUrgentBoard(b.item)) - Number(isUrgentBoard(a.item)) || a.item.condition - b.item.condition);
   const crew = crewing(draft);
   // A technician who works a desk is in its room (0.16.0), placed first and counted there (#513).
   const posts = new Map(crewPosts(draft).map((post) => [post.key, post.roomId]));
@@ -471,6 +599,14 @@ export function runUpkeep(draft: GameState, rng: Rng, desked: Desks): void {
     }
     const broken = worked.filter((w) => w.room === room && isBroken(w.item));
     if (broken.length === 0) continue;
+    if (room.type === 'switchRoom') {
+      addMessage(draft, 'danger', `The switch board in ${room.name} has broken down. The studios wired to it are off the air until ${aTechnician(draft)} repairs it.`, undefined, undefined, 'technician');
+      continue;
+    }
+    if (room.type === 'library' && broken.some((w) => w.item.type === 'serverRack')) {
+      addMessage(draft, 'danger', `The server rack in ${room.name} has broken down. The channel it carried is off the air, and the PCs on it work like typewriters, until ${aTechnician(draft)} repairs it.`, undefined, undefined, 'technician');
+      continue;
+    }
     const what = broken.length === 1 ? 'An item has' : `${broken.length} items have`;
     const effect = room.type === 'office' ? 'Nobody can work at a broken workstation' : 'Shows made here lose quality';
     addMessage(draft, 'danger', `${what} broken down in ${room.name}. ${effect} until ${aTechnician(draft)} repairs it.`, undefined, undefined, 'technician');

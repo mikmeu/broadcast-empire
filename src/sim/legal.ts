@@ -3,7 +3,7 @@
 // make a loss less likely and a settlement cheaper; a psychologist makes an injury case less likely (0.22.0). See LEGAL in balance.ts.
 // The source of a case is a field of its own, so that music copyright and the regulator's fines can add theirs.
 
-import { HOST_CONTRACTS, LEGAL, PSYCHOLOGY, START_YEAR } from '../config/balance';
+import { HOST_CONTRACTS, JOURNALISTS, LEGAL, PSYCHOLOGY, START_YEAR } from '../config/balance';
 import { unsafeHost } from './conduct';
 import { breakFine, showsLeft } from './hostContracts';
 import { lifeRng } from './life';
@@ -68,7 +68,7 @@ export function psychologistCut(state: GameState, desked: Desks): number {
  * The chance a show is sued in a month: its source's chance, times its tone. 0 for a genre that can't be sued.
  * With the state and the desks: less for an injury with a psychologist at a desk (0.22.0), and more for the show of a host who is unsafe to work with.
  */
-export function suedChance(show: Pick<Show, 'genre' | 'tone'> & { hostId?: Id | null }, state?: GameState, desked?: Desks): number {
+export function suedChance(show: Pick<Show, 'genre' | 'tone'> & { hostId?: Id | null; staffIds?: readonly Id[] }, state?: GameState, desked?: Desks): number {
   const source = lawsuitSource(show.genre);
   if (!source) return 0;
   let chance = LEGAL.chance[source] * LEGAL.tone[show.tone];
@@ -77,6 +77,11 @@ export function suedChance(show: Pick<Show, 'genre' | 'tone'> & { hostId?: Id | 
     // Reality TV has no host, so this is for the talk and news shows of the host who is unsafe to work with.
     const unsafe = unsafeHost(state);
     if (unsafe && show.hostId === unsafe.id) chance *= PSYCHOLOGY.suedFactor;
+    // A junior journalist on a talk show runs entertainment stories that can end in libel (0.25.0, #700).
+    if (show.genre === 'talk' || show.genre === 'talkShow') {
+      const junior = state.employees.some((e) => e.role === 'journalist' && e.seniority === 'junior' && show.staffIds?.includes(e.id));
+      if (junior) chance *= JOURNALISTS.juniorLibel;
+    }
   }
   return chance;
 }

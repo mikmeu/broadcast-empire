@@ -3,8 +3,9 @@
 // by himself (see automation.ts). The raise is drawn from a stream of its own (`lifeRng`), so the game's main stream does not move.
 // "Host contract" everywhere here: `GameState.contracts` is the sponsors'.
 
-import { HOST_CONTRACTS } from '../config/balance';
+import { DEMANDS, HOST_CONTRACTS } from '../config/balance';
 import { formatDate } from './calendar';
+import { unmetDemands, wantedText } from './demands';
 import { salaryFor } from './economy';
 import { lifeRng } from './life';
 import { removeEmployee } from './staff';
@@ -80,6 +81,9 @@ export function askFor(draft: GameState, host: Employee): number {
   return round50(Math.min(base * (1 + raise), ceiling));
 }
 
+/** Whether a host with `unmet` demands not met turns down renewal (0.25.0, #671): HOST_CONTRACTS-style, a chance of DEMANDS.refusePerUnmet each, from the host's own stream. */
+export const refusesRenewal = (draft: GameState, host: Employee, unmet: number): boolean => unmet > 0 && lifeRng(draft, host.id, 'demands').next() < DEMANDS.refusePerUnmet * unmet;
+
 /** Daily: a host with the notice period left asks for new terms; a host whose contract has run out leaves, at no cost. */
 export function runHostContracts(draft: GameState): void {
   for (const host of [...draft.employees]) {
@@ -96,6 +100,12 @@ export function runHostContracts(draft: GameState): void {
       const left = shows.length > 0 ? ` ${shows.join(' and ')} ${shows.length === 1 ? 'has' : 'have'} no host now.` : '';
       addMessage(draft, 'warning', `${host.name}’s contract has run out and they have left.${left}`, undefined, 'staff', undefined, 'staffNews');
     } else if (contract.ask === undefined && !contract.ending && !contract.held &&contract.endsOn - draft.day <= HOST_CONTRACTS.noticeDays) {
+      const unmet = unmetDemands(draft, host);
+      if (refusesRenewal(draft, host, unmet)) {
+        contract.ending = true;
+        addMessage(draft, 'warning', `${host.name}’s contract runs out on ${formatDate(contract.endsOn)}, and they will not renew it: they wanted ${wantedText(draft, host)}.`, undefined, 'staff', undefined, 'staffNews');
+        continue;
+      }
       contract.ask = askFor(draft, host);
       addMessage(
         draft,

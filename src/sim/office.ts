@@ -1,5 +1,5 @@
-import { RENT_PER_TILE } from '../config/balance';
-import { furnitureSpec, BUILDINGS, mapBuilding,CONTROL_ROOM_KIT, ROOM_TYPE_NAMES, inText, inRoom, partsOf, tileCount, DOOR_WIDTH, GUEST_DESK_TIER, ONE_DESK_ROOMS, RECEPTION, REMOTE_DESKS, coreOf, receptionOf, STUDIO_REQUIREMENTS, isStudioType, type Building, type FurnitureType, type Rect, type RoomLayout, type RoomShape, type RoomType } from '../config/office';
+import { RENT_PER_TILE, SWITCH_BOARD } from '../config/balance';
+import { furnitureSpec, mountOf, WALL_EDGES, BUILDINGS, mapBuilding,CONTROL_ROOM_KIT, ROOM_TYPE_NAMES, inText, inRoom, partsOf, tileCount, DOOR_WIDTH, GUEST_DESK_TIER, ONE_DESK_ROOMS, RECEPTION, REMOTE_DESKS, STANDS_IN_FOR, coreOf, receptionOf, STUDIO_REQUIREMENTS, isStudioType, type Building, type FurnitureType, type Rect, type RoomLayout, type RoomShape, type RoomType } from '../config/office';
 import { costFactor, regionCostFactor } from './difficulty';
 import type { Employee, Furniture, GameState, GraceRule, Id, RentedRoom, Role } from './state';
 import { notWorking } from './teams';
@@ -157,12 +157,39 @@ export function fitError(room: RentedRoom, type: FurnitureType, x: number, y: nu
     for (let tx = 0; tx < size.w; tx++) for (let ty = 0; ty < size.h; ty++) if (!inRoom(room, room.x + x + tx, room.y + y + ty)) return 'It doesn’t fit there.';
   }
   if (oneDesk && ONE_DESK_ROOMS[room.type] === type && room.furniture.some((f) => f.type === type && f.id !== ignoreId)) return `A ${inText(ROOM_TYPE_NAMES[room.type])} has room for one ${spec.name.toLowerCase()}: build another room for the next one.`;
+  const mount = mountOf(type);
+  if (mount === 'wall') {
+    const edge = WALL_EDGES[((turn % 4) + 4) % 4]!;
+    for (let tx = 0; tx < size.w; tx++) {
+      for (let ty = 0; ty < size.h; ty++) {
+        const [ax, ay] = [room.x + x + tx, room.y + y + ty];
+        if (inRoom(room, ax + edge.dx, ay + edge.dy)) return `It hangs on a wall: the ${edge.name} side of this tile isn’t one.`;
+        if (doorOnEdge(room.door, ax, ay, turn)) return 'A door is in the way there.';
+      }
+    }
+  }
+  // Each kind of place is judged against the pieces of its own: a wall piece only against those on the same edge.
   const overlaps = room.furniture.some((f) => {
-    if (f.id === ignoreId) return false;
+    if (f.id === ignoreId || mountOf(f.type) !== mount) return false;
+    if (mount === 'wall' && ((f.turn % 4) + 4) % 4 !== ((turn % 4) + 4) % 4) return false;
     const other = footprint(f.type, f.turn);
     return x < f.x + other.w && f.x < x + size.w && y < f.y + other.h && f.y < y + size.h;
   });
   return overlaps ? 'Something is already there.' : null;
+}
+
+/** Whether a door has a gap in the edge of a tile that a wall piece hangs on (`turn` as for `WALL_EDGES`); the tile is in floor coordinates. */
+export function doorOnEdge(door: Door, tx: number, ty: number, turn: number): boolean {
+  const half = DOOR_WIDTH / 2;
+  // A door in a wall that runs along x sits on a whole z (its x is the middle of a tile); in a wall along z its z is the middle of a tile.
+  const alongX = Number.isInteger(door.z);
+  if (alongX !== (((turn % 4) + 4) % 2 === 0)) return false;
+  switch (((turn % 4) + 4) % 4) {
+    case 0: return door.z === ty && door.x - half < tx + 1 && door.x + half > tx;
+    case 2: return door.z === ty + 1 && door.x - half < tx + 1 && door.x + half > tx;
+    case 1: return door.x === tx && door.z - half < ty + 1 && door.z + half > ty;
+    default: return door.x === tx + 1 && door.z - half < ty + 1 && door.z + half > ty;
+  }
 }
 
 /**
@@ -174,6 +201,14 @@ export function placementError(state: GameState, room: RentedRoom, type: Furnitu
   const error = fitError(room, type, x, y, turn, ignoreId);
   if (error) return error;
   const size = footprint(type, turn);
+  const mount = mountOf(type);
+  if (mount === 'ceiling') return null;
+  if (mount === 'wall') {
+    // The doors of other rooms that open into this one (the hall) have their gap in a wall of it too.
+    const others = state.rooms.filter((r) => r.floor === room.floor && r.roomId !== room.roomId);
+    for (let tx = 0; tx < size.w; tx++) for (let ty = 0; ty < size.h; ty++) if (others.some((r) => doorOnEdge(r.door, room.x + x + tx, room.y + y + ty, turn))) return 'A door is in the way there.';
+    return null;
+  }
   const covers = ([tx, ty]: [number, number]) => tx >= room.x + x && tx < room.x + x + size.w && ty >= room.y + y && ty < room.y + y + size.h;
   return doorways(state, room).some(covers) ? 'Keep the floor in front of a door clear.' : null;
 }
@@ -183,20 +218,57 @@ export function placementError(state: GameState, room: RentedRoom, type: Furnitu
  * wall across from the door: a room fills up from the back, and the rows by
  * the door, where less fits, are the last to be used.
  */
-export function findFreeSpot(state: GameState, room: RentedRoom, type: FurnitureType): { x: number; y: number } | null {
+export function findFreeSpot(state: GameState, room: RentedRoom, type: FurnitureType): { x: number; y: number; turn: number } | null {
   const clear = doorways(state, room);
   const size = footprint(type);
   const rows = [...Array(room.h).keys()];
   const columns = [...Array(room.w).keys()];
   if (room.door.z === room.y) rows.reverse();
   if (room.door.x === room.x) columns.reverse();
+  const mount = mountOf(type);
+  if (mount !== 'floor') {
+    // A wall piece takes the first edge of the first tile that is a wall; a ceiling piece the first free tile.
+    for (const y of rows) {
+      for (const x of columns) {
+        for (const turn of mount === 'wall' ? [0, 1, 2, 3] : [0]) if (placementError(state, room, type, x, y, turn) === null) return { x, y, turn };
+      }
+    }
+    return null;
+  }
   for (const y of rows) {
     for (const x of columns) {
       if (fitError(room, type, x, y) !== null) continue;
-      if (!clear.some(([tx, ty]) => tx >= room.x + x && tx < room.x + x + size.w && ty >= room.y + y && ty < room.y + y + size.h)) return { x, y };
+      if (!clear.some(([tx, ty]) => tx >= room.x + x && tx < room.x + x + size.w && ty >= room.y + y && ty < room.y + y + size.h)) return { x, y, turn: 0 };
     }
   }
   return null;
+}
+
+/**
+ * Where a wall piece would hang for a pointer at (`px`, `pz`) on the floor (in floor tiles): the wall edge nearest the pointer
+ * that is a wall of the room, with no door in it, whether something hangs there or not (the place then shows as taken).
+ * It makes a piece workable with a finger: the pointer need not be on the tile against the wall. Null if the room has no such wall.
+ */
+export function nearestWallSpot(state: GameState, room: RentedRoom, type: FurnitureType, px: number, pz: number): { x: number; y: number; turn: number } | null {
+  const bare = { ...room, furniture: [] };
+  let best: { x: number; y: number; turn: number; distance: number } | null = null;
+  for (let y = 0; y < room.h; y++) {
+    for (let x = 0; x < room.w; x++) {
+      for (const turn of [0, 1, 2, 3]) {
+        if (placementError(state, bare, type, x, y, turn) !== null) continue;
+        const size = footprint(type, turn);
+        const [ex, ez] = [room.x + x + (turn === 1 ? 0 : turn === 3 ? size.w : size.w / 2), room.y + y + (turn === 0 ? 0 : turn === 2 ? size.h : size.h / 2)];
+        const distance = Math.hypot(ex - px, ez - pz);
+        if (!best || distance < best.distance) best = { x, y, turn, distance };
+      }
+    }
+  }
+  return best && { x: best.x, y: best.y, turn: best.turn };
+}
+
+/** The next wall of a tile that a wall piece can hang on after `turn`, or undefined if there is no other. */
+export function nextWallTurn(state: GameState, room: RentedRoom, type: FurnitureType, x: number, y: number, turn: number, ignoreId?: Id): number | undefined {
+  return [1, 2, 3].map((n) => (turn + n) % 4).find((t) => placementError(state, room, type, x, y, t, ignoreId) === null);
 }
 
 /** The rooms on a floor that a kind of furniture can stand in, in the order of the building. */
@@ -238,6 +310,36 @@ export function borrowedDesks(state: GameState): Map<string, BorrowedDesk> {
   }
   return served;
 }
+
+/** The switch rooms that have their switch board, in the order of the building (0.25.0, #631). */
+export const switchBoards = (state: GameState): RentedRoom[] => inOrder(state.rooms).filter((r) => r.type === 'switchRoom' && isFurnished(r));
+
+/** Whether a switch room's board works: it has one and it is not broken (0.25.0, #632). A broken board stays in the plan, so the lines drawn to it are kept. */
+export const boardWorks = (room: RentedRoom): boolean => room.furniture.some((f) => f.type === 'switchBoard' && !isBroken(f));
+
+/** The middle of a piece on the floor, in tiles. */
+const centreOf = (room: RentedRoom, piece: Furniture | null | undefined) => {
+  if (!piece) return { x: room.x + room.w / 2, y: room.y + room.h / 2 };
+  const size = footprint(piece.type, piece.turn);
+  return { x: room.x + piece.x + size.w / 2, y: room.y + piece.y + size.h / 2 };
+};
+
+/**
+ * The distance in tiles between a piece (the middle of its room if the unit is not there) and a room that takes cables,
+ * master control or a switch board: the Manhattan distance of their middles, or null if they are not on one floor (0.25.0, #631).
+ */
+export function cableDistance(room: RentedRoom, piece: Furniture | null | undefined, hub: RentedRoom): number | null {
+  if (room.floor !== hub.floor) return null;
+  const a = centreOf(room, piece);
+  const b = centreOf(hub, null);
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+/** Whether a piece of a room is within `reach` tiles of a hub on its own floor (0.25.0, #631). */
+export const inReach = (room: RentedRoom, piece: Furniture | null | undefined, hub: RentedRoom, reach = SWITCH_BOARD.reach): boolean => {
+  const distance = cableDistance(room, piece, hub);
+  return distance !== null && distance <= reach;
+};
 
 /** Whether a rule of 0.16.0 or later still waits in a game from before it (see `GameState.grace`). */
 export const inGrace = (state: Pick<GameState, 'grace' | 'day'>, rule: GraceRule) => (state.grace?.[rule] ?? -1) > state.day;
@@ -299,7 +401,7 @@ export function requirements(room: RentedRoom): [FurnitureType, number][] {
 }
 
 /** How many pieces of a kit count towards a line of the checklist: a lent audio mixer counts as the studio's mixing desk. */
-export const countOf = (kit: readonly Furniture[], type: FurnitureType) => kit.filter((f) => f.type === type || f.type === REMOTE_DESKS[type]).length;
+export const countOf = (kit: readonly Furniture[], type: FurnitureType) => kit.filter((f) => f.type === type || f.type === REMOTE_DESKS[type] || f.type === STANDS_IN_FOR[type]).length;
 
 function lacking(room: RentedRoom, kit: readonly Furniture[]): [FurnitureType, number][] {
   return requirements(room)
@@ -320,7 +422,8 @@ export function missingFurniture(state: GameState, room: RentedRoom): [Furniture
 export function isStudioReady(state: GameState, room: RentedRoom): boolean {
   if (room.type === null || STUDIO_REQUIREMENTS[room.type] === undefined) return false;
   const missing = missingFurniture(state, room);
-  return missing.length === 0 || (isTvStudio(room.type) && inGrace(state, 'controlRooms') && missing.every(([type]) => CONTROL_ROOM_KIT.includes(type)));
+  const waits = (type: FurnitureType) => (inGrace(state, 'controlRooms') && CONTROL_ROOM_KIT.includes(type)) || (inGrace(state, 'ceilingMics') && type === 'ceilingMic');
+  return missing.length === 0 || (isTvStudio(room.type) && missing.every(([type]) => waits(type)));
 }
 
 /** The same from the room's own furniture alone: for rooms that never use a control room. */
@@ -366,6 +469,8 @@ const DESKS = [
   { type: 'trainerDesk', room: 'workshop', roles: ['talentManager'] },
   { type: 'securityDesk', room: 'securityRoom', roles: ['guard'] },
   { type: 'weatherDesk', room: 'weatherStudio', roles: ['meteorologist'] },
+  // The psychologist works in a room of their own, in an armchair beside a couch (0.25.0, #613).
+  { type: 'psychologistChair', room: 'psychologistRoom', roles: ['psychologist'] },
   // The till of a gift shop and the hand truck of a storage room are for salespeople on those jobs only (0.21.0): see `deskOf`.
   { type: 'till', room: 'giftShop', roles: [] },
   { type: 'handTruck', room: 'storageRoom', roles: [] },
@@ -393,7 +498,7 @@ export function managerDeskCount(state: GameState): number {
 }
 
 /** Who gets a desk first when there aren't enough: lower numbers first. */
-const DESK_PRIORITY: Partial<Record<Role, number>> = { channelManager: 0, manager: 1, production: 2 };
+const DESK_PRIORITY: Partial<Record<Role, number>> = { channelManager: 0, manager: 1, production: 2, journalist: 2 };
 
 /** The desk an employee works at: a workstation, or for a manager a manager's desk. */
 export interface Desk {
@@ -408,8 +513,12 @@ export type Desks = ReadonlyMap<Id, Desk>;
 
 /** Everyone who works at a kind of desk, in the order in which they get one when there aren't enough. Whoever is on strike stays at home (0.15.0). */
 function deskWorkers(state: GameState, kind: DeskKind): Employee[] {
+  // A game from before the psychologist had a room gets the usual days of grace: with no room yet, they work at a workstation (0.25.0, #613).
+  const chair = kindOfType('psychologistChair');
+  const roomless = inGrace(state, 'psychologistRoom') && workingDesks(state, chair).length === 0;
+  const kindOf = (e: Employee): DeskKind => (roomless && e.role === 'psychologist' ? kindOfType('workstation') : deskKindOfPerson(e));
   return state.employees
-    .filter((e) => needsDesk(e.role) && deskKindOfPerson(e) === kind && !notWorking(state, e))
+    .filter((e) => needsDesk(e.role) && kindOf(e) === kind && !notWorking(state, e))
     .sort((a, b) => (DESK_PRIORITY[a.role] ?? 3) - (DESK_PRIORITY[b.role] ?? 3) || a.hiredOn - b.hiredOn);
 }
 

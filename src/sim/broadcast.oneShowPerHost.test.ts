@@ -21,8 +21,8 @@ const station = () => sensibleBot(createInitialState(1));
 describe('one show per host (Phase 12d)', () => {
   it('lets a host present one show, and someone in production work on two', () => {
     expect(MAX_SHOWS_PER_HOST).toBe(1);
-    expect(showLimit('host')).toBe(1);
-    expect(showLimit('production')).toBe(MAX_SHOWS_PER_PERSON);
+    expect(showLimit({ role: 'host' })).toBe(1);
+    expect(showLimit({ role: 'production' })).toBe(MAX_SHOWS_PER_PERSON);
     const s = station();
     const hosted = s.shows.filter((show) => show.hostId !== null);
     // A full day of five shows has five different hosts.

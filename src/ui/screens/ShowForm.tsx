@@ -1,29 +1,39 @@
 import { useState, type ReactNode } from 'react';
-import { DECOR, DRESSING, EDITORS, EPISODE_COST, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, MAX_SHOWS_PER_PERSON, OFF_SPECIALTY_SKILL, REVAMP_COST, WRITERS } from '../../config/balance';
-import { ACTS, FORMATS, GENRES, defaultFormat, getGenre, hasFormat, hasHost, lawsuitSource, type Format, type Genre } from '../../config/genres';
+import { DECOR, DRESSING, EDITORS, ENGINEER_TASKS, EPISODE_COST, SHOW_JINGLES, TV_JINGLES, EXTRA_PRODUCER, FORMAT, HOST_CONTRACTS, INVESTIGATIONS, JOURNALISTS, JURY_FAME_WEIGHT, JURY_SIZE, LEGAL, OFF_SPECIALTY_SKILL, RECORDED, REVAMP_COST, WRITERS, isRecorded } from '../../config/balance';
+import { CAN_LOW_DAYS, canSupply, type CanSupply } from '../../sim/recording';
+import { SENIORITY_NAMES } from '../../sim/grades';
+import { ACTS, BEAT_NAMES, FORMATS, GENRES, crewWord, defaultFormat, getGenre, hasFormat, hasHost, hasSwappableSegments, isJournalistShow, lawsuitSource, segmentsOf, type Format, type Genre, type Segment } from '../../config/genres';
+import { staffOfSegments, startSegments } from '../segmentRows';
+import { SegmentRows, ShowSegments } from './SegmentRows';
 import { ROOM_TYPE_NAMES, inText, type RoomType } from '../../config/office';
 import { AUDIENCES, SLOT_NAMES, SLOTS, type Medium } from '../../config/world';
-import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, updateShow, type ShowInput } from '../../sim/actions';
+import { createShow, deleteShow, nextRewrite, revampShow, rewriteGain, rewriteShow, sellShow, setShowTone, startShowJingles, startTvJingle, updateShow, type ShowInput } from '../../sim/actions';
+import { taskDays } from '../../sim/engineers';
+import { showJingleBlocker, showJingleLift, tvJingleBlocker, tvJingleDays, tvJingleLift } from '../../sim/jingles';
 import { formatDate } from '../../sim/calendar';
 import { showsLeft } from '../../sim/hostContracts';
 import { buyersFor, channelName, estimateSale, fightsYou, saleBlocker, saleOf } from '../../sim/deals';
 import { isUnlocked } from '../../sim/unlocks';
 import { standInFor } from '../../sim/backup';
-import { bestFreeHost, fitsGenre, hostSkill, hostTaken, isEdited, onJury, showLoad, showQuality, talksOnly } from '../../sim/broadcast';
-import { airingsByGenre, hasRecords, isLicensed, libraryCapacity, playsRecords } from '../../sim/content';
+import { beatFit, bestFreeHost, channelSpecialization, fitsGenre, hostSkill, hostTaken, isEdited, onJury, showLimit, showLoad, showQuality, talksOnly } from '../../sim/broadcast';
+import { airingsByGenre, hasRecords, isLicensed, libraryCapacity, recordsOf } from '../../sim/content';
 import { royaltyShare } from '../../sim/economy';
 import { isStudioReady, roomName } from '../../sim/office';
 import { genreAvailable } from '../../sim/tech';
 import { unlockingTech } from '../../config/tech';
 import { isAway, onStrike } from '../../sim/teams';
 import type { Employee, GameState, Show, Tone } from '../../sim/state';
-import { Empty, Meter, Panel, Tag } from '../components';
+import { Empty, Meter, Panel, PeoplePicker, Tag } from '../components';
 import { formatMoney, formatPercent } from '../format';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { roomPicture } from '../RoomKinds';
-import { useGameStore } from '../store';
-import { ShowAppeal, ShowAudience, ShowEarnings, ShowTitles } from './ShowInsight';
+import { useGame, useGameStore } from '../store';
+import { useOnAir } from '../onAir';
+import { useShowForm } from '../showFormView';
+import type { ScreenProps } from '../App';
+import { onInvestigation } from '../../sim/investigations';
+import { ShowAppeal, ShowAudience, ShowCan, ShowEarnings, ShowTitles } from './ShowInsight';
 
 function slotOf(game: GameState, showId: string): string | null {
   for (const channel of game.channels) {
@@ -118,7 +128,89 @@ function ShowFormat({ game, show }: { game: GameState; show: Show }) {
   );
 }
 
+/** The can of a show made in advance in one line: episodes, scripts, the pace of the writers against the airings, and a tag when it runs low (0.25.0, #590). */
+function CanLine({ supply }: { supply: CanSupply }) {
+  const week = (n: number) => Math.round(n * 10) / 10;
+  const empty = supply.episodes <= 0 && supply.airsPerWeek > 0;
+  const low = !empty && supply.days <= CAN_LOW_DAYS && supply.airsPerWeek > 0;
+  return (
+    <div className="small">
+      <span className="muted">
+        In the can: {supply.episodes} episode{supply.episodes === 1 ? '' : 's'} at {formatPercent(supply.quality)} · {Math.floor(supply.scripts)} script{Math.floor(supply.scripts) === 1 ? '' : 's'} · writes {week(supply.scriptsPerWeek)} a week
+        {supply.airsPerWeek > 0 ? `, airs ${supply.airsPerWeek}` : ''}
+      </span>{' '}
+      {empty && <Tag tone="danger">Can empty: airs its own rerun</Tag>}
+      {low && <Tag tone="warning">Can lasts {supply.days} more day{supply.days === 1 ? '' : 's'}</Tag>}
+    </div>
+  );
+}
+
 /** A show in full: what it is made of, how good it is, and the buttons to change, revamp or cancel it. */
+/** Jingles for one radio show (0.25.0, #582): the engineer of its station makes them in a day or so; the show airs fresher for a couple of weeks. */
+function ShowJingles({ game, show }: { game: GameState; show: Show }) {
+  const run = useGameStore((s) => s.run);
+  const channel = game.channels.find((c) => c.medium === 'radio' && c.schedule.includes(show.id));
+  if (!channel || !channel.engineerId || getGenre(show.genre).medium !== 'radio' || isLicensed(show.genre)) return null;
+  const engineer = game.employees.find((e) => e.id === channel.engineerId);
+  const blocker = showJingleBlocker(game, show.id, channel.id);
+  const lift = showJingleLift(game, show, channel);
+  const days = engineer ? taskDays('showJingles', engineer.skill) : ENGINEER_TASKS.days.showJingles;
+  const size = channelSpecialization(game, channel) === 'Music' ? SHOW_JINGLES.musicLift : SHOW_JINGLES.lift;
+  const working = engineer?.task?.kind === 'showJingles' && engineer.task.showId === show.id ? engineer.task.daysLeft : null;
+  const left = show.jingleOn != null ? SHOW_JINGLES.fade - (game.day - show.jingleOn) : 0;
+  const status =
+    working !== null
+      ? `Being made, ${working} working ${working === 1 ? 'day' : 'days'} left`
+      : lift > 0
+        ? `+${Math.round(lift * 100)}% fresh for ${left} more ${left === 1 ? 'day' : 'days'}`
+        : 'No jingles on air';
+  return (
+    <div className="row show-jingles">
+      <span className="muted">{status}</span>
+      <button onClick={() => run((s) => startShowJingles(s, channel.id, show.id))} disabled={blocker !== null} title={blocker ?? `${days} working ${days === 1 ? 'day' : 'days'}, free: up to +${Math.round(size * 100)}% fresh, fading over ${SHOW_JINGLES.fade} days`}>
+        Show jingles
+      </button>
+    </div>
+  );
+}
+
+/** A jingle for a TV show (0.25.0, #583): any audio engineer at a desk makes it, in days; the show airs fresher for three years, fading, and a new one can be made after that. */
+function TvJingle({ game, show }: { game: GameState; show: Show }) {
+  const run = useGameStore((s) => s.run);
+  const engineers = game.employees.filter((e) => e.role === 'engineer').sort((a, b) => b.skill - a.skill);
+  const [picked, setPicked] = useState<string>('');
+  if (getGenre(show.genre).medium !== 'tv' || isLicensed(show.genre) || engineers.length === 0) return null;
+  const maker = game.employees.find((e) => e.task?.kind === 'tvJingle' && e.task.showId === show.id);
+  const chosen = engineers.find((e) => e.id === picked) ?? engineers.find((e) => tvJingleBlocker(game, show.id, e.id) === null) ?? engineers[0]!;
+  const blocker = tvJingleBlocker(game, show.id, chosen.id);
+  const days = tvJingleDays(chosen.skill);
+  const lift = tvJingleLift(game, show);
+  const status = maker?.task
+    ? `Being made by ${maker.name}, ${maker.task.daysLeft} working ${maker.task.daysLeft === 1 ? 'day' : 'days'} left`
+    : show.jingleOn != null
+      ? `Made ${formatDate(show.jingleOn)}${lift > 0 ? `, +${Math.round(lift * 100)}% fresh` : ''}, next from ${formatDate(show.jingleOn + TV_JINGLES.every)}`
+      : 'No jingle yet';
+  return (
+    <div className="row show-jingles">
+      <span className="muted">Jingle: {status}</span>
+      <select value={chosen.id} onChange={(e) => setPicked(e.target.value)} aria-label="Audio engineer">
+        {engineers.map((e) => {
+          const why = tvJingleBlocker(game, show.id, e.id);
+          return (
+            <option key={e.id} value={e.id}>
+              {e.name} · skill {Math.round(e.skill)}
+              {why && e.id !== chosen.id ? ' · busy' : ''}
+            </option>
+          );
+        })}
+      </select>
+      <button onClick={() => run((s) => startTvJingle(s, show.id, chosen.id))} disabled={blocker !== null} title={blocker ?? `${days} working ${days === 1 ? 'day' : 'days'}, free: +${Math.round(TV_JINGLES.lift * 100)}% fresh, fading over three years`}>
+        Make a jingle
+      </button>
+    </div>
+  );
+}
+
 export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; onEdit: () => void }) {
   const run = useGameStore((s) => s.run);
   const q = showQuality(game, show);
@@ -131,6 +223,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
   const genre = getGenre(show.genre);
   const licensed = isLicensed(show.genre);
   const episode = EPISODE_COST[show.genre];
+  const supply = isRecorded(show.genre) ? canSupply(game).find((c) => c.show.id === show.id) : undefined;
   const hosted = hasHost(genre);
   const writers = show.writerIds.length;
   const people = hosted ? `host ${host?.name ?? 'none'}` : `${writers === 0 ? 'no' : writers} writer${writers === 1 ? '' : 's'}`;
@@ -146,7 +239,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
             {licensed
               ? `${genre.name} from the library · ${airingsByGenre(game).get(show.genre) ?? 0} airings left`
               : `${genre.name} · ${people} · ${show.staffIds.length} staff · studio ${studio}`}
-            {episode ? ` · ${formatMoney(episode)} per episode` : ''}
+            {episode ? ` · ${formatMoney(episode)} per ${supply ? 'new ' : ''}episode` : ''}
           </div>
         </div>
         <div className="tags">
@@ -161,8 +254,9 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
           {slot ? <Tag>{slot}</Tag> : !sale && <Tag tone="warning">Not scheduled</Tag>}
         </div>
       </header>
+      {supply && <CanLine supply={supply} />}
       {q.problems.length > 0 ? (
-        <div className="tags">{q.problems.map((p) => <Tag key={p} tone="danger">{p}</Tag>)}</div>
+        <div className="tags">{q.problems.map((p) => <Tag key={p} tone="danger">{supply ? `Can’t shoot: ${p}` : p}</Tag>)}</div>
       ) : licensed ? (
         <div className="quality-grid">
           <span>Best title</span>
@@ -171,9 +265,16 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
         </div>
       ) : (
         <div className="quality-grid">
-          <span>Quality</span>
-          <Meter value={q.quality} label={`Quality ${formatPercent(q.quality)}`} />
+          <span>{supply ? 'New episodes' : 'Quality'}</span>
+          <Meter value={q.quality} label={`${supply ? 'New episodes' : 'Quality'} ${formatPercent(q.quality)}`} />
           <span>{formatPercent(q.quality)}</span>
+          {supply && (
+            <>
+              <span title="What airs: the quality of the episodes in the can, fixed on the day they were shot">In the can</span>
+              <Meter value={supply.quality} label={`In the can ${formatPercent(supply.quality)}`} />
+              <span>{formatPercent(supply.quality)}</span>
+            </>
+          )}
           <span className="muted" title={hosted ? undefined : 'A show its writers make has no host: their writing counts in its place'}>{hosted ? 'Host' : 'Writers'}</span>
           <Meter value={q.host} tone="green" />
           <span className="muted">{formatPercent(q.host)}</span>
@@ -236,13 +337,17 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
       <ShowEarnings game={game} show={show} />
       <ToneChoice genre={genre} value={show.tone} onChange={(tone) => run((s) => setShowTone(s, show.id, tone))} />
       {hasFormat(show.genre) && <ShowFormat game={game} show={show} />}
+      {segmentsOf(show.genre) && <ShowSegments game={game} show={show} />}
       {licensed && <ShowTitles game={game} show={show} />}
+      {supply && <ShowCan game={game} show={show} />}
       <ShowAppeal game={game} show={show} />
       <ShowAudience game={game} show={show} />
       <SellShow game={game} show={show} />
+      <ShowJingles game={game} show={show} />
+      <TvJingle game={game} show={show} />
       <footer className="row">
         <button onClick={onEdit}><Icon name="edit" size={13} /> Edit</button>
-        {!licensed && !hasFormat(show.genre) && (
+        {!licensed && !hasFormat(show.genre) && !hasSwappableSegments(show.genre) && (
           <button
             onClick={() => run((s) => revampShow(s, show.id))}
             disabled={show.freshness >= 1}
@@ -323,14 +428,16 @@ function genreBlocker(game: GameState, genre: Genre): string | null {
   }
   if (genre.kind === 'licensed') return libraryCapacity(game) > 0 ? null : 'build a library with shelving';
   if (!game.rooms.some((r) => r.type === genre.studio)) return `build a ${inText(ROOM_TYPE_NAMES[genre.studio])}`;
-  return playsRecords(genre.id) && !hasRecords(game, genre.id) ? 'no records in the library: buy them on the Content screen' : null;
+  const records = recordsOf(genre.id);
+  return records && !hasRecords(game, records) ? `no ${getGenre(records).name} records in the library: buy them on the Content screen` : null;
 }
 
 /**
  * A new show of one sort (`sort`), or a show that is there being changed: then
- * any sort of its medium can be chosen. `onDone` gets the id of a new show.
+ * any sort of its medium can be chosen. `onDone` gets the id of a new show, and
+ * whether the form was saved (Cancel gives neither).
  */
-export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; show: Show | null; sort?: SortId; onDone: (created?: string) => void }) {
+export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; show: Show | null; sort?: SortId; onDone: (created?: string, saved?: boolean) => void }) {
   const run = useGameStore((s) => s.run);
   /** The studio a show of a genre gets when nothing was chosen: the one there is, if there is only one. */
   const onlyStudio = (genre: Genre) => {
@@ -340,11 +447,11 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
   /** The sorts on offer: the one asked for, or every sort of the show's medium. */
   const sorts = show ? SORTS.filter((x) => x.medium === getGenre(show.genre).medium) : SORTS.filter((x) => x.id === (only ?? 'radio'));
   const [input, setInput] = useState<ShowInput>(() => {
-    if (show) return { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId, tone: show.tone };
+    if (show) return { name: show.name, genre: show.genre, hostId: show.hostId, staffIds: show.staffIds, writerIds: show.writerIds, editorIds: show.editorIds, jury: show.jury, studioId: show.studioId, tone: show.tone, segments: startSegments(show.genre, show), weatherOn: show.weatherOn, trafficOn: show.trafficOn };
     // A new show starts on the first genre of its sort that can be made today.
     const inSort = GENRES.filter(sorts[0]!.has);
     const first = inSort.find((g) => genreBlocker(game, g) === null) ?? inSort[0]!;
-    return { name: '', genre: first.id, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: onlyStudio(first), tone: 'normal' };
+    return { name: '', genre: first.id, hostId: null, staffIds: [], writerIds: [], editorIds: [], studioId: onlyStudio(first), tone: 'normal', segments: startSegments(first.id) };
   });
   const genre = getGenre(input.genre);
   const [sortId, setSortId] = useState(() => sortOf(genre).id);
@@ -356,13 +463,18 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
       genre: next.id,
       studioId: next.studio === genre.studio && input.studioId ? input.studioId : onlyStudio(next),
       ...(next.kind === 'licensed' ? { hostId: null, staffIds: [] } : {}),
+      ...(isJournalistShow(next) !== isJournalistShow(genre) ? { staffIds: [] } : {}),
       ...(!hasHost(next) ? { hostId: null } : {}),
       ...(!next.writers ? { writerIds: [] } : {}),
       ...(!isEdited(next) ? { editorIds: [] } : {}),
       jury: next.id === 'talentShow' ? (input.jury ?? []) : undefined,
       // Each genre has its own options, so the format starts again.
       format: defaultFormat(next.id),
+      // Each genre has its own segments (0.25.0, #718), and the staff is the journalists on them.
+      segments: startSegments(next.id, show),
+      ...(segmentsOf(next.id) ? { staffIds: staffOfSegments(startSegments(next.id, show) ?? []) } : {}),
     });
+  const setSegments = (segments: Segment[]) => set({ segments, staffIds: staffOfSegments(segments) });
 
   const inSort = GENRES.filter(sort.has);
   const offered = inSort.filter((g) => genreBlocker(game, g) === null);
@@ -382,7 +494,16 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
     const best = bestFreeHost(game, g.id, show?.id);
     return best ? ` · Best host: ${best.name} ${formatPercent(hostSkill(best, g.id))}` : ' · no host free';
   };
-  const staff = game.employees.filter((e) => e.role === 'production').sort((a, b) => b.skill - a.skill);
+  // News, sports and talk shows are staffed by journalists, the others by production staff (0.25.0, #700).
+  const journalists = isJournalistShow(genre);
+  // Journalists are sorted by skill times fit, as the test players pick them; production staff by skill.
+  const crewValue = (e: Employee) => (journalists ? e.skill * beatFit(e, genre.beat) : e.skill);
+  const staff = game.employees.filter((e) => e.role === (journalists ? 'journalist' : 'production')).sort((a, b) => crewValue(b) - crewValue(a));
+  // The medior or senior of the show's beat, picked too, who a picked junior learns from (0.25.0, #702).
+  const mentorOf = (p: Employee) =>
+    journalists && p.seniority === 'junior' && input.staffIds.includes(p.id)
+      ? staff.find((m) => m.seniority !== 'junior' && m.beat === genre.beat && input.staffIds.includes(m.id))
+      : undefined;
   const writerPool = game.employees.filter((e) => e.role === 'writer').sort((a, b) => b.skill - a.skill);
   const writerIds = input.writerIds ?? [];
   const editorPool = game.employees.filter((e) => e.role === 'editor').sort((a, b) => b.skill - a.skill);
@@ -406,9 +527,10 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
           e.preventDefault();
           if (!chosen) return;
           const ok = run((s) => (show ? updateShow(s, show.id, input) : createShow(s, input)));
-          if (ok) onDone(!show && typeof ok === 'string' ? ok : undefined);
+          if (ok) onDone(!show && typeof ok === 'string' ? ok : undefined, true);
         }}
       >
+        <div className="show-form-main stack-sm">
         <label>
           Name
           <input value={input.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. The Breakfast Club" />
@@ -449,7 +571,7 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
               {offered.map((g) => (
                 <button key={g.id} type="button" role="radio" aria-checked={chosen && g.id === genre.id} className={chosen && g.id === genre.id ? 'choice active' : 'choice'} data-guide={`genre-${g.id}`} onClick={() => pickGenre(g)}>
                   <strong>{g.name}</strong>
-                  <span className="small">{g.kind === 'licensed' ? `${airingsByGenre(game).get(g.id) ?? 0} airings in the library` : `${g.writers?.lead ? `No host · ${g.writers.needed} writers · ` : ''}${g.requiredStaff} producer${g.requiredStaff === 1 ? '' : 's'} · ${ROOM_TYPE_NAMES[g.studio]}${bestHost(g)}`}</span>
+                  <span className="small">{g.kind === 'licensed' ? `${airingsByGenre(game).get(g.id) ?? 0} airings in the library` : `${g.writers?.lead ? `No host · ${g.writers.needed} writers · ` : ''}${g.requiredStaff} ${crewWord(g)}${g.requiredStaff === 1 ? '' : 's'} · ${ROOM_TYPE_NAMES[g.studio]}${bestHost(g)}`}</span>
                 </button>
               ))}
             </div>
@@ -465,7 +587,11 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
             <span className="muted small">
               {genre.kind === 'licensed' ? `Airs a ${genre.name.toLowerCase()} title from your library every day. Buy titles on the Content screen.` : ''}
               {genre.usesRights ? ' With sports broadcast rights it shows the games; without them it can only talk about sport, and fewer people watch. Buy rights on the Content screen.' : ''}
-              {EPISODE_COST[genre.id] ? ` Costs ${formatMoney(EPISODE_COST[genre.id]!)} per episode.` : ''}
+              {isRecorded(genre.id)
+                ? ` Made in advance: its writers write about ${Math.round(RECORDED.perDay * 7)} episodes a week, and its producers shoot them in the studio’s free slots. Each new episode costs ${formatMoney(EPISODE_COST[genre.id] ?? 0)} when it airs; when none are left it airs its own rerun, free.`
+                : EPISODE_COST[genre.id]
+                  ? ` Costs ${formatMoney(EPISODE_COST[genre.id]!)} per episode.`
+                  : ''}
               {royaltyShare(game, genre.id) > 0 ? ` Pays ${Math.round(royaltyShare(game, genre.id) * 1000) / 10}% of what it earns in music royalties; record shelves in its studio make it ${formatPercent(DECOR.recordShelves)} better.` : ''}
             </span>
           )}
@@ -538,21 +664,18 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
                   Writers ({writerIds.length} of the {genre.writers.needed} {genre.writers.lead ? 'it needs' : 'it can use'})
                 </legend>
                 {writerPool.length === 0 && <span className="muted small">Hire writers on the Staff screen, and give them places in a writers’ room.</span>}
-                {writerPool.map((w) => {
-                  const checked = writerIds.includes(w.id);
-                  const full = loadElsewhere(w.id) >= WRITERS.showsEach;
-                  return (
-                    <label key={w.id} className="checkbox">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={!checked && full}
-                        onChange={() => set({ writerIds: checked ? writerIds.filter((id) => id !== w.id) : [...writerIds, w.id] })}
-                      />
-                      {w.name} · skill {w.skill} · {loadElsewhere(w.id)}/{WRITERS.showsEach} shows
-                    </label>
-                  );
-                })}
+                <PeoplePicker
+                  label="Writers"
+                  people={writerPool.map((w) => ({
+                    id: w.id,
+                    name: w.name,
+                    full: loadElsewhere(w.id) >= WRITERS.showsEach,
+                    picked: writerIds.includes(w.id),
+                    guide: `writer-${w.id}`,
+                    lines: [`skill ${w.skill}`, `${loadElsewhere(w.id)}/${WRITERS.showsEach} shows`],
+                  }))}
+                  onPick={(id) => set({ writerIds: writerIds.includes(id) ? writerIds.filter((x) => x !== id) : [...writerIds, id] })}
+                />
                 <span className="muted small">
                   {genre.writers.lead
                     ? `A ${genre.name.toLowerCase()} has no host: a cast plays it, and its writers count where a host would.`
@@ -564,41 +687,71 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
               <fieldset>
                 <legend>Video editor ({editorIds.length === 0 ? 'none' : 'one'})</legend>
                 {editorPool.length === 0 && <span className="muted small">Hire a video editor on the Staff screen, and give them an editing desk in an editing room.</span>}
-                {editorPool.map((ed) => {
-                  const checked = editorIds.includes(ed.id);
-                  const full = loadElsewhere(ed.id) >= EDITORS.showsEach;
-                  return (
-                    <label key={ed.id} className="checkbox">
-                      <input type="checkbox" checked={checked} disabled={!checked && full} onChange={() => set({ editorIds: checked ? [] : [ed.id] })} />
-                      {ed.name} · skill {ed.skill} · {loadElsewhere(ed.id)}/{EDITORS.showsEach} shows
-                    </label>
-                  );
-                })}
+                <PeoplePicker
+                  label="Video editor"
+                  one
+                  people={editorPool.map((ed) => ({
+                    id: ed.id,
+                    name: ed.name,
+                    full: loadElsewhere(ed.id) >= EDITORS.showsEach,
+                    picked: editorIds.includes(ed.id),
+                    guide: `editor-${ed.id}`,
+                    lines: [`skill ${ed.skill}`, `${loadElsewhere(ed.id)}/${EDITORS.showsEach} shows`],
+                  }))}
+                  onPick={(id) => set({ editorIds: editorIds.includes(id) ? [] : [id] })}
+                />
                 <span className="muted small">Without one it goes on the air all the same; a good editor makes it up to {formatPercent(EDITORS.bonus)} better.{hasHost(genre) ? ` A host made up in a dressing room adds ${formatPercent(DRESSING.bonus)}.` : ''}</span>
               </fieldset>
             )}
+            {input.segments && segmentsOf(genre.id) ? (
+              <SegmentRows
+                game={game}
+                genreId={genre.id}
+                segments={input.segments}
+                onChange={setSegments}
+                staff={staff}
+                loadElsewhere={loadElsewhere}
+                fixedGenres={show !== null && show.genre === genre.id ? true : segmentsOf(genre.id)!.fixed}
+                fixedNote={show !== null && show.genre === genre.id && hasSwappableSegments(genre.id) ? 'swap it on the show’s card' : undefined}
+                studioId={input.studioId}
+                switches={{ weatherOn: input.weatherOn, trafficOn: input.trafficOn }}
+                onSwitches={(patch) => set(patch)}
+              />
+            ) : (
             <fieldset>
-              <legend>Production staff ({input.staffIds.length} of the {genre.requiredStaff} it needs)</legend>
-              {staff.length === 0 && <span className="muted small">Hire production staff on the Staff screen.</span>}
-              {staff.map((p) => {
-                const checked = input.staffIds.includes(p.id);
-                const full = loadElsewhere(p.id) >= MAX_SHOWS_PER_PERSON;
-                return (
-                  <label key={p.id} className="checkbox">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={!checked && full}
-                      onChange={() =>
-                        set({ staffIds: checked ? input.staffIds.filter((id) => id !== p.id) : [...input.staffIds, p.id] })
-                      }
-                    />
-                    {p.name} · skill {p.skill} · {loadElsewhere(p.id)}/{MAX_SHOWS_PER_PERSON} shows
-                  </label>
-                );
-              })}
+              <legend>{journalists ? 'Journalists' : 'Production staff'} ({input.staffIds.length} of the {genre.requiredStaff} it needs)</legend>
+              {staff.length === 0 && <span className="muted small">Hire {journalists ? 'journalists' : 'production staff'} on the Staff screen.</span>}
+              <PeoplePicker
+                label={journalists ? 'Journalists' : 'Production staff'}
+                people={staff.map((p) => {
+                  const limit = showLimit(p);
+                  const fit = beatFit(p, genre.beat);
+                  const mentor = mentorOf(p);
+                  return {
+                    id: p.id,
+                    name: p.name,
+                    full: loadElsewhere(p.id) >= limit,
+                    picked: input.staffIds.includes(p.id),
+                    guide: `crew-${p.id}`,
+                    lines: [
+                      ...(journalists && (p.seniority || p.beat) ? [[p.seniority && SENIORITY_NAMES[p.seniority], p.beat && BEAT_NAMES[p.beat]].filter(Boolean).join(' · ')] : []),
+                      ...(journalists ? [fit < 1 ? <Tag tone="warning">{Math.round(fit * 100)}% here</Tag> : `${Math.round(fit * 100)}% here`] : []),
+                      `skill ${p.skill} · ${loadElsewhere(p.id)}/${limit} shows`,
+                      ...(mentor ? [`learns from ${mentor.name}`] : []),
+                      ...(journalists && onInvestigation(game, p.id) ? [<Tag tone="warning">on an investigation, {Math.round(INVESTIGATIONS.mediorWork * 100)}% here</Tag>] : []),
+                    ],
+                  };
+                })}
+                onPick={(id) => set({ staffIds: input.staffIds.includes(id) ? input.staffIds.filter((x) => x !== id) : [...input.staffIds, id] })}
+              />
+              {journalists && (
+                <span className="muted small">
+                  A junior works at {Math.round(JOURNALISTS.fit.junior * 100)}% on every beat; a medior or senior in full on their own beat, {Math.round(JOURNALISTS.fit.offBeat * 100)}% on another. A junior grows towards {Math.round(JOURNALISTS.experience.juniorMax * 100)}% on a beat with practice, {JOURNALISTS.experience.mentorFactor === 2 ? 'twice' : `${JOURNALISTS.experience.mentorFactor} times`} as fast with a medior or senior of the beat on the show.
+                </span>
+              )}
               <span className="muted small">Every one beyond the {genre.requiredStaff} makes the show a little better, up to {EXTRA_PRODUCER.max} more.</span>
             </fieldset>
+            )}
             <ToneChoice genre={genre} value={input.tone ?? 'normal'} onChange={(tone) => set({ tone })} />
             {/* A show's format is picked when it is made; after that it is rewritten on its card. */}
             {!show && hasFormat(genre.id) && <FormatChoice genre={genre} value={input.format ?? defaultFormat(genre.id)!} onChange={(format) => set({ format })} />}
@@ -616,8 +769,9 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
             </div>
           </>
         )}
+        </div>
 
-        {/* What the show will be and the button that makes it stay in sight, however long the form is. */}
+        {/* What the show will be and the button that makes it stay in sight, however long the form is. In a wide window it stands in a column of its own (0.25.0, #736). */}
         <div className="form-actions">
         <div className="preview">
           {!chosen ? (
@@ -638,6 +792,37 @@ export function ShowForm({ game, show, sort: only, onDone }: { game: GameState; 
         </div>
       </form>
     </Panel>
+  );
+}
+
+/**
+ * The Show window (0.25.0, #736): the form of a new show or of a show that is
+ * there, asked for by the schedule or Staffing. Create and Save bring the
+ * schedule of the channel to the front; a show just made is pressed there.
+ */
+export function ShowFormScreen({ onClose, onGo }: ScreenProps) {
+  const game = useGame();
+  const request = useShowForm((s) => s.request);
+  const asked = useShowForm((s) => s.asked);
+  if (!request) return <Panel title="Show" help="shows"><Empty>Press “+ Radio show” or “Edit” on a show to open its form here.</Empty></Panel>;
+  const show = request.showId === undefined ? null : (game.shows.find((s) => s.id === request.showId) ?? null);
+  if (request.showId !== undefined && !show) return <Panel title="Show" help="shows"><Empty>This show is gone.</Empty></Panel>;
+  return (
+    <ShowForm
+      key={asked}
+      game={game}
+      show={show}
+      sort={request.sort}
+      onDone={(created, saved) => {
+        if (saved) {
+          // Create and Save: On air comes to the front on the schedule, where a new show is pressed.
+          useOnAir.getState().show('schedule', request.channelId);
+          onGo('broadcast:schedule');
+        }
+        useShowForm.getState().done(created);
+        onClose();
+      }}
+    />
   );
 }
 

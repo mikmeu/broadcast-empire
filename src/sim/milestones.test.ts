@@ -166,6 +166,9 @@ describe('more milestones (#520)', () => {
     const s = station();
     expect(met({ ...s, record: { ...s.record, managersHired: ['production', 'sales', 'marketing', 'research'] } }).has('allManagers')).toBe(false);
     expect(met({ ...s, record: { ...s.record, managersHired: ['production', 'sales', 'marketing', 'research', 'hr'] } }).has('allManagers')).toBe(true);
+    // The head of Facilities (#600) is not one of them: the milestone reads as it did.
+    expect(met({ ...s, record: { ...s.record, managersHired: ['production', 'sales', 'marketing', 'research', 'hr', 'facilities'] } }).has('allManagers')).toBe(true);
+    expect(met({ ...s, record: { ...s.record, managersHired: ['production', 'sales', 'marketing', 'research', 'facilities'] } }).has('allManagers')).toBe(false);
   });
 
   it('host contracts: one host on 500 shows, and every host on one with at least three hosts', () => {

@@ -3,8 +3,8 @@
 // more work. It only reads the game; the one thing it keeps is which shows on
 // the air were short yesterday, so that the player hears when one falls short.
 
-import { EXTRA_PRODUCER } from '../config/balance';
-import { getGenre, hasHost } from '../config/genres';
+import { EXTRA_PRODUCER, isRecorded } from '../config/balance';
+import { crewWord, getGenre, hasHost, type StoryGenre } from '../config/genres';
 import { furnitureSpec, ROOM_TYPE_NAMES, inText, isStudioType } from '../config/office';
 import { SLOTS } from '../config/world';
 import { fitsGenre, isEdited, producersAtWork, showLimit, showLoad } from './broadcast';
@@ -13,6 +13,7 @@ import { fromChannel } from './inbox';
 import { airings, onAirIds } from './deals';
 import { presenterOf } from './backup';
 import { deskOf, deskRoomOf, isTvStudio, type Desks } from './office';
+import { shootsTomorrow } from './recording';
 import { addMessage, type Channel, type Employee, type GameState, type Id, type RentedRoom, type Role, type Show } from './state';
 import { awayWithoutTemp, isStriking, onStrike } from './teams';
 
@@ -23,6 +24,8 @@ export interface CrewMember {
   missing: string | null;
   /** A producer at work beyond those that still make the show better (see EXTRA_PRODUCER). */
   addsNothing: boolean;
+  /** The story genres of the segments they are on, on a news, sports or talk show (0.25.0, #718); none on any other. */
+  segments: StoryGenre[];
 }
 
 /** One kind of people on a show: how many it needs, and who is on it. */
@@ -46,6 +49,8 @@ export interface ShowCrew {
   producers: Crew;
   /** Producers at work beyond the genre's need who make it better, up to EXTRA_PRODUCER.max. */
   extra: number;
+  /** The story genres of the segments nobody at work is on (0.25.0, #718). */
+  unstaffed: StoryGenre[];
   /** Producers at work beyond those. */
   idle: number;
   /** For a genre with writers. */
@@ -59,7 +64,7 @@ export interface ShowCrew {
 export const noDesk = (who: Pick<Employee, 'role' | 'salesJob'>) => {
   const { role } = who;
   // A salesperson works at a workstation, or on the till or orders at a place of their own (0.21.0).
-  if (role === 'production' || role === 'marketing' || role === 'researcher' || (role === 'sales' && deskOf(who) === 'workstation')) return 'No workstation';
+  if (role === 'production' || role === 'journalist' || role === 'marketing' || role === 'researcher' || (role === 'sales' && deskOf(who) === 'workstation')) return 'No workstation';
   const room = inText(ROOM_TYPE_NAMES[deskRoomOf(who)]);
   return `No ${furnitureSpec(deskOf(who)).name.toLowerCase()} in ${/^[aeiou]/i.test(room) ? 'an' : 'a'} ${room}`;
 };
@@ -71,7 +76,7 @@ function crewOf(state: GameState, ids: readonly Id[], needed: number, desked: De
   const people = ids
     .map((id) => person(state, id))
     .filter((e): e is Employee => e !== undefined)
-    .map((e) => ({ employee: e, missing: desked.has(e.id) ? null : strike ? 'On strike' : noDesk(e), addsNothing: false }))
+    .map((e) => ({ employee: e, missing: desked.has(e.id) ? null : strike ? 'On strike' : noDesk(e), addsNothing: false, segments: [] }))
     .sort((a, b) => Number(a.missing !== null) - Number(b.missing !== null) || b.employee.skill - a.employee.skill);
   return { needed, working: people.filter((p) => !p.missing).length, people };
 }
@@ -90,14 +95,17 @@ export function showCrew(state: GameState, show: Show, desked: Desks): ShowCrew 
   const extra = Math.min(EXTRA_PRODUCER.max, Math.max(0, atWork.length - needed));
   const idle = Math.max(0, atWork.length - needed - EXTRA_PRODUCER.max);
   const away = show.staffIds.map((id) => person(state, id)).filter((e): e is Employee => e !== undefined && !desked.has(e.id));
+  const segmentsOn = (id: Id): StoryGenre[] => (show.segments ?? []).filter((s) => s.journalistIds.includes(id)).map((s) => s.genre);
   const producers: Crew = {
     needed,
     working: atWork.length,
     people: [
-      ...atWork.map((employee, i) => ({ employee, missing: null, addsNothing: i >= needed + EXTRA_PRODUCER.max })),
-      ...away.map((employee) => ({ employee, missing: strike ? 'On strike' : awayWithoutTemp(state, employee) ? 'Away' : noDesk(employee), addsNothing: false })),
+      ...atWork.map((employee, i) => ({ employee, missing: null, addsNothing: i >= needed + EXTRA_PRODUCER.max, segments: segmentsOn(employee.id) })),
+      ...away.map((employee) => ({ employee, missing: strike ? 'On strike' : awayWithoutTemp(state, employee) ? 'Away' : noDesk(employee), addsNothing: false, segments: segmentsOn(employee.id) })),
     ],
   };
+  const working = new Set(atWork.map((e) => e.id));
+  const unstaffed = (show.segments ?? []).filter((s) => !s.journalistIds.some((id) => working.has(id))).map((s) => s.genre);
   const hosted = hasHost(genre);
   const host = hosted ? person(state, show.hostId) : undefined;
   const presenter = host ? presenterOf(state, show) : undefined;
@@ -109,6 +117,7 @@ export function showCrew(state: GameState, show: Show, desked: Desks): ShowCrew 
     hosted,
     producers,
     extra,
+    unstaffed,
     idle,
     writers: genre.writers ? crewOf(state, show.writerIds, genre.writers.needed, desked, strike) : null,
     editors: isEdited(genre) ? crewOf(state, show.editorIds, 1, desked, strike) : null,
@@ -124,6 +133,11 @@ export function crewReport(state: GameState, desked: Desks): ShowCrew[] {
     .filter((s) => !isLicensed(s.genre))
     .sort((a, b) => rank(a) - rank(b))
     .map((s) => showCrew(state, s, desked));
+}
+
+/** The shows of a crew report that air on one channel (0.25.0, #734), in the order of the report; a show on two channels is on both pages. */
+export function channelCrews(crews: ShowCrew[], channelId: Id): ShowCrew[] {
+  return crews.filter((c) => c.airs.some((a) => a.channel.id === channelId));
 }
 
 /** A produced show that has fewer producers at work than its genre needs, with how many; not while the production team strikes (see `showCrew`). */
@@ -144,28 +158,39 @@ export function shortOnAir(state: GameState, desked: Desks): Show[] {
 export interface StudioDay {
   room: RentedRoom;
   tv: boolean;
-  slots: ({ show: Show; channel: Channel } | null)[];
+  /** A live show sits in the slot it airs; a show made in advance where it shoots (see `shootingPlan`). */
+  slots: ({ kind: 'live'; show: Show; channel: Channel } | { kind: 'shoot'; show: Show } | null)[];
+  /** Shows made there that are on no schedule (a recorded show that shoots is not idle: see `shootsOnly`). */
   unscheduled: Show[];
+  /** The recorded shows made there that shoot but air nowhere yet. */
+  shootsOnly: Show[];
 }
 
-/** Each studio's day, radio studios first, then television. A studio makes one show per slot (see `scheduleShow`). */
+/**
+ * Each studio's day, radio studios first, then television. A studio makes one show per slot (see `scheduleShow`). A live show is in
+ * the slot it airs; a show made in advance in the slots it shoots tomorrow (0.25.0, #590): today's scripts and one more day of writing.
+ */
 export function studioDays(state: GameState): StudioDay[] {
   const scheduled = onAirIds(state);
+  const plan = shootsTomorrow(state);
   return state.rooms
     .filter((r) => r.type !== null && isStudioType(r.type))
     .map((room) => {
       const made = state.shows.filter((s) => s.studioId === room.roomId);
+      const live = made.filter((s) => !isRecorded(s.genre));
       return {
         room,
         tv: isTvStudio(room.type),
-        slots: SLOTS.map((_, slot) => {
+        slots: SLOTS.map((_, slot): StudioDay['slots'][number] => {
           for (const channel of state.channels) {
-            const show = made.find((s) => s.id === channel.schedule[slot]);
-            if (show) return { show, channel };
+            const show = live.find((s) => s.id === channel.schedule[slot]);
+            if (show) return { kind: 'live', show, channel };
           }
-          return null;
+          const shooting = made.find((s) => plan.get(s.id)?.includes(slot));
+          return shooting ? { kind: 'shoot', show: shooting } : null;
         }),
-        unscheduled: made.filter((s) => !scheduled.has(s.id)),
+        unscheduled: made.filter((s) => !scheduled.has(s.id) && !(isRecorded(s.genre) && plan.has(s.id))),
+        shootsOnly: made.filter((s) => !scheduled.has(s.id) && isRecorded(s.genre) && plan.has(s.id)),
       };
     })
     .sort((a, b) => Number(a.tv) - Number(b.tv));
@@ -180,10 +205,10 @@ export interface FreeHand {
 
 /** Who could take on another show, by role, the best first: for when new people arrive and shows are shuffled. */
 export function freeHands(state: GameState): FreeHand[] {
-  const roles: Role[] = ['host', 'production', 'writer', 'editor'];
+  const roles: Role[] = ['host', 'production', 'journalist', 'writer', 'editor'];
   return state.employees
     .filter((e) => roles.includes(e.role) && !(e.role === 'host' && (e.talentUntil != null || e.leaving !== null || e.contract?.held)))
-    .map((employee) => ({ employee, room: showLimit(employee.role) - showLoad(state, employee.id) }))
+    .map((employee) => ({ employee, room: showLimit(employee) - showLoad(state, employee.id) }))
     .filter((f) => f.room > 0)
     .sort((a, b) => roles.indexOf(a.employee.role) - roles.indexOf(b.employee.role) || b.employee.skill - a.employee.skill);
 }
@@ -201,14 +226,15 @@ export function watchCrews(draft: GameState, desked: Desks): void {
     const { working, needed } = shortOfProducers(draft, show, desked)!;
     const assigned = show.staffIds.filter((id) => person(draft, id)).length;
     const deskless = assigned - working;
+    const crew = crewWord(getGenre(show.genre));
     const why =
       assigned < needed
-        ? `it has ${assigned} of the ${needed} producers it needs`
-        : `${deskless === 1 ? 'one of its producers has' : `${deskless} of its producers have`} no workstation, so ${working} of the ${needed} it needs are at work`;
+        ? `it has ${assigned} of the ${needed} ${crew}s it needs`
+        : `${deskless === 1 ? `one of its ${crew}s has` : `${deskless} of its ${crew}s have`} no workstation, so ${working} of the ${needed} it needs are at work`;
     // From the manager of its channel, who leads the channel's production team.
     // A show sold to a rival channel has no channel of yours to come from.
     const on = draft.channels.find((c) => c.schedule.includes(show.id));
-    addMessage(draft, 'warning', `“${show.name}” is short of producers: ${why}. Its production counts for ${Math.round((working / needed) * 100)}% until it has them all.`, undefined, 'broadcast:staffing', fromChannel(on?.id));
+    addMessage(draft, 'warning', `“${show.name}” is short of ${crew}s: ${why}. Its production counts for ${Math.round((working / needed) * 100)}% until it has them all.`, undefined, 'broadcast:staffing', fromChannel(on?.id));
   }
   draft.shortOfProducers = short.map((s) => s.id);
 }

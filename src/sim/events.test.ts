@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AUCTION, EVENTS, MAX_HEADLINES, RIVALRY, SPORTS_RIGHTS } from '../config/balance';
 import { RECESSIONS } from '../config/events';
-import { getGenre } from '../config/genres';
+import { getGenre, type StoryGenre } from '../config/genres';
 import { AUDIENCES } from '../config/world';
 import { createShow, placeRightsBid, withdrawRightsBid, type ActionResult } from './actions';
 import { rightsBonus, simulateDay, talksOnly } from './broadcast';
@@ -95,6 +95,47 @@ describe('what events do', () => {
     expect(eventAppeal(eventContext(s), getGenre('tvSports'), PLAYER)).toBe(EVENTS.sportsAppeal);
     expect(eventAppeal(eventContext(s), getGenre('tvSports'), 'r1')).toBe(1);
     expect(eventAppeal(eventContext(station(1970, 8, 1)), getGenre('sportsCommentary'), PLAYER)).toBe(1);
+  });
+
+  describe('segments decide what an event lifts (#717)', () => {
+    const seg = (...genres: StoryGenre[]) => genres.map((genre) => ({ genre, journalistIds: [] }));
+    const defaults = seg('politics', 'economy', 'crime', 'investigative');
+
+    it('an election lifts a news or talk show only with a politics segment', () => {
+      const context = eventContext(station(1971, 5, 15));
+      expect(eventAppeal(context, getGenre('news'), PLAYER, defaults)).toBe(EVENTS.electionNewsAppeal);
+      expect(eventAppeal(context, getGenre('news'), PLAYER, seg('sports', 'economy', 'crime', 'investigative'))).toBe(1);
+      expect(eventAppeal(context, getGenre('tvNews'), PLAYER, seg('culture', 'economy', 'crime', 'politics'))).toBe(EVENTS.electionNewsAppeal);
+      // A talk show with a politics segment gains too.
+      expect(eventAppeal(context, getGenre('talk'), PLAYER, seg('politics', 'culture'))).toBe(EVENTS.electionNewsAppeal);
+      expect(eventAppeal(context, getGenre('talk'), PLAYER, seg('entertainment', 'culture'))).toBe(1);
+      // Without segments (a rival's show), as before; a sports show gains nothing from an election.
+      expect(eventAppeal(context, getGenre('news'), 'r1')).toBe(EVENTS.electionNewsAppeal);
+      expect(eventAppeal(context, getGenre('talk'), 'r1')).toBe(1);
+      expect(eventAppeal(context, getGenre('sportsCommentary'), PLAYER, seg('sports'))).toBe(1);
+    });
+
+    it('a sports event lifts a news or talk show only with a sports segment, in full, and on TV only with the rights', () => {
+      const s = station(1970, 6, 20);
+      const context = eventContext(s);
+      expect(eventAppeal(context, getGenre('news'), PLAYER, defaults)).toBe(1);
+      expect(eventAppeal(context, getGenre('news'), PLAYER, seg('sports', 'economy', 'crime', 'investigative'))).toBe(EVENTS.sportsAppeal);
+      expect(eventAppeal(context, getGenre('talk'), PLAYER, seg('sports', 'culture'))).toBe(EVENTS.sportsAppeal);
+      expect(eventAppeal(context, getGenre('tvNews'), PLAYER, seg('sports', 'economy', 'crime', 'investigative'))).toBe(1);
+      s.eventRights.push({ eventId: 'worldCup-1970', holderId: PLAYER });
+      expect(eventAppeal(eventContext(s), getGenre('tvNews'), PLAYER, seg('sports', 'economy', 'crime', 'investigative'))).toBe(EVENTS.sportsAppeal);
+      expect(eventAppeal(eventContext(s), getGenre('tvNews'), PLAYER, defaults)).toBe(1);
+      // A sports show is lifted as before.
+      expect(eventAppeal(context, getGenre('sportsCommentary'), PLAYER, seg('sports'))).toBe(EVENTS.sportsAppeal);
+    });
+
+    it('the news show on the air loses its election lift when its segments leave politics out', () => {
+      const campaign = station(1971, 5, 15);
+      const base = newsSlot(campaign).listeners;
+      const news = campaign.shows.find((x) => x.genre === 'news')!;
+      news.segments = seg('economy', 'economy', 'crime', 'investigative').map((x, i) => ({ ...x, journalistIds: news.segments![i]!.journalistIds }));
+      expect(newsSlot(campaign).listeners).toBeLessThan(base);
+    });
   });
 
   it('a recession cuts ad revenue by a fifth', () => {

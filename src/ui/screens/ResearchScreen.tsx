@@ -3,7 +3,7 @@ import { DECADES, TECHS, TECH_CATEGORIES, type Tech, type TechCategory } from '.
 import { openDecade, research } from '../../sim/actions';
 import { toCalendarDate } from '../../sim/calendar';
 import { employeesWithDesk } from '../../sim/office';
-import { departmentPower } from '../../sim/staff';
+import { onMarketCount, pointsPower } from '../../sim/marketResearch';
 import type { GameState } from '../../sim/state';
 import { decadeBlocker, decadeCost, decadeOf, decadeOpen, ownsTech, researchBlocker, researchCost } from '../../sim/tech';
 import { useState } from 'react';
@@ -16,7 +16,8 @@ export function ResearchScreen() {
   const game = useGame();
   const desks = employeesWithDesk(game);
   const researchers = game.employees.filter((e) => e.role === 'researcher');
-  const perDay = departmentPower(game, 'researcher', desks);
+  const perDay = pointsPower(game, desks);
+  const onMarket = onMarketCount(game, desks);
   const [category, setCategory] = useState<TechCategory>('genres');
 
   return (
@@ -27,8 +28,14 @@ export function ResearchScreen() {
           <dd>{formatCount(game.researchPoints)}</dd>
           <dt>Per day</dt>
           <dd>
-            {perDay.toFixed(1)} from {researchers.length} researcher{researchers.length === 1 ? '' : 's'}
+            {perDay.toFixed(1)} from {researchers.length - onMarket} researcher{researchers.length - onMarket === 1 ? '' : 's'}
           </dd>
+          {onMarket > 0 && (
+            <>
+              <dt>Market research</dt>
+              <dd>{onMarket} researcher{onMarket === 1 ? '' : 's'}, for the Ratings window</dd>
+            </>
+          )}
         </dl>
         {researchers.length === 0 && <Empty>Hire R&D staff on the Staff screen to earn research points.</Empty>}
         <p className="muted small">

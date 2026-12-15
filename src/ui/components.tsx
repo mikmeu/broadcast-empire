@@ -1,8 +1,11 @@
 import { Icon } from './Icon';
 import type { Feature } from '../config/unlocks';
 import { lockedReason } from '../sim/unlocks';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Avatar } from './Avatar';
+import { pickerList, type PickerFilter } from './staffPicker';
 import type { Logo } from '../sim/state';
+import { LOGO_ART, LOGO_FONT_CLASS } from './logo';
 import type { ArticleId } from '../wiki/types';
 import { HelpLink } from './HelpLink';
 
@@ -63,34 +66,41 @@ export function GroupedTabs({ groups, group, tab, onGroup, onTab, groupLabel, ta
   /** More tabs at the end of the first row. */
   extra?: ReactNode;
 }) {
-  const label = ({ label, count, dot }: TabItem) => (
-    <>
-      {label}
-      {count !== undefined && ` (${count})`}
-      {dot && <span className="dot" role="img" aria-label={dot} />}
-    </>
-  );
   const open = groups.find((g) => g.id === group);
   return (
     <>
       <div className="segmented grouped-tabs" role="tablist" aria-label={groupLabel}>
         {groups.map((g) => (
           <button key={g.id} role="tab" data-guide={`${groupGuide}-${g.id}`} aria-selected={g.id === group} className={g.id === group ? 'active' : undefined} onClick={() => onGroup(g.id)}>
-            {label(g)}
+            {tabLabelOf(g)}
           </button>
         ))}
         {extra}
       </div>
-      {open && open.tabs.length > 1 && (
-        <div className="segmented grouped-tabs grouped-kinds" role="tablist" aria-label={tabLabel}>
-          {open.tabs.map((t) => (
-            <button key={t.id} role="tab" data-guide={`${tabGuide}-${t.id}`} aria-selected={t.id === tab} className={t.id === tab ? 'active' : undefined} onClick={() => onTab(t.id)}>
-              {label(t)}
-            </button>
-          ))}
-        </div>
-      )}
+      {open && <KindTabs tabs={open.tabs} tab={tab} onTab={onTab} label={tabLabel} guide={tabGuide} />}
     </>
+  );
+}
+
+const tabLabelOf = ({ label, count, dot }: TabItem) => (
+  <>
+    {label}
+    {count !== undefined && ` (${count})`}
+    {dot && <span className="dot" role="img" aria-label={dot} />}
+  </>
+);
+
+/** The smaller row of tabs under a group's: drawn only when there is more than one. The Staff window uses it by itself (0.25.0, #604). */
+export function KindTabs({ tabs, tab, onTab, label, guide }: { tabs: TabItem[]; tab: string; onTab: (id: string) => void; label: string; guide: string }) {
+  if (tabs.length < 2) return null;
+  return (
+    <div className="segmented grouped-tabs grouped-kinds" role="tablist" aria-label={label}>
+      {tabs.map((t) => (
+        <button key={t.id} role="tab" data-guide={`${guide}-${t.id}`} aria-selected={t.id === tab} className={t.id === tab ? 'active' : undefined} onClick={() => onTab(t.id)}>
+          {tabLabelOf(t)}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -105,17 +115,14 @@ export function Meter({ value, label, tone = 'accent' }: { value: number; label?
 }
 
 export function LogoBadge({ logo, size = 32 }: { logo: Logo; size?: number }) {
-  const shape = {
-    circle: <circle cx="16" cy="16" r="15" />,
-    square: <rect x="1" y="1" width="30" height="30" rx="5" />,
-    diamond: <path d="M16 0 32 16 16 32 0 16Z" />,
-    shield: <path d="M3 2h26v13c0 8-6 13-13 16C9 28 3 23 3 15Z" />,
-  }[logo.shape];
-  const fontSize = logo.initials.length > 2 ? 9 : 12;
+  const art = LOGO_ART[logo.shape];
+  const fontSize = (logo.initials.length > 2 ? 9 : 12) * art.scale;
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" className="logo-badge" aria-hidden="true">
-      <g fill={logo.color}>{shape}</g>
-      <text x="16" y="16.5" textAnchor="middle" dominantBaseline="middle" fontSize={fontSize} className="logo-initials">
+      <g fill={logo.color}>
+        <path d={art.d} />
+      </g>
+      <text x="16" y={art.textY} textAnchor="middle" dominantBaseline="middle" fontSize={fontSize} className={`logo-initials ${LOGO_FONT_CLASS(logo.font)}`}>
         {logo.initials}
       </text>
     </svg>
@@ -131,6 +138,67 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function Tag({ children, tone }: { children: ReactNode; tone?: 'good' | 'warning' | 'danger' }) {
   return <span className={tone ? `tag ${tone}` : 'tag'}>{children}</span>;
+}
+
+/** One person on a picker: what the button says, and whether they have room for another show. */
+export interface PickerPerson {
+  id: string;
+  name: string;
+  /** No room for another show: greyed out, and left out under Free, unless picked. */
+  full: boolean;
+  picked: boolean;
+  /** Whether the button is greyed out when not picked; it is when full, unless this says otherwise. */
+  disabled?: boolean;
+  /** The tutorial's target, as `host-<id>` is. */
+  guide?: string;
+  title?: string;
+  /** The small lines under the name. */
+  lines: ReactNode[];
+}
+
+/**
+ * The people of a list as avatar buttons, as hosts are picked (0.25.0, #737), with a Free/All switch on top: free people first, the full ones greyed out.
+ * `one` is for a pick of one out of several (the video editor). The switch is the picker's own and starts on Free.
+ */
+export function PeoplePicker({ people, label, one, onPick }: { people: PickerPerson[]; label: string; one?: boolean; onPick: (id: string) => void }) {
+  const [filter, setFilter] = useState<PickerFilter>('free');
+  if (people.length === 0) return null;
+  const shown = pickerList(people, { isFree: (p) => !p.full, picked: (p) => p.picked, filter });
+  return (
+    <div className="stack-sm">
+      <div className="segmented" role="tablist" aria-label={`${label}: who to show`}>
+        {(['free', 'all'] as const).map((f) => (
+          <button key={f} type="button" role="tab" aria-selected={filter === f} className={filter === f ? 'active' : undefined} onClick={() => setFilter(f)}>
+            {f === 'free' ? 'Free' : 'All'}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 && <span className="muted small">Nobody free. Show all to see who is full.</span>}
+      <div className="choices hosts people" role={one ? 'radiogroup' : 'group'} aria-label={label}>
+        {shown.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role={one ? 'radio' : 'checkbox'}
+            aria-checked={p.picked}
+            className={p.picked ? 'choice active' : 'choice'}
+            data-guide={p.guide}
+            disabled={(p.disabled ?? p.full) && !p.picked}
+            title={p.title}
+            onClick={() => onPick(p.id)}
+          >
+            <Avatar name={p.name} />
+            <strong>{p.name}</strong>
+            {p.lines.map((line, i) => (
+              <span key={i} className="small">
+                {line}
+              </span>
+            ))}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** What stands where something is not open yet: a lock, and the milestone that opens it. */

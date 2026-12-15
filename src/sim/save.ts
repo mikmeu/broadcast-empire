@@ -1,3 +1,4 @@
+import { BREAKING_STORIES } from '../config/breakingNews';
 import { FEATURES, UNLOCKS } from '../config/unlocks';
 import { levelOf, xpForLevel } from '../config/levels';
 import { catchUpMilestones } from './milestones';
@@ -5,33 +6,38 @@ import { wantedSeniority } from './grades';
 import { VENUES } from '../config/venues';
 import { MILESTONE_LIST } from '../config/milestones';
 import { hasPostRoom, hasServerRack, playsRecords, refreshMarket } from './content';
+import { createSeries, markStopped } from './productions';
+import { PRODUCTION_COMPANIES } from '../config/productionCompanies';
 import { defaultFormat, getGenre, hasHost, type GenreId } from '../config/genres';
 import { generateRivalChannel, generateRivals, personName } from './generate';
 import { initialIssued, staggeredExpiry } from './licenses';
 import { campaignForecast } from './marketing';
-import { ACTIVE_REGIONS, AUTOMATION, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
+import { showQuality } from './broadcast';
+import { ACTIVE_REGIONS, isRecorded, AUTOMATION, BARE, BOREDOM, CAMPAIGN_MEDIA, DAYS_PER_YEAR, HOST_CONTRACTS, LIFE, MERCH, MORALE, RIVALRY } from '../config/balance';
 import { birthAt } from './life';
 import type { RegionId } from '../config/world';
 import { PERSONALITIES, type Personality } from '../config/rivals';
 import { DEFAULT_SETUP, createInitialState } from './newGame';
 import { defaultLook, isLook } from '../config/looks';
 import { furnitureSpec, BUILDINGS, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, ROOM_TYPE_NAMES, inText, plotsOf, receptionOf, type FurnitureType, type RoomType } from '../config/office';
-import { buildingOf, employeesWithDesk, findFreeSpot, fitError, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
-import { headquartersMissing, licensedChannels, masterControlRoom, wireAll } from './control';
+import { buildingOf, employeesWithDesk, findFreeSpot, fitError, inGrace, isManager, isTvStudio, newRoom, placementError, tvControlRooms } from './office';
+import { cablePlan, headquartersMissing, licensedChannels, masterControlRoom, wireAll } from './control';
 import { itemValue, ownedTier } from './tech';
+import { serversWarning } from './servers';
 import { BUILD_COST_PER_TILE, GRACE } from '../config/balance';
 import { TECHS, getTech, techFor, unlockingTech, type TechId } from '../config/tech';
 import { formatDate, toCalendarDate } from './calendar';
 import { catchUpElections, startingPolitics } from './politics';
 import { Rng } from './rng';
 import { senderFor } from './inbox';
+import { canSupply, CAN_LOW_DAYS } from './recording';
 import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState, type Guide, type RentedRoom } from './state';
 
 /**
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 114;
+export const SAVE_VERSION = 156;
 
 export interface SaveFile {
   version: number;
@@ -1080,7 +1086,7 @@ const MIGRATIONS: Record<number, Migration> = {
   // van. Nothing is on its way yet, and all stock stays where it is. A game with a gift shop is told where the goods go now.
   96: (old) => {
     const s = structuredClone(old) as any;
-    s.merch.deliveries = { ordered: [], unsorted: [], parcels: [] };
+    s.merch.deliveries = { ordered: [], unsorted: [], parcels: [], titles: [] };
     if (s.rooms.some((r: any) => r.type === 'giftShop')) {
       addMessage(s, 'warning', 'Boxes you buy now come on a delivery van the next day, and the clerks of the post room sort them into storage with the time their letters leave over: a post room with a clerk is needed. Orders go out through the post room and the afternoon van. The Deliveries tab in Merchandise shows the flow and where it is stuck.', undefined, undefined, undefined, 'salesReports');
     }
@@ -1302,6 +1308,368 @@ const MIGRATIONS: Record<number, Migration> = {
     s.xp = Math.max(s.xp ?? 0, xpForLevel(s.level ?? 0));
     return s;
   },
+  // Episodes in the can (0.25.0, #589): a kids', soap, sitcom or reality show gets 14 episodes at the quality it is made at today, so nothing drops on
+  // loading; a show that can't be made today has none. Its writers start from no scripts.
+  114: (old) => {
+    const s = structuredClone(old) as any;
+    const desked = employeesWithDesk(s as GameState);
+    for (const show of s.shows ?? []) {
+      if (!isRecorded(show.genre)) continue;
+      const quality = showQuality(s as GameState, show, desked).quality;
+      show.scripts = 0;
+      show.canned = { episodes: quality > 0 ? 14 : 0, quality };
+      if (quality > 0) show.lastEpisode = quality;
+    }
+    return s;
+  },
+  // News about a can running low or dry (0.25.0, #590): a show whose can is already low or empty is marked, so an old game does not open with a burst of news.
+  115: (old) => {
+    const s = structuredClone(old) as any;
+    for (const supply of canSupply(s as GameState)) {
+      if (supply.airsPerWeek <= 0) continue;
+      const show = (s.shows as any[]).find((x) => x.id === supply.show.id);
+      if (supply.episodes <= 0) show.bufferNews = 'dry';
+      else if (supply.days <= CAN_LOW_DAYS) show.bufferNews = 'low';
+    }
+    return s;
+  },
+  // The Marketing manager proposes campaigns, you accept (0.25.0, #597): the list of proposals starts empty; the switch keeps its setting and now means "propose".
+  116: (old) => {
+    const s = structuredClone(old) as any;
+    s.campaignProposals = [];
+    return s;
+  },
+  // A season counted in new episodes (0.25.0, #592): `daysAired` becomes `episodesAired`, scaled from 90 days a season to 65 episodes, so each show keeps
+  // the seasons it had finished and no tape that was open closes again. The old season length is frozen here.
+  117: (old) => {
+    const s = structuredClone(old) as any;
+    for (const show of s.shows ?? []) {
+      if (show.daysAired !== undefined) show.episodesAired = Math.round((show.daysAired * 65) / 90);
+      delete show.daysAired;
+    }
+    return s;
+  },
+  // The journalist becomes the reporter (0.25.0, #617): the job that crews a news van gets its new name, and "journalist" is free for another job.
+  // Every person with that role (employees, candidates, anyone kept in another list) changes, and so does the title on mail the journalist wrote.
+  118: (old) => {
+    const s = structuredClone(old) as any;
+    const rename = (node: any): void => {
+      if (Array.isArray(node)) return node.forEach(rename);
+      if (node === null || typeof node !== 'object') return;
+      if (node.role === 'journalist') node.role = 'reporter';
+      if (node.kind === 'staff' && node.title === 'Journalist') node.title = 'Reporter';
+      for (const value of Object.values(node)) rename(value);
+    };
+    rename(s);
+    return s;
+  },
+  // Tasks for the audio engineer (0.25.0, #580): every station has promos (none yet) and every engineer a task slot (empty: promos and moods).
+  119: (old) => {
+    const s = structuredClone(old) as any;
+    for (const channel of s.channels ?? []) channel.promos = 0;
+    for (const employee of s.employees ?? []) employee.task = null;
+    return s;
+  },
+  // A jingle pack for a radio station (0.25.0, #581): no station has had one yet.
+  120: (old) => {
+    const s = structuredClone(old) as any;
+    for (const channel of s.channels ?? []) channel.jinglesOn = null;
+    return s;
+  },
+  // The HR report (0.25.0, #599): the staff news of a month, kept for the head of HR's report on the 1st. An older game has none yet.
+  121: (old) => {
+    const s = structuredClone(old) as any;
+    s.staffLog = [];
+    return s;
+  },
+  // The head of Facilities (0.25.0, #600): the Office window's desks, upkeep and recommendations come from him. A company at level 5 or higher has him unlocked;
+  // one with as many staff as the room advice starts at has to hire him to see them again, and one mail from Penny says so.
+  122: (old) => {
+    const s = structuredClone(old) as any;
+    if (levelOf(s.xp ?? 0) >= UNLOCKS.facilityManager.level && !s.unlocked.includes('facilityManager')) s.unlocked.push('facilityManager');
+    if (s.unlocked.includes('facilityManager') && (s.employees ?? []).length >= BARE.from) {
+      addMessage(s, 'info', 'The Office window’s desks, upkeep and recommendations now come from a head of Facilities. Hire one from the Staff window, and give them a desk in a management office, and they are back. They also write to you on the 1st of each month about what the office needs.', undefined, undefined, 'penny');
+    }
+    return s;
+  },
+  // Brainstorms take days (0.25.0, #601): the day of a channel's last brainstorm becomes a finished one that ran on that day alone, so the month still counts from it.
+  123: (old) => {
+    const s = structuredClone(old) as any;
+    for (const [id, day] of Object.entries(s.brainstorms ?? {})) {
+      if (typeof day === 'number') s.brainstorms[id] = { from: day, until: day, shows: [], done: true };
+    }
+    return s;
+  },
+  // Pieces that hang on walls (0.25.0, #623): the production calendar, the research whiteboard and the campaign board leave the floor.
+  // Each hangs on a free wall edge of the tile it stood on if it can, otherwise on the first free wall in its room, otherwise it goes to storage.
+  124: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    for (const room of s.rooms ?? []) {
+      for (const piece of (room.furniture ?? []).filter((f) => (['calendar', 'campaignBoard', 'researchBoard'] as string[]).includes(f.type))) {
+        room.furniture = room.furniture.filter((f) => f !== piece);
+        const turn = [0, 1, 2, 3].find((t) => placementError(s, room, piece.type, piece.x, piece.y, t) === null);
+        const spot = turn !== undefined ? { x: piece.x, y: piece.y, turn } : placeAgain(s, room, piece);
+        if (spot) {
+          Object.assign(piece, spot);
+          room.furniture.push(piece);
+        } else {
+          s.storage ??= [];
+          s.storage.push(piece);
+        }
+      }
+    }
+    return s as unknown as Record<string, unknown>;
+  },
+  // Meetings are seen in the meeting room (0.25.0, #638): a meeting remembers the room it sat in. One held before has none, and the office puts it in the next free room.
+  125: (old) => structuredClone(old) as Record<string, unknown>,
+  // Ceiling microphones and speakers (0.25.0, #625): every TV studio needs ceiling microphones, cabled to the audio mixer of its control room, and a game that has
+  // a studio gets the usual time to fit them. A review of an event that was held has no speakers to count: its score stays as it was.
+  126: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    const studios = (s.rooms ?? []).filter((r) => isTvStudio(r.type));
+    if (studios.length > 0) {
+      s.grace.ceilingMics = s.day + GRACE.days;
+      addMessage(s, 'warning', `Every TV studio needs a ceiling microphone now (two in a soap, a sitcom, reality or an event hall), cabled to the audio mixer in its control room. Fit them before ${formatDate(s.grace.ceilingMics)}, or ${studios.length === 1 ? 'the studio stops' : 'the studios stop'} working. Audience seating also wants a speaker on the wall for every two blocks.`);
+    }
+    for (const event of s.ownEvents ?? []) if (event.review) event.review.needs.speakers ??= { have: 0, need: 0 };
+    return s as unknown as Record<string, unknown>;
+  },
+  // Jingles for one show (0.25.0, #582): no show has had any yet.
+  127: (old) => {
+    const s = structuredClone(old) as any;
+    for (const show of s.shows ?? []) show.jingleOn = null;
+    return s;
+  },
+  // Commercials for sponsors (0.25.0, #584): nobody has asked yet, and every engineer's switch starts off.
+  128: (old) => {
+    const s = structuredClone(old) as any;
+    s.commercialRequests = [];
+    return s;
+  },
+  // Security cameras (0.25.0, #627): a guard watches up to four cameras, and a game that has a security desk gets the usual time to hang them.
+  129: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    if ((s.rooms ?? []).some((r) => (r.furniture ?? []).some((f) => f.type === 'securityDesk'))) {
+      s.grace.securityCameras = s.day + GRACE.days;
+      addMessage(s, 'warning', `A guard needs cameras now: each keeps one famous host safe, and a guard watches up to four. Hang them in any room, wire them to the security room in Cables (through a switch board if it is more than 15 tiles away), and put up a wall of camera monitors there: one shows four. Do it before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
+    }
+    return s as unknown as Record<string, unknown>;
+  },
+  // Switch boards (0.25.0, #631): a mixer or radio studio more than 15 tiles from master control, or on another floor, goes to a switch board. A game that has such a line gets the usual time to build one, with its direct lines still working.
+  130: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    s.wires ??= [];
+    const far = cablePlan(s).far;
+    if (far.length > 0) {
+      s.grace.switchBoards = s.day + GRACE.days;
+      addMessage(s, 'warning', `A mixer or radio studio that is more than 15 tiles from master control, or on another floor, goes to a switch board now: a small room within 15 tiles on its own floor, with one cable on to master control. Build one and draw the cables before ${formatDate(s.grace.switchBoards)}, or ${far.length === 1 ? 'that studio goes' : 'those studios go'} quiet.`);
+    }
+    return s as unknown as Record<string, unknown>;
+  },
+  // Wired cameras and walls of monitors (0.25.0, #633): a camera counts only when it is wired to the security room, which shows four to a wall. A game from the build before has no time yet to do it, if it has a security desk. Nothing about the shape of the save changes.
+  131: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    if (!inGrace(s, 'securityCameras') && (s.rooms ?? []).some((r) => (r.furniture ?? []).some((f) => f.type === 'securityDesk'))) {
+      s.grace.securityCameras = s.day + GRACE.days;
+      addMessage(s, 'warning', `A guard's cameras are wired to the security room now, and one wall of camera monitors shows four of them. Wire them in Cables and put up the walls before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
+    }
+    return s as unknown as Record<string, unknown>;
+  },
+  // Servers (0.25.0, #634): from the PC era every channel needs a server rack drawn to master control, and every 15 PCs share one. A game that has the research has no time yet to do it. Nothing about the shape of the save changes.
+  132: (old) => {
+    const s = structuredClone(old) as unknown as GameState;
+    s.grace ??= {};
+    if (!inGrace(s, 'servers') && (s.techs ?? []).includes('personalComputer')) {
+      s.grace.servers = s.day + GRACE.days;
+      addMessage(s, 'warning', serversWarning(s.grace.servers));
+    }
+    return s as unknown as Record<string, unknown>;
+  },
+  // Robberies (0.25.0, #609): the insurer's payments get a line of their own in the books.
+  133: (old) => {
+    const s = structuredClone(old) as any;
+    s.ledger.insurance ??= 0;
+    for (const report of s.monthlyReports ?? []) report.insurance ??= 0;
+    return s;
+  },
+  // The psychologist's room (0.25.0, #613): a psychologist works in a room of their own, with a couch, and sees someone bored each day. A company at level 6 or higher has it unlocked;
+  // a game that has a psychologist gets the usual time to build the room, with the psychologist at a workstation meanwhile. Nobody has visited yet: `visitedOn` is missing.
+  134: (old) => {
+    const s = structuredClone(old) as any;
+    s.unlocked ??= [];
+    if (levelOf(s.xp ?? 0) >= UNLOCKS.psychologistRoom.level && !s.unlocked.includes('psychologistRoom')) s.unlocked.push('psychologistRoom');
+    if ((s.employees ?? []).some((e: { role: string }) => e.role === 'psychologist')) {
+      s.grace ??= {};
+      s.grace.psychologistRoom = s.day + GRACE.days;
+      addMessage(s, 'warning', `A psychologist works in a room of their own now, with a couch and an armchair. Build one before ${formatDate(s.grace.psychologistRoom)}, or they stop working.`, undefined, 'staff');
+    }
+    return s;
+  },
+  // Your own delivery van and clerk tasks (0.25.0, #611): no van yet; every clerk works on everything, as before (`clerkTask` null).
+  135: (old) => {
+    const s = structuredClone(old) as any;
+    s.deliveryVan ??= null;
+    for (const e of s.employees ?? []) if (e.role === 'clerk') e.clerkTask ??= null;
+    return s;
+  },
+  // The yearly office party (0.25.0, #615): none held yet.
+  136: (old) => {
+    const s = structuredClone(old) as any;
+    s.officeParty ??= null;
+    return s;
+  },
+  // The executive course (0.25.0, #647): no manager has been on one yet, so `executiveOn` stays missing on everyone.
+  137: (old) => structuredClone(old),
+  // The sales report (0.25.0, #603): the sales news of a month, kept for the head of Sales's report on the 1st. An older game has none yet.
+  138: (old) => {
+    const s = structuredClone(old) as any;
+    s.salesLog = { entries: [], units: {} };
+    return s;
+  },
+  // Market research (0.25.0, #666): every researcher works on points, as before; none has been done yet, and old reports keep no detail.
+  139: (old) => {
+    const s = structuredClone(old) as any;
+    s.marketResearch ??= 0;
+    for (const e of s.employees ?? []) if (e.role === 'researcher') e.researchTask ??= null;
+    return s;
+  },
+  // Private dressing rooms (0.25.0, #672): a dressing room is for everyone until it is set for one host (`hostId`, missing on every room).
+  140: (old) => structuredClone(old),
+  // A manager's own parking space (0.25.0, #673): `Employee.parkingBay`, the id of a bay of the car park; missing on everyone.
+  141: (old) => structuredClone(old),
+  // The executive helicopter (0.25.0, #674): the company owns none yet.
+  142: (old) => {
+    const s = structuredClone(old) as any;
+    s.executiveHelicopter ??= null;
+    return s;
+  },
+  // Film studios (0.25.0, #683): no contracts yet; films and documentaries already in the library keep their airings until they run out.
+  143: (old) => {
+    const s = structuredClone(old) as any;
+    s.studioDeals ??= [];
+    return s;
+  },
+  // Studio titles come by van (0.25.0, #685): none on their way in an older save.
+  144: (old) => {
+    const s = structuredClone(old) as any;
+    if (s.merch?.deliveries) s.merch.deliveries.titles ??= [];
+    return s;
+  },
+  // Production companies (0.25.0, #693): their series are drawn from the seed, none is under a season deal; series and cartoons in a library keep their airings.
+  145: (old) => {
+    const s = structuredClone(old) as any;
+    s.series ??= createSeries(s.seed ?? 0);
+    s.seasonDeals ??= [];
+    return s;
+  },
+  // Ordering seasons and custom shows (0.25.0, #695): nothing is in production; the series that start stopped are marked from the seed.
+  146: (old) => {
+    const s = structuredClone(old) as any;
+    s.productionOrders ??= [];
+    if (Array.isArray(s.series)) {
+      markStopped(s.series, s.seed ?? 0);
+      // A series under a deal is on the air, not stopped.
+      for (const x of s.series) if ((s.seasonDeals ?? []).some((d: any) => d.seriesId === x.id)) delete x.stopped;
+    }
+    return s;
+  },
+  // Companies come and go (0.25.0, #696): the fifteen of the start, all open, are in the save; series, deals and orders keep their ids.
+  147: (old) => {
+    const s = structuredClone(old) as any;
+    s.companies ??= PRODUCTION_COMPANIES.map((c) => structuredClone(c));
+    return s;
+  },
+  // Channel managers renew licences and sign deals again (0.25.0, #679): both switches off, nothing ended.
+  148: (old) => {
+    const s = structuredClone(old) as any;
+    s.automation = { ...s.automation, licenses: false, contentDeals: false, ended: [] };
+    return s;
+  },
+  // Journalists (0.25.0, #700): news, sports and talk shows are staffed by journalists, not producers. A producer on one of them becomes a journalist,
+  // with the beat of the first such show; grade, skill and pay stay. If they were on a show without a beat too, they leave it. The beats are frozen here.
+  149: (old) => {
+    const s = structuredClone(old) as any;
+    const beats: Record<string, string> = { news: 'news', tvNews: 'news', sportsCommentary: 'sport', tvSports: 'sport', talk: 'entertainment', talkShow: 'entertainment' };
+    for (const employee of s.employees ?? []) {
+      if (employee.role !== 'production') continue;
+      const first = (s.shows ?? []).find((show: any) => beats[show.genre] && (show.staffIds ?? []).includes(employee.id));
+      if (!first) continue;
+      employee.role = 'journalist';
+      employee.beat = beats[first.genre];
+      for (const show of s.shows) if (!beats[show.genre]) show.staffIds = (show.staffIds ?? []).filter((id: string) => id !== employee.id);
+    }
+    return s;
+  },
+  // Beat experience (0.25.0, #702): `Employee.beatXp`, the days on each beat; missing on everyone, so every junior starts at the base fit.
+  150: (old) => structuredClone(old),
+  // Investigative reports (0.25.0, #703): `GameState.investigations`.
+  151: (old) => {
+    const s = structuredClone(old) as any;
+    s.investigations ??= [];
+    return s;
+  },
+  // Segments (0.25.0, #717): a news, talk or sports show gets its genre's default segments, with its staff spread over them in turn (each segment one
+  // journalist when there are enough, and a journalist on several when there are fewer). The weather and the traffic report stay on (missing). Frozen here.
+  152: (old) => {
+    const s = structuredClone(old) as any;
+    const defaults: Record<string, string[]> = {
+      news: ['politics', 'economy', 'crime', 'investigative'],
+      tvNews: ['politics', 'economy', 'crime', 'investigative'],
+      talk: ['entertainment', 'culture'],
+      talkShow: ['entertainment', 'culture'],
+      sportsCommentary: ['sports'],
+      tvSports: ['sports'],
+    };
+    for (const show of s.shows ?? []) {
+      const genres = defaults[show.genre];
+      if (!genres || show.segments) continue;
+      const staff: string[] = show.staffIds ?? [];
+      show.segments = genres.map((genre) => ({ genre, journalistIds: [] as string[] }));
+      staff.forEach((id, i) => show.segments[i % genres.length].journalistIds.push(id));
+      if (staff.length > 0 && staff.length < genres.length) show.segments.forEach((seg: any, i: number) => { if (seg.journalistIds.length === 0) seg.journalistIds.push(staff[i % staff.length]); });
+    }
+    return s;
+  },
+  // Breaking news as a race (0.25.0, #620): a running story gets its genre (from its spec; the calendar's own by id), no progress, no journalists and no
+  // rival days (no rival takes part in a story that began before). A break-in on one channel becomes a break on that channel, with the lift it had. Frozen here.
+  153: (old) => {
+    const s = structuredClone(old) as any;
+    const genres: Record<string, string> = { snap: 'politics', polling: 'politics', sports: 'sports', ...Object.fromEntries(BREAKING_STORIES.map((b) => [b.id, b.genre])) };
+    for (const story of s.breakingNews?.stories ?? []) {
+      story.genre ??= genres[story.id] ?? 'politics';
+      story.progress ??= 0;
+      story.journalistIds ??= [];
+      story.rivalsOn ??= {};
+    }
+    for (const breakIn of s.breakingNews?.breakIns ?? []) {
+      if (breakIn.channelIds) continue;
+      breakIn.channelIds = [breakIn.channelId];
+      delete breakIn.channelId;
+      breakIn.lift ??= breakIn.major ? 1.3 : 1.1;
+      breakIn.scale ??= 1;
+    }
+    return s;
+  },
+  // Reports as documentaries and podcasts (0.25.0, #621): `GameState.publishedReports`; `Investigation.publish` is optional.
+  154: (old) => {
+    const s = structuredClone(old) as any;
+    s.publishedReports ??= [];
+    return s;
+  },
+  // Logos get a font (0.25.0, #735): every logo, the player's and the rivals', keeps the display font it was drawn in.
+  155: (old) => {
+    const s = structuredClone(old) as any;
+    for (const channel of s.channels ?? []) if (channel.logo) channel.logo.font ??= 'display';
+    for (const rival of s.rivals ?? []) {
+      for (const channel of rival.channels ?? []) if (channel.logo) channel.logo.font ??= 'display';
+      if (rival.logo) rival.logo.font ??= 'display';
+    }
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */
@@ -1508,7 +1876,7 @@ const NUMBER_FIELDS = [
 ] as const;
 const ARRAY_FIELDS = [
   'rooms', 'employees', 'candidates', 'licenses', 'channels', 'shows', 'rivals', 'week', 'weeklyReports', 'monthlyReports', 'messages',
-  'offers', 'contracts', 'makegoods', 'campaigns', 'auctions', 'library', 'sportsRights', 'techs', 'rightsAuctions', 'eventRights', 'poachOffers', 'headlines', 'milestones', 'licenseBars', 'lawsuits', 'complaints', 'flexWorkers',
+  'offers', 'contracts', 'makegoods', 'campaigns', 'auctions', 'library', 'sportsRights', 'techs', 'rightsAuctions', 'eventRights', 'poachOffers', 'headlines', 'milestones', 'licenseBars', 'lawsuits', 'complaints', 'flexWorkers', 'staffLog',
 ] as const;
 
 const GUIDE_STAGES: readonly Guide['stage'][] = ['welcome', 'offer', 'on', 'off'];

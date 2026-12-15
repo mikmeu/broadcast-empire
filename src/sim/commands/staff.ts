@@ -1,6 +1,8 @@
 // The staff: hiring, training, meetings, desks, poaching and pay.
 
-import { HOST_CONTRACTS, LEGAL, LIFE, MORALE, POACH, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
+import { EXECUTIVE_COURSE, HOST_CONTRACTS, LEGAL, LIFE, MORALE, POACH, SEVERANCE_MONTHS, TALENT, TRAINING } from '../../config/balance';
+import type { Beat } from '../../config/genres';
+import { beginCommercial, commercialBlocker, freeEngineers } from '../commercials';
 import { coachBlocker, isUnsafe, startCoaching } from '../conduct';
 import { personName } from '../generate';
 import { assignFlex, flexBlocker, lifeRng, tempBlocker, tempPrice } from '../life';
@@ -11,16 +13,21 @@ import { formatDate } from '../calendar';
 import { fileRivalCase, maybeSued } from '../legal';
 import { breakFine, holds, lengthBlocker, newContract, payForLength, renewBlocker, renewHost } from '../hostContracts';
 import { workableBrands } from '../sales';
-import { deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
+import { companyCarBays } from '../../office/day';
+import { lotOf, walkFrom } from '../../office/parking';
+import { siteOfGame } from '../../office/sites';
+import { layoutOf } from '../../office/townLayout';
+import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
 import { seatingPlan, splitTeams } from '../seating';
 import { freshWork, takeBackNotice } from '../boredom';
 import { goingRate, nextSeniority, seniorityBlocker } from '../grades';
 import { hireBlocker } from '../unlocks';
 import { hostGivesNotice, poachCooldown, poachTargets, replaceRivalHost, rivalHostEmployee } from '../poaching';
 import { Rng } from '../rng';
-import { DEPARTMENT_NAMES, brandLimit, heldBlocker, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
-import { addHeadline, addMessage, newId, type Automation, type Employee, type FlexFocus, type GameState, type Id, type Role, type SalesJob, type TeamId } from '../state';
-import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, payStrikeBonus } from '../morale';
+import { DEPARTMENT_NAMES, isExecutive, brandLimit, heldBlocker, inHouseCourse, onBrands, onDeals, salesGrade, promotionBlocker, promotionDepartment, removeEmployee, talentBlocker, talentCost, trainingBlocker, trainingCost, unassign } from '../staff';
+import { addHeadline, addMessage, newId, type Automation, type ClerkTask, type Employee, type FlexFocus, type GameState, type Id, type Meeting, type Role, type SalesJob, type TeamId } from '../state';
+import { channelMeetingBlocker, holdChannelMeeting, holdMeeting, meetingBlocker, meetingRooms, payStrikeBonus } from '../morale';
+import { holdParty, partyBlocker } from '../party';
 import { TEAMS } from '../teams';
 import { type ActionResult, act, fail, formatEuro } from './core';
 
@@ -87,6 +94,38 @@ export function endContract(state: GameState, hostId: Id): ActionResult {
   });
 }
 
+/** Who can be given a bay of their own: a channel manager or head of department (0.25.0, #673). */
+const canHaveBay = (e: Employee) => e.role === 'channelManager' || e.role === 'manager';
+
+/** The open car bays nobody holds yet, nearest the door first: the way a car's driver walks from the bay to the corner of the lot, by its length. */
+export function freeBays(state: GameState) {
+  const lot = lotOf(buildingOf(state), layoutOf(siteOfGame(state)));
+  const held = new Set(state.employees.flatMap((e) => (e.parkingBay != null ? [e.parkingBay] : [])));
+  const walk = (bay: ReturnType<typeof companyCarBays>[number]) => walkFrom(lot, bay).reduce((sum, p, n, way) => (n === 0 ? 0 : sum + Math.hypot(p[0] - way[n - 1]![0], p[1] - way[n - 1]![1])), 0);
+  return companyCarBays(state).filter((b) => !held.has(b.id)).map((bay) => ({ bay, walk: walk(bay) })).sort((a, b) => a.walk - b.walk || a.bay.id - b.bay.id).map((x) => x.bay);
+}
+
+/** Gives a manager a parking bay of their own, the free one with the shortest walk to the door; it costs rent every month (0.25.0, #673). */
+export function giveParkingBay(state: GameState, employeeId: Id): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee || !canHaveBay(employee)) return fail('Only a channel manager or a head of department can have a parking space.');
+    if (employee.parkingBay != null) return fail(`${employee.name} has a parking space already.`);
+    const bay = freeBays(draft)[0];
+    if (!bay) return fail('There is no free bay in the car park.');
+    employee.parkingBay = bay.id;
+  });
+}
+
+/** Takes a manager's parking bay back, and its rent with it. */
+export function takeParkingBay(state: GameState, employeeId: Id): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee || employee.parkingBay == null) return fail('That person has no parking space.');
+    delete employee.parkingBay;
+  });
+}
+
 /** Sets what a salesperson works on (0.21.0, #360). Moving to deals frees their brands. */
 export function setSalesJob(state: GameState, employeeId: Id, job: SalesJob): ActionResult {
   return act(state, (draft) => {
@@ -98,6 +137,34 @@ export function setSalesJob(state: GameState, employeeId: Id, job: SalesJob): Ac
     employee.salesJob = job;
     if (job === 'brands') employee.brands ??= [];
     else delete employee.brands;
+  });
+}
+
+/** Sets what a post room clerk works on (0.25.0, #611): the van, the letters, the packages, or null for everything. One driver at most: a second one takes over, and the first goes back to everything. */
+export function setClerkTask(state: GameState, employeeId: Id, task: ClerkTask | null): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === employeeId);
+    if (!employee || employee.role !== 'clerk') return fail('Only a post room clerk has a task to set.');
+    if (task === 'driver') for (const other of draft.employees) if (other.id !== employee.id && other.role === 'clerk' && other.clerkTask === 'driver') other.clerkTask = null;
+    employee.clerkTask = task;
+  });
+}
+
+/** Lets an audio engineer take the commercials sponsors ask for by themselves, or not (0.25.0, #584). One already being made goes on. */
+export function setCommercials(state: GameState, engineerId: Id, on: boolean): ActionResult {
+  return act(state, (draft) => {
+    const employee = draft.employees.find((e) => e.id === engineerId);
+    if (!employee || employee.role !== 'engineer') return fail('Only an audio engineer makes commercials.');
+    employee.commercials = on;
+  });
+}
+
+/** Has the most skilled free audio engineer make the commercial a sponsor asked for (0.25.0, #584). */
+export function acceptCommercial(state: GameState, requestId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = commercialBlocker(draft, requestId);
+    if (blocked) return fail(blocked);
+    beginCommercial(draft, draft.commercialRequests.find((r) => r.id === requestId)!, freeEngineers(draft)[0]!);
   });
 }
 
@@ -141,9 +208,11 @@ export function engageTemp(draft: GameState, employee: Employee): string | null 
 }
 
 /** Sets what the managers do by themselves (0.24.0, #511). The switch keeps its setting while its manager is missing. */
-export function setAutomation(state: GameState, which: Exclude<keyof Automation, 'campaignBudget'>, on: boolean): ActionResult {
+export function setAutomation(state: GameState, which: Exclude<keyof Automation, 'campaignBudget' | 'ended'>, on: boolean): ActionResult {
   return act(state, (draft) => {
     draft.automation[which] = on;
+    if (which === 'contentDeals' && !on) draft.automation.ended = [];
+    if (which === 'campaigns' && !on) draft.campaignProposals = [];
   });
 }
 
@@ -235,10 +304,12 @@ export function sendOnTraining(state: GameState, employeeId: Id): ActionResult {
     const cost = trainingCost(draft, employee);
     if (draft.money < cost) return fail(`Not enough money (${formatEuro(cost)} needed).`);
     // In a workshop with a free seat if there is one (0.18.0), outside if not.
-    const workshop = inHouseCourse(draft);
+    // A manager's executive course (0.25.0, #647) is never in a workshop, and is noted for the once a year.
+    const workshop = isExecutive(employee) ? undefined : inHouseCourse(draft);
     spend(draft, cost, 'training');
-    employee.trainingUntil = draft.day + TRAINING.days;
+    employee.trainingUntil = draft.day + (isExecutive(employee) ? EXECUTIVE_COURSE.days : TRAINING.days);
     employee.courseIn = workshop?.room.roomId ?? null;
+    if (isExecutive(employee)) employee.executiveOn = draft.day;
   });
 }
 
@@ -291,7 +362,8 @@ export function promoteGrade(state: GameState, employeeId: Id): ActionResult {
     if (!employee) return fail('That person doesn’t work here.');
     const blocked = raiseGrade(draft, employee);
     if (blocked) return fail(blocked);
-    addMessage(draft, 'good', `${employee.name} is promoted to ${employee.seniority}, at ${formatEuro(employee.salary)}/mo.`, undefined, 'staff');
+    const onBeat = employee.role === 'journalist' && employee.beat ? `, on the ${employee.beat} beat` : '';
+    addMessage(draft, 'good', `${employee.name} is promoted to ${employee.seniority}, at ${formatEuro(employee.salary)}/mo${onBeat}.`, undefined, 'staff');
   });
 }
 
@@ -299,7 +371,22 @@ export function promoteGrade(state: GameState, employeeId: Id): ActionResult {
 export function raiseGrade(draft: GameState, employee: Employee): string | null {
   const blocked = seniorityBlocker(employee);
   if (blocked) return blocked;
+  const wasJunior = employee.seniority === 'junior';
   employee.seniority = nextSeniority(employee)!;
+  // A junior journalist who becomes a medior takes the beat they have the most days on, if more than on their own (0.25.0, #702).
+  if (wasJunior && employee.role === 'journalist' && employee.beatXp) {
+    const days = employee.beatXp;
+    const own = employee.beat ? (days[employee.beat] ?? 0) : 0;
+    let best = employee.beat;
+    let most = own;
+    for (const [beat, n] of Object.entries(days) as [Beat, number][]) {
+      if (n > most) {
+        best = beat;
+        most = n;
+      }
+    }
+    employee.beat = best;
+  }
   if (!draft.record.gradeUps.includes(employee.seniority)) draft.record.gradeUps.push(employee.seniority);
   freshWork(draft, [employee.id]);
   employee.salary = Math.max(employee.salary, goingRate(employee, draft));
@@ -355,20 +442,59 @@ export function callMeeting(state: GameState, team: TeamId): ActionResult {
   });
 }
 
+/** Throws the yearly office party today in a canteen or an event hall (#615): everyone is happier and less bored for a while. */
+export function throwParty(state: GameState, roomId: Id): ActionResult {
+  return act(state, (draft) => {
+    const blocked = partyBlocker(draft, roomId);
+    if (blocked) return fail(blocked);
+    holdParty(draft, roomId);
+  });
+}
+
 /** Has a team meet every month by itself, as soon as it may and a meeting room is free, or stops it. */
 export function setMonthlyMeeting(state: GameState, team: TeamId, monthly: boolean): ActionResult {
   return act(state, (draft) => {
     if (TEAMS[team].ledBy === null) return fail(`There are no meetings for ${TEAMS[team].inText}.`);
-    draft.meetings[team] = { on: draft.meetings[team]?.on ?? null, lift: draft.meetings[team]?.lift ?? 0, monthly, minutes: draft.meetings[team]?.minutes ?? true };
+    draft.meetings[team] = { ...(draft.meetings[team] ?? NO_MEETING), monthly };
   });
+}
+
+/** A meeting that has not been held, with what a team may choose before it is. */
+const NO_MEETING: Meeting = { on: null, lift: 0, monthly: false, minutes: true };
+
+/** Chooses the meeting room a team meets in, or null for the largest free one (#602). A choice that is taken the day they meet falls back to the largest free room. */
+export function setMeetingRoom(state: GameState, team: TeamId, roomId: Id | null): ActionResult {
+  return act(state, (draft) => {
+    if (TEAMS[team].ledBy === null) return fail(`There are no meetings for ${TEAMS[team].inText}.`);
+    const wrong = roomChoiceBlocker(draft, roomId);
+    if (wrong) return fail(wrong);
+    draft.meetings[team] = withRoomChoice(draft.meetings[team] ?? NO_MEETING, roomId);
+  });
+}
+
+/** As `setMeetingRoom`, for a channel's production team. */
+export function setChannelMeetingRoom(state: GameState, channelId: Id, roomId: Id | null): ActionResult {
+  return act(state, (draft) => {
+    if (!draft.channels.some((c) => c.id === channelId)) return fail('That channel doesn’t exist.');
+    const wrong = roomChoiceBlocker(draft, roomId);
+    if (wrong) return fail(wrong);
+    draft.channelMeetings[channelId] = withRoomChoice(draft.channelMeetings[channelId] ?? NO_MEETING, roomId);
+  });
+}
+
+const roomChoiceBlocker = (state: GameState, roomId: Id | null): string | null =>
+  roomId === null || meetingRooms(state).some((r) => r.roomId === roomId) ? null : 'That is not a meeting room with a table.';
+
+function withRoomChoice(meeting: Meeting, roomId: Id | null): Meeting {
+  const { roomChoice: _before, ...rest } = meeting;
+  return roomId === null ? rest : { ...rest, roomChoice: roomId };
 }
 
 /** Has the leader of a team send the minutes of its meetings, or stops it (0.20.0, #151). */
 export function setMeetingMinutes(state: GameState, team: TeamId, minutes: boolean): ActionResult {
   return act(state, (draft) => {
     if (TEAMS[team].ledBy === null) return fail(`There are no meetings for ${TEAMS[team].inText}.`);
-    const meeting = draft.meetings[team];
-    draft.meetings[team] = { on: meeting?.on ?? null, lift: meeting?.lift ?? 0, monthly: meeting?.monthly ?? false, minutes };
+    draft.meetings[team] = { ...(draft.meetings[team] ?? NO_MEETING), minutes };
   });
 }
 
@@ -385,8 +511,7 @@ export function callChannelMeeting(state: GameState, channelId: Id): ActionResul
 export function setMonthlyChannelMeeting(state: GameState, channelId: Id, monthly: boolean): ActionResult {
   return act(state, (draft) => {
     if (!draft.channels.some((c) => c.id === channelId)) return fail('That channel doesn’t exist.');
-    const meeting = draft.channelMeetings[channelId];
-    draft.channelMeetings[channelId] = { on: meeting?.on ?? null, lift: meeting?.lift ?? 0, monthly, minutes: meeting?.minutes ?? true };
+    draft.channelMeetings[channelId] = { ...(draft.channelMeetings[channelId] ?? NO_MEETING), monthly };
   });
 }
 
@@ -394,8 +519,7 @@ export function setMonthlyChannelMeeting(state: GameState, channelId: Id, monthl
 export function setChannelMeetingMinutes(state: GameState, channelId: Id, minutes: boolean): ActionResult {
   return act(state, (draft) => {
     if (!draft.channels.some((c) => c.id === channelId)) return fail('That channel doesn’t exist.');
-    const meeting = draft.channelMeetings[channelId];
-    draft.channelMeetings[channelId] = { on: meeting?.on ?? null, lift: meeting?.lift ?? 0, monthly: meeting?.monthly ?? false, minutes };
+    draft.channelMeetings[channelId] = { ...(draft.channelMeetings[channelId] ?? NO_MEETING), minutes };
   });
 }
 

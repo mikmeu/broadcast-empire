@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FRESHNESS_DECAY, FRESHNESS_MIN } from '../config/balance';
+import { FRESHNESS_DECAY, FRESHNESS_MIN, JINGLES, SHOW_JINGLES, TV_JINGLES } from '../config/balance';
+import { slotFactors } from './broadcast';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
 import type { GameState } from './state';
@@ -37,5 +38,53 @@ describe('freshness (Phase 12d)', () => {
     s = { ...s, shows: s.shows.map((show) => ({ ...show, freshness: FRESHNESS_MIN + FRESHNESS_DECAY / 2 })) };
     s = tick(tick(s));
     for (const show of s.shows.filter((x) => x.hostId !== null)) expect(show.freshness).toBe(FRESHNESS_MIN);
+  });
+
+  it('airs fresher on a station with a jingle pack, and the show itself is not touched (#581)', () => {
+    const s = station();
+    const channel = s.channels[0]!;
+    for (const show of s.shows) show.freshness = 0.6;
+    const aired = () => slotFactors(s, channel.id).filter((f) => f !== null).map((f) => f!.freshness);
+    expect(aired().length).toBeGreaterThan(0);
+    for (const freshness of aired()) expect(freshness).toBeCloseTo(0.6, 6);
+    channel.jinglesOn = s.day;
+    for (const freshness of aired()) expect(freshness).toBeCloseTo(0.6 + JINGLES.lift, 6);
+    // It never goes over 1.
+    for (const show of s.shows) show.freshness = 0.98;
+    for (const freshness of aired()) expect(freshness).toBe(1);
+    expect(s.shows[0]!.freshness).toBe(0.98);
+  });
+
+  it('airs a show fresher with its own jingles on top of the station pack, never over 1 (#582)', () => {
+    const s = station();
+    const channel = s.channels[0]!;
+    for (const show of s.shows) show.freshness = 0.6;
+    const slot = channel.schedule.findIndex((id) => id !== null);
+    const show = s.shows.find((x) => x.id === channel.schedule[slot])!;
+    const aired = () => slotFactors(s, channel.id)[slot]!.freshness;
+    const plain = aired();
+    expect(plain).toBeCloseTo(0.6, 6);
+    show.jingleOn = s.day;
+    const gain = aired() - plain;
+    expect(gain).toBeGreaterThan(0);
+    expect(gain).toBeLessThanOrEqual(SHOW_JINGLES.musicLift + 1e-9);
+    channel.jinglesOn = s.day;
+    expect(aired()).toBeCloseTo(plain + gain + JINGLES.lift, 6);
+    show.freshness = 0.99;
+    expect(aired()).toBe(1);
+  });
+
+  it('does not give a radio show the lift of a TV jingle on top of its own (#583)', () => {
+    const s = station();
+    const channel = s.channels[0]!;
+    const slot = channel.schedule.findIndex((id) => id !== null);
+    const show = s.shows.find((x) => x.id === channel.schedule[slot])!;
+    show.freshness = 0.6;
+    const aired = () => slotFactors(s, channel.id)[slot]!.freshness;
+    const plain = aired();
+    show.jingleOn = s.day;
+    // Only the radio lift, never that of three years (a TV show's lift is for TV: see jingles.test.ts).
+    expect(aired() - plain).toBeLessThanOrEqual(SHOW_JINGLES.musicLift + 1e-9);
+    expect(aired() - plain).toBeLessThan(SHOW_JINGLES.musicLift + TV_JINGLES.lift);
   });
 });

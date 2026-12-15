@@ -4,7 +4,8 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Building } from '../../config/office';
 import { PAVEMENT, lotBlock } from '../city';
-import { LANE_WIDTH, ROW_PITCH, WALKWAY, inCourtyard, lotFrame, lotOf, openBays, rowsOpen, vansOpen, type BayKind, type Strip } from '../parking';
+import { LANE_WIDTH, ROW_PITCH, WALKWAY, inCourtyard, lotFrame, lotOf, openBays, rowsOpen, vansOpen, type Bay, type BayKind, type Strip } from '../parking';
+import { BayBoard } from './BayBoard';
 import { type Layout } from '../townLayout';
 import { type Materials } from './materials';
 
@@ -202,18 +203,38 @@ function lotLayout(building: Building, level: number, town: Layout) {
 }
 
 /** The parking lot of the building, with as much of it open as `level` floors give. */
-export function Parking({ building, level, town, materials }: { building: Building; level: number; town: Layout; materials: Materials }) {
-  if (inCourtyard(town)) return <YardParking building={building} level={level} town={town} materials={materials} />;
+export function Parking({ building, level, town, materials, reserved = [] }: { building: Building; level: number; town: Layout; materials: Materials; reserved?: ReservedBay[] }) {
+  if (inCourtyard(town)) return <YardParking building={building} level={level} town={town} materials={materials} reserved={reserved} />;
   // A lot on a road along x (#218) is the block of a lot on a road along z, turned a quarter round onto the ground.
   if (lotOf(building, town).along === 'x') {
     const frame = lotFrame(town, building);
     return (
       <group position={[frame.position[0], 0, frame.position[1]]} rotation={[0, frame.turn, 0]}>
-        <BlockParking building={building} level={level} town={frame.layout} materials={materials} />
+        <BlockParking building={building} level={level} town={frame.layout} materials={materials} reserved={reserved} />
       </group>
     );
   }
-  return <BlockParking building={building} level={level} town={town} materials={materials} />;
+  return <BlockParking building={building} level={level} town={town} materials={materials} reserved={reserved} />;
+}
+
+/** A bay that is a manager's own (0.25.0, #673), and the name on its board. */
+export interface ReservedBay {
+  bay: Bay;
+  name: string;
+}
+
+/** The name boards of the reserved bays that are open: at the head of each bay, the plate turned to the aisle. `turn` gives the way a board faces for a bay. */
+function NameBoards({ reserved, open, turn, materials }: { reserved: ReservedBay[]; open: Bay[]; turn: (bay: Bay) => number; materials: Materials }) {
+  return (
+    <>
+      {reserved.filter(({ bay }) => open.some((b) => b.id === bay.id)).map(({ bay, name }) => {
+        // The head is the end of the bay away from the aisle: the way the board faces, from the middle of the bay, is towards the aisle.
+        const facing = turn(bay);
+        const away = bay.depth / 2;
+        return <group key={bay.id} position={[bay.x - Math.cos(facing) * away, PAVEMENT, bay.z + Math.sin(facing) * away]} rotation={[0, facing, 0]}><BayBoard name={name} materials={materials} /></group>;
+      })}
+    </>
+  );
 }
 
 /** The pieces of paint, cones and stones of the lot in the courtyard at a level: the lanes and bays of its two strips. */
@@ -311,7 +332,7 @@ function yardLayout(building: Building, level: number, town: Layout) {
 }
 
 /** The parking lot in the courtyard of the U: the lanes and bays of its two strips, and the way in from the street. */
-function YardParking({ building, level, town, materials }: { building: Building; level: number; town: Layout; materials: Materials }) {
+function YardParking({ building, level, town, materials, reserved }: { building: Building; level: number; town: Layout; materials: Materials; reserved: ReservedBay[] }) {
   const { lot, grounds, patches, white, yellow, cones, tape, stones } = useMemo(() => yardLayout(building, level, town), [building, level, town]);
   const kerb = lot.street - town.streetWidth / 2;
   return (
@@ -338,6 +359,8 @@ function YardParking({ building, level, town, materials }: { building: Building;
       <Pieces pieces={tape} material={materials.onAir} />
       <Pieces pieces={white} material={materials.white} />
       <Pieces pieces={yellow} material={materials.lamp} />
+      {/* The strips run along x: a board faces along z, towards the aisle (the way the bay's nose points away from). */}
+      <NameBoards reserved={reserved} open={openBays(building, level, town)} turn={(bay) => (lot.strips.find((s) => s.side === bay.side)?.nose ?? 1) * (Math.PI / 2)} materials={materials} />
 
       {/* The sign at the way in: a blue P on a pole, facing the street, at the corner of the north strip. */}
       <group position={[lot.x1 + 1.2, PAVEMENT, lot.strips[0]!.z1 + 0.6]} rotation={[0, Math.PI, 0]}>
@@ -362,7 +385,7 @@ function YardParking({ building, level, town, materials }: { building: Building;
   );
 }
 
-function BlockParking({ building, level, town, materials }: { building: Building; level: number; town: Layout; materials: Materials }) {
+function BlockParking({ building, level, town, materials, reserved }: { building: Building; level: number; town: Layout; materials: Materials; reserved: ReservedBay[] }) {
   const { lot, sizes, gap, north, south, patch, white, yellow, cones, tape, stones } = useMemo(() => lotLayout(building, level, town), [building, level, town]);
   const block = lotBlock(building, town);
   // The kerb of the street the lot opens onto: where a lot in a grid of blocks begins, and where the drive from the street ends.
@@ -393,6 +416,8 @@ function BlockParking({ building, level, town, materials }: { building: Building
       {/* Paint. */}
       <Pieces pieces={white} material={materials.white} />
       <Pieces pieces={yellow} material={materials.lamp} />
+      {/* The bays of the block lot run along z: a board faces along x, towards the aisle. */}
+      <NameBoards reserved={reserved} open={openBays(building, level, town)} turn={(bay) => (bay.side === 'west' ? 0 : Math.PI)} materials={materials} />
 
       {/* A low kerb along the street, either side of the dropped kerb, and along the pavement's south edge, clear of the corner where people cross. */}
       <mesh position={[kerb.x, PAVEMENT + kerb.h / 2, (block.z + gap.z0) / 2]} material={materials.facade}>

@@ -1,4 +1,4 @@
-// The flex workers' controls in the Staff window (0.23.1, #499): "Stands in for", "Covers by themselves" and the quick link in the strip of those away.
+// The flex workers' controls in the Staff window (0.23.1, #499): "Stands in for", "Covers by themselves" and the quick link in the list of those away (the HR tab, 0.25.0, #604).
 // npm run screenshot -- scripts/shots/flex-workers.ts
 
 import type { Page } from 'playwright-core';
@@ -21,7 +21,7 @@ async function scene(page: Page, game: InPage): Promise<void> {
     });
   });
   await page.getByRole('button', { name: /^Staff/ }).first().click();
-  await page.getByRole('tablist', { name: 'Staff window' }).getByText('Staff', { exact: true }).click();
+  await page.getByRole('tablist', { name: 'Staff window' }).getByText('HR', { exact: true }).click();
 }
 
 const shots: Shot[] = [

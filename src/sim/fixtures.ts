@@ -1,14 +1,17 @@
 // Short cuts for the tests and the bots: ways of doing in one call what a
 // player does in several. The game itself offers none of this.
 
-import { furnitureSpec, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, plotsOf, type FurnitureType, type RoomType } from '../config/office';
+import { SERVERS, SWITCH_BOARD } from '../config/balance';
+import { furnitureSpec, CONTROL_ROOM_KIT, ONE_DESK_ROOMS, RECEPTION, ROOM_SIZES, plotsOf, type FurnitureType, type RoomType } from '../config/office';
 import type { TechId } from '../config/tech';
 import { buildRoom, hire, placeFurniture, type ActionResult } from './actions';
-import { withEveryCable } from './control';
+import { cablePlan, licensedChannels, withEveryCable } from './control';
+import { pcList, rackList } from './servers';
+import { ownsTech } from './tech';
 import { spend } from './economy';
-import { buildingOf, controlRoomOf, deskFor, deskRoomFor, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
-import { buildCost, proposeBeside, proposeRoom, roomError } from './rooms';
-import type { GameState, OwnEvent } from './state';
+import { buildingOf, cableDistance, controlRoomOf, deskFor, deskRoomFor, findFreeSpot, findRoom, isTvStudio, missingFurniture, newRoom } from './office';
+import { buildCost, candidatePlans, proposeBeside, proposeRoom, roomError, roomNameFor } from './rooms';
+import { newId, type GameState, type OwnEvent, type RentedRoom } from './state';
 
 const fail = (error: string): ActionResult => ({ ok: false, error });
 
@@ -100,7 +103,7 @@ export function autoPlaceFurniture(state: GameState, roomId: string, type: Furni
   }
   const spot = findFreeSpot(state, room, type);
   if (!spot) return fail(`There’s no room left for a ${furnitureSpec(type).name.toLowerCase()}.`);
-  return placeFurniture(state, roomId, type, spot.x, spot.y);
+  return placeFurniture(state, roomId, type, spot.x, spot.y, spot.turn);
 }
 
 /**
@@ -134,7 +137,66 @@ export function addMissingEquipment(state: GameState, roomId: string): ActionRes
     next = result.state;
   }
   // The cables are drawn too (0.24.0, #516): a test that is not about cables keeps its stations on the air.
-  return { ok: true, state: withEveryCable(next) };
+  return { ok: true, state: withEveryCable(withSwitchRooms(withServers(next))) };
+}
+
+/**
+ * The company with a switch room, with its board, near every mixer or radio studio that master control and every board are too far from (0.25.0, #631):
+ * put in without spending anything, so a test that is not about cables keeps its money and its stations on the air. Where no place is left the
+ * studio stays out of reach.
+ */
+export function withSwitchRooms(state: GameState): GameState {
+  let s = state;
+  for (let guard = 0; guard < 24; guard++) {
+    const plan = cablePlan(s);
+    const unit = plan.far[0];
+    const room = unit && s.rooms.find((r) => r.roomId === plan.points.find((p) => p.id === unit.unit)?.room);
+    if (!room) return s;
+    const near = candidatePlans(buildingOf(s), room.floor, ROOM_SIZES.switchRoom)
+      .filter((p) => roomError(s, { ...p, type: 'switchRoom' }) === null)
+      .map((p) => ({ p, distance: cableDistance(room, undefined, p as unknown as RentedRoom) ?? Infinity }))
+      .filter((x) => x.distance <= SWITCH_BOARD.reach - 3)
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (!near) return s;
+    const draft = structuredClone(s);
+    const { floor, x, y, w, h, door } = near.p;
+    const made: RentedRoom = { roomId: newId(draft, 'r'), name: roomNameFor(draft, 'switchRoom'), floor, x, y, w, h, door: { ...door }, type: 'switchRoom', furniture: [], cleanliness: 100, issue: null };
+    draft.rooms.push(made);
+    const spot = findFreeSpot(draft, made, 'switchBoard');
+    if (!spot) return s;
+    made.furniture.push({ id: newId(draft, 'f'), type: 'switchBoard', ...spot, tier: 1, condition: 100, boughtOn: draft.day });
+    s = draft;
+  }
+  return s;
+}
+
+/**
+ * The company with server racks in a library, as many as its channels and its PCs need (0.25.0, #634): put in without spending anything,
+ * as `withSwitchRooms` does, so a test that is not about servers keeps its channels on the air and its PCs at work. Only once the company
+ * has Personal computer. The library is built where there is a place if the company has none with room for a rack.
+ */
+export function withServers(state: GameState): GameState {
+  if (!ownsTech(state, 'personalComputer')) return state;
+  const wanted = Math.max(licensedChannels(state).length * SERVERS.channelsPerRack, Math.ceil(pcList(state).length / SERVERS.pcsPerRack));
+  let s = state;
+  for (let guard = 0; guard < 24 && rackList(s).length < wanted; guard++) {
+    const draft = structuredClone(s);
+    let library = draft.rooms.find((r) => r.type === 'library' && findFreeSpot(draft, r, 'serverRack'));
+    if (!library) {
+      const plan = [...Array.from({ length: draft.floorsUnlocked }, (_, i) => i + 1)]
+        .flatMap((floor) => candidatePlans(buildingOf(draft), floor, ROOM_SIZES.library))
+        .find((p) => roomError(draft, { ...p, type: 'library' }) === null);
+      if (!plan) return s;
+      const { floor, x, y, w, h, door } = plan;
+      library = { roomId: newId(draft, 'r'), name: roomNameFor(draft, 'library'), floor, x, y, w, h, door: { ...door }, type: 'library', furniture: [], cleanliness: 100, issue: null } satisfies RentedRoom;
+      draft.rooms.push(library);
+    }
+    const spot = findFreeSpot(draft, library, 'serverRack');
+    if (!spot) return s;
+    library.furniture.push({ id: newId(draft, 'f'), type: 'serverRack', ...spot, tier: 1, condition: 100, boughtOn: draft.day });
+    s = draft;
+  }
+  return s;
 }
 
 /** The letters at which the companies of older games had their rooms, by kind, in the order they were taken. */
@@ -148,7 +210,10 @@ const OLD_ROOMS: Partial<Record<RoomType, readonly string[]>> = { radioStudio: [
  */
 export function onLetteredPlan(state: GameState): GameState {
   // The test players' library and post room (0.18.0, for the records) are of a later time than the first plan.
+  // Nor had the old plan switch rooms (0.25.0, #631): a game from then keeps its direct lines through the grace.
   const s = structuredClone(withoutRecordRooms(state));
+  s.rooms = s.rooms.filter((r) => r.type !== 'switchRoom');
+  s.grace = { ...s.grace, switchBoards: Number.MAX_SAFE_INTEGER };
   const taken = new Map<RoomType, number>();
   const letters = new Map<string, string>();
   const plots = plotsOf(buildingOf(s));
@@ -191,7 +256,7 @@ export function setUpMasterControl(state: GameState): ActionResult {
     draft.employees.push({ id, name: 'Test Technician', role: 'technician', skill: 50, salary: 1_500, specialties: [], fame: 0, department: null, hiredOn: draft.day, xp: 0, level: 1, morale: 60, location: null, desk: null, trainingUntil: null, courseIn: null, leaving: null, talentUntil: null });
     s = draft;
   }
-  return { ok: true, state: withEveryCable(s) };
+  return { ok: true, state: withEveryCable(withSwitchRooms(withServers(s))) };
 }
 
 /**
@@ -244,10 +309,10 @@ export const ownEventFixture = (over: Partial<OwnEvent> = {}): OwnEvent => ({
 });
 
 /**
- * What an event hall needs for its audience (#538), put in for a test: `bars` and `stalls` in the hall, and a toilet room on its floor with `toilets`
+ * What an event hall needs for its audience (#538), put in for a test: `bars` and `stalls` in the hall, `speakers` on its wall, and a toilet room on its floor with `toilets`
  * toilets (two come with the room's checklist). The toilets are built only when there are any to build.
  */
-export function stockHall(state: GameState, hallId: string, { bars = 0, stalls = 0, toilets = 0 }: { bars?: number; stalls?: number; toilets?: number }): GameState {
+export function stockHall(state: GameState, hallId: string, { bars = 0, stalls = 0, toilets = 0, speakers = 0 }: { bars?: number; stalls?: number; toilets?: number; speakers?: number }): GameState {
   const need = (result: ActionResult): GameState => {
     if (!result.ok) throw new Error(result.error);
     return result.state;
@@ -255,6 +320,7 @@ export function stockHall(state: GameState, hallId: string, { bars = 0, stalls =
   let next = state;
   for (let n = 0; n < bars; n++) next = need(autoPlaceFurniture(next, hallId, 'eventBar'));
   for (let n = 0; n < stalls; n++) next = need(autoPlaceFurniture(next, hallId, 'foodStall'));
+  for (let n = 0; n < speakers; n++) next = need(autoPlaceFurniture(next, hallId, 'speaker'));
   if (toilets > 0) {
     const floor = findRoom(next, hallId)!.floor;
     const built = buildRoom(next, { ...proposeRoom(next, floor, 'toilets')!, type: 'toilets' });

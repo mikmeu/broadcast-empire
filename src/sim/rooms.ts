@@ -3,12 +3,13 @@
 // of whole tiles with one door; whatever floor is left over is corridor.
 
 import { BUILD_COST_PER_TILE, FLOOR_LEVEL } from '../config/balance';
-import { furnitureSpec, FLOOR, JOIN_MIN_WALL, ROOM_MIN_LONG, ROOM_MIN_SHORT, ROOM_SIZES, ROOM_TYPE_NAMES, ONE_DESK_ROOMS, STUDIO_REQUIREMENTS, buildableAt, coreOf, hallOf, inRoom, onFloor, partsOf, tileCount, type Building, type Rect, type FurnitureType, type RoomShape, type RoomType, inText } from '../config/office';
+import { furnitureSpec, mountOf, WALL_EDGES, FLOOR, JOIN_MIN_WALL, roomMin, ROOM_SIZES, ROOM_TYPE_NAMES, ONE_DESK_ROOMS, STUDIO_REQUIREMENTS, buildableAt, coreOf, hallOf, inRoom, onFloor, partsOf, tileCount, type Building, type Rect, type FurnitureType, type RoomShape, type RoomType, inText } from '../config/office';
 import { postRoomNeeded } from './content';
-import { buildingOf, controlRoomOf, doorTiles, findRoom, footprint, isTvStudio, sharedWall } from './office';
+import { buildingOf, controlRoomOf, doorOnEdge, doorTiles, findRoom, footprint, isTvStudio, sharedWall } from './office';
 import { saleBlocker } from './tech';
 import { isUnlocked, lockedReason } from './unlocks';
 import { WEATHER_STUDIOS, weatherStudioOf } from './weather';
+import { liveRoomOf } from './liveRoom';
 
 export { doorTiles };
 import type { GameState, RentedRoom } from './state';
@@ -20,6 +21,8 @@ export interface RoomPlan extends Rect {
   floor: number;
   parts?: Rect[];
   door: Door | null;
+  /** The kind of room it is to be, when it is known: a switch room may be smaller than the rest (0.25.0, #631). */
+  type?: RoomType | null;
 }
 
 type Shape = Rect & { parts?: readonly Rect[] };
@@ -62,6 +65,12 @@ export function corridorTiles(state: GameState, floor: number, rooms: readonly S
   return reached;
 }
 
+/** The tiles a piece covers, in floor coordinates. */
+function wallTiles(room: Rect, f: { type: FurnitureType; x: number; y: number; turn: number }): [number, number][] {
+  const size = footprint(f.type, f.turn);
+  return [...Array(size.w).keys()].flatMap((dx) => [...Array(size.h).keys()].map((dy): [number, number] => [room.x + f.x + dx, room.y + f.y + dy]));
+}
+
 /** The rooms of a floor that walls stand around: every room but the hall that comes with the building. */
 const walled = (state: GameState, floor: number) => state.rooms.filter((r) => r.floor === floor && !r.fixed);
 
@@ -75,7 +84,8 @@ export function roomError(state: GameState, plan: RoomPlan, roomId?: string): st
   if (!Number.isInteger(plan.floor) || plan.floor < 1 || plan.floor > building.floors) return 'That floor doesn’t exist.';
   if (plan.floor > state.floorsUnlocked) return `Floor ${plan.floor} isn’t available yet. It opens at company level ${FLOOR_LEVEL[plan.floor] ?? '?'}.`;
   if (![plan.x, plan.y, plan.w, plan.h].every(Number.isInteger)) return 'A room is made of whole tiles.';
-  if (Math.min(plan.w, plan.h) < ROOM_MIN_SHORT || Math.max(plan.w, plan.h) < ROOM_MIN_LONG) return `A room is at least ${ROOM_MIN_SHORT} by ${ROOM_MIN_LONG} tiles.`;
+  const least = roomMin(plan.type ?? (roomId ? state.rooms.find((r) => r.roomId === roomId)?.type : null));
+  if (Math.min(plan.w, plan.h) < least.short || Math.max(plan.w, plan.h) < least.long) return `A room is at least ${least.short} by ${least.long} tiles.`;
   if (!partsOf(plan).every((p) => [...Array(p.w).keys()].every((dx) => [...Array(p.h).keys()].every((dy) => buildableAt(building, plan.floor, p.x + dx, p.y + dy))))) {
     return `A room has to stay on the floor, clear of ${building.wings.length > 1 ? 'the courtyard, ' : ''}the stairs and the lifts.`;
   }
@@ -88,6 +98,9 @@ export function roomError(state: GameState, plan: RoomPlan, roomId?: string): st
     // Its furniture stays where it stands on the floor, so it has to be inside the new walls.
     const outside = own.furniture.find((f) => !within(plan, { x: own.x + f.x, y: own.y + f.y, ...footprint(f.type, f.turn) }));
     if (outside) return `The ${furnitureSpec(outside.type).name.toLowerCase()} would be left outside the room. Move or sell it first.`;
+    // A piece on a wall needs that edge to be a wall of the new shape (0.25.0, #623).
+    const loose = own.furniture.find((f) => mountOf(f.type) === 'wall' && !wallTiles(own, f).every(([x, y]) => !inRoom(plan, x + WALL_EDGES[f.turn]!.dx, y + WALL_EDGES[f.turn]!.dy)));
+    if (loose) return `The ${furnitureSpec(loose.type).name.toLowerCase()} would hang on a wall that is gone. Move or sell it first.`;
   }
 
   const corridor = corridorTiles(state, plan.floor, [...others, plan]);
@@ -104,11 +117,15 @@ export function roomError(state: GameState, plan: RoomPlan, roomId?: string): st
   if (!reachable(plan, plan.door)) return 'Nobody could get to that door from the stairs and the lifts.';
   // A door beside the hall opens into it: what stands in the hall may not stand in front of it.
   for (const hall of state.rooms.filter((r) => r.floor === plan.floor && r.fixed)) {
-    const inFront = hall.furniture.find((f) => tiles.outside.some(([x, y]) => overlaps({ x: hall.x + f.x, y: hall.y + f.y, ...footprint(f.type, f.turn) }, { x, y, w: 1, h: 1 })));
+    const onEdge = hall.furniture.find((f) => mountOf(f.type) === 'wall' && wallTiles(hall, f).some(([x, y]) => doorOnEdge(plan.door!, x, y, f.turn)));
+    if (onEdge) return `The ${furnitureSpec(onEdge.type).name.toLowerCase()} in the ${hall.name.toLowerCase()} hangs where the door would open. Move or sell it first.`;
+    const inFront = hall.furniture.find((f) => mountOf(f.type) === 'floor' && tiles.outside.some(([x, y]) => overlaps({ x: hall.x + f.x, y: hall.y + f.y, ...footprint(f.type, f.turn) }, { x, y, w: 1, h: 1 })));
     if (inFront) return `The ${furnitureSpec(inFront.type).name.toLowerCase()} in the ${hall.name.toLowerCase()} stands where the door would open. Move or sell it first.`;
   }
   if (own) {
-    const blocking = own.furniture.find((f) => tiles.inside.some(([x, y]) => overlaps({ x: own.x + f.x, y: own.y + f.y, ...footprint(f.type, f.turn) }, { x, y, w: 1, h: 1 })));
+    const hanging = own.furniture.find((f) => mountOf(f.type) === 'wall' && wallTiles(own, f).some(([x, y]) => doorOnEdge(plan.door!, x, y, f.turn)));
+    if (hanging) return `The ${furnitureSpec(hanging.type).name.toLowerCase()} hangs where the door would be. Move or sell it first.`;
+    const blocking = own.furniture.find((f) => mountOf(f.type) === 'floor' && tiles.inside.some(([x, y]) => overlaps({ x: own.x + f.x, y: own.y + f.y, ...footprint(f.type, f.turn) }, { x, y, w: 1, h: 1 })));
     if (blocking) return `The ${furnitureSpec(blocking.type).name.toLowerCase()} stands where the door would be. Move or sell it first.`;
   }
   return null;
@@ -161,8 +178,15 @@ export function proposeRoom(state: GameState, floor: number, type: RoomType): (R
       if (plan) return plan;
     }
   }
+  // A live room goes wall to wall with a radio studio on the floor that has none yet (0.25.0, #614).
+  if (type === 'liveRoom') {
+    for (const studio of state.rooms.filter((r) => r.floor === floor && r.type === 'radioStudio' && !liveRoomOf(state, r.roomId))) {
+      const plan = proposeBeside(state, studio.roomId, type);
+      if (plan) return plan;
+    }
+  }
   for (const plan of candidatePlans(buildingOf(state), floor, ROOM_SIZES[type])) {
-    if (roomError(state, plan) !== null) continue;
+    if (roomError(state, { ...plan, type }) !== null) continue;
     // A TV studio is only proposed where its control room fits beside it (0.16.0): without one it can't be used.
     if (!isTvStudio(type) || roomForControl(state, plan)) return plan;
   }
@@ -268,6 +292,8 @@ export function kindError(state: GameState, type: RoomType, roomId?: string, flo
   }
   // A weather studio opens with its level (0.22.0).
   if (type === 'weatherStudio' && !isUnlocked(state, 'weather')) return lockedReason('weather');
+  // A psychologist's room opens with its level (0.25.0, #613).
+  if (type === 'psychologistRoom' && !isUnlocked(state, 'psychologistRoom')) return lockedReason('psychologistRoom');
   // An event hall opens with events of your own (0.22.0, #404).
   if (type === 'eventHall' && !isUnlocked(state, 'events')) return lockedReason('events');
   const other = type === 'ceoOffice' ? state.rooms.find((r) => r.type === 'ceoOffice' && r.roomId !== roomId) : undefined;

@@ -3,7 +3,7 @@ import { BUILDINGS, buildingFor, type Building } from '../config/office';
 import { createInitialState } from '../sim/newGame';
 import { CITY } from './assets';
 import { lotBlock, townBuildings } from './city';
-import { carPlan, travelFor, tripsOf, type Trip } from './day';
+import { carPlan, companyCarBays, travelFor, travelOf, tripsOf, type Trip } from './day';
 import { carBays, lotOf, openBays, parkedVans, rowsOpen, vanBays, walkFrom, wayIn, wayOut } from './parking';
 import { REGIONS } from '../config/world';
 import { SITES } from './sites';
@@ -268,6 +268,42 @@ describe('who parks where (0.20.0)', () => {
   it('is the same every time for the same game and day', () => {
     const s = station();
     expect([...carPlan({ ...s }, 4).entries()]).toEqual([...carPlan({ ...s }, 4).entries()]);
+  });
+
+  describe('a manager’s own bay (#673)', () => {
+    const crowd = () => {
+      const s = station();
+      const staff = Array.from({ length: 30 }, (_, n) => ({ ...s.employees[0]!, id: `emp-x${n}`, name: `Person ${n}`, role: 'channelManager' as const }));
+      return { ...s, employees: staff, floorsUnlocked: 1 };
+    };
+
+    it('is always used by its owner, who always drives, and never given to anyone else', () => {
+      const crowded = crowd();
+      const bay = companyCarBays(crowded)[0]!.id;
+      const owner = { ...crowded.employees[0]!, parkingBay: bay };
+      const game = { ...crowded, employees: [owner, ...crowded.employees.slice(1)] };
+      for (let day = 0; day < 12; day++) {
+        expect(travelOf(owner, day)).toBe('car');
+        expect(travelFor(game, owner, day)).toBe('car');
+        const plan = carPlan(game, day);
+        expect(plan.get(owner.id)).toBe(bay);
+        expect([...plan.entries()].filter(([id, b]) => b === bay && id !== owner.id)).toEqual([]);
+      }
+    });
+
+    it('changes nothing for a game where nobody has a bay', () => {
+      const crowded = crowd();
+      expect(companyCarBays(crowded).length).toBeGreaterThan(0);
+      const plain = carPlan(crowded, 3);
+      expect([...carPlan({ ...crowded }, 3).entries()]).toEqual([...plain.entries()]);
+    });
+
+    it('ignores a bay that is not open', () => {
+      const crowded = crowd();
+      const game = { ...crowded, employees: [{ ...crowded.employees[0]!, parkingBay: 9999 }, ...crowded.employees.slice(1)] };
+      const plan = carPlan(game, 1);
+      expect(new Set(companyCarBays(game).map((b) => b.id)).has(plan.get(game.employees[0]!.id) ?? -1) || !plan.has(game.employees[0]!.id)).toBe(true);
+    });
   });
 });
 

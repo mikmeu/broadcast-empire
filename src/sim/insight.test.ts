@@ -5,9 +5,9 @@ import { buyLicense, buyTitle, createChannel, createShow, hire, scheduleShow, se
 import { sensibleBot } from './bots';
 import { appeal, simulateDay, slotFactors } from './broadcast';
 import { addMissingEquipment, autoPlaceFurniture, rentRoom, setUpPostRoom, withoutRecordRooms } from './fixtures';
-import { changesSince, channelGroups, reportLosses, settledFreshness, slotAudience, snapshotSlots, suitability, titleSupply, TITLES_FOR_FULL_FRESHNESS, warnAboutTitles } from './insight';
+import { changesSince, channelGroups, describeChange, reportLosses, settledFreshness, slotAudience, snapshotSlots, suitability, titleSupply, TITLES_FOR_FULL_FRESHNESS, warnAboutTitles } from './insight';
 import { createInitialState } from './newGame';
-import type { GameState, Person } from './state';
+import type { GameState, Person, SlotFactors } from './state';
 import { advance } from './tick';
 import { unlockAll } from './unlocks';
 
@@ -111,7 +111,8 @@ describe('version 0.13.0', () => {
       s = ok(addMissingEquipment(ok(setRoomType(ok(setUpPostRoom(ok(rentRoom(s, 'K')))), 'K', 'library')), 'K'));
       // The shelf of the new library is the only one: it holds no records here (0.18.0).
       s.records = [];
-      s = ok(buyTitle(s, s.market.titles.find((t) => t.genre === 'series')!.id));
+      s.market.titles.push({ id: 'offer-series', name: 'Old Series', genre: 'series', quality: 0.7, airings: 30, price: 15_000, fee: 0 });
+      s = ok(buyTitle(s, 'offer-series'));
       s = ok(createShow(s, { name: 'Series Night', genre: 'series', hostId: null, staffIds: [], studioId: null }));
       s = ok(scheduleShow(s, tvId, 3, s.lastId!));
       s.library[0]!.airingsLeft = 9;
@@ -139,5 +140,17 @@ describe('version 0.13.0', () => {
       expect(settledFreshness(TITLES_FOR_FULL_FRESHNESS)).toBe(1);
       expect(settledFreshness(TITLES_FOR_FULL_FRESHNESS - 1)).toBeLessThan(1);
     });
+  });
+});
+
+describe('describing a change after an own rerun (#590)', () => {
+  const before = { quality: 0.8 } as SlotFactors;
+  const now = { quality: 0.56 } as SlotFactors;
+  const change = { factor: 'quality', effect: 0.7 } as const;
+
+  it('names the rerun when quality fell because of one', () => {
+    expect(describeChange(change, before, now, false, true)).toBe('its quality fell from 80% to 56%, because its can ran empty and it aired its own rerun');
+    expect(describeChange(change, before, now, false)).toBe('its quality fell from 80% to 56%');
+    expect(describeChange({ factor: 'quality', effect: 1.2 }, now, before, false, true)).toBe('its quality rose from 56% to 80%');
   });
 });
