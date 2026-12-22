@@ -80,7 +80,7 @@ export function generatePerson(draft: GameState, rng: Rng, role: Role, year: num
     fame,
     department: role === 'manager' ? rng.pick(DEPARTMENTS) : null,
     // Their age comes from a hash of their id, not from the game's stream, so seeded games stay the same (0.20.0).
-    bornOn: birthFor(draft, personId),
+    bornOn: birthFor(draft, personId, role),
     ...(seniority && { seniority }),
     ...(beat && { beat }),
   };

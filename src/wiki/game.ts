@@ -1019,7 +1019,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Leave, sickness and retirement',
         body: [
-          `Everyone has an age, shown in the Staff window, and gets a year older as the calendar goes by. People come in young, ${LIFE.startAges.min} to ${LIFE.startAges.max}; after the first ${LIFE.youngYears} years the pool has older people too, up to ${LIFE.laterMaxAge}, most of them still young. A game from before 0.20.0 starts again at ${LIFE.startAges.min} to ${LIFE.startAges.max} on the day you load it.`,
+          `Everyone has an age, shown in the Staff window, and gets a year older as the calendar goes by. People come in young, ${LIFE.startAges.min} to ${LIFE.startAges.max}; after the first ${LIFE.youngYears} years the pool has older people too, up to ${LIFE.laterMaxAge}, most of them still young. Managers come in older, at ${LIFE.minAge.manager} or more. A game from before 0.20.0 starts again at ${LIFE.startAges.min} to ${LIFE.startAges.max} on the day you load it.`,
           {
             list: [
               `**Parental leave.** Between ${LIFE.leave.from} and ${LIFE.leave.to}, people have ${LIFE.leave.children} children on average. A woman tells you ${LIFE.leave.womanNotice} days ahead and is away ${LIFE.leave.womanDays / 7} weeks; a man tells you ${LIFE.leave.manNotice} days ahead and is away ${LIFE.leave.manDays / 7} weeks. You do not pay them while they are away: the government does.`,
@@ -2677,7 +2677,7 @@ export const GAME_ARTICLES = {
         heading: 'The race',
         body: [
           `Your rivals that have a news show each run the story on a day of their own, from the second day on; the stronger ones sooner. You get there with journalists: pick them in the strip at the top of the Channels window. Each adds up to ${percent(BREAKING.progressPerDay)} of the story a day at skill 100, and ${BREAKING.inGenreFit} times that when their beat matches the story’s genre (a medior or senior only; see [[journalists]]). A journalist on a story works at ${percent(BREAKING.storyWork)} of their skill on their own shows, and an investigation they lead or join is paused until the story is over.`,
-          `The strip shows how far the story is, and how many rivals have run it.`,
+          `The strip shows how far the story is, the day you reach ${percent(BREAKING.breakAt)} with the journalists you have picked (a forecast at today’s pace), and each rival with the day it ran the story or will run it. Each journalist shows what they add a day.`,
         ],
       },
       {
