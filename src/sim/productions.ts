@@ -141,6 +141,13 @@ export function warnAboutSeasons(draft: GameState): void {
   }
 }
 
+/** What a running season of yours says about the next one (#755): it can be signed only once this one has ended. */
+export function seasonRenewNote(state: GameState, deal: SeasonDeal): string {
+  if (deal.season >= PRODUCTION.maxSeasons) return 'The last season';
+  const price = formatEuro(nextSeasonEstimate(state, deal).perAiring);
+  return `You can sign season ${deal.season + 1} once this one ends on ${formatDate(deal.endDay)}, at about ${price} an airing`;
+}
+
 /** The season deal a series is under, if any. */
 export const dealOfSeries = (state: GameState, seriesId: Id): SeasonDeal | undefined => state.seasonDeals.find((d) => d.seriesId === seriesId);
 
