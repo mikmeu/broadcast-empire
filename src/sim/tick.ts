@@ -29,7 +29,7 @@ import { eventContext, runEvents } from './events';
 import { payTrips } from './newsVans';
 import { payExecFlight, payFlight } from './helicopter';
 import { settleBreakIns } from './breakingNews';
-import { workOnStories } from './breakingNewsBooking';
+import { autoBreakStory, workOnStories } from './breakingNewsBooking';
 import { settleReports, workOnInvestigations } from './investigations';
 import { runOwnEvents, staffEvents } from './ownEventBooking';
 import { runThemeWeeks } from './themeWeekBooking';
@@ -183,6 +183,8 @@ export function tick(state: GameState): GameState {
   }
   // The managers who automate work after the day has turned and the Monday offers are in (0.24.0, #511).
   runAutomation(draft);
+  // The switch that breaks the lead story by itself, the day after it reaches its percentage (0.25.1, #757).
+  autoBreakStory(draft);
   // After the HR temps: someone they covered is not warned of (#599).
   if (digest) warnUncovered(draft);
   if (isFirstOfMonth(draft.day)) {

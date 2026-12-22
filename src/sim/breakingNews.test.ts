@@ -3,11 +3,11 @@ import { BREAKING } from '../config/balance';
 import { BREAKING_STORIES } from '../config/breakingNews';
 import { STORY_GENRES, getGenre } from '../config/genres';
 import { SLOTS } from '../config/world';
-import { assignToStory, breakIn } from './actions';
+import { assignToStory, breakIn, setAutoBreak } from './actions';
 import { sensibleBot } from './bots';
 import { simulateDay } from './broadcast';
 import { breakInOn, breakRandomStory, breakValue, eligibleStories, leadStory, rivalRunDays, runBreakingNews, startStory, storiesRunning } from './breakingNews';
-import { breakInBlocker, breakInPlan, storyForecast, storyPace } from './breakingNewsBooking';
+import { autoBreakStory, breakInBlocker, breakInPlan, storyForecast, storyPace } from './breakingNewsBooking';
 import { runCheat } from './cheats';
 import { toDay } from './calendar';
 import { eventAppeal, eventContext } from './events';
@@ -438,6 +438,122 @@ describe('Breaking news (0.20.0, #21; a race since #620)', () => {
       const { state, version } = fromSaveFile(old);
       expect(version).toBe(SAVE_VERSION);
       expect(state.breakingNews).toEqual({ stories: [], told: [], breakIns: [] });
+    });
+  });
+
+  describe('auto-break (#757)', () => {
+    /** A station with a story open at a progress and the switch set, a slot with a news show to carry it. */
+    function armed(progress: number, setting: { at: number; slot: number } | null = null) {
+      const s = station();
+      startStory(s, story);
+      const open = s.breakingNews.stories[0]!;
+      open.progress = progress;
+      open.rivalsOn = { r1: s.day + 5 };
+      const slot = setting?.slot ?? slotsOf(s).news;
+      if (setting) s.breakingNews.autoBreak = { at: setting.at, slot };
+      return { s, open, slot };
+    }
+
+    it('is off by default', () => {
+      const { s } = armed(1);
+      expect(s.breakingNews.autoBreak).toBeUndefined();
+      autoBreakStory(s);
+      expect(s.breakingNews.breakIns).toHaveLength(0);
+    });
+
+    it('breaks at the set percentage, in the slot set, and not before', () => {
+      const { s, open, slot } = armed(0.89, { at: 0.9, slot: slotsOf(station()).news });
+      autoBreakStory(s);
+      expect(open.brokeOn).toBeUndefined();
+      expect(s.breakingNews.breakIns).toHaveLength(0);
+      open.progress = 0.9;
+      autoBreakStory(s);
+      expect(open.brokeOn).toBe(s.day);
+      expect(s.breakingNews.breakIns).toHaveLength(1);
+      expect(s.breakingNews.breakIns[0]).toMatchObject({ slot, day: s.day, auto: true, storyId: 'x' });
+    });
+
+    it('does the same as the button, apart from saying it was automatic', () => {
+      const a = armed(0.9, { at: 0.9, slot: slotsOf(station()).news });
+      autoBreakStory(a.s);
+      const by = armed(0.9);
+      const pressed = breakIn(by.s, by.slot);
+      if (!pressed.ok) throw new Error(pressed.error);
+      const { auto, ...auto1 } = a.s.breakingNews.breakIns[0]!;
+      expect(auto).toBe(true);
+      expect(auto1).toEqual(pressed.state.breakingNews.breakIns[0]);
+    });
+
+    it('never breaks a story twice', () => {
+      const { s } = armed(1, { at: 0.8, slot: slotsOf(station()).news });
+      autoBreakStory(s);
+      autoBreakStory(s);
+      expect(s.breakingNews.breakIns).toHaveLength(1);
+    });
+
+    it('moves to another slot when the one set is blocked, and tells once when none works', () => {
+      const { s, open } = armed(1, { at: 0.8, slot: slotsOf(station()).news });
+      const { channel, news } = slotsOf(s);
+      const blocked = structuredClone(s);
+      blocked.channels[0]!.schedule[news] = null as never;
+      const elsewhere = SLOTS.findIndex((_, i) => i !== news && breakInPlan(blocked, i).blocker === null);
+      expect(elsewhere).toBeGreaterThanOrEqual(0);
+      autoBreakStory(blocked);
+      expect(blocked.breakingNews.breakIns[0]!.slot).not.toBe(news);
+      // No slot at all: nothing goes out, and the player hears of it once.
+      const none = structuredClone(s);
+      none.channels = none.channels.map((c) => ({ ...c, schedule: c.schedule.map(() => null) as never }));
+      const before = none.messages.length;
+      autoBreakStory(none);
+      autoBreakStory(none);
+      expect(none.breakingNews.breakIns).toHaveLength(0);
+      expect(none.breakingNews.stories[0]!.brokeOn).toBeUndefined();
+      expect(none.messages.length).toBe(before + 1);
+      expect(open.brokeOn).toBeUndefined();
+      expect(channel).toBeDefined();
+    });
+
+    it('leaves a story every rival has run already', () => {
+      const { s, open } = armed(1, { at: 0.8, slot: slotsOf(station()).news });
+      open.rivalsOn = { r1: s.day };
+      autoBreakStory(s);
+      expect(open.brokeOn).toBeUndefined();
+      expect(s.breakingNews.breakIns).toHaveLength(0);
+    });
+
+    it('goes out in the broadcast of the day after the journalists reach the percentage', () => {
+      const { s, open } = armed(0.9, { at: 0.9, slot: slotsOf(station()).news });
+      const day = s.day;
+      const next = advance(s, 1);
+      expect(next.day).toBe(day + 1);
+      expect(next.breakingNews.stories[0]!.brokeOn).toBe(day + 1);
+      expect(open.brokeOn).toBeUndefined();
+    });
+
+    it('stays on for the next story', () => {
+      const { s } = armed(1, { at: 0.85, slot: 3 });
+      s.day += BREAKING.raceDays.major;
+      startStory(s, { ...story, id: 'y' });
+      expect(s.breakingNews.autoBreak).toEqual({ at: 0.85, slot: 3 });
+      const next = leadStory(s)!;
+      expect(next.id).toBe('y');
+      next.rivalsOn = {};
+      next.progress = 0.85;
+      autoBreakStory(s);
+      expect(next.brokeOn).toBe(s.day);
+    });
+
+    it('is set and turned off by a command, which refuses a percentage below the break line or a bad slot', () => {
+      const s = station();
+      const on = setAutoBreak(s, { at: 0.9, slot: 3 });
+      if (!on.ok) throw new Error(on.error);
+      expect(on.state.breakingNews.autoBreak).toEqual({ at: 0.9, slot: 3 });
+      const off = setAutoBreak(on.state, null);
+      if (!off.ok) throw new Error(off.error);
+      expect(off.state.breakingNews.autoBreak).toBeUndefined();
+      expect(setAutoBreak(s, { at: 0.7, slot: 3 }).ok).toBe(false);
+      expect(setAutoBreak(s, { at: 1.1, slot: 3 }).ok).toBe(false);
+      expect(setAutoBreak(s, { at: 0.9, slot: 9 }).ok).toBe(false);
     });
   });
 });
