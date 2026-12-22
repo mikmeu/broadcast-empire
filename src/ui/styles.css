@@ -3169,6 +3169,45 @@ button.place-number {
   gap: 4px;
 }
 
+/* Story genre buttons and dragging a segment to another place (#754). */
+.segment-row .genre-buttons {
+  margin-bottom: 0;
+  gap: 4px;
+}
+
+.segment-row .genre-buttons button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+}
+
+.segment-row[draggable='true'] {
+  cursor: grab;
+}
+
+.segment-row.drag-over {
+  outline: 2px dashed var(--border);
+  outline-offset: -2px;
+}
+
+.segment-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.segment-grip {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.segment-move {
+  padding: 0 6px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
 @media (max-width: 760px) {
   .segment-row {
     grid-template-columns: minmax(0, 1fr);
