@@ -11,7 +11,7 @@ import type { Employee, GameState, Show } from '../../sim/state';
 import { PeoplePicker, Tag } from '../components';
 import { formatPercent } from '../format';
 import { useGameStore } from '../store';
-import { genreNote, lacksSeniorInvestigator, setSegmentGenre, startSegments, staffOfSegments, toggleJournalist, topRows } from '../segmentRows';
+import { genreNote, journalistFull, lacksSeniorInvestigator, setSegmentGenre, startSegments, staffOfSegments, toggleJournalist, topRows } from '../segmentRows';
 
 /** The weather and traffic switches of a news show, as they are on the form and on the card. A missing value is on. */
 interface Switches {
@@ -124,16 +124,19 @@ export function SegmentRows({
                   const fit = beatFit(p, info.beat);
                   const mentor =
                     p.seniority === 'junior' && checked ? staff.find((m) => m.seniority !== 'junior' && m.beat === info.beat && segment.journalistIds.includes(m.id)) : undefined;
+                  const full = journalistFull(loadElsewhere(p.id), limit, onShow.includes(p.id));
                   return {
                     id: p.id,
                     name: p.name,
-                    full: loadElsewhere(p.id) >= limit && !onShow.includes(p.id),
+                    full,
+                    title: full ? `${p.name} is on ${limit} of ${limit} shows` : undefined,
                     picked: checked,
                     guide: `crew-${p.id}`,
                     lines: [
                       [p.seniority && SENIORITY_NAMES[p.seniority], p.beat && BEAT_NAMES[p.beat]].filter(Boolean).join(' · '),
                       fit < 1 ? <Tag tone="warning">{Math.round(fit * 100)}% here</Tag> : `${Math.round(fit * 100)}% here`,
                       `skill ${p.skill} · ${loadElsewhere(p.id) + (onShow.includes(p.id) ? 1 : 0)}/${limit} shows`,
+                      ...(full ? [<Tag tone="warning">full</Tag>] : []),
                       ...(mentor ? [`learns from ${mentor.name}`] : []),
                       ...(onInvestigation(game, p.id) ? [<Tag tone="warning">on an investigation, {Math.round(INVESTIGATIONS.mediorWork * 100)}% here</Tag>] : []),
                     ].filter(Boolean),

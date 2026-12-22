@@ -25,6 +25,9 @@ export function toggleJournalist(segments: readonly Segment[], index: number, id
 export const setSegmentGenre = (segments: readonly Segment[], index: number, genre: StoryGenre): Segment[] =>
   segments.map((s, i) => ({ genre: i === index ? genre : s.genre, journalistIds: [...s.journalistIds] }));
 
+/** Whether a journalist has no room for this show: on as many other shows as their grade allows, and not on this one already. */
+export const journalistFull = (loadElsewhere: number, limit: number, onThisShow: boolean): boolean => loadElsewhere >= limit && !onThisShow;
+
 /** The people on the segments, each once, in order: the show's staff. */
 export const staffOfSegments = (segments: readonly Segment[]): string[] => [...new Set(segments.flatMap((s) => s.journalistIds))];
 
