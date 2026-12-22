@@ -57,10 +57,23 @@ describe('age', () => {
     expect(s.employees.length).toBeGreaterThan(5);
     for (const p of [...s.employees, ...s.candidates]) {
       expect(ageOf(s, p)).toBeGreaterThanOrEqual(LIFE.startAges.min);
-      expect(ageOf(s, p)).toBeLessThanOrEqual(LIFE.startAges.max);
+      // Managers are older (#749).
+      if (!LIFE.minAge[p.role]) expect(ageOf(s, p)).toBeLessThanOrEqual(LIFE.startAges.max);
     }
     const p = s.employees[0]!;
     expect(ageOf({ day: s.day + Math.ceil(DAYS_PER_YEAR) }, p)).toBe(ageOf(s, p)! + 1);
+  });
+
+  it('managers are at least 28, in the young years and later (#749)', () => {
+    const s = createInitialState(7);
+    for (const role of ['manager', 'channelManager', 'talentManager'] as const) {
+      for (const day of [s.day, s.day + Math.ceil(3 * DAYS_PER_YEAR)]) {
+        const ages = Array.from({ length: 300 }, (_, i) => ageOf({ day }, { bornOn: birthFor({ seed: 7, day }, `m${i}`, role) })!);
+        expect(Math.min(...ages)).toBeGreaterThanOrEqual(28);
+        expect(Math.max(...ages)).toBeLessThanOrEqual(LIFE.laterMaxAge);
+      }
+    }
+    for (const p of [...s.employees, ...s.candidates].filter((x) => x.role === 'manager')) expect(ageOf(s, p)).toBeGreaterThanOrEqual(28);
   });
 
   it('the pool is young for two years, then older, mostly young', () => {
