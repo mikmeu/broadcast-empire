@@ -6,8 +6,8 @@ import { SLOTS } from '../config/world';
 import { assignToStory, breakIn } from './actions';
 import { sensibleBot } from './bots';
 import { simulateDay } from './broadcast';
-import { breakInOn, breakRandomStory, breakValue, eligibleStories, leadStory, runBreakingNews, startStory, storiesRunning } from './breakingNews';
-import { breakInBlocker, breakInPlan, storyPace } from './breakingNewsBooking';
+import { breakInOn, breakRandomStory, breakValue, eligibleStories, leadStory, rivalRunDays, runBreakingNews, startStory, storiesRunning } from './breakingNews';
+import { breakInBlocker, breakInPlan, storyForecast, storyPace } from './breakingNewsBooking';
 import { runCheat } from './cheats';
 import { toDay } from './calendar';
 import { eventAppeal, eventContext } from './events';
@@ -193,6 +193,67 @@ describe('Breaking news (0.20.0, #21; a race since #620)', () => {
       const over = structuredClone(done.state);
       over.day = leadStory(over)!.until - 2;
       expect(advance(over, 3).breakingNews.stories[0]!.journalistIds).toEqual([]);
+    });
+
+    describe('the forecast (#756)', () => {
+      const withCrew = (count: number) => {
+        const s = station();
+        startStory(s, story);
+        const crew = s.employees.filter((e) => e.role === 'journalist').slice(0, count);
+        const done = assignToStory(s, crew.map((e) => e.id));
+        if (!done.ok) throw new Error(done.error);
+        return done.state;
+      };
+
+      it('has no break day with no one on the story', () => {
+        const s = withCrew(0);
+        expect(storyForecast(s, leadStory(s)!)).toEqual({ perDay: 0, breakDay: null, ahead: null });
+      });
+
+      it('does not count a journalist who is away or on a course', () => {
+        const s = withCrew(1);
+        const j = s.employees.find((e) => e.id === leadStory(s)!.journalistIds[0])!;
+        expect(storyForecast(s, leadStory(s)!).perDay).toBeGreaterThan(0);
+        j.trainingUntil = s.day + 5;
+        expect(storyForecast(s, leadStory(s)!)).toEqual({ perDay: 0, breakDay: null, ahead: null });
+      });
+
+      it('has no break day when the pace is too slow for the days left', () => {
+        const s = withCrew(1);
+        const open = leadStory(s)!;
+        open.until = s.day + 2;
+        expect(storyForecast(s, open).breakDay).toBeNull();
+      });
+
+      it('is today when the story is past the break line, and counts the rivals still behind', () => {
+        const s = withCrew(1);
+        const open = leadStory(s)!;
+        open.progress = BREAKING.breakAt;
+        open.rivalsOn = { a: s.day, b: s.day + 3 };
+        expect(storyForecast(s, open)).toMatchObject({ breakDay: s.day, ahead: 1 });
+      });
+
+      it('names the day a real run first reaches the break line', () => {
+        for (const count of [1, 2, 3]) {
+          let s = withCrew(count);
+          const forecast = storyForecast(s, leadStory(s)!);
+          if (forecast.breakDay === null) continue;
+          let reached: number | null = null;
+          for (let i = 0; i < 20 && reached === null; i++) {
+            s = advance(s, 1);
+            if (leadStory(s)!.progress >= BREAKING.breakAt) reached = s.day;
+          }
+          expect(reached).toBe(forecast.breakDay);
+        }
+      });
+    });
+
+    it('lists the rivals by name with the day they run the story, soonest first', () => {
+      const s = station();
+      const [first, second] = s.rivals;
+      const runs = rivalRunDays(s, { rivalsOn: { [second!.id]: s.day + 4, [first!.id]: s.day + 2 } }, s.day + 3);
+      expect(runs.map((r) => r.name)).toEqual([first!.name, second!.name]);
+      expect(runs.map((r) => r.ran)).toEqual([true, false]);
     });
 
     it('lets a journalist on a story pause their investigation', () => {
