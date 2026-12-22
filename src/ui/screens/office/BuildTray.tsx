@@ -6,7 +6,7 @@ import { getTech } from '../../../config/tech';
 import { kindError } from '../../../sim/rooms';
 import { findRoom, missingFurniture } from '../../../sim/office';
 import type { GameState } from '../../../sim/state';
-import { furniturePrice, ownsTech, purchaseTier } from '../../../sim/tech';
+import { furniturePrice, ownsTech, purchaseTier, saleBlocker } from '../../../sim/tech';
 import { formatMoney } from '../../format';
 import { Icon, type IconName } from '../../Icon';
 import { useOfficeView, type Tray } from '../../officeView';
@@ -34,22 +34,25 @@ function TrayButton({ tray, icon, label, title, guide, open, disabled, count, on
 function PieceTile({ game, type, need, have, onPlace }: { game: GameState; type: FurnitureType; need: number | null; have: number; onPlace: (type: FurnitureType) => void }) {
   const spec = furnitureSpec(type);
   const unlock = spec.unlock && !ownsTech(game, spec.unlock) ? getTech(spec.unlock) : undefined;
+  // What the piece waits for: research first, then company level (the shop's own text, see saleBlocker).
+  const blocker = saleBlocker(game, type);
+  const lock = unlock ? `Research ${unlock.name}` : blocker ? blocker.replace(/\.$/, '') : null;
   const picture = furniturePicture(type);
   return (
     <button
       type="button"
-      className={unlock ? 'tray-tile locked' : 'tray-tile'}
+      className={lock ? 'tray-tile locked' : 'tray-tile'}
       data-guide={`tray-piece-${type}`}
-      title={unlock ? `Research ${unlock.name}` : spec.note ?? spec.about}
-      aria-disabled={unlock ? true : undefined}
-      onClick={() => !unlock && onPlace(type)}
+      title={lock ?? spec.note ?? spec.about}
+      aria-disabled={lock ? true : undefined}
+      onClick={() => !lock && onPlace(type)}
     >
       {picture ? <img src={picture} alt="" width={64} height={48} /> : <span className="tray-initial" aria-hidden="true">{spec.name.charAt(0)}</span>}
       <strong>
-        {unlock && <Icon name="locked" size={11} label="Locked" />} {spec.name}
+        {lock && <Icon name="locked" size={11} label="Locked" />} {spec.name}
       </strong>
-      <span className="small">{unlock ? `Research ${unlock.name}` : formatMoney(furniturePrice(type, purchaseTier(game, type)))}</span>
-      {need !== null && !unlock && <span className="small">{have} of {need}</span>}
+      <span className="small">{lock ?? formatMoney(furniturePrice(type, purchaseTier(game, type)))}</span>
+      {need !== null && !lock &&<span className="small">{have} of {need}</span>}
     </button>
   );
 }
