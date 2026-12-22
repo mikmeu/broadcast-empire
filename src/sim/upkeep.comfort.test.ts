@@ -103,6 +103,12 @@ describe('paintings on the wall (#624)', () => {
     expect(comfortOf(place(s, office, 'oilPainting', 'oldMaster'))).toBe(DECOR.oilPainting + DECOR.oldMaster);
   });
 
+  it('add up across the prints and the oil paintings (#766)', () => {
+    const { s, office, comfortOf } = setup();
+    expect(comfortOf(place(s, office, 'watercolour', 'printSmall', 'concertPoster'))).toBe(3 * DECOR.printSmall);
+    expect(comfortOf(place(s, office, 'oilLandscape', 'oilPainting'))).toBe(2 * DECOR.oilPainting);
+  });
+
   it('come on top of four planters, and are no comfort pieces for a bare room', () => {
     const { s, office, comfortOf } = setup();
     const planters = place(s, office, 'planter', 'planter', 'planter', 'planter');
@@ -189,6 +195,10 @@ describe('a bare room (#515)', () => {
     expect(moraleParts(two, worker, employeesWithDesk(two)).bare).toBe(0);
     // The plants also make the room nicer: the target goes up by the bare cost and the comfort.
     expect(target(two)).toBe(none + 6 + 2 * COMFORT.perPiece);
+    // A rubber plant and a cactus are plants too (#766).
+    const mixed = place(place(bin, office, 'rubberPlant'), office, 'cactus');
+    expect(moraleParts(mixed, worker, employeesWithDesk(mixed)).bare).toBe(0);
+    expect(target(mixed)).toBe(target(two));
   });
 
   it('counts an aquarium as both comfort points', () => {
