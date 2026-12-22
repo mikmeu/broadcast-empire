@@ -168,7 +168,7 @@ function personAt(state: GameState, desk: Desk, channelId?: Id): Employee | unde
 }
 
 /** What a member of staff is called under their name: their job, and for a channel manager the channel. */
-function titleOf(state: GameState, person: Employee): string {
+export function titleOf(state: GameState, person: Employee): string {
   if (person.role === 'manager' && person.department) return HEAD_OF[person.department];
   if (person.role === 'channelManager') {
     const channel = state.channels.find((c) => c.managerId === person.id);

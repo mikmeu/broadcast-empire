@@ -84,6 +84,7 @@ import {
   assignToStory,
   breakIn,
   seatTeams,
+  answerDilemma,
   type ActionResult,
 } from './actions';
 import { contractsToRenew, showsLeft } from './hostContracts';
@@ -2816,7 +2817,9 @@ function buyStolenBack(state: GameState): GameState {
 function played(state: GameState): GameState {
   // The test players draw every cable the building needs, as soon as there is one to draw (0.24.0, #516).
   // A studio out of reach of master control gets a switch room near it first (0.25.0, #631).
-  const wired = withEveryCable(withSwitchRooms(keepServers(buyStolenBack(state))));
+  // Every test player declines a dilemma (0.26.0, #774), so the economy they guard stays what it was.
+  const asked = state.dilemma ? attempt(state, (x) => answerDilemma(x, 'decline')) : state;
+  const wired = withEveryCable(withSwitchRooms(keepServers(buyStolenBack(asked))));
   if (!('lastId' in wired)) return wired;
   const { lastId: _, ...game } = wired as GameState & { lastId?: Id };
   return game;

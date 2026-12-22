@@ -1831,6 +1831,40 @@ export interface GameState {
   merch: Merchandise;
   /** What the managers do by themselves (0.24.0, #511): the Sales manager signs sponsor offers, the HR manager takes on temps. See sim/automation.ts. */
   automation: Automation;
+  /** The dilemma that waits for an answer (0.26.0, #774), or null. See sim/dilemmas.ts. */
+  dilemma: PendingDilemma | null;
+  /** The dilemmas answered so far, oldest first: for the gap, the two a year and the ones that come once. */
+  dilemmaLog: DilemmaAnswer[];
+  /** Factors on what the player's channels draw, from dilemmas, until a day. */
+  audienceEffects: AudienceEffect[];
+  /** How many of the next licences bought at the fixed price cost nothing (a dilemma's gift). */
+  freeLicences: number;
+}
+
+/** A dilemma that has come (0.26.0, #774): who asks, and the words as they were filled in that day. Its effects are in the spec by `id`. */
+export interface PendingDilemma {
+  id: string;
+  day: number;
+  sender: Sender;
+  /** The employee who asks, or null for Penny and Uncle Tabby. */
+  personId: Id | null;
+  title: string;
+  text: string;
+  choices: [{ label: string }, { label: string }];
+}
+
+export interface DilemmaAnswer {
+  id: string;
+  day: number;
+  choice: 0 | 1 | 'decline';
+}
+
+/** A lift or a drop on what the player's channels draw, until the day `until` (not including it). */
+export interface AudienceEffect {
+  scope: 'all' | 'radio' | 'tv' | 'news';
+  /** 1.25 for a quarter more. */
+  factor: number;
+  until: number;
 }
 
 /** The switches the player sets for the managers. A switch keeps its setting while its manager is missing; the work waits. */

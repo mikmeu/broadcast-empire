@@ -25,6 +25,7 @@ import { closeSeasons, deliverOrders, recordSeasonAirings, runCompanyTurnover, w
 import { dividendDue, payDailyCosts, payEpisodes, payRoyalties, payTitles, runningResult, settleMonth } from './economy';
 import { reportLosses, type Loss, snapshotSlots, titleSupply, warnAboutTitles, watchOffAir } from './insight';
 import { watchCrews } from './staffing';
+import { checkDilemmas } from './dilemmas';
 import { eventContext, runEvents } from './events';
 import { payTrips } from './newsVans';
 import { payExecFlight, payFlight } from './helicopter';
@@ -156,6 +157,7 @@ export function tick(state: GameState): GameState {
   closeAuctions(draft, rng);
   openRenewals(draft);
   runEvents(draft, rng);
+  checkDilemmas(draft);
   runThemeWeeks(draft);
   runOwnEvents(draft);
   hearLawsuits(draft, desked);

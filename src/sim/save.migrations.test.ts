@@ -1441,6 +1441,17 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.state.executiveHelicopter).toBeNull();
   });
 
+  it('an older game loads with no dilemma, no answers, no lifts and no free licences (#774)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    for (const key of ['dilemma', 'dilemmaLog', 'audienceEffects', 'freeLicences']) delete (state as unknown as Record<string, unknown>)[key];
+    const loaded = fromSaveFile({ version: 157, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.dilemma).toBeNull();
+    expect(loaded.state.dilemmaLog).toEqual([]);
+    expect(loaded.state.audienceEffects).toEqual([]);
+    expect(loaded.state.freeLicences).toBe(0);
+  });
+
   it('an older game loads with its researchers on points and no market research done (#666)', () => {
     const state = structuredClone(createInitialState(1)) as unknown as GameState;
     const researcher = { ...structuredClone(state.employees[0]!), id: 'r1', role: 'researcher' as const };

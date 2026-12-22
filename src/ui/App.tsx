@@ -4,6 +4,7 @@ import { BANKRUPTCY_MONTHS } from '../config/balance';
 import { isTextField, speedForKey } from './keys';
 import { CheatConsole } from './CheatConsole';
 import { CONFETTI } from './confetti';
+import { DilemmaPopup } from './DilemmaPopup';
 import { desktop } from '../persistence/desktop';
 import { Guide } from './Guide';
 import { HomeScreen } from './HomeScreen';
@@ -273,6 +274,7 @@ export function App() {
           <Newspaper />
           <Guide game={game} onGo={go} />
           <MilestonePopup onGo={go} />
+          <DilemmaPopup />
           <Suspense fallback={null}>
             <AwardShow />
           </Suspense>
@@ -494,7 +496,7 @@ function useKeyboardShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       const { game, atHome, celebration, ceremony, togglePause, setSpeed, quickSave } = useGameStore.getState();
       // The welcome is a conversation, and a milestone or the awards night a pop-up: the game waits until it is over.
-      if (!game || atHome || celebration || ceremony || game.guide.stage === 'welcome' || game.guide.stage === 'offer') return;
+      if (!game || atHome || celebration || ceremony || game.dilemma || game.guide.stage === 'welcome' || game.guide.stage === 'offer') return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void quickSave();

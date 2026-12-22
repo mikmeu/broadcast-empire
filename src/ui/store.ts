@@ -8,7 +8,7 @@ import { UNLOCKS, type Feature } from '../config/unlocks';
 import { desktop } from '../persistence/desktop';
 import { readSettings, writeSettings, type Settings } from '../persistence/settings';
 import { AUTOSAVE, deleteSave, firstEmptySlot, listSaves, readLatestSave, readSave, slotNumber, writeSave, type SaveInfo } from '../persistence/storage';
-import type { ActionResult } from '../sim/actions';
+import { answerDilemma, type ActionResult } from '../sim/actions';
 import { formatDate, toCalendarDate } from '../sim/calendar';
 import { createInitialState, type Setup } from '../sim/newGame';
 import { firstParagraph, priorityOf } from '../sim/inbox';
@@ -96,6 +96,8 @@ interface GameStore {
   celebration: Celebration | undefined;
   /** The awards night, from the moment it is held until the player closes it. Not saved. */
   ceremony: Ceremony | undefined;
+  /** Whether the game was running when a dilemma came, so that answering it carries on. Not saved. */
+  dilemmaResume: boolean;
   /** Settings of this player; see persistence/settings.ts. */
   settings: Settings;
   /** The point of the cables a line is being drawn from (#548): picked in the office or in the Cables window, finished in either. Not saved. */
@@ -137,6 +139,8 @@ interface GameStore {
   closeCelebration(): void;
   /** Closes the awards night, and the game carries on if it was running. */
   closeCeremony(): void;
+  /** Answers the dilemma that waits (0.26.0, #774), and the game carries on if it was running. */
+  answerDilemma(choice: 0 | 1 | 'decline'): void;
   updateSettings(patch: Partial<Settings>): void;
 }
 
@@ -175,6 +179,10 @@ export const useGameStore = create<GameStore>()((setState, getState) => {
         speed: 0,
       });
     }
+    // A dilemma has come (0.26.0, #774): the game stops for it too, behind the awards night and a milestone, and carries on when it is answered.
+    if (after.dilemma && !before.dilemma) {
+      setState({ dilemmaResume: speed !== 0 || !!celebration?.resume || !!ceremony?.resume, speed: 0 });
+    }
     // Sales offers can be switched off as e-mail (#349): the dot comes from the offers themselves too.
     const windows = [...fresh.map((m) => m.about!), ...(after.offers.some((o) => !before.offers.some((b) => b.id === o.id)) ? (['sales'] as const) : [])];
     if (windows.length > 0) setState({ attention: [...new Set([...attention, ...windows])] });
@@ -200,6 +208,7 @@ export const useGameStore = create<GameStore>()((setState, getState) => {
     paper: undefined,
     celebration: undefined,
     ceremony: undefined,
+    dilemmaResume: false,
     settings: readSettings(),
     cablePick: null,
     setCablePick: (id) => setState({ cablePick: id }),
@@ -245,7 +254,7 @@ export const useGameStore = create<GameStore>()((setState, getState) => {
         return;
       }
       const game = createInitialState(newSeed(), getState().settings.difficulty, setup);
-      setState({ game, slot: undefined, speed: 0, atHome: false, alerts: [], attention: [], paper: undefined, celebration: undefined, ceremony: undefined });
+      setState({ game, slot: undefined, speed: 0, atHome: false, alerts: [], attention: [], paper: undefined, celebration: undefined, ceremony: undefined, dilemmaResume: false });
       getState().notify(`${game.companyName} is in business`);
       playJingle('start');
     },
@@ -339,7 +348,7 @@ export const useGameStore = create<GameStore>()((setState, getState) => {
         const name = saves.find((s) => s.id === id)?.name ?? 'Saved game';
         // A game loaded from the autosave or an older save gets a slot of its own the first time it is saved.
         // Whatever was waiting for an answer when the game was saved is still waiting.
-        setState({ game: save.state, slot: slotNumber(id) === undefined ? undefined : { id, name }, speed: 0, atHome: false, alerts: [], attention: waitingFor(save.state), paper: undefined, celebration: undefined, ceremony: undefined });
+        setState({ game: save.state, slot: slotNumber(id) === undefined ? undefined : { id, name }, speed: 0, atHome: false, alerts: [], attention: waitingFor(save.state), paper: undefined, celebration: undefined, ceremony: undefined, dilemmaResume: false });
         // Open things on the to-do list are the reminder for a player who comes back: a toast, and the inbox open on the list (#500).
         const waiting = save.state.todos.filter((t) => !t.done).length;
         if (waiting > 0) {
@@ -403,14 +412,21 @@ export const useGameStore = create<GameStore>()((setState, getState) => {
     },
 
     closeCelebration() {
-      const { celebration, resumeSpeed } = getState();
-      setState(celebration?.resume ? { celebration: undefined, speed: resumeSpeed } : { celebration: undefined });
+      const { celebration, resumeSpeed, game } = getState();
+      // A dilemma that waits has its pop-up next, and carries on the game when it is answered.
+      setState(celebration?.resume && !game?.dilemma ? { celebration: undefined, speed: resumeSpeed } : { celebration: undefined });
     },
 
     closeCeremony() {
-      const { ceremony, celebration, resumeSpeed } = getState();
+      const { ceremony, celebration, resumeSpeed, game } = getState();
       // A milestone the night reached has its pop-up next, and carries on the game when it is closed.
-      setState(ceremony?.resume && !celebration ? { ceremony: undefined, speed: resumeSpeed } : { ceremony: undefined });
+      setState(ceremony?.resume && !celebration && !game?.dilemma ? { ceremony: undefined, speed: resumeSpeed } : { ceremony: undefined });
+    },
+
+    answerDilemma(choice) {
+      if (!getState().run((state) => answerDilemma(state, choice))) return;
+      const { dilemmaResume, resumeSpeed } = getState();
+      setState(dilemmaResume ? { dilemmaResume: false, speed: resumeSpeed } : { dilemmaResume: false });
     },
 
     dismissAlert(id) {

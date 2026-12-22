@@ -18,5 +18,6 @@ export { buyNewsVan, sellNewsVan, assignVan, buyDeliveryVan, sellDeliveryVan, se
 export { setClerkTask } from './commands/staff';
 export { buyExecHelicopter, buyHelicopter, sellExecHelicopter, sellHelicopter } from './commands/helicopter';
 export { assignToStory, breakIn, setAutoBreak } from './commands/breaking';
+export { answerDilemma } from './commands/dilemmas';
 export { startInvestigation, setInvestigationShow, setInvestigationPublish, dropInvestigation } from './commands/investigations';
 export { openStreaming, setStreamingPrice, closeStreaming, takeLoan, repayLoan } from './commands/money';

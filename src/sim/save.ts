@@ -37,7 +37,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 157;
+export const SAVE_VERSION = 158;
 
 export interface SaveFile {
   version: number;
@@ -1672,6 +1672,15 @@ const MIGRATIONS: Record<number, Migration> = {
   },
   // Break by itself (0.25.1, #757): `BreakingNews.autoBreak`, `BreakingStory.autoNoted` and `BreakIn.auto` are optional and missing on old saves (the switch is off).
   156: (old) => structuredClone(old),
+  // "Something's come up" (0.26.0, #774): no dilemma has come, none waits, and no lift or free licence is running.
+  157: (old) => {
+    const s = structuredClone(old) as any;
+    s.dilemma ??= null;
+    s.dilemmaLog ??= [];
+    s.audienceEffects ??= [];
+    s.freeLicences ??= 0;
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */
