@@ -57,6 +57,36 @@ describe('hosts between shows (#141)', () => {
     expect(p).toMatchObject({ roomId: s.lastId, floor, activity: 'sit' });
   });
 
+  it('keep a dressing room set for one host for that host (#760)', () => {
+    const { s: base, host, floor } = bare();
+    const built = build(base, floor, 'dressingRoom', ['makeupTable', 'clothesRail']);
+    const roomId = built.lastId!;
+    const rival = structuredClone(built.employees.find((e) => e.id === host)!);
+    rival.id = 'rival-host';
+    built.employees.push(rival);
+    // The peopleAt cache is per state, so each case gets its own copy.
+    const setFor = (hostId: Id) => {
+      const s = structuredClone(built);
+      s.rooms.find((r) => r.roomId === roomId)!.hostId = hostId;
+      return s;
+    };
+    // Set for someone else: not this host, who waits in the hall.
+    expect(between(setFor(rival.id), host)).toMatchObject({ roomId: null });
+    // Set for this host: they sit there.
+    expect(between(setFor(host), host)).toMatchObject({ roomId, activity: 'sit' });
+    // Its host has left: the room is shared again.
+    expect(between(setFor('gone'), host)).toMatchObject({ roomId, activity: 'sit' });
+  });
+
+  it('send the owner of a private room to it from another floor (#760)', () => {
+    const { s: base, host, floor } = bare();
+    const other = floor === 1 ? 2 : 1;
+    const built = build(base, other, 'dressingRoom', ['makeupTable', 'clothesRail']);
+    const s = structuredClone(built);
+    s.rooms.find((r) => r.roomId === built.lastId)!.hostId = host;
+    expect(between(s, host)).toMatchObject({ roomId: built.lastId, floor: other });
+  });
+
   it('go to the nearest floor with a canteen when their own has none', () => {
     const { s: base, host, floor } = bare();
     const other = floor === 1 ? 2 : 1;

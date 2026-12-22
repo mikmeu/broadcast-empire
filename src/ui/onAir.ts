@@ -17,6 +17,8 @@ interface OnAir {
   openChannelId: Id | null;
   /** The tab of that page. */
   channelTab: ChannelTab;
+  /** The tab of the Content page (0.25.1, #753). */
+  contentTab: ContentTab;
   /** Shows a section; for the schedule, of the given channel or of the one that was shown last. Channels leads back to the list. */
   show(section: BroadcastSection, channelId?: Id): void;
   /** Opens a channel's schedule, and the form of one of its shows in the Show window. */
@@ -30,11 +32,20 @@ interface OnAir {
 /** The tabs of a channel's page. */
 export type ChannelTab = 'settings' | 'licences' | 'staffing' | 'ratings';
 
+/** The tabs of the Content page. */
+export type ContentTab = 'series' | 'films' | 'market' | 'library';
+
+/** The tab the Content page shows: the chosen one, or the library while content is still locked (only that tab is open then). */
+export function shownContentTab(tab: ContentTab, unlocked: boolean): ContentTab {
+  return unlocked ? tab : 'library';
+}
+
 export const useOnAir = create<OnAir>()((set) => ({
   section: 'channels',
   channelId: null,
   openChannelId: null,
   channelTab: 'settings',
+  contentTab: 'series',
   show: (section, channelId) =>
     set((now) => ({ section, channelId: channelId ?? now.channelId, openChannelId: section === 'channels' ? null : now.openChannelId })),
   edit: (channelId, showId) => {
