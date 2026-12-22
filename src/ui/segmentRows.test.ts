@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Segment } from '../config/genres';
-import { audiencesPreferring, genreNote, lacksSeniorInvestigator, segmentsLine, segmentsWorked, setSegmentGenre, startSegments, staffOfSegments, toggleJournalist, topRows } from './segmentRows';
+import { audiencesPreferring, genreNote, journalistFull, lacksSeniorInvestigator, segmentsLine, segmentsWorked, setSegmentGenre, startSegments, staffOfSegments, toggleJournalist, topRows } from './segmentRows';
 
 const seg = (genre: Segment['genre'], ...journalistIds: string[]): Segment => ({ genre, journalistIds });
+
+describe('a journalist with no room left (#752)', () => {
+  it('is full at the limit on other shows, not below it, and never for a show they are already on', () => {
+    expect(journalistFull(2, 2, false)).toBe(true);
+    expect(journalistFull(2, 3, false)).toBe(false);
+    expect(journalistFull(2, 2, true)).toBe(false);
+  });
+});
 
 describe('a swap built from the card (#750)', () => {
   it('changes only the story genre and keeps each segment’s journalists', () => {
