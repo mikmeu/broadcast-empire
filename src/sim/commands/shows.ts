@@ -88,10 +88,10 @@ function segmentsShapeError(genre: GenreId, segments: readonly Segment[]): strin
 /** Whether the investigative segments that are new or changed (against the show's segments now) each have a medior or a senior. */
 function investigativeError(draft: GameState, segments: readonly Segment[], before: readonly Segment[] | undefined): string | null {
   const needs = GRADES_ORDER.indexOf(SEGMENTS.investigativeNeeds);
-  for (const [i, segment] of segments.entries()) {
+  for (const segment of segments) {
     if (segment.genre !== 'investigative') continue;
-    const old = before?.[i];
-    if (old && old.genre === 'investigative' && old.journalistIds.length === segment.journalistIds.length && old.journalistIds.every((id) => segment.journalistIds.includes(id))) continue;
+    // An investigative segment that was there with the same people is not new, wherever it stood (a reorder, #754).
+    if (before?.some((old) => old.genre === 'investigative' && old.journalistIds.length === segment.journalistIds.length && old.journalistIds.every((id) => segment.journalistIds.includes(id)))) continue;
     const people = segment.journalistIds.map((id) => draft.employees.find((e) => e.id === id));
     if (!people.some((p) => p && GRADES_ORDER.indexOf(p.seniority ?? 'junior') >= needs)) return 'An investigative segment needs a medior or a senior journalist.';
   }
