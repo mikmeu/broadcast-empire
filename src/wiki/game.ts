@@ -2231,7 +2231,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('content'),
-          `Series and cartoons come from a **production company**, not from the [[content-market]]. The Production companies panel on the Content page of the On air window has a card for each company, with its series. There are fifteen at the start. You sign one series for one **season**: it brings ${PRODUCTION.episodesPerSeason} new episodes, and the title leaves the library after ${PRODUCTION.seasonMonths} months. A company that makes a kind you can’t air yet can’t be signed.`,
+          `Series and cartoons come from a **production company**, not from the [[content-market]]. The Series tab of the Content page of the On air window has a card for each company, with its series. There are fifteen at the start. You sign one series for one **season**: it brings ${PRODUCTION.episodesPerSeason} new episodes, and the title leaves the library after ${PRODUCTION.seasonMonths} months. A company that makes a kind you can’t air yet can’t be signed.`,
           'The companies at the start:',
           {
             table: {
@@ -2322,7 +2322,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('content'),
-          'Movies and documentaries come from a **film studio**, not from the [[content-market]]. The Film studios panel on the Content page of the On air window has a card for each of the nine. Sign one and its titles come to your library, in boxes on the next morning’s van; a clerk in the post room sorts them in, about 40 a day with a full day free, and until they have, they take their places in the library already. A van carries up to 200 titles. With a server rack in a library they arrive at once. The contract runs from the day you sign it, and when it ends the titles leave. A studio that makes a genre you can’t air yet can’t be signed. (A film studio is not a [[studios|studio]], the room where shows are made.)',
+          'Movies and documentaries come from a **film studio**, not from the [[content-market]]. The Films tab of the Content page of the On air window has a card for each of the nine. Sign one and its titles come to your library, in boxes on the next morning’s van; a clerk in the post room sorts them in, about 40 a day with a full day free, and until they have, they take their places in the library already. A van carries up to 200 titles. With a server rack in a library they arrive at once. The contract runs from the day you sign it, and when it ends the titles leave. A studio that makes a genre you can’t air yet can’t be signed. (A film studio is not a [[studios|studio]], the room where shows are made.)',
           {
             table: {
               head: ['Studio', 'Size', 'Makes', 'Titles', 'Price per airing'],
