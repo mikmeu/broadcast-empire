@@ -1019,7 +1019,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Leave, sickness and retirement',
         body: [
-          `Everyone has an age, shown in the Staff window, and gets a year older as the calendar goes by. People come in young, ${LIFE.startAges.min} to ${LIFE.startAges.max}; after the first ${LIFE.youngYears} years the pool has older people too, up to ${LIFE.laterMaxAge}, most of them still young. A game from before 0.20.0 starts again at ${LIFE.startAges.min} to ${LIFE.startAges.max} on the day you load it.`,
+          `Everyone has an age, shown in the Staff window, and gets a year older as the calendar goes by. People come in young, ${LIFE.startAges.min} to ${LIFE.startAges.max}; after the first ${LIFE.youngYears} years the pool has older people too, up to ${LIFE.laterMaxAge}, most of them still young. Managers come in older, at ${LIFE.minAge.manager} or more. A game from before 0.20.0 starts again at ${LIFE.startAges.min} to ${LIFE.startAges.max} on the day you load it.`,
           {
             list: [
               `**Parental leave.** Between ${LIFE.leave.from} and ${LIFE.leave.to}, people have ${LIFE.leave.children} children on average. A woman tells you ${LIFE.leave.womanNotice} days ahead and is away ${LIFE.leave.womanDays / 7} weeks; a man tells you ${LIFE.leave.manNotice} days ahead and is away ${LIFE.leave.manDays / 7} weeks. You do not pay them while they are away: the government does.`,

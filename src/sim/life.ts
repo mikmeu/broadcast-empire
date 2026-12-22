@@ -32,12 +32,15 @@ export const retiresOn = (bornOn: number) => Math.ceil(bornOn + LIFE.retireAt * 
 /**
  * The birthday of someone new, drawn from a hash of their id (not the game's stream). In the first
  * `LIFE.youngYears` years of the game everyone is `startAges`; later, up to `laterMaxAge`, most of them young.
+ * A role with a `LIFE.minAge` (a manager, 0.25.1, #749) is never younger: a younger draw is raised to it with a spread.
  */
-export function birthFor(state: Pick<GameState, 'seed' | 'day'>, id: string): number {
+export function birthFor(state: Pick<GameState, 'seed' | 'day'>, id: string, role?: Role): number {
   const rng = lifeRng(state, id, 'born');
   const { min, max } = LIFE.startAges;
   const young = toCalendarDate(state.day).year - START_YEAR < LIFE.youngYears;
-  const age = young ? rng.int(min, max) : min + Math.floor(rng.next() ** 3 * (LIFE.laterMaxAge - min + 1));
+  let age = young ? rng.int(min, max) : min + Math.floor(rng.next() ** 3 * (LIFE.laterMaxAge - min + 1));
+  const floor = role ? LIFE.minAge[role] : undefined;
+  if (floor !== undefined && age < floor) age = Math.min(LIFE.laterMaxAge, floor + rng.int(0, LIFE.minAgeSpread));
   return state.day - Math.floor(age * DAYS_PER_YEAR) - rng.int(0, 364);
 }
 
