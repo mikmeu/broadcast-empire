@@ -4,6 +4,34 @@ What changed in each version of Broadcast Empire, newest first. What is still wa
 
 Version numbers are `0.minor.patch` until the game is finished: the minor number goes up with a bundle of requests, the patch number with fixes only.
 
+## 0.25.1 (22 December 2026)
+
+Breaking news you can win, and a show card that is easier to read: stories break faster, show a forecast and can break by themselves, shows are edited in one place, the content page has tabs, and managers are no longer teenagers.
+
+**New**
+
+- **A forecast for breaking news (#756).** The strip shows the day you reach 80% with the journalists you picked, how many rivals will not have run the story by then, and each rival by name with the day it ran or runs the story. Each journalist shows their share of a day.
+- **A switch that breaks the story for you (#757).** Pick a percentage from 80 to 100 and a slot, and the story goes out by itself the day after it gets there. It stays on for the next story. If every rival has run it already, or no slot is free, you get a message and the story is left to you.
+- **Icons for story genres, and drag to reorder (#754).** A news or talk show's card picks the genre of a segment with seven icon buttons. Drag a segment to another place, or use the arrows, and it keeps its genre and journalists.
+- **Tabs on the Content page (#753).** Series, Films, Market and Library each have their own tab, so the series are no longer far down the page.
+
+**Changed**
+
+- **Breaking news is easier (#751).** A story builds faster, so two journalists who know the subject get there in about two working days.
+- **Journalists are picked in one place (#750).** The show card names who is on each segment, and you change them with Edit in the show window.
+- **A journalist who is full says so (#752).** The tile shows "full" and why.
+- **Managers come in older (#749).** Managers, channel managers and talent managers are 28 or older.
+- **Renewing a season is explained (#755).** The Content page says the next season can be signed once the running one has ended, and the wiki lists why the button may be grey.
+- **Locked furniture looks locked (#765).** A piece that waits for a company level is dimmed in the tray with "Opens at company level N".
+
+**Fixed**
+
+- **Dressing rooms are private (#760).** Other hosts no longer sit in a room set for one host.
+
+**Saves**
+
+- Saves are at version 157. Older games load with the switch for breaking news off.
+
 ## 0.25.0 (12 December 2026)
 
 Shows made ahead, and people with something to do: the audio engineer gets tasks, journalists get a beat and investigations, kids, soap, sitcom and reality shows are written and shot before they air, films and series come from studios and production companies, the cables grow switch boards and servers, and managers and hosts start to ask for things.
