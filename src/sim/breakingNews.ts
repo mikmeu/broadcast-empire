@@ -51,6 +51,13 @@ export function rivalRace(story: Pick<BreakingStory, 'rivalsOn'>, day: number): 
   return { total: days.length, ran: days.filter((d) => d <= day).length };
 }
 
+/** The rivals with a news show for a story, with the day each runs it, soonest first (0.25.1, #756). `ran` is whether they have by `day`. */
+export function rivalRunDays(state: Pick<GameState, 'rivals'>, story: Pick<BreakingStory, 'rivalsOn'>, day: number): { id: Id; name: string; day: number; ran: boolean }[] {
+  return Object.entries(story.rivalsOn)
+    .map(([id, runDay]) => ({ id, name: state.rivals.find((r) => r.id === id)?.name ?? 'A rival', day: runDay, ran: runDay <= day }))
+    .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name));
+}
+
 /** The share of rivals that have not run the story yet: 1 with no rivals to race. */
 export function aheadOfRivals(story: Pick<BreakingStory, 'rivalsOn'>, day: number): number {
   const { total, ran } = rivalRace(story, day);
