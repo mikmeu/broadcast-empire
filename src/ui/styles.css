@@ -3183,7 +3183,7 @@ button.place-number {
 }
 
 .segment-row[draggable='true'] {
-  cursor: grab;
+  cursor: var(--cursor-grab);
 }
 
 .segment-row.drag-over {
