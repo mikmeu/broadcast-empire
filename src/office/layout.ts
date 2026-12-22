@@ -381,22 +381,36 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
   };
 
   /** The make-up table stools of the dressing rooms that are furnished, in the order of the building, and which of them a host sits at now. */
-  const stools = inOrder(state.rooms.filter((r) => r.type === 'dressingRoom' && isFurnished(r))).flatMap((room) =>
-    room.furniture.filter((f) => f.type === 'makeupTable').flatMap((item) => spotsOn(room, item)).map((spot): Place => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'offAir' })),
-  );
+  // A room set for a host that still is one is theirs alone (0.25.1, #760); one whose host has left is shared, as in `madeUpHosts`.
+  const stools = inOrder(state.rooms.filter((r) => r.type === 'dressingRoom' && isFurnished(r))).flatMap((room) => {
+    const owner = room.hostId && state.employees.some((e) => e.id === room.hostId && e.role === 'host') ? room.hostId : null;
+    return room.furniture
+      .filter((f) => f.type === 'makeupTable')
+      .flatMap((item) => spotsOn(room, item))
+      .map((spot): Place & { owner: Id | null } => ({ ...spot, roomId: room.roomId, floor: room.floor, status: 'offAir', owner }));
+  });
   const sitting = new Set<number>();
   /**
-   * Where a host waits between shows: a stool at a make-up table in a dressing
-   * room on their floor, else a spare canteen seat there, then the same on the
+   * Where a host waits between shows: a stool in their own dressing room if
+   * they have one, else a stool at a make-up table in a shared dressing room
+   * on their floor, else a spare canteen seat there, then the same on the
    * nearest other floor (the lower one on a tie); undefined if there is none.
    */
-  const restFor = (home: number): Place | undefined => {
-    const floors = [...new Set([...stools, ...chairs].map((p) => p.floor))].sort((a, b) => Math.abs(a - home) - Math.abs(b - home) || a - b);
+  const restFor = (home: number, personId: Id): Place | undefined => {
+    const byDistance = (a: number, b: number) => Math.abs(a - home) - Math.abs(b - home) || a - b;
+    const strip = ({ owner: _owner, ...place }: Place & { owner: Id | null }): Place => place;
+    const mine = stools.findIndex((p, i) => p.owner === personId && !sitting.has(i));
+    if (mine >= 0) {
+      sitting.add(mine);
+      return strip(stools[mine]!);
+    }
+    const usable = (p: { owner: Id | null }) => p.owner === null;
+    const floors = [...new Set([...stools.filter(usable), ...chairs].map((p) => p.floor))].sort(byDistance);
     for (const floor of floors) {
-      const n = stools.findIndex((p, i) => p.floor === floor && !sitting.has(i));
+      const n = stools.findIndex((p, i) => p.floor === floor && usable(p) && !sitting.has(i));
       if (n >= 0) {
         sitting.add(n);
-        return stools[n];
+        return strip(stools[n]!);
       }
       const seat = spare(floor);
       if (seat) return { ...seat, status: 'offAir' };
@@ -466,14 +480,14 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
     return control && seat ? { ...seat, roomId: control.roomId, floor: control.floor, status: 'onAir', show: name, event: true } : null;
   };
   /** The host of an event: on its stage in an act, unless a talent show has the stage, and at rest in a break. Null before and after the programme. */
-  const atEventStage = (hallId: string, name: string): Place | null => {
+  const atEventStage = (hallId: string, name: string, personId: Id): Place | null => {
     if (phase !== 'act' && phase !== 'break') return null;
     const room = rooms.get(hallId);
     if (!room) return null;
     const stage = room.furniture.find((f) => f.type === 'stage');
     const spot = stage && spotsOn(room, stage)[0];
     if (phase === 'act' && spot && !live.some((s) => s.studioId === hallId)) return { ...spot, roomId: room.roomId, floor: room.floor, status: 'onAir', show: name, event: true };
-    return restFor(room.floor) ?? wait(room.floor, 'offAir');
+    return restFor(room.floor, personId) ?? wait(room.floor, 'offAir');
   };
 
   /** The chairs of the meeting room a channel's brainstorm sits in during its session, the first the consultant's (#601); empty outside the session and on a day it is not on. */
@@ -588,12 +602,12 @@ function findPeople(state: GameState, beat?: number): Map<Id, Person> {
     const now = live.find((s) => presenterOf(state, s)?.id === e.id);
     if (now) return { ...inStudio(now.studioId!, now, 'onAir'), ...shoot(now) };
     const hosting = plays.find((p) => p.hostId === e.id);
-    const front = hosting && atEventStage(hosting.roomId, hosting.name);
+    const front = hosting && atEventStage(hosting.roomId, hosting.name, e.id);
     if (front) return front;
     if (!own[0]) return wait(1, 'waiting');
     // Between shows: a make-up table or a canteen seat, on the floor of their studio or the nearest one, or the hall there.
     const home = rooms.get(own[0].studioId!)?.floor ?? 1;
-    return restFor(home) ?? wait(home, 'offAir');
+    return restFor(home, e.id) ?? wait(home, 'offAir');
   };
 
   const people = new Map<Id, Person>();

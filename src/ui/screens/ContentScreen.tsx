@@ -19,6 +19,7 @@ import { PLAYER, type GameState, type RightsAuction, type StudioDeal } from '../
 import { Empty, Meter, Panel, Tag } from '../components';
 import { formatMoney, formatPercent } from '../format';
 import { useGame, useGameStore } from '../store';
+import { shownContentTab, useOnAir, type ContentTab } from '../onAir';
 
 /** Licensed TV genres that have titles on the market this month. */
 const LICENSED = GENRES.filter((g) => g.kind === 'licensed');
@@ -27,22 +28,61 @@ export function ContentScreen() {
   const game = useGame();
   // The market and the sports rights are for television; the records and the library are open to a company with a library (0.18.0).
   const open = isUnlocked(game, 'content');
+  const chosen = useOnAir((s) => s.contentTab);
+  const tab = shownContentTab(chosen, open);
+  const locked = (title: string) => <Panel title={title}><Empty>{lockedReason('content')}</Empty></Panel>;
   return (
-    <div className="two-col">
-      <div className="stack">
-        {open && <FilmStudiosPanel game={game} />}
-        {open && <ProductionPanel game={game} />}
-        {open ? <MarketPanel game={game} /> : <Panel title="Content market"><Empty>{lockedReason('content')}</Empty></Panel>}
-        <RecordsPanel game={game} />
+    <div className="stack">
+      <div className="segmented" role="tablist" aria-label="Content">
+        {CONTENT_TABS.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            className={tab === t.id ? 'active' : undefined}
+            data-guide={`content-${t.id}`}
+            onClick={() => useOnAir.setState({ contentTab: t.id })}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
-      <div className="stack">
-        {open && <EventRightsPanel game={game} />}
-        <LibraryPanel game={game} />
-        {open && <SportsPanel game={game} />}
-      </div>
+      {tab === 'series' && (open ? <ProductionPanel game={game} /> : locked('Production companies'))}
+      {tab === 'films' && (open ? <FilmStudiosPanel game={game} /> : locked('Film studios'))}
+      {tab === 'market' &&
+        (open ? (
+          <div className="two-col">
+            <div className="stack">
+              <MarketPanel game={game} />
+            </div>
+            <div className="stack">
+              <EventRightsPanel game={game} />
+              <SportsPanel game={game} />
+            </div>
+          </div>
+        ) : (
+          locked('Content market')
+        ))}
+      {tab === 'library' && (
+        <div className="two-col">
+          <div className="stack">
+            <LibraryPanel game={game} />
+          </div>
+          <div className="stack">
+            <RecordsPanel game={game} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+const CONTENT_TABS: { id: ContentTab; label: string }[] = [
+  { id: 'series', label: 'Series' },
+  { id: 'films', label: 'Films' },
+  { id: 'market', label: 'Market' },
+  { id: 'library', label: 'Library' },
+];
 
 /** One switch on the Studios and the Production companies panels (0.25.0, #679): a TV channel manager signs ended contracts and seasons again. */
 function ContentDealsSwitch({ game }: { game: GameState }) {
