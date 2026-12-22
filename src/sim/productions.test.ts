@@ -10,7 +10,7 @@ import { Rng } from './rng';
 import { advance } from './tick';
 import { createInitialState } from './newGame';
 import { DUE } from './guide';
-import { buyBlocker, companyPrice, libraryAirings, libraryTitleCount, runCompanyTurnover, createSeries, closeSeasons, deliverOrders, dealEndDay, finishSeason, orderBlocker, orderSeasonTerms, orderShowBlocker, orderShowTerms, showFlavours, nextSeasonEstimate, popularityMultiplier, proposeSeason, warnAboutSeasons, recordSeasonAirings, seasonAppeal, seasonBlocker, seasonDays, seasonPenalty } from './productions';
+import { buyBlocker, companyPrice, libraryAirings, libraryTitleCount, runCompanyTurnover, createSeries, closeSeasons, deliverOrders, dealEndDay, finishSeason, orderBlocker, orderSeasonTerms, orderShowBlocker, orderShowTerms, showFlavours, nextSeasonEstimate, popularityMultiplier, proposeSeason, warnAboutSeasons, recordSeasonAirings, seasonAppeal, seasonBlocker, seasonDays, seasonPenalty, seasonRenewNote } from './productions';
 import { fromSaveFile, toSaveFile } from './save';
 import type { DayResult, GameState } from './state';
 import { unlockAll } from './unlocks';
@@ -119,6 +119,16 @@ describe('production companies and season deals (#693)', () => {
     expect(seasonBlocker({ ...s, money: 100 }, series.id)).toMatch(/Not enough money/);
     expect(seasonBlocker({ ...s, unlocked: [] }, series.id)).toMatch(/level/);
     expect(seasonBlocker(ok(signSeason(s, series.id)), series.id)).toMatch(/under a season deal/);
+  });
+
+  it('a running season says the next one is signed once it ends (#755)', () => {
+    const s = company();
+    const series = aSeries(s, 'small');
+    const signed = ok(signSeason(s, series.id));
+    const deal = signed.seasonDeals[0]!;
+    expect(seasonRenewNote(signed, deal)).toMatch(new RegExp(`can sign season ${deal.season + 1} once`));
+    expect(seasonRenewNote(signed, deal)).toMatch(/once this one ends on .*an airing/);
+    expect(seasonRenewNote(signed, { ...deal, season: PRODUCTION.maxSeasons })).toBe('The last season');
   });
 
   it('signing pays the upfront part and puts one title in the library', () => {
