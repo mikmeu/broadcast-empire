@@ -1369,6 +1369,33 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
   planter: {
     parts: [{ model: 'plant', size: 1.4, at: [0.5, 0, 0.5] }],
   },
+  // A rubber plant (#766): a white pot and a stem with big glossy leaves, leaning out on every side.
+  rubberPlant: {
+    parts: [
+      { cylinder: [0.2, 0.3, 0.16], tone: 'white', at: [0.5, 0, 0.5] },
+      { cylinder: [0.17, 0.02], tone: 'woodDark', at: [0.5, 0.3, 0.5] },
+      { cylinder: [0.025, 0.6], tone: 'woodDark', at: [0.5, 0.3, 0.5] },
+      { box: [0.34, 0.03, 0.2], tone: 'plant', roll: 25, at: [0.34, 0.62, 0.5] },
+      { box: [0.34, 0.03, 0.2], tone: 'plant', roll: -25, at: [0.66, 0.7, 0.5] },
+      { box: [0.2, 0.03, 0.34], tone: 'plant', tilt: 25, at: [0.5, 0.78, 0.36] },
+      { box: [0.2, 0.03, 0.34], tone: 'plant', tilt: -25, at: [0.5, 0.86, 0.64] },
+      { box: [0.26, 0.03, 0.26], tone: 'plant', at: [0.5, 1.0, 0.5] },
+    ],
+  },
+  // A cactus (#766): a clay pot with a tall cactus with two arms, and a small round one beside it.
+  cactus: {
+    parts: [
+      { cylinder: [0.22, 0.26, 0.17], tone: 'sand', at: [0.5, 0, 0.5] },
+      { cylinder: [0.2, 0.02], tone: 'woodDark', at: [0.5, 0.26, 0.5] },
+      { cylinder: [0.07, 0.62], tone: 'plant', at: [0.58, 0.28, 0.5] },
+      { cylinder: [0.04, 0.2], tone: 'plant', at: [0.7, 0.55, 0.5] },
+      { box: [0.12, 0.04, 0.05], tone: 'plant', at: [0.64, 0.55, 0.5] },
+      { cylinder: [0.04, 0.16], tone: 'plant', at: [0.46, 0.5, 0.5] },
+      { box: [0.12, 0.04, 0.05], tone: 'plant', at: [0.52, 0.5, 0.5] },
+      { cylinder: [0.1, 0.16], tone: 'plant', at: [0.35, 0.28, 0.45] },
+      { box: [0.03, 0.03, 0.03], tone: 'accent', at: [0.35, 0.44, 0.45] },
+    ],
+  },
   tvScreen: {
     parts: [
       { model: 'sideTable', at: [0.5, 0, 0.45] },
@@ -2261,6 +2288,31 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       { cylinder: [0.04, 0.005], tone: 'lamp', tilt: 90, at: [0.58, 1.0, 0.1175] },
     ],
   },
+  // A watercolour in a pale wooden frame: a harbour with two boats.
+  watercolour: {
+    parts: [
+      { box: [0.56, 0.64, 0.03], tone: 'wood', at: [0.5, 0.85, 0.085] },
+      { box: [0.48, 0.56, 0.01], tone: 'white', at: [0.5, 0.85, 0.105] },
+      { box: [0.38, 0.46, 0.005], tone: 'glass', at: [0.5, 0.85, 0.1125] },
+      { box: [0.38, 0.2, 0.005], tone: 'water', at: [0.5, 0.72, 0.1175] },
+      { box: [0.12, 0.03, 0.005], tone: 'accent', at: [0.4, 0.82, 0.1225] },
+      { box: [0.02, 0.12, 0.005], tone: 'woodDark', at: [0.4, 0.85, 0.1225] },
+      { box: [0.1, 0.03, 0.005], tone: 'lamp', at: [0.6, 0.78, 0.1225] },
+      { box: [0.02, 0.1, 0.005], tone: 'woodDark', at: [0.6, 0.81, 0.1225] },
+    ],
+  },
+  // A concert poster in a black frame: a dark sheet with a bright title band and a microphone.
+  concertPoster: {
+    parts: [
+      { box: [0.5, 0.72, 0.03], tone: 'metalDark', at: [0.5, 0.88, 0.085] },
+      { box: [0.44, 0.66, 0.01], tone: 'onAir', at: [0.5, 0.88, 0.105] },
+      { box: [0.36, 0.1, 0.005], tone: 'lamp', at: [0.5, 1.12, 0.1125] },
+      { box: [0.28, 0.04, 0.005], tone: 'white', at: [0.5, 1.02, 0.1125] },
+      { cylinder: [0.06, 0.005], tone: 'white', tilt: 90, at: [0.5, 0.82, 0.1125] },
+      { box: [0.03, 0.22, 0.005], tone: 'white', at: [0.5, 0.62, 0.1125] },
+      { box: [0.2, 0.03, 0.005], tone: 'white', at: [0.5, 0.58, 0.1125] },
+    ],
+  },
   // An oil painting in a wooden frame: a larger canvas of a sea under a red evening sky.
   oilPainting: {
     parts: [
@@ -2270,6 +2322,17 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
       { box: [0.7, 0.2, 0.005], tone: 'water', at: [0.5, 0.73, 0.1175] },
       { box: [0.3, 0.05, 0.005], tone: 'lamp', at: [0.35, 0.93, 0.1175] },
       { box: [0.14, 0.03, 0.005], tone: 'white', at: [0.7, 0.8, 0.1175] },
+    ],
+  },
+  // An oil landscape in a wooden frame: green hills under a pale sky.
+  oilLandscape: {
+    parts: [
+      { box: [0.86, 0.66, 0.03], tone: 'woodDark', at: [0.5, 0.88, 0.085] },
+      { box: [0.74, 0.54, 0.01], tone: 'wood', at: [0.5, 0.88, 0.105] },
+      { box: [0.7, 0.5, 0.005], tone: 'glass', at: [0.5, 0.88, 0.1125] },
+      { box: [0.7, 0.2, 0.005], tone: 'plant', at: [0.5, 0.63, 0.1175] },
+      { box: [0.4, 0.12, 0.005], tone: 'grass', at: [0.4, 0.83, 0.1225] },
+      { box: [0.14, 0.03, 0.005], tone: 'white', at: [0.65, 1.05, 0.1175] },
     ],
   },
   // An old master, two tiles wide: a gilt frame, a dark canvas with a figure in light, and a small brass

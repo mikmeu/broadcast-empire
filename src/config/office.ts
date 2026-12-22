@@ -194,6 +194,8 @@ export type BuiltInFurniture =
   | 'canteenTable'
   | 'coffeeMachine'
   | 'planter'
+  | 'rubberPlant'
+  | 'cactus'
   | 'tvScreen'
   | 'radio'
   | 'couch'
@@ -244,7 +246,10 @@ export type BuiltInFurniture =
   | 'flipChart'
   | 'calendar'
   | 'printSmall'
+  | 'watercolour'
+  | 'concertPoster'
   | 'oilPainting'
+  | 'oilLandscape'
   | 'oldMaster'
   | 'flatScreen'
   | 'securityCamera'
@@ -391,6 +396,8 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   canteenTable: { name: 'Canteen table', about: 'A table with four chairs. People take turns over the day.', note: `Serves ${STAFF_PER_TABLE} staff over the day`, cost: 800, w: 2, h: 2, rooms: ['canteen'], durable: true },
   coffeeMachine: { name: 'Coffee machine', about: 'A canteen needs one before anyone comes to eat there.', cost: 1_200, w: 1, h: 1, rooms: ['canteen'], durable: true },
   planter: { name: 'Planter', about: 'A plant in a pot. It does nothing but make a room nicer.', cost: 150, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, comfort: true },
+  rubberPlant: { name: 'Rubber plant', about: 'A tall plant with big glossy leaves in a white pot. It does nothing but make a room nicer.', cost: 150, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, comfort: true },
+  cactus: { name: 'Cactus', about: 'A round cactus and a tall one in a clay pot. It does nothing but make a room nicer.', cost: 150, w: 1, h: 1, rooms: EVERY_ROOM, durable: true, comfort: true },
   tvScreen: { name: 'TV screen', about: 'A television for the canteen, tuned to your own channel, one hopes.', note: 'A new one eases boredom for a while', cost: 900, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
   radio: { name: 'Radio', about: 'A radio for the canteen.', note: 'A new one eases boredom for a while', cost: 200, w: 1, h: 1, rooms: ['canteen'], durable: true, comfort: true },
   couch: { name: 'Couch', about: 'Somewhere soft to sit: in the canteen, for visitors at reception, in a manager’s room or in the dressing room. A psychologist’s room needs one, to lie on.', cost: 600, w: 2, h: 1, rooms: ['canteen', 'reception', 'managementOffice', 'ceoOffice', 'dressingRoom', 'psychologistRoom'], durable: true, comfort: true, level: 6 },
@@ -441,7 +448,10 @@ export const FURNITURE: Record<BuiltInFurniture, FurnitureSpec> = {
   flipChart: { name: 'Flip chart', about: 'A pad of paper on an easel, for drawing plans on. In a meeting room it makes every meeting held there lift morale a quarter more.', note: 'Better meetings', cost: 150, w: 1, h: 1, rooms: ['meetingRoom', 'office', 'managementOffice', 'writersRoom'], durable: true, boosts: [{ kind: 'meetingMorale', amount: DECOR.flipChart }] },
   calendar: { name: 'Production calendar', about: 'A year planner that hangs on the wall with every show and its deadlines. Production staff who work in an office with one get 5% more done.', note: 'Production +5%', cost: 100, w: 1, h: 1, mount: 'wall', rooms: ['office'], durable: true, boosts: [{ kind: 'skill', role: 'production', amount: DECOR.calendar }] },
   printSmall: { name: 'Framed print', about: 'A small print in a plain black frame, hung on the wall. It makes the room a little nicer for the people who work there. Paintings in a room add up.', note: 'Morale +1', cost: 500, w: 1, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception', 'dressingRoom'], durable: true, boosts: [{ kind: 'morale', amount: DECOR.printSmall, reach: 'room' }] },
+  watercolour: { name: 'Watercolour', about: 'A harbour with boats, in a pale wooden frame, hung on the wall. It makes the room a little nicer for the people who work there. Paintings in a room add up.', note: 'Morale +1', cost: 500, w: 1, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception', 'dressingRoom'], durable: true, boosts: [{ kind: 'morale', amount: DECOR.printSmall, reach: 'room' }] },
+  concertPoster: { name: 'Concert poster', about: 'A poster of an old radio concert, in a black frame, hung on the wall. It makes the room a little nicer for the people who work there. Paintings in a room add up.', note: 'Morale +1', cost: 500, w: 1, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception', 'dressingRoom'], durable: true, boosts: [{ kind: 'morale', amount: DECOR.printSmall, reach: 'room' }] },
   oilPainting: { name: 'Oil painting', about: 'A sea under a red evening sky, in a wooden frame. It hangs on the wall and cheers up everyone who works in the room. Paintings in a room add up. Dear and easy to carry: it can be stolen.', stealable: true, note: 'Morale +2', cost: 3_000, w: 1, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception', 'dressingRoom'], durable: true, level: 9, boosts: [{ kind: 'morale', amount: DECOR.oilPainting, reach: 'room' }] },
+  oilLandscape: { name: 'Oil landscape', about: 'Green hills under a pale sky, in a wooden frame. It hangs on the wall and cheers up everyone who works in the room. Paintings in a room add up. Dear and easy to carry: it can be stolen.', stealable: true, note: 'Morale +2', cost: 3_000, w: 1, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception', 'dressingRoom'], durable: true, level: 9, boosts: [{ kind: 'morale', amount: DECOR.oilPainting, reach: 'room' }] },
   oldMaster: { name: 'Old master', about: 'A dark canvas with a figure in the light, in a gilt frame two tiles wide, with a brass lamp over it. People who work beside it walk a little taller. Paintings in a room add up.', note: 'Morale +3', cost: 15_000, w: 2, h: 1, mount: 'wall', rooms: [...DESK_ROOMS, 'reception', 'dressingRoom'], durable: true, level: 15, boosts: [{ kind: 'morale', amount: DECOR.oldMaster, reach: 'room' }] },
   securityCamera: { name: 'Security camera', about: 'A small grey camera on a bracket, hung high on a wall in any room. Wire it to the security room (or to a switch board within 15 tiles): a camera that is not wired watches nothing. A guard at a security desk watches up to four cameras on one wall of monitors, and each keeps one famous host safe from fans.', note: 'Wired to the security room', cost: 600, w: 1, h: 1, mount: 'wall', rooms: EVERY_ROOM, durable: true },
   domeCamera: { name: 'Dome camera', about: 'A smoked-glass dome under the ceiling, in any room. Wire it to the security room (or to a switch board within 15 tiles). A guard at a security desk watches up to four cameras on one wall of monitors, the domes first, and each dome keeps two famous hosts safe from fans.', note: 'Wired to the security room; keeps 2 hosts safe', cost: 1_500, w: 1, h: 1, mount: 'ceiling', rooms: EVERY_ROOM, durable: true, unlock: 'domeCameras' },
