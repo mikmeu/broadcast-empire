@@ -17,6 +17,7 @@ import { REGIONS, SLOTS, SLOT_NAMES, getRegion, type Medium, type RegionId } fro
 import {
   assignToStory,
   breakIn,
+  setAutoBreak,
   buyLicense,
   closeChannel,
   createChannel,
@@ -144,6 +145,7 @@ function BreakingStrip({ game }: { game: GameState }) {
   const shownSlot = picked >= 0 ? picked : clockSlot() >= 0 ? clockSlot() : SLOTS.findIndex((_, slot) => game.channels.some((c) => c.schedule[slot]));
   const plan = breakInPlan(game, Math.max(0, shownSlot));
   const done = story.brokeOn !== undefined;
+  const auto = game.breakingNews.autoBreak;
   const nothing = !done && story.progress >= BREAKING.breakAt && aheadOfRivals(story, game.day) <= 0;
   const journalists = game.employees.filter((e) => e.role === 'journalist');
   const toggle = (id: string, on: boolean) => run((s) => assignToStory(s, on ? [...story.journalistIds, id] : story.journalistIds.filter((x) => x !== id)));
@@ -227,6 +229,29 @@ function BreakingStrip({ game }: { game: GameState }) {
           {nothing && <p className="small"><Tag tone="warning">Too late</Tag> Every rival has run it: a break now brings nothing extra.</p>}
           <button className="primary" disabled={plan.blocker !== null} title={plan.blocker ?? undefined} onClick={() => run((s) => breakIn(s, clockSlotOr(picked, game)))}>Break</button>
           {plan.blocker && <span className="muted small"> {plan.blocker}</span>}
+          <p className="small breaking-auto">
+            <label>
+              <input
+                type="checkbox"
+                checked={auto !== undefined}
+                onChange={(e) => run((s) => setAutoBreak(s, e.target.checked ? { at: 0.9, slot: SLOTS.indexOf('evening') } : null))}
+              />{' '}
+              Break it by itself at{' '}
+            </label>
+            <select aria-label="Percentage to break the story at" disabled={!auto} value={auto?.at ?? 0.9} onChange={(e) => auto && run((s) => setAutoBreak(s, { ...auto, at: Number(e.target.value) }))}>
+              {[80, 85, 90, 95, 100].map((p) => (
+                <option key={p} value={p / 100}>{p}%</option>
+              ))}
+            </select>{' '}
+            in the{' '}
+            <select aria-label="Slot to break the story in by itself" disabled={!auto} value={auto?.slot ?? SLOTS.indexOf('evening')} onChange={(e) => auto && run((s) => setAutoBreak(s, { ...auto, slot: Number(e.target.value) }))}>
+              {SLOTS.map((name, slot) => (
+                <option key={slot} value={slot}>{SLOT_NAMES[name]}</option>
+              ))}
+            </select>{' '}
+            slot
+          </p>
+          {auto && <p className="muted small">It goes out by itself in the {SLOT_NAMES[SLOTS[auto.slot]!].toLowerCase()} slot the day after it reaches {Math.round(auto.at * 100)}%, and in another slot if that one can’t carry it. It leaves a story every rival has run.</p>}
         </>
       )}
     </Panel>

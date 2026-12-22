@@ -11,7 +11,8 @@ import type { Employee, GameState, Show } from '../../sim/state';
 import { PeoplePicker, Tag } from '../components';
 import { formatPercent } from '../format';
 import { useGameStore } from '../store';
-import { genreNote, journalistFull, lacksSeniorInvestigator, setSegmentGenre, startSegments, staffOfSegments, toggleJournalist, topRows } from '../segmentRows';
+import { Icon } from '../Icon';
+import { STORY_GENRE_ICONS, genreNote, journalistFull, lacksSeniorInvestigator, moveSegment, setSegmentGenre, startSegments, staffOfSegments, toggleJournalist, topRows } from '../segmentRows';
 
 /** The weather and traffic switches of a news show, as they are on the form and on the card. A missing value is on. */
 interface Switches {
@@ -76,6 +77,10 @@ export function SegmentRows({
   /** Show the journalists as names, not pickers (the card; they are changed in the show's window, #750). */
   peopleReadOnly?: boolean;
 }) {
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  // Dragging (and the arrows) work on the card, where the segments are a swap draft; not in the show's window, nor on a sports show (#754).
+  const reorderable = !fixedGenres && !!peopleReadOnly && segments.length > 1;
   const onShow = staffOfSegments(segments);
   const gradeOf = (id: string) => game.employees.find((e) => e.id === id)?.seniority;
   return (
@@ -88,19 +93,69 @@ export function SegmentRows({
       {segments.map((segment, index) => {
         const info = getStoryGenre(segment.genre);
         return (
-          <div key={index} className="segment-row" data-guide={`segment-${index}`}>
+          <div
+            key={index}
+            className={dragOver === index && dragFrom !== null && dragFrom !== index ? 'segment-row drag-over' : 'segment-row'}
+            data-guide={`segment-${index}`}
+            draggable={reorderable}
+            onDragStart={reorderable ? (e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', String(index));
+              setDragFrom(index);
+            } : undefined}
+            onDragEnd={() => {
+              setDragFrom(null);
+              setDragOver(null);
+            }}
+            onDragOver={reorderable ? (e) => {
+              if (dragFrom === null) return;
+              e.preventDefault();
+              setDragOver(index);
+            } : undefined}
+            onDrop={reorderable ? (e) => {
+              e.preventDefault();
+              if (dragFrom !== null) onChange(moveSegment(segments, dragFrom, index));
+              setDragFrom(null);
+              setDragOver(null);
+            } : undefined}
+          >
             <div className="segment-pick">
-              <span className="muted small">Segment {index + 1}</span>
+              <span className="muted small segment-head">
+                {reorderable && <span className="segment-grip" aria-hidden="true">⠿</span>}
+                Segment {index + 1}
+                {reorderable && (
+                  <>
+                    <button type="button" className="segment-move" aria-label={`Move segment ${index + 1} up`} title="Move up" disabled={index === 0} onClick={() => onChange(moveSegment(segments, index, index - 1))}>
+                      ↑
+                    </button>
+                    <button type="button" className="segment-move" aria-label={`Move segment ${index + 1} down`} title="Move down" disabled={index === segments.length - 1} onClick={() => onChange(moveSegment(segments, index, index + 1))}>
+                      ↓
+                    </button>
+                  </>
+                )}
+              </span>
               {fixedGenres ? (
                 <strong>{info.name}</strong>
               ) : (
-                <select value={segment.genre} aria-label={`Story genre of segment ${index + 1}`} onChange={(e) => onChange(setSegmentGenre(segments, index, e.target.value as Segment['genre']))}>
-                  {STORY_GENRES.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <div className="segmented genre-buttons" role="radiogroup" aria-label={`Story genre of segment ${index + 1}`}>
+                    {STORY_GENRES.map((g) => (
+                      <button
+                        type="button"
+                        key={g.id}
+                        role="radio"
+                        aria-checked={g.id === segment.genre}
+                        aria-label={g.name}
+                        title={g.name}
+                        className={g.id === segment.genre ? 'active' : undefined}
+                        onClick={() => onChange(setSegmentGenre(segments, index, g.id))}
+                      >
+                        <Icon name={STORY_GENRE_ICONS[g.id]} size={20} />
+                      </button>
+                    ))}
+                  </div>
+                  <strong>{info.name}</strong>
+                </>
               )}
               <span className="muted small">
                 {genreNote(segment.genre)}
@@ -197,7 +252,7 @@ export function ShowSegments({ game, show }: { game: GameState; show: Show }) {
       <span className="muted small">Change who is on each segment with Edit.</span>
       {swappable && (
         <button type="button" disabled={changed === 0 || waiting || empty} title={empty ? 'Every segment needs a journalist' : 'Changes the segments you picked, at no cost'} onClick={() => run((s) => swapSegments(s, show.id, draft))}>
-          {waiting ? `Swap again on ${formatDate(next!)}` : changed === 0 ? 'Swap · pick another genre' : `Swap segments · +${formatPercent(gain)} freshness`}
+          {waiting ? `Swap again on ${formatDate(next!)}` : changed === 0 ? 'Swap · pick another genre or order' : `Swap segments · +${formatPercent(gain)} freshness`}
         </button>
       )}
     </div>
