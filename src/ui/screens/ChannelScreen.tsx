@@ -8,8 +8,8 @@ import { nextThemeWeek } from '../../sim/themeWeekBooking';
 import { LOGO_COLORS, LOGO_FONTS, LOGO_SHAPE_LABELS, PLAYER_LOGO_SHAPES } from '../../config/names';
 import { PERSONALITIES } from '../../config/rivals';
 import { getStoryGenre } from '../../config/genres';
-import { adsLost, breakInPlan } from '../../sim/breakingNewsBooking';
-import { aheadOfRivals, leadStory, rivalRace } from '../../sim/breakingNews';
+import { adsLost, breakInPlan, storyForecast, storyPace, storyWorks } from '../../sim/breakingNewsBooking';
+import { aheadOfRivals, leadStory, rivalRunDays } from '../../sim/breakingNews';
 import { investigationOf } from '../../sim/investigations';
 import { beatAt, slotAt } from '../../office/layout';
 import { clock } from '../useGameLoop';
@@ -17,6 +17,7 @@ import { REGIONS, SLOTS, SLOT_NAMES, getRegion, type Medium, type RegionId } fro
 import {
   assignToStory,
   breakIn,
+  setAutoBreak,
   buyLicense,
   closeChannel,
   createChannel,
@@ -133,13 +134,18 @@ function BreakingStrip({ game }: { game: GameState }) {
   if (!story || game.channels.length === 0) return null;
   const left = story.until - game.day;
   const percent = Math.floor(story.progress * 100);
-  const { total, ran } = rivalRace(story, game.day);
+  const rivals = rivalRunDays(game, story, game.day);
+  const desked = employeesWithDesk(game);
+  const works = storyWorks(game, desked);
+  const forecast = storyForecast(game, story, desked);
+  const toBreakAt = Math.round(BREAKING.breakAt * 100);
   const genre = getStoryGenre(story.genre);
   // The slot of the office clock when the button is pressed, unless one is picked.
   const clockSlot = () => slotAt(beatAt(game.day, clock.dayProgress));
   const shownSlot = picked >= 0 ? picked : clockSlot() >= 0 ? clockSlot() : SLOTS.findIndex((_, slot) => game.channels.some((c) => c.schedule[slot]));
   const plan = breakInPlan(game, Math.max(0, shownSlot));
   const done = story.brokeOn !== undefined;
+  const auto = game.breakingNews.autoBreak;
   const nothing = !done && story.progress >= BREAKING.breakAt && aheadOfRivals(story, game.day) <= 0;
   const journalists = game.employees.filter((e) => e.role === 'journalist');
   const toggle = (id: string, on: boolean) => run((s) => assignToStory(s, on ? [...story.journalistIds, id] : story.journalistIds.filter((x) => x !== id)));
@@ -150,9 +156,25 @@ function BreakingStrip({ game }: { game: GameState }) {
         <Meter value={story.progress} />
         <span className="breaking-mark" style={{ left: `${BREAKING.breakAt * 100}%` }} aria-hidden />
       </div>
-      <p className="muted small">
-        {percent}% done. {total === 0 ? 'No rival has a news show to race you.' : `${ran} of ${total} ${total === 1 ? 'rival has' : 'rivals have'} run it.`} News shows draw more on a channel that has run the story.
-      </p>
+      <p className="muted small">{percent}% done. News shows draw more on a channel that has run the story.</p>
+      {!done && story.progress < BREAKING.breakAt && (
+        <p className="small breaking-forecast">
+          {forecast.perDay === 0
+            ? `Pick journalists to see when you could break it.`
+            : forecast.breakDay === null
+              ? `Too slow: this team won’t reach ${toBreakAt}% before the story closes.`
+              : `At this pace you reach ${toBreakAt}% on ${formatDate(forecast.breakDay)}, ${forecast.breakDay - game.day} ${forecast.breakDay - game.day === 1 ? 'day' : 'days'} from now. ${forecast.ahead} of ${rivals.length} ${rivals.length === 1 ? 'rival' : 'rivals'} will not have run it by then.`}
+        </p>
+      )}
+      {rivals.length === 0 ? (
+        <p className="muted small">No rival has a news show to race you.</p>
+      ) : (
+        rivals.map((r) => (
+          <p key={r.id} className="small breaking-rival">
+            <strong>{r.name}</strong> {r.ran ? `ran it on ${formatDate(r.day)}` : `runs it on ${formatDate(r.day)}`}
+          </p>
+        ))
+      )}
       {done ? (
         <p className="small">You broke it: a bulletin goes out in the {SLOT_NAMES[SLOTS[game.breakingNews.breakIns.find((b) => b.storyId === story.id && b.storyDay === story.day)?.slot ?? 0]!].toLowerCase()} slot.</p>
       ) : (
@@ -176,6 +198,7 @@ function BreakingStrip({ game }: { game: GameState }) {
                   lines: [
                     <Tag>{j.seniority ?? 'junior'} · {j.beat ?? 'news'}</Tag>,
                     ...(match ? [<Tag tone="good">knows {genre.name.toLowerCase()}</Tag>] : []),
+                    ...(works(j) ? [<Tag>+{Math.round(storyPace(j, story) * 100)}% a day</Tag>] : []),
                     ...(busy ? [<Tag tone="warning">on an investigation</Tag>] : []),
                   ],
                 };
@@ -206,6 +229,29 @@ function BreakingStrip({ game }: { game: GameState }) {
           {nothing && <p className="small"><Tag tone="warning">Too late</Tag> Every rival has run it: a break now brings nothing extra.</p>}
           <button className="primary" disabled={plan.blocker !== null} title={plan.blocker ?? undefined} onClick={() => run((s) => breakIn(s, clockSlotOr(picked, game)))}>Break</button>
           {plan.blocker && <span className="muted small"> {plan.blocker}</span>}
+          <p className="small breaking-auto">
+            <label>
+              <input
+                type="checkbox"
+                checked={auto !== undefined}
+                onChange={(e) => run((s) => setAutoBreak(s, e.target.checked ? { at: 0.9, slot: SLOTS.indexOf('evening') } : null))}
+              />{' '}
+              Break it by itself at{' '}
+            </label>
+            <select aria-label="Percentage to break the story at" disabled={!auto} value={auto?.at ?? 0.9} onChange={(e) => auto && run((s) => setAutoBreak(s, { ...auto, at: Number(e.target.value) }))}>
+              {[80, 85, 90, 95, 100].map((p) => (
+                <option key={p} value={p / 100}>{p}%</option>
+              ))}
+            </select>{' '}
+            in the{' '}
+            <select aria-label="Slot to break the story in by itself" disabled={!auto} value={auto?.slot ?? SLOTS.indexOf('evening')} onChange={(e) => auto && run((s) => setAutoBreak(s, { ...auto, slot: Number(e.target.value) }))}>
+              {SLOTS.map((name, slot) => (
+                <option key={slot} value={slot}>{SLOT_NAMES[name]}</option>
+              ))}
+            </select>{' '}
+            slot
+          </p>
+          {auto && <p className="muted small">It goes out by itself in the {SLOT_NAMES[SLOTS[auto.slot]!].toLowerCase()} slot the day after it reaches {Math.round(auto.at * 100)}%, and in another slot if that one can’t carry it. It leaves a story every rival has run.</p>}
         </>
       )}
     </Panel>

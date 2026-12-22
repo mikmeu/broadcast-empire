@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useOnAir } from './onAir';
+import { shownContentTab, useOnAir } from './onAir';
 import { useShowForm } from './showFormView';
 
 describe('which channel is open in On air (#733)', () => {
@@ -34,6 +34,13 @@ describe('which channel is open in On air (#733)', () => {
     useOnAir.getState().open('c1');
     useOnAir.getState().closeChannel();
     expect(useOnAir.getState().openChannelId).toBeNull();
+  });
+
+  it('opens the Content page on Series, and on Library while content is locked (#753)', () => {
+    expect(useOnAir.getState().contentTab).toBe('series');
+    expect(shownContentTab('series', true)).toBe('series');
+    expect(shownContentTab('market', true)).toBe('market');
+    expect(shownContentTab('series', false)).toBe('library');
   });
 
   it('opens the schedule of a channel and asks for the form of its show (#736)', () => {

@@ -1026,6 +1026,8 @@ export interface BreakingStory {
   rivalsOn: Record<Id, number>;
   /** The day the player broke it, if they did. */
   brokeOn?: number;
+  /** The switch could not break it and said so (0.25.1, #757): it says so once. */
+  autoNoted?: true;
 }
 
 /** A bulletin the player broke in with, on every channel they own, in one slot of the day `day` (0.20.0; all channels since 0.25.0, #620). */
@@ -1038,6 +1040,8 @@ export interface BreakIn {
   storyId: string;
   storyDay: number;
   major: boolean;
+  /** The switch broke it, not the button (0.25.1, #757). */
+  auto?: true;
   /** How much more appealing the slot is with it. */
   lift: number;
   /** How developed the story was and how many rivals were still behind, 0 to 1: the reputation rise is scaled by it. */
@@ -1047,7 +1051,15 @@ export interface BreakIn {
   studioId?: Id;
 }
 
+/** The switch that breaks the lead story by itself (0.25.1, #757): on the first day it is at `at` (0 to 1), in this slot or the nearest that works. */
+export interface AutoBreak {
+  at: number;
+  slot: number;
+}
+
 export interface BreakingNews {
+  /** The switch, kept for the stories after; missing when it is off. */
+  autoBreak?: AutoBreak;
   /** The stories running and recent ones, oldest first. */
   stories: BreakingStory[];
   /** The ids of the stories of their time that were told: each comes once per game. */

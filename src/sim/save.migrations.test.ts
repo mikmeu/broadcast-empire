@@ -1554,4 +1554,11 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.publishedReports).toEqual([]);
   });
+
+  it('an older game has the break-by-itself switch off (#757)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 156, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.breakingNews.autoBreak).toBeUndefined();
+  });
 });

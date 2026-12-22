@@ -1,8 +1,45 @@
 import { describe, expect, it } from 'vitest';
-import type { Segment } from '../config/genres';
-import { audiencesPreferring, genreNote, lacksSeniorInvestigator, segmentsLine, segmentsWorked, setSegmentGenre, startSegments, staffOfSegments, toggleJournalist, topRows } from './segmentRows';
+import { STORY_GENRES, type Segment } from '../config/genres';
+import { STORY_GENRE_ICONS, audiencesPreferring, moveSegment, genreNote, journalistFull, lacksSeniorInvestigator, segmentsLine, segmentsWorked, setSegmentGenre, startSegments, staffOfSegments, toggleJournalist, topRows } from './segmentRows';
 
 const seg = (genre: Segment['genre'], ...journalistIds: string[]): Segment => ({ genre, journalistIds });
+
+describe('a journalist with no room left (#752)', () => {
+  it('is full at the limit on other shows, not below it, and never for a show they are already on', () => {
+    expect(journalistFull(2, 2, false)).toBe(true);
+    expect(journalistFull(2, 3, false)).toBe(false);
+    expect(journalistFull(2, 2, true)).toBe(false);
+  });
+});
+
+describe('dragging a segment to another place (#754)', () => {
+  const base = [seg('politics', 'a', 'b'), seg('economy', 'c'), seg('crime', 'd'), seg('culture', 'e')];
+
+  it('takes its genre and journalists along', () => {
+    const next = moveSegment(base, 0, 2);
+    expect(next.map((s) => s.genre)).toEqual(['economy', 'crime', 'politics', 'culture']);
+    expect(next.map((s) => s.journalistIds)).toEqual([['c'], ['d'], ['a', 'b'], ['e']]);
+    expect(base[0]!.genre).toBe('politics');
+  });
+
+  it('changes nothing when moved to its own place or out of range', () => {
+    expect(moveSegment(base, 1, 1)).toEqual(base);
+    expect(moveSegment(base, 1, 9)).toEqual(base);
+  });
+
+  it('has an icon for every story genre', () => {
+    for (const g of STORY_GENRES) expect(STORY_GENRE_ICONS[g.id]).toBe(`story-${g.id}`);
+  });
+});
+
+describe('a swap built from the card (#750)', () => {
+  it('changes only the story genre and keeps each segment’s journalists', () => {
+    const base = [seg('politics', 'a', 'b'), seg('economy', 'c')];
+    const next = setSegmentGenre(base, 1, 'crime');
+    expect(next.map((s) => s.genre)).toEqual(['politics', 'crime']);
+    expect(next.map((s) => s.journalistIds)).toEqual([['a', 'b'], ['c']]);
+  });
+});
 
 describe('the segment rows of the show form (#718)', () => {
   it('start on the genre’s default segments with nobody on them, or on the show’s own', () => {

@@ -6,11 +6,11 @@ import { BREAKING } from '../config/balance';
 import { getGenre, getStoryGenre } from '../config/genres';
 import { SLOTS } from '../config/world';
 import { beatFit, channelOffAirReason, showQuality } from './broadcast';
-import { isNewsGenre, leadStory } from './breakingNews';
+import { aheadOfRivals, breakValue, isNewsGenre, leadStory } from './breakingNews';
 import { employeesWithDesk, type Desks } from './office';
 import { studioDays } from './staffing';
 import { isAway, notWorking } from './teams';
-import type { BreakingStory, Channel, Employee, GameState, Id } from './state';
+import { addMessage, type BreakingStory, type Channel, type Employee, type GameState, type Id } from './state';
 
 /** What would go out on a channel if the story were broken in a slot. */
 export interface BreakLine {
@@ -116,12 +116,47 @@ export function storyPace(journalist: Pick<Employee, 'role' | 'seniority' | 'bea
   return BREAKING.progressPerDay * (journalist.skill / 100) * beatFit(journalist, beat) * (match ? BREAKING.inGenreFit : 1);
 }
 
+/** Whether a journalist works on their story today: at a desk, not away, not on a course. */
+export const storyWorks =(state: GameState, desked: Desks) => (e: Employee) => e.trainingUntil == null && !isAway(state, e) && desked.has(e.id);
+
+/** What the journalists on a story would do at today's pace (0.25.1, #756). */
+export interface StoryForecast {
+  /** How much the journalists who work today add in a day. */
+  perDay: number;
+  /** The day the story reaches `BREAKING.breakAt` at this pace, or null when no one works on it or it will not get there before it closes. */
+  breakDay: number | null;
+  /** How many rivals have not run the story by that day (the ones with a news show to race), or null with no break day. */
+  ahead: number | null;
+}
+
+/** When the story reaches the break line if the journalists on it keep today's pace: counted as `workOnStories` does, day by day. */
+export function storyForecast(state: GameState, story: BreakingStory, desked: Desks = employeesWithDesk(state)): StoryForecast {
+  const works = storyWorks(state, desked);
+  const paces = story.journalistIds
+    .map((id) => state.employees.find((e) => e.id === id))
+    .filter((e): e is Employee => e !== undefined && e.role === 'journalist' && works(e))
+    .map((e) => storyPace(e, story));
+  const perDay = paces.reduce((sum, p) => sum + p, 0);
+  let breakDay: number | null = null;
+  if (story.progress >= BREAKING.breakAt) breakDay = state.day;
+  else if (perDay > 0) {
+    // Work is added at the end of each day that is not the last two; it shows from the day after.
+    let progress = story.progress;
+    for (let day = state.day; day + 1 < story.until && breakDay === null; day++) {
+      for (const pace of paces) progress = Math.min(1, progress + pace);
+      if (progress >= BREAKING.breakAt) breakDay = day + 1;
+    }
+  }
+  const ahead = breakDay === null ? null : Object.values(story.rivalsOn).filter((d) => d > breakDay!).length;
+  return { perDay, breakDay, ahead };
+}
+
 /**
  * Daily, after the day has been broadcast: each journalist on a story who works today (at a desk, not away, not on a course) builds it.
  * Those who left are taken off it; when the story is over, everyone is free again.
  */
 export function workOnStories(draft: GameState, desked: Desks): void {
-  const works = (e: Employee) => e.trainingUntil == null && !isAway(draft, e) && desked.has(e.id);
+  const works = storyWorks(draft, desked);
   for (const story of draft.breakingNews.stories) {
     if (story.journalistIds.length === 0) continue;
     if (draft.day + 1 >= story.until || story.brokeOn !== undefined) {
@@ -136,3 +171,58 @@ export function workOnStories(draft: GameState, desked: Desks): void {
 
 /** Whether a slot index is valid for the schedule. */
 export const validSlot = (slot: number) => Number.isInteger(slot) && slot >= 0 && slot < SLOTS.length;
+
+/** Breaks the lead story as the plan says, in a slot: the button and the switch (0.25.1, #757) do exactly this. */
+export function breakStory(draft: GameState, slot: number, plan: BreakPlan, auto = false): void {
+  const story = leadStory(draft)!;
+  const { lift, scale } = breakValue(story, draft.day);
+  draft.breakingNews.breakIns.push({
+    day: draft.day,
+    channelIds: plan.lines.filter((l) => l.kind !== 'none').map((l) => l.channelId),
+    slot,
+    storyId: story.id,
+    storyDay: story.day,
+    major: story.major,
+    ...(auto && { auto: true as const }),
+    lift,
+    scale,
+    ...(plan.hostId && { hostId: plan.hostId }),
+    ...(plan.studioId && { studioId: plan.studioId }),
+  });
+  story.brokeOn = draft.day;
+  story.journalistIds = [];
+}
+
+/** The slots to try for the switch: the one set, then the others from the evening outward. */
+function autoSlots(slot: number): number[] {
+  const evening = SLOTS.indexOf('evening');
+  const others = SLOTS.map((_, i) => i).filter((i) => i !== slot).sort((a, b) => Math.abs(a - evening) - Math.abs(b - evening) || a - b);
+  return [slot, ...others];
+}
+
+/**
+ * Daily, on the new day (0.25.1, #757): when the switch is on and the lead story is at the set percentage, breaks it in the slot set, or
+ * the nearest that works. It does not break a story every rival has run already. When it can't, it says so once for the story.
+ */
+export function autoBreakStory(draft: GameState): void {
+  const setting = draft.breakingNews.autoBreak;
+  const story = leadStory(draft);
+  if (!setting || !story || story.brokeOn !== undefined || story.progress < setting.at) return;
+  const note = (text: string) => {
+    if (story.autoNoted) return;
+    story.autoNoted = true;
+    addMessage(draft, 'warning', text, undefined, undefined, undefined, 'breakingNews');
+  };
+  if (aheadOfRivals(story, draft.day) <= 0) {
+    note('Every rival has run the story already, so the switch left it. You can still break it by hand.');
+    return;
+  }
+  const desked = employeesWithDesk(draft);
+  for (const slot of autoSlots(setting.slot)) {
+    const plan = breakInPlan(draft, slot, desked);
+    if (plan.blocker) continue;
+    breakStory(draft, slot, plan, true);
+    return;
+  }
+  note(`The story is at ${Math.floor(story.progress * 100)}%, but it can’t go out in any slot, so the switch waits. Look at your schedule and your hosts.`);
+}

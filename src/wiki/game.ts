@@ -1019,7 +1019,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Leave, sickness and retirement',
         body: [
-          `Everyone has an age, shown in the Staff window, and gets a year older as the calendar goes by. People come in young, ${LIFE.startAges.min} to ${LIFE.startAges.max}; after the first ${LIFE.youngYears} years the pool has older people too, up to ${LIFE.laterMaxAge}, most of them still young. A game from before 0.20.0 starts again at ${LIFE.startAges.min} to ${LIFE.startAges.max} on the day you load it.`,
+          `Everyone has an age, shown in the Staff window, and gets a year older as the calendar goes by. People come in young, ${LIFE.startAges.min} to ${LIFE.startAges.max}; after the first ${LIFE.youngYears} years the pool has older people too, up to ${LIFE.laterMaxAge}, most of them still young. Managers come in older, at ${LIFE.minAge.manager} or more. A game from before 0.20.0 starts again at ${LIFE.startAges.min} to ${LIFE.startAges.max} on the day you load it.`,
           {
             list: [
               `**Parental leave.** Between ${LIFE.leave.from} and ${LIFE.leave.to}, people have ${LIFE.leave.children} children on average. A woman tells you ${LIFE.leave.womanNotice} days ahead and is away ${LIFE.leave.womanDays / 7} weeks; a man tells you ${LIFE.leave.manNotice} days ahead and is away ${LIFE.leave.manDays / 7} weeks. You do not pay them while they are away: the government does.`,
@@ -2116,7 +2116,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Swapping',
         body: [
-          `A news or talk show cannot be revamped. To freshen it, **swap** its segments: press the show, change the story genre of one or more segments, and press Swap. It costs nothing. Each segment you change brings back its share of ${percent(SEGMENTS.swapFull)}, more with skilled journalists on it, and you can swap once every ${SEGMENTS.cooldownDays} days. The story genres of a show change only through a swap, not in the show’s form, which changes who is on the segments. A sports show has nothing to swap, and keeps its revamp ([[freshness]]).`,
+          `A news or talk show cannot be revamped. To freshen it, **swap** its segments: press the show, change the story genre of one or more segments, or drag them into another order (each keeps its journalists), and press Swap. It costs nothing. Each segment you change brings back its share of ${percent(SEGMENTS.swapFull)}, more with skilled journalists on it, and you can swap once every ${SEGMENTS.cooldownDays} days. The story genres of a show change only through a swap, not in the show’s form, which changes who is on the segments. The card only names the journalists on each segment: to change them, press Edit. A sports show has nothing to swap, and keeps its revamp ([[freshness]]).`,
         ],
       },
     ],
@@ -2231,7 +2231,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('content'),
-          `Series and cartoons come from a **production company**, not from the [[content-market]]. The Production companies panel on the Content page of the On air window has a card for each company, with its series. There are fifteen at the start. You sign one series for one **season**: it brings ${PRODUCTION.episodesPerSeason} new episodes, and the title leaves the library after ${PRODUCTION.seasonMonths} months. A company that makes a kind you can’t air yet can’t be signed.`,
+          `Series and cartoons come from a **production company**, not from the [[content-market]]. The Series tab of the Content page of the On air window has a card for each company, with its series. There are fifteen at the start. You sign one series for one **season**: it brings ${PRODUCTION.episodesPerSeason} new episodes, and the title leaves the library after ${PRODUCTION.seasonMonths} months. A company that makes a kind you can’t air yet can’t be signed.`,
           'The companies at the start:',
           {
             table: {
@@ -2247,6 +2247,7 @@ export const GAME_ARTICLES = {
           },
           `The prices are those of normal, for a first season of a series that drew an ordinary audience; the [[saving|difficulty]] and technology move them. A cartoon costs ${percent(PRODUCTION.cartoons)} of a series. Companies that make both give about a third of their series as cartoons.`,
           'One season in a slot airs reruns for two months, and a rerun loses [[freshness]] each day. Two seasons in a slot let the new episodes of one cover the reruns of the other: the title that airs is the fresher one, and the second season costs only its fee up front, because an airing costs the same either way.',
+          'You can sign the next season of a series only once the running one has ended: until then its card says so and has no Sign button. After that Sign is greyed out, with the reason under it, when the series is stopped (order its next season instead), the company is for sale or going under, there is no room in the library or the post room, the company is in the red, the series has had its 10th season, or it was made for someone else.',
           'A channel manager can sign the next season of a series for you when one ends, if its last season drew well and you switch it on (see [[managers]]).',
         ],
       },
@@ -2321,7 +2322,7 @@ export const GAME_ARTICLES = {
       {
         body: [
           lockLine('content'),
-          'Movies and documentaries come from a **film studio**, not from the [[content-market]]. The Film studios panel on the Content page of the On air window has a card for each of the nine. Sign one and its titles come to your library, in boxes on the next morning’s van; a clerk in the post room sorts them in, about 40 a day with a full day free, and until they have, they take their places in the library already. A van carries up to 200 titles. With a server rack in a library they arrive at once. The contract runs from the day you sign it, and when it ends the titles leave. A studio that makes a genre you can’t air yet can’t be signed. (A film studio is not a [[studios|studio]], the room where shows are made.)',
+          'Movies and documentaries come from a **film studio**, not from the [[content-market]]. The Films tab of the Content page of the On air window has a card for each of the nine. Sign one and its titles come to your library, in boxes on the next morning’s van; a clerk in the post room sorts them in, about 40 a day with a full day free, and until they have, they take their places in the library already. A van carries up to 200 titles. With a server rack in a library they arrive at once. The contract runs from the day you sign it, and when it ends the titles leave. A studio that makes a genre you can’t air yet can’t be signed. (A film studio is not a [[studios|studio]], the room where shows are made.)',
           {
             table: {
               head: ['Studio', 'Size', 'Makes', 'Titles', 'Price per airing'],
@@ -2676,7 +2677,7 @@ export const GAME_ARTICLES = {
         heading: 'The race',
         body: [
           `Your rivals that have a news show each run the story on a day of their own, from the second day on; the stronger ones sooner. You get there with journalists: pick them in the strip at the top of the Channels window. Each adds up to ${percent(BREAKING.progressPerDay)} of the story a day at skill 100, and ${BREAKING.inGenreFit} times that when their beat matches the story’s genre (a medior or senior only; see [[journalists]]). A journalist on a story works at ${percent(BREAKING.storyWork)} of their skill on their own shows, and an investigation they lead or join is paused until the story is over.`,
-          `The strip shows how far the story is, and how many rivals have run it.`,
+          `The strip shows how far the story is, the day you reach ${percent(BREAKING.breakAt)} with the journalists you have picked (a forecast at today’s pace), and each rival with the day it ran the story or will run it. Each journalist shows what they add a day.`,
         ],
       },
       {
@@ -2685,7 +2686,8 @@ export const GAME_ARTICLES = {
           `From ${percent(BREAKING.breakAt)} the Break button works, once per story, in the slot on the office clock or one you pick. Every channel of yours goes out with it at once. A channel with a news show in that slot carries the story there and keeps all its ads. On any other channel a bulletin gives way to the show in the slot: it keeps ${percent(BREAKING.adsKept)} of that slot’s ads, and its sponsor counts the day as missed ([[sponsors]]). The bulletin is read by a host who has no show in that slot, from a studio with nothing in it (a TV studio first; a radio studio only if no TV studio is free, and then for radio channels only).`,
           `How much it draws grows from ${percent(BREAKING.at80)} of its full strength at ${percent(BREAKING.breakAt)} to full strength when the story is whole, and shrinks for every rival that has run it already. If every rival has run it, nobody tunes in for yours: no extra viewers and no reputation. A full big story is ${percent(BREAKING.breakInLift.major - 1)} (small story ${percent(BREAKING.breakInLift.minor - 1)}) more appealing, a little more with a crewed van in its shift ([[news-van]]), and the channels’ reputation rises.`,
           `News shows draw more only on a channel that has run the story: yours from the day you break it, a rival’s from the day it runs it. A news show in a shift with a crewed van gets ${percent(BREAKING.vanLift - 1)} more on top. It stacks with an election campaign ([[ratings]]).`,
-          { tip: 'Two journalists who know the subject get a story to 80% in about five working days. If a rival is about to run it, break at 80% rather than waiting for a full story.' },
+          `Under the Break button, a switch breaks the story for you: tick “Break it by itself”, pick a percentage (${percent(BREAKING.breakAt)} to 100%) and a slot. The day after your journalists reach that percentage, the story goes out in that slot, or in the nearest slot that can carry it, exactly as if you had pressed Break. It leaves a story every rival has run already. The switch stays on for the stories after, and it is in the strip only while a story is open.`,
+          { tip: 'Two journalists who know the subject get a story to 80% in about two working days. If a rival is about to run it, break at 80% rather than waiting for a full story.' },
         ],
       },
     ],

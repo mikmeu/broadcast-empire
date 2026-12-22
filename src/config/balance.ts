@@ -1617,6 +1617,9 @@ export const LIFE = {
   /** The oldest anyone in the pool is after `youngYears` game years. */
   laterMaxAge: 55,
   youngYears: 2,
+  /** The youngest a candidate of a senior role is (0.25.1, #749): younger draws are raised to this, with a spread of `minAgeSpread` years. */
+  minAge: { manager: 28, channelManager: 28, talentManager: 28 } as Partial<Record<string, number>>,
+  minAgeSpread: 8,
   leave: { from: 25, to: 35, children: 1.5, womanDays: 112, manDays: 14, womanNotice: 60, manNotice: 14 },
   /** `robust` (0.25.0, #599): the share of people who never fall ill, chosen by a hash of their id. */
   sick: { perYear: 1, lowMorale: 2, older: 1.5, olderFrom: 55, days: { min: 2, max: 10 }, longOneIn: 20, longDays: { min: 30, max: 90 }, robust: 0.3, causeFrom: 1.25 },
@@ -1882,7 +1885,7 @@ export const BREAKING = {
   rivalFirstDay: 2,
   breakAt: 0.8,
   at80: 0.6,
-  progressPerDay: 0.15,
+  progressPerDay: 0.25,
   inGenreFit: 1.5,
   storyWork: 0.5,
 };

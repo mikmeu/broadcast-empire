@@ -261,6 +261,31 @@ describe('swapping segments (#717)', () => {
   });
 });
 
+describe('reordering segments (#754)', () => {
+  it('counts the positions whose genre changed, so a reorder freshens the show', () => {
+    const { s, show } = withNews();
+    show().freshness = 0.5;
+    const now = show().segments!;
+    const reordered = [now[1]!, now[0]!, now[2]!, now[3]!];
+    expect(swapGain(s, show(), reordered).changed).toBe(2);
+    const after = ok(swapSegments(s, show().id, reordered)).shows.find((x) => x.id === show().id)!;
+    expect(after.freshness).toBeGreaterThan(0.5);
+    expect(after.segments!.map((x) => x.genre)).toEqual(reordered.map((x) => x.genre));
+    expect(after.segments!.map((x) => x.journalistIds)).toEqual(reordered.map((x) => x.journalistIds));
+  });
+
+  it('lets an older investigative segment with juniors move to another place', () => {
+    const s = station();
+    const juniors = ['a', 'b', 'c', 'd'].map((id) => journalist(s, id, 'junior'));
+    const made = ok(createShow(s, { name: 'Juniors', genre: 'news', hostId: null, staffIds: juniors, studioId: null }));
+    const id = made.lastId!;
+    const now = made.shows.find((x) => x.id === id)!.segments!;
+    expect(now[3]!.genre).toBe('investigative');
+    const moved = [now[3]!, now[0]!, now[1]!, now[2]!];
+    expect(swapSegments(made, id, moved).ok).toBe(true);
+  });
+});
+
 describe('the weather and the traffic report switches (#717)', () => {
   it('are on until the player turns them off, on a news show only', () => {
     const { s, show } = withNews();

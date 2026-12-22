@@ -4,6 +4,7 @@
 import { getStoryGenre, segmentsOf, type GenreId, type Segment, type StoryGenre } from '../config/genres';
 import { AUDIENCES } from '../config/world';
 import type { GameState, Show } from '../sim/state';
+import type { IconName } from './Icon';
 
 /** The segments a form starts with: the show's own when its genre is the one it has, else the genre's defaults with nobody on them. None for a genre without segments. */
 export function startSegments(genre: GenreId, show?: Pick<Show, 'genre' | 'segments'> | null): Segment[] | undefined {
@@ -24,6 +25,28 @@ export function toggleJournalist(segments: readonly Segment[], index: number, id
 /** The segments with one given another story genre. */
 export const setSegmentGenre = (segments: readonly Segment[], index: number, genre: StoryGenre): Segment[] =>
   segments.map((s, i) => ({ genre: i === index ? genre : s.genre, journalistIds: [...s.journalistIds] }));
+
+/** The segments with one moved to another place (#754): it takes its story genre and its journalists with it. */
+export function moveSegment(segments: readonly Segment[], from: number, to: number): Segment[] {
+  const copy = segments.map((s) => ({ genre: s.genre, journalistIds: [...s.journalistIds] }));
+  if (from === to || from < 0 || to < 0 || from >= copy.length || to >= copy.length) return copy;
+  copy.splice(to, 0, ...copy.splice(from, 1));
+  return copy;
+}
+
+/** The icon of each story genre on the card's buttons (#754). */
+export const STORY_GENRE_ICONS: Record<StoryGenre, IconName> = {
+  economy: 'story-economy',
+  politics: 'story-politics',
+  sports: 'story-sports',
+  culture: 'story-culture',
+  entertainment: 'story-entertainment',
+  crime: 'story-crime',
+  investigative: 'story-investigative',
+};
+
+/** Whether a journalist has no room for this show: on as many other shows as their grade allows, and not on this one already. */
+export const journalistFull = (loadElsewhere: number, limit: number, onThisShow: boolean): boolean => loadElsewhere >= limit && !onThisShow;
 
 /** The people on the segments, each once, in order: the show's staff. */
 export const staffOfSegments = (segments: readonly Segment[]): string[] => [...new Set(segments.flatMap((s) => s.journalistIds))];
