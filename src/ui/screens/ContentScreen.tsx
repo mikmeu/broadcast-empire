@@ -8,7 +8,7 @@ import { channelAutomationWaiting } from '../../sim/automation';
 import { sortBlocker } from '../../sim/deliveries';
 import { employeesWithDesk } from '../../sim/office';
 import { dealBlocker, dealWhere, daysLeft, endPenalty, playerDeals, proposeDeal, titleOptions } from '../../sim/filmStudios';
-import { buyBlocker, dealEndDay, dealOfSeries, getSeries, libraryAirings, libraryTitleCount, salePrice, nextSeasonEstimate, orderBlocker, orderOfSeries, orderSeasonTerms, orderShowBlocker, orderShowTerms, playerSeasons, proposeSeason, seasonAppeal, seasonBlocker, seasonDaysLeft, seasonPenalty, showFlavours } from '../../sim/productions';
+import { buyBlocker, dealEndDay, dealOfSeries, getSeries, libraryAirings, libraryTitleCount, salePrice,orderBlocker, orderOfSeries, orderSeasonTerms, orderShowBlocker, orderShowTerms, playerSeasons, proposeSeason, seasonAppeal, seasonBlocker, seasonDaysLeft, seasonPenalty, seasonRenewNote, showFlavours } from '../../sim/productions';
 import { settledFreshness } from '../../sim/insight';
 import { formatDate } from '../../sim/calendar';
 import { hasRecords, libraryCapacity, libraryUsed, playsRecords, postRoomNeeded, recordsBlocker } from '../../sim/content';
@@ -237,7 +237,6 @@ function ProductionPanel({ game }: { game: GameState }) {
           {mine.map((deal) => {
             const series = getSeries(game, deal.seriesId)!;
             const penalty = seasonPenalty(game, deal);
-            const next = nextSeasonEstimate(game, deal);
             const where = dealWhere(game, deal.id);
             const way = where.van + where.post;
             const stuck = where.post > 0 ? sortBlocker(game, employeesWithDesk(game)) : null;
@@ -260,7 +259,7 @@ function ProductionPanel({ game }: { game: GameState }) {
                   <span>{left} new episodes left</span>
                   <span>{seasonDaysLeft(game, deal)} days left, until {formatDate(deal.endDay)}</span>
                   <span>{deal.aired > 0 ? `${formatPercent(deal.shareTotal / deal.aired)} of the audience so far` : 'Not aired yet'}</span>
-                  <span>{deal.season >= PRODUCTION.maxSeasons ? 'The last season' : `Next season at about ${formatMoney(next.perAiring)} an airing`}</span>
+                  <span>{seasonRenewNote(game, deal)}</span>
                 </div>
                 <div className="muted small deal-where">
                   {where.library} in the library{where.van > 0 && ` · ${where.van} on the van`}{where.post > 0 && ` · ${where.post} in the post room`}
@@ -372,7 +371,7 @@ function CompanyCard({ game, company, kind }: { game: GameState; company: Produc
               </div>
             )}
             {deal ? (
-              <div className="small">{deal.ownerId === PLAYER ? `Yours, season ${deal.season} until ${formatDate(deal.endDay)}` : `Held until ${formatDate(deal.endDay)}`}</div>
+              <div className="small">{deal.ownerId === PLAYER ? `Yours, season ${deal.season} until ${formatDate(deal.endDay)}${over ? '' : '. Next season can be signed once it has ended'}` : `Held until ${formatDate(deal.endDay)}`}</div>
             ) : order ? (
               <div className="small">Season {order.season} ready on {formatDate(order.readyDay)}</div>
             ) : stopped && !over ? (

@@ -1885,7 +1885,7 @@ export const BREAKING = {
   rivalFirstDay: 2,
   breakAt: 0.8,
   at80: 0.6,
-  progressPerDay: 0.15,
+  progressPerDay: 0.25,
   inGenreFit: 1.5,
   storyWork: 0.5,
 };
