@@ -12,7 +12,8 @@ import { ROOM_GROUP, type FurnitureType, type RoomType } from '../config/office'
 import type { Medium } from '../config/world';
 import { employeesWithDesk, findRoom, missingFurniture } from '../sim/office';
 import { useOfficeView, type Drawing } from './officeView';
-import { useOnAir } from './onAir';
+import { shownContentTab, useOnAir, type ContentTab } from './onAir';
+import { isUnlocked } from '../sim/unlocks';
 import { useGameStore } from './store';
 import { useWiki } from './wiki';
 import { getArticle, isArticle } from '../wiki/articles';
@@ -200,6 +201,8 @@ function spotsFor(line: Line, game: GameState, roomId: string | null, drawing: D
   // A channel's settings and licences are on its page, which opens from its row in the list: the tab (on its page), the row, then the section.
   // The tab carries the channel's id, so the ring never points at the right tab of another channel.
   const toChannel = (tab: 'settings' | 'licences', id: string | undefined) => (id ? [`channel-tab-${tab}-${id}`, `channel-row-${id}`] : []).concat('section-channels', 'dock-broadcast');
+  // The Content page has tabs (0.25.1, #753): its tab is pointed at first, unless it is the one that is shown.
+  const toContentTab = (tab: ContentTab) => (shownContentTab(useOnAir.getState().contentTab, isUnlocked(game, 'content')) === tab ? [] : [`content-${tab}`]);
   const shows = ['create-show', 'add-radio', ...onSchedule('radio')];
   // Building a room of a kind: the button that starts it, then the kind, a place for it, and the button that builds it.
   // The button is “Room” at the bottom left: it folds out the tray of kinds, whose group may be folded shut.
@@ -283,9 +286,9 @@ function spotsFor(line: Line, game: GameState, roomId: string | null, drawing: D
       return library ? furnish(library) : setUp('library');
     }
     case 'music-records':
-      return [`records-${game.records.includes('top40') ? 'rock' : 'top40'}`, 'section-content', 'dock-broadcast'];
+      return [...toContentTab('library'), `records-${game.records.includes('top40') ? 'rock' : 'top40'}`, 'section-content', 'dock-broadcast'];
     case 'tv-titles':
-      return ['sign-series', 'companies-series', 'section-content', 'dock-broadcast'];
+      return [...toContentTab('series'), 'sign-series', 'companies-series', 'section-content', 'dock-broadcast'];
     case 'tv-show':
       // The programme is made first; then it goes on the TV channel's schedule.
       return game.shows.some((s) => s.genre === 'series') ? ['place-show', 'pick-show', ...onSchedule('tv')] : ['create-show', 'add-library', ...onSchedule('tv')];
