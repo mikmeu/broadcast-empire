@@ -725,23 +725,26 @@ export const GAME_ARTICLES = {
       {
         heading: 'Comfort',
         body: [
-          `Planters, couches, TV screens, radios, filing cabinets and dressers make a room nicer. Each adds ${COMFORT.perPiece} to the [[morale]] of the people who work there; an aquarium counts as ${FURNITURE.aquarium.comfort} of them. The best ${COMFORT.maxPieces} pieces of a room count.`,
+          `Plants (a ${FURNITURE.planter.name.toLowerCase()}, a ${FURNITURE.rubberPlant.name.toLowerCase()}, a ${FURNITURE.cactus.name.toLowerCase()}), couches, TV screens, radios, filing cabinets and dressers make a room nicer. Each adds ${COMFORT.perPiece} to the [[morale]] of the people who work there; an aquarium counts as ${FURNITURE.aquarium.comfort} of them. The best ${COMFORT.maxPieces} pieces of a room count.`,
           `From ${BARE.from} staff a workroom should have ${BARE.comfort} comfort points and a bin (an aquarium covers both points). Each one missing costs the people there ${BARE.perMissing} [[morale]], and they say so. Once a head of Facilities is at work ([[managers]]), the Recommendations in the Office window list what each room lacks, with the price and who it helps, and a piece for a job where those people sit, such as a sales chart or a production calendar.`,
-          `Paintings hang on the wall of a workroom or the reception and give the people who work there ${DECOR.printSmall}, ${DECOR.oilPainting} or ${DECOR.oldMaster} [[morale]] points (a ${FURNITURE.printSmall.name.toLowerCase()}, an ${FURNITURE.oilPainting.name.toLowerCase()}, an ${FURNITURE.oldMaster.name.toLowerCase()}). Paintings add up, on top of the comfort pieces, but they are not comfort pieces: a bare room still wants its planters.`,
+          `Paintings hang on the wall of a workroom or the reception and give the people who work there ${DECOR.printSmall}, ${DECOR.oilPainting} or ${DECOR.oldMaster} [[morale]] points (a ${FURNITURE.printSmall.name.toLowerCase()}, a ${FURNITURE.watercolour.name.toLowerCase()} or a ${FURNITURE.concertPoster.name.toLowerCase()} for the first; an ${FURNITURE.oilPainting.name.toLowerCase()} or an ${FURNITURE.oilLandscape.name.toLowerCase()} for the second; an ${FURNITURE.oldMaster.name.toLowerCase()}). Paintings add up, on top of the comfort pieces, but they are not comfort pieces: a bare room still wants its plants.`,
           `Once Flat screens is researched ([[research]]), a ${FURNITURE.flatScreen.name.toLowerCase()} can hang on the wall of an office, a management office, the CEO’s office or a canteen. It gives the people who work there ${DECOR.flatScreen} [[morale]] points, or everyone the canteen serves. One screen counts in a room, on top of the paintings.`,
         ],
       },
       {
         heading: 'Pieces that help',
         body: [
-          'Some small pieces do more than look nice (0.16.0). One of each counts in a room:',
+          'Some small pieces do more than look nice (0.16.0). One of each counts in a room, except paintings, which all count:',
           {
             table: {
               head: ['Piece', 'Where', 'What it does'],
               rows: [
                 [FURNITURE.calendar.name, 'An office, on the wall', `The production staff who work there get ${percent(DECOR.calendar)} more done`],
                 [FURNITURE.printSmall.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.printSmall} morale point; paintings add up`],
+                [FURNITURE.watercolour.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.printSmall} morale point; paintings add up`],
+                [FURNITURE.concertPoster.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.printSmall} morale point; paintings add up`],
                 [FURNITURE.oilPainting.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.oilPainting} morale points; from level ${FURNITURE.oilPainting.level}`],
+                [FURNITURE.oilLandscape.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.oilPainting} morale points; from level ${FURNITURE.oilLandscape.level}`],
                 [FURNITURE.oldMaster.name, 'An office or reception, on the wall, two tiles wide', `The people who work there get ${DECOR.oldMaster} morale points; from level ${FURNITURE.oldMaster.level}`],
                 [FURNITURE.flatScreen.name, 'An office, management office, CEO’s office or canteen, on the wall', `The people who work there, or eat there, get ${DECOR.flatScreen} morale points; one counts; needs the Flat screens research`],
                 [FURNITURE.salesChart.name, 'An office',`The sales staff who work there work ${percent(DECOR.salesChart)} better`],

@@ -43,6 +43,13 @@ describe('company levels (#205)', () => {
     expect(pieceBlocker(s, 'planter')).toBeNull();
   });
 
+  it('has the two extra plants and the two extra prints on sale from the start, and the oil landscape at level 9 (#766)', () => {
+    const s = createInitialState(1);
+    for (const type of ['rubberPlant', 'cactus', 'watercolour', 'concertPoster'] as const) expect(pieceBlocker(s, type)).toBeNull();
+    expect(pieceBlocker(s, 'oilLandscape')).toBe('Opens at company level 9.');
+    expect(pieceBlocker({ ...s, xp: xpForLevel(9) }, 'oilLandscape')).toBeNull();
+  });
+
   it('has the oil painting open at level 9 and the old master at level 15 (#624)', () => {
     const s = createInitialState(1);
     expect(pieceBlocker(s, 'printSmall')).toBeNull();
