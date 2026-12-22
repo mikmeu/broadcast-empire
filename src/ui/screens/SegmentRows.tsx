@@ -60,6 +60,7 @@ export function SegmentRows({
   studioId,
   switches,
   onSwitches,
+  peopleReadOnly,
 }: {
   game: GameState;
   genreId: GenreId;
@@ -72,6 +73,8 @@ export function SegmentRows({
   studioId: string | null;
   switches: Switches;
   onSwitches: (patch: Switches) => void;
+  /** Show the journalists as names, not pickers (the card; they are changed in the show's window, #750). */
+  peopleReadOnly?: boolean;
 }) {
   const onShow = staffOfSegments(segments);
   const gradeOf = (id: string) => game.employees.find((e) => e.id === id)?.seniority;
@@ -106,6 +109,13 @@ export function SegmentRows({
               {lacksSeniorInvestigator(segment, gradeOf) && <Tag tone="warning">Needs a medior or a senior</Tag>}
             </div>
             <div className="stack-sm">
+              {peopleReadOnly ? (
+                <span>
+                  {segment.journalistIds.length === 0
+                    ? 'Nobody yet'
+                    : segment.journalistIds.map((id) => game.employees.find((e) => e.id === id)?.name ?? 'Gone').join(', ')}
+                </span>
+              ) : (
               <PeoplePicker
                 label={`Journalists of segment ${index + 1}`}
                 people={staff.map((p) => {
@@ -131,6 +141,7 @@ export function SegmentRows({
                 })}
                 onPick={(id) => onChange(toggleJournalist(segments, index, id))}
               />
+              )}
             </div>
           </div>
         );
@@ -144,7 +155,7 @@ export function SegmentRows({
   );
 }
 
-/** A news or talk show's segments on its card: the picks are a draft until Swap, which brings back freshness once a month and costs nothing; a sports show just shows its one. */
+/** A news or talk show's segments on its card: the story genre picks are a draft until Swap (journalists are changed in the show's window), which brings back freshness once a month and costs nothing; a sports show just shows its one. */
 export function ShowSegments({ game, show }: { game: GameState; show: Show }) {
   const run = useGameStore((s) => s.run);
   const current = show.segments ?? startSegments(show.genre) ?? [];
@@ -178,7 +189,9 @@ export function ShowSegments({ game, show }: { game: GameState; show: Show }) {
         studioId={show.studioId}
         switches={{ weatherOn: show.weatherOn, trafficOn: show.trafficOn }}
         onSwitches={(patch) => run((s) => setShowSwitches(s, show.id, patch))}
+        peopleReadOnly
       />
+      <span className="muted small">Change who is on each segment with Edit.</span>
       {swappable && (
         <button type="button" disabled={changed === 0 || waiting || empty} title={empty ? 'Every segment needs a journalist' : 'Changes the segments you picked, at no cost'} onClick={() => run((s) => swapSegments(s, show.id, draft))}>
           {waiting ? `Swap again on ${formatDate(next!)}` : changed === 0 ? 'Swap · pick another genre' : `Swap segments · +${formatPercent(gain)} freshness`}

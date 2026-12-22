@@ -2116,7 +2116,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Swapping',
         body: [
-          `A news or talk show cannot be revamped. To freshen it, **swap** its segments: press the show, change the story genre of one or more segments, and press Swap. It costs nothing. Each segment you change brings back its share of ${percent(SEGMENTS.swapFull)}, more with skilled journalists on it, and you can swap once every ${SEGMENTS.cooldownDays} days. The story genres of a show change only through a swap, not in the show’s form, which changes who is on the segments. A sports show has nothing to swap, and keeps its revamp ([[freshness]]).`,
+          `A news or talk show cannot be revamped. To freshen it, **swap** its segments: press the show, change the story genre of one or more segments, and press Swap. It costs nothing. Each segment you change brings back its share of ${percent(SEGMENTS.swapFull)}, more with skilled journalists on it, and you can swap once every ${SEGMENTS.cooldownDays} days. The story genres of a show change only through a swap, not in the show’s form, which changes who is on the segments. The card only names the journalists on each segment: to change them, press Edit. A sports show has nothing to swap, and keeps its revamp ([[freshness]]).`,
         ],
       },
     ],
