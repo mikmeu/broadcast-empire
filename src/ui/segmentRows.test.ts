@@ -12,6 +12,15 @@ describe('a journalist with no room left (#752)', () => {
   });
 });
 
+describe('a swap built from the card (#750)', () => {
+  it('changes only the story genre and keeps each segment’s journalists', () => {
+    const base = [seg('politics', 'a', 'b'), seg('economy', 'c')];
+    const next = setSegmentGenre(base, 1, 'crime');
+    expect(next.map((s) => s.genre)).toEqual(['politics', 'crime']);
+    expect(next.map((s) => s.journalistIds)).toEqual([['a', 'b'], ['c']]);
+  });
+});
+
 describe('the segment rows of the show form (#718)', () => {
   it('start on the genre’s default segments with nobody on them, or on the show’s own', () => {
     expect(startSegments('news')!.map((s) => s.genre)).toEqual(['politics', 'economy', 'crime', 'investigative']);

@@ -2116,7 +2116,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Swapping',
         body: [
-          `A news or talk show cannot be revamped. To freshen it, **swap** its segments: press the show, change the story genre of one or more segments, and press Swap. It costs nothing. Each segment you change brings back its share of ${percent(SEGMENTS.swapFull)}, more with skilled journalists on it, and you can swap once every ${SEGMENTS.cooldownDays} days. The story genres of a show change only through a swap, not in the show’s form, which changes who is on the segments. A sports show has nothing to swap, and keeps its revamp ([[freshness]]).`,
+          `A news or talk show cannot be revamped. To freshen it, **swap** its segments: press the show, change the story genre of one or more segments, and press Swap. It costs nothing. Each segment you change brings back its share of ${percent(SEGMENTS.swapFull)}, more with skilled journalists on it, and you can swap once every ${SEGMENTS.cooldownDays} days. The story genres of a show change only through a swap, not in the show’s form, which changes who is on the segments. The card only names the journalists on each segment: to change them, press Edit. A sports show has nothing to swap, and keeps its revamp ([[freshness]]).`,
         ],
       },
     ],
@@ -2247,6 +2247,7 @@ export const GAME_ARTICLES = {
           },
           `The prices are those of normal, for a first season of a series that drew an ordinary audience; the [[saving|difficulty]] and technology move them. A cartoon costs ${percent(PRODUCTION.cartoons)} of a series. Companies that make both give about a third of their series as cartoons.`,
           'One season in a slot airs reruns for two months, and a rerun loses [[freshness]] each day. Two seasons in a slot let the new episodes of one cover the reruns of the other: the title that airs is the fresher one, and the second season costs only its fee up front, because an airing costs the same either way.',
+          'You can sign the next season of a series only once the running one has ended: until then its card says so and has no Sign button. After that Sign is greyed out, with the reason under it, when the series is stopped (order its next season instead), the company is for sale or going under, there is no room in the library or the post room, the company is in the red, the series has had its 10th season, or it was made for someone else.',
           'A channel manager can sign the next season of a series for you when one ends, if its last season drew well and you switch it on (see [[managers]]).',
         ],
       },
