@@ -1,8 +1,9 @@
 // Breaking news (0.20.0, #21): the race for a story and the break (0.25.0, #620).
 
-import { breakInPlan, storyBlocker, validSlot } from '../breakingNewsBooking';
-import { breakValue, leadStory } from '../breakingNews';
-import type { GameState, Id } from '../state';
+import { BREAKING } from '../../config/balance';
+import { breakStory, breakInPlan, storyBlocker, validSlot } from '../breakingNewsBooking';
+import { leadStory } from '../breakingNews';
+import type { AutoBreak, GameState, Id } from '../state';
 import { type ActionResult, act, fail } from './core';
 
 /**
@@ -14,22 +15,20 @@ export function breakIn(state: GameState, slot: number): ActionResult {
     if (!validSlot(slot)) return fail('That is not a slot.');
     const plan = breakInPlan(draft, slot);
     if (plan.blocker) return fail(plan.blocker);
-    const story = leadStory(draft)!;
-    const { lift, scale } = breakValue(story, draft.day);
-    draft.breakingNews.breakIns.push({
-      day: draft.day,
-      channelIds: plan.lines.filter((l) => l.kind !== 'none').map((l) => l.channelId),
-      slot,
-      storyId: story.id,
-      storyDay: story.day,
-      major: story.major,
-      lift,
-      scale,
-      ...(plan.hostId && { hostId: plan.hostId }),
-      ...(plan.studioId && { studioId: plan.studioId }),
-    });
-    story.brokeOn = draft.day;
-    story.journalistIds = [];
+    breakStory(draft, slot, plan);
+  });
+}
+
+/** Sets the switch that breaks the lead story by itself (0.25.1, #757), or turns it off with null. The story must be at `at` before it goes out. */
+export function setAutoBreak(state: GameState, setting: AutoBreak | null): ActionResult {
+  return act(state, (draft) => {
+    if (setting === null) {
+      delete draft.breakingNews.autoBreak;
+      return;
+    }
+    if (!(setting.at >= BREAKING.breakAt && setting.at <= 1)) return fail(`Pick a percentage from ${Math.round(BREAKING.breakAt * 100)}% to 100%.`);
+    if (!validSlot(setting.slot)) return fail('That is not a slot.');
+    draft.breakingNews.autoBreak = { at: setting.at, slot: setting.slot };
   });
 }
 

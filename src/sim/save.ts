@@ -37,7 +37,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 156;
+export const SAVE_VERSION = 157;
 
 export interface SaveFile {
   version: number;
@@ -1670,6 +1670,8 @@ const MIGRATIONS: Record<number, Migration> = {
     }
     return s;
   },
+  // Break by itself (0.25.1, #757): `BreakingNews.autoBreak`, `BreakingStory.autoNoted` and `BreakIn.auto` are optional and missing on old saves (the switch is off).
+  156: (old) => structuredClone(old),
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */

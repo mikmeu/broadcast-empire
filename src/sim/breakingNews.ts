@@ -176,7 +176,8 @@ export function settleBreakIns(draft: GameState, result: DayResult): void {
     const names = channels.map((c) => c.name);
     const where = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
     const how = breakIn.scale <= 0 ? 'Every rival had run the story already, so it brought nothing extra.' : breakIn.scale < 0.6 ? 'The rivals were ahead of us on it, so it drew less than it might have.' : 'The station’s reputation is up a little.';
-    addMessage(draft, 'good', `Our bulletin on ${where} went out in the ${SLOT_NAMES[SLOTS[breakIn.slot]!].toLowerCase()} slot and drew ${Math.round(listeners).toLocaleString('en-IE')} listeners. ${how} The sponsors of the shows we interrupted count the day as missed.`, undefined, undefined, fromChannel(channels[0]!.id), 'breakingNews');
+    const by = breakIn.auto ? ' (the switch broke it by itself)' : '';
+    addMessage(draft, 'good', `Our bulletin on ${where} went out in the ${SLOT_NAMES[SLOTS[breakIn.slot]!].toLowerCase()} slot${by} and drew ${Math.round(listeners).toLocaleString('en-IE')} listeners. ${how} The sponsors of the shows we interrupted count the day as missed.`, undefined, undefined, fromChannel(channels[0]!.id), 'breakingNews');
   }
 }
 
