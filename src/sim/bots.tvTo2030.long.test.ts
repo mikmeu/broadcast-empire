@@ -51,7 +51,9 @@ describe('Phase 5d acceptance', () => {
     // (16.8% measured on the CI run).
     // 0.135 since #522: the bot's shop now follows one item to a piece, which shifts its profit and spending a little
     // (13.9% measured on the CI run).
-    expect(spent / profit).toBeGreaterThan(0.135);
+    // 0.11 since 0.25.1: stories build faster (#751) and managers come in older (#749), and the company earns more than it spends
+    // more on events: 14.2% before, 12.6% with #751 alone, 11.7% with both (€78.7M of €671.6M), and the owners got €547M against €451M.
+    expect(spent / profit).toBeGreaterThan(0.11);
     expect(s.monthlyReports.some((r) => r.renewals > 0)).toBe(true);
     expect(s.prestige).toBeGreaterThan(100);
     // Every renewal round was announced about a year before.
