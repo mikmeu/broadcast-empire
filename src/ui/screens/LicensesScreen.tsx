@@ -17,6 +17,7 @@ import type { GameState, License } from '../../sim/state';
 import { population, regionShare } from '../../sim/world';
 import { Empty, LogoBadge, Meter, Panel, Tag } from '../components';
 import { EtheriaMap } from '../EtheriaMap';
+import { confirmThen } from '../ConfirmDialog';
 import { formatCompact, formatCount, formatMoney, formatPercent } from '../format';
 import { useGame, useGameStore } from '../store';
 import { AuctionsPanel } from './ChannelScreen';
@@ -265,7 +266,17 @@ function RegionPanel({ game, medium, regionId }: { game: GameState; medium: Medi
           </span>
           <button
             className="link danger"
-            onClick={() => window.confirm(`Stop broadcasting ${channel.name} in ${region.name}? The license is given back without a refund${license.transmitter ? ', and its transmitter goes with it' : ''}, and you can’t buy another ${name} license there for ${RENEWAL.barYears} years.`) && run((s) => dropLicense(s, license.id))}
+            onClick={() =>
+              confirmThen(
+                {
+                  title: `Stop broadcasting ${channel.name} in ${region.name}?`,
+                  text: `The license is given back without a refund${license.transmitter ? ', and its transmitter goes with it' : ''}, and you can’t buy another ${name} license there for ${RENEWAL.barYears} years.`,
+                  confirm: 'Drop it',
+                  danger: true,
+                },
+                () => run((s) => dropLicense(s, license.id)),
+              )
+            }
           >
             Drop
           </button>

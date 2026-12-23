@@ -21,6 +21,7 @@ import { salesJobFactor } from '../../sim/grades';
 import { airtimeChannels, brandLimit, dealsPower, onAirtime, onBrands, onDeals, onOrders, onTill, salesGrade } from '../../sim/staff';
 import type { GameState, MerchItem, Makegood, SalesJob, ShowSale, SponsorContract, SponsorOffer, StudioLet } from '../../sim/state';
 import { Empty, Meter, Panel, Tag } from '../components';
+import { confirmThen } from '../ConfirmDialog';
 import { formatCount, formatMoney, formatPercent } from '../format';
 import { SponsorLogo } from '../SponsorLogo';
 import { useGame, useGameStore } from '../store';
@@ -126,7 +127,7 @@ function DealsPanel({ game }: { game: GameState }) {
               </div>
               <button
                 className="link danger"
-                onClick={() => window.confirm(`End this deal now? It costs ${formatMoney(cost)}.`) && run((s) => buyOut(s, deal.id))}
+                onClick={() => confirmThen({ title: 'End this deal now?', text: `It costs ${formatMoney(cost)}.`, confirm: 'End it', danger: true }, () => run((s) => buyOut(s, deal.id)))}
               >
                 Buy out {formatMoney(cost)}
               </button>
@@ -714,8 +715,14 @@ function ContractCard({ game, contract }: { game: GameState; contract: SponsorCo
           {renegotiationBlocker(game, contract) === null ? (
             <button
               onClick={() =>
-                window.confirm(`Renegotiate? It pays ${Math.round((SPONSOR_TERMS.length.longPay - 1) * 100)}% extra instead of ${Math.round((1 - SPONSOR_TERMS.length.shortPay) * 100)}% less, but the minimum goes up to ${formatCount(renegotiatedMinimum(contract))} and the average starts again.`) &&
-                run((s) => renegotiateContract(s, contract.id))
+                confirmThen(
+                  {
+                    title: 'Renegotiate?',
+                    text: `It pays ${Math.round((SPONSOR_TERMS.length.longPay - 1) * 100)}% extra instead of ${Math.round((1 - SPONSOR_TERMS.length.shortPay) * 100)}% less, but the minimum goes up to ${formatCount(renegotiatedMinimum(contract))} and the average starts again.`,
+                    confirm: 'Renegotiate',
+                  },
+                  () => run((s) => renegotiateContract(s, contract.id)),
+                )
               }
             >
               Renegotiate
@@ -728,8 +735,7 @@ function ContractCard({ game, contract }: { game: GameState; contract: SponsorCo
       <button
         className="link danger"
         onClick={() =>
-          window.confirm(`Cancel the ${contract.sponsor} contract? You pay the ${formatMoney(contract.penalty)} penalty.`) &&
-          run((s) => cancelContract(s, contract.id))
+          confirmThen({ title: `Cancel the ${contract.sponsor} contract?`, text: `You pay the ${formatMoney(contract.penalty)} penalty.`, confirm: 'Cancel it', danger: true }, () => run((s) => cancelContract(s, contract.id)))
         }
       >
         Cancel contract

@@ -25,6 +25,7 @@ import { meetingSeats } from '../../../sim/morale';
 import { Avatar } from '../../Avatar';
 import { Meter, Panel, Tag } from '../../components';
 import { Icon } from '../../Icon';
+import { confirmThen } from '../../ConfirmDialog';
 import { formatMoney, formatPercent } from '../../format';
 import { play } from '../../../audio/player';
 import { placeSound } from '../../../audio/sounds';
@@ -743,7 +744,7 @@ function LetStudio({ game, room }: { game: GameState; room: RentedRoom }) {
     return (
       <p className="small">
         Let to {deal.tenant} until {formatDate(deal.endDay)}, {formatMoney(deal.monthly)} a month.{' '}
-        <button type="button" className="link danger" onClick={() => window.confirm(`Buy the tenant out now? It costs ${formatMoney(cost)}.`) && run((s) => buyOut(s, deal.id))}>
+        <button type="button" className="link danger" onClick={() => confirmThen({ title: 'Buy the tenant out now?', text: `It costs ${formatMoney(cost)}.`, confirm: 'Buy out', danger: true }, () => run((s) => buyOut(s, deal.id)))}>
           Buy out {formatMoney(cost)}
         </button>
       </p>

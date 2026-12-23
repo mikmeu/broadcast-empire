@@ -8,6 +8,7 @@ import { DilemmaPopup } from './DilemmaPopup';
 import { desktop } from '../persistence/desktop';
 import { Guide } from './Guide';
 import { HomeScreen } from './HomeScreen';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon, type IconName } from './Icon';
 import { BroadcastScreen } from './screens/BroadcastScreen';
 import { useOnAir, type BroadcastSection } from './onAir';
@@ -212,6 +213,7 @@ export function App() {
       <div className="app">
         {home}
         {toast}
+        <ConfirmDialog />
       </div>
     );
   }
@@ -285,6 +287,7 @@ export function App() {
       </div>
       {home}
       {toast}
+      <ConfirmDialog />
     </div>
   );
 }

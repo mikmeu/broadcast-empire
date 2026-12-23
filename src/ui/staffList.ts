@@ -236,6 +236,23 @@ export const openSub = (game: GameState, group: GroupId, picked: StaffSub | null
   picked && GROUP_SUBS[group].some((s) => s.id === picked) ? picked : hasPeople(game, group) ? 'employed' : group === 'hosts' ? 'market' : 'hiring';
 
 /**
+ * The hosts on the air who have no back-up (#785): a show on the schedule, no `backupId`, not held to a contract. Nobody
+ * counts while there is only one host, who has nobody to ask. The same rule the test players use to name back-ups.
+ */
+export function hostsWithoutBackup(game: GameState): Employee[] {
+  const hosts = game.employees.filter((e) => e.role === 'host');
+  if (hosts.length < 2) return [];
+  return hosts.filter((h) => !h.backupId && !h.contract?.held && game.shows.some((s) => s.hostId === h.id && game.channels.some((c) => c.schedule.includes(s.id))));
+}
+
+/** The sub-tabs of Teams (#785): the teams and their meetings, and what lifts morale. */
+export type TeamsSub = 'teams' | 'morale';
+export const TEAMS_SUBS: { id: TeamsSub; label: string }[] = [
+  { id: 'teams', label: 'Teams' },
+  { id: 'morale', label: 'Morale' },
+];
+
+/**
  * Which tabs have something to look at: someone is away and nobody stands in (HR), someone in a group needs
  * attention or a recruiter has found someone for it, a team is unhappy.
  */
@@ -254,8 +271,11 @@ interface StaffListView extends StaffListOptions {
   /** Window settings, not saved: the top tab (null until picked), the sub-tab of each group, the kind of staff open in the list and the role of the pool. */
   top: StaffTop | null;
   subs: Partial<Record<GroupId, StaffSub>>;
+  /** The sub-tab of Teams (#785). */
+  teamsSub: TeamsSub;
   tab: string | null;
   poolRole: Role;
+  setTeamsSub(sub: TeamsSub): void;
   setTop(top: StaffTop): void;
   setSub(group: GroupId, sub: StaffSub): void;
   setTab(tab: string): void;
@@ -272,8 +292,10 @@ export const useStaffList = create<StaffListView>()((setState) => ({
   ...ALL_STAFF,
   top: null,
   subs: {},
+  teamsSub: 'teams',
   tab: null,
   poolRole: 'host',
+  setTeamsSub: (teamsSub) => setState({ teamsSub }),
   setTop: (top) => setState({ top }),
   setSub: (group, sub) => setState((s) => ({ subs: { ...s.subs, [group]: sub } })),
   setTab: (tab) => setState({ tab }),

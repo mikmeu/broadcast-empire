@@ -50,6 +50,7 @@ import { growthLimit } from '../../sim/rivalMoney';
 import { moveNote, rivalPurse, rivalStance, rivalValue, rivalryWaits, shareAgainst } from '../../sim/rivals';
 import { population } from '../../sim/world';
 import { Empty, LogoBadge, Meter, Panel, PeoplePicker, Tag } from '../components';
+import { confirmThen } from '../ConfirmDialog';
 import { formatCompact, formatCount, formatMoney, formatPercent } from '../format';
 import { channelRows, shownChannel, type ChannelRow } from '../channelList';
 import { RecordCells, TransmitterRow } from './LicensesScreen';
@@ -764,8 +765,7 @@ function ChannelSettings({ game, channel }: { game: GameState; channel: Channel 
           <button
             className="link danger"
             onClick={() =>
-              window.confirm(`Close ${channel.name}? Its licenses are given back without a refund. Its shows stay.`) &&
-              run((s) => closeChannel(s, channel.id))
+              confirmThen({ title: `Close ${channel.name}?`, text: 'Its licenses are given back without a refund. Its shows stay.', confirm: 'Close it', danger: true }, () => run((s) => closeChannel(s, channel.id)))
             }
           >
             Close channel
@@ -823,8 +823,15 @@ function RegionTable({ game, channel }: { game: GameState; channel: Channel }) {
                     <button
                       className="link danger"
                       onClick={() =>
-                        window.confirm(`Stop broadcasting ${channel.name} in ${region.name}? The license is given back without a refund, and you can’t buy another ${MEDIUM_NAMES[channel.medium]} license there for ${RENEWAL.barYears} years.`) &&
-                        run((s) => dropLicense(s, license.id))
+                        confirmThen(
+                          {
+                            title: `Stop broadcasting ${channel.name} in ${region.name}?`,
+                            text: `The license is given back without a refund, and you can’t buy another ${MEDIUM_NAMES[channel.medium]} license there for ${RENEWAL.barYears} years.`,
+                            confirm: 'Drop it',
+                            danger: true,
+                          },
+                          () => run((s) => dropLicense(s, license.id)),
+                        )
                       }
                     >
                       Drop
