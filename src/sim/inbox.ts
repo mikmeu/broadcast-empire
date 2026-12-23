@@ -4,6 +4,7 @@
 // Like state.ts, which calls it for every message it adds, it imports only types
 // and config, so that every sim module can use it without an import cycle.
 
+import { MAX_MESSAGES, MAX_NOTICES } from '../config/balance';
 import type { Department, Employee, GameState, Id, Message, MessageAbout, MessageTopic, Role, Sender } from './state';
 
 /**
@@ -247,5 +248,19 @@ export function letterOf(state: Pick<GameState, 'playerName'>, message: Pick<Mes
   return [`Dear ${state.playerName},`, ...message.text.split(/\n\s*\n/), `${closing}\n${message.from.name}`];
 }
 
-/** How many e-mails are unread. */
+/** How many e-mails are unread. A notice arrives read, so it never counts. */
 export const unreadCount = (state: GameState) => state.messages.reduce((n, m) => n + (m.read ? 0 : 1), 0);
+
+/** The messages the inbox keeps (#783): the newest MAX_MESSAGES e-mails and the newest MAX_NOTICES notices, so that notices cannot push an e-mail out. */
+export function trimMessages(messages: Message[]): Message[] {
+  let mails = 0;
+  let notices = 0;
+  for (const m of messages) m.notice ? notices++ : mails++;
+  let dropMails = Math.max(0, mails - MAX_MESSAGES);
+  let dropNotices = Math.max(0, notices - MAX_NOTICES);
+  if (dropMails === 0 && dropNotices === 0) return messages;
+  return messages.filter((m) => {
+    if (m.notice) return dropNotices > 0 ? (dropNotices--, false) : true;
+    return dropMails > 0 ? (dropMails--, false) : true;
+  });
+}

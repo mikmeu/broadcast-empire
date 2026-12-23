@@ -37,7 +37,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 160;
+export const SAVE_VERSION = 161;
 
 export interface SaveFile {
   version: number;
@@ -1703,6 +1703,17 @@ const MIGRATIONS: Record<number, Migration> = {
   },
   // An office set for one department (0.26.0, #796): `RentedRoom.onlyDepartment` is optional and missing on old rooms (the room is for everyone).
   159: (old) => structuredClone(old),
+  // Fewer e-mails (0.26.0, #783): `Message.notice` is optional. Old plain news (info or good, about no window) becomes a read notice; the rest stays an e-mail.
+  160: (old) => {
+    const s = structuredClone(old) as any;
+    for (const m of s.messages ?? []) {
+      if ((m.kind === 'info' || m.kind === 'good') && m.about === undefined) {
+        m.notice = true;
+        m.read = true;
+      }
+    }
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */

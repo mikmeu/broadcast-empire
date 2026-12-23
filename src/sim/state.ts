@@ -1591,8 +1591,10 @@ export interface Message {
   topic?: MessageTopic;
   about?: MessageAbout;
   from: Sender;
-  /** Whether the player has opened it in the inbox. */
+  /** Whether the player has opened it in the inbox. A notice is always read. */
   read: boolean;
+  /** A notice (#783): news that needs no action. It sits in the Notices folder, already read, and adds nothing to the unread number. */
+  notice?: true;
 }
 
 // --- The guide ---
@@ -2012,8 +2014,10 @@ export function logSale(draft: GameState, kind: SalesLogEntry['kind'], text: str
  * and window don't say (see `deskOf` in sim/inbox.ts); the person at that desk today sends it.
  * `group` is the filter it belongs to (0.21.0, #349): when you switched that group off, nothing is sent, unless it is trouble.
  */
-export function addMessage(draft: GameState, kind: MessageKind, text: string, topic?: MessageTopic, about?: MessageAbout, from?: From, group?: MailGroup): void {
+export function addMessage(draft: GameState, kind: MessageKind, text: string, topic?: MessageTopic, about?: MessageAbout, from?: From, group?: MailGroup, act?: true): void {
   if (group && kind !== 'danger' && draft.mailOff.includes(group)) return;
   const sender = senderFor(draft, { topic, about }, from);
-  draft.messages.push({ id: draft.nextMessageId++, day: draft.day, kind, text, ...(topic && { topic }), ...(about && { about }), from: sender, read: false });
+  // An e-mail only when it is trouble or asks for a decision (#783); the rest is a notice, already read.
+  const notice = (kind === 'info' || kind === 'good') && !act;
+  draft.messages.push({ id: draft.nextMessageId++, day: draft.day, kind, text, ...(topic && { topic }), ...(about && { about }), from: sender, read: notice, ...(notice && { notice: true as const }) });
 }

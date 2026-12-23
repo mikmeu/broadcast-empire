@@ -122,7 +122,7 @@ export function startStory(draft: GameState, story: Pick<BreakingStory, 'id' | '
   if (!(make.message ?? true)) return;
   const last = formatDate(draft.day + raceDays(story.major) - 1);
   const act = draft.channels.length > 0 ? ` Put your journalists on it in the Channels window: from ${Math.round(BREAKING.breakAt * 100)}% you can break it, before your rivals do.` : '';
-  addMessage(draft, 'info', `Breaking news: ${story.headline}\n\nThe story is open until ${last}.${act}`, 'event', undefined, draft.employees.some((e) => e.role === 'reporter') ? 'reporter' : 'penny', 'breakingNews');
+  addMessage(draft, 'info', `Breaking news: ${story.headline}\n\nThe story is open until ${last}.${act}`, 'event', undefined, draft.employees.some((e) => e.role === 'reporter') ? 'reporter' : 'penny', 'breakingNews', true);
 }
 
 const fill = (spec: StorySpec, rng: Rng, draft: GameState): string =>

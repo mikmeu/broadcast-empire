@@ -286,7 +286,7 @@ export function runCampaigns(draft: GameState, desked: Desks): void {
   for (const campaign of draft.campaigns) {
     const left = campaign.endDay - (draft.day + 1);
     if (left === CAMPAIGN_NOTICE_DAYS) {
-      addMessage(draft, 'info', `The campaign “${campaign.name}” ends in a week. When it is over, its effect slowly fades. Running the same medium for the same target again within two years works less well.`, undefined, 'marketing');
+      addMessage(draft, 'info', `The campaign “${campaign.name}” ends in a week. When it is over, its effect slowly fades. Running the same medium for the same target again within two years works less well.`, undefined, 'marketing', undefined, undefined, true);
     }
     if (left > 0) continue;
     const brought = campaignOutcome(campaign);
