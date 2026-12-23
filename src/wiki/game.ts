@@ -2488,7 +2488,7 @@ export const GAME_ARTICLES = {
         heading: 'What it costs',
         body: [
           `Each trip costs ${euro(NEWS_VAN.trip)}, paid on every day the van goes out: a day with a news show on the air in its shift, or a sports show on a big day. It has a line of its own in Finance ([[money]]). A van sells for what it is worth, as furniture does, less as it ages.`,
-          { tip: 'A second van needs a second reporter. Look at the shows of each shift in the Garage before you buy one.' },
+          { tip: 'A shift gets one trip a day, so a second van on the same shift adds nothing: put each van on its own shift. A second van needs a second reporter. Look at the shows of each shift in the Garage before you buy one.' },
         ],
       },
     ],

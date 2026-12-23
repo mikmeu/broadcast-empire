@@ -10,7 +10,7 @@ import { simulateDay } from './broadcast';
 import { companyValue, monthlyNet, outlook, RUNNING_COSTS } from './economy';
 import { DUE } from './guide';
 import { demandsOf } from './demands';
-import { execFlies, execHelicopterBlocker, flies, hasRushNews, helicopterAppeal, helicopterBlocker, helicopterValue, payExecFlight, payFlight, plannedFlight, wantsExecHelicopter } from './helicopter';
+import { execFlies, execHelicopterBlocker, flies, hasRushNews, helicopterAppeal, helicopterBlocker, helicopterValue, payExecFlight, payFlight, plannedFlight, rushShowNames, wantsExecHelicopter } from './helicopter';
 import { checkMilestones } from './milestones';
 import { createInitialState } from './newGame';
 import { airedToday } from './newsVans';
@@ -52,6 +52,16 @@ function newsOnlyIn(state: GameState, slot: number): GameState {
 }
 
 const slotListeners = (s: GameState, slot: number) => simulateDay(s).channels.find((c) => c.isPlayer)!.slots[slot]!.listeners;
+
+describe('naming the shows the helicopter lifts (#786)', () => {
+  it('names the news shows in the rush slots, with no helicopter owned, and ignores the other slots', () => {
+    const s = newsOnlyIn(station(), EVENING);
+    s.helicopter = null;
+    const news = s.shows.find((x) => x.genre === 'news')!;
+    expect(rushShowNames(s)).toEqual([{ slot: EVENING, channel: s.channels[0]!.name, show: news.name }]);
+    expect(rushShowNames(newsOnlyIn(s, LUNCH))).toEqual([]);
+  });
+});
 
 describe('The traffic helicopter (0.22.0, #395)', () => {
   it('has the numbers of the plan and opens at level 10, in the Garage', () => {
