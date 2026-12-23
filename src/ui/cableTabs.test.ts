@@ -84,7 +84,7 @@ describe('the tabs of the Cables window (#630)', () => {
   });
 
   describe('security cameras (#633)', () => {
-    const security = () => room('sec', 'securityRoom', 0, 12, ['securityDesk', 'securityMonitors']);
+    const security = () => room('sec', 'securityRoom', 0, 12, ['securityDesk']);
     const hall = (x: number) => room('hall', 'office', x, 20, ['securityCamera']);
     const board = (x: number): RentedRoom => ({ ...room('sw', 'switchRoom', x, 12, ['switchBoard']), w: 1, h: 2 });
 

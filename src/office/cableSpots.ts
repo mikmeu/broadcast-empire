@@ -14,7 +14,7 @@ export interface CableSpot {
 }
 
 /** The piece each kind of point stands for. */
-const PIECE: Partial<Record<ChainKind, FurnitureType>> = { video: 'controlDesk', audio: 'audioMixer', studio: 'mixingDesk', board: 'switchBoard', security: 'securityMonitors', mcr: 'mcrDesk' };
+const PIECE: Partial<Record<ChainKind, FurnitureType>> = { video: 'controlDesk', audio: 'audioMixer', studio: 'mixingDesk', board: 'switchBoard', security: 'securityDesk', mcr: 'mcrDesk' };
 
 /** The points that are a piece of their own, found by its id: a camera, a microphone, a security camera, a rack, a PC. */
 const BY_ID: readonly ChainKind[] = ['camera', 'mic', 'seccam', 'server', 'pc'];

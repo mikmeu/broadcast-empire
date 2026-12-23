@@ -1304,6 +1304,32 @@ describe('saves from before servers (#634)', () => {
   });
 });
 
+// Version 158 (0.26.0, #799).
+describe('saves from before the camera monitors went (#799)', () => {
+  const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
+  const piece = (id: string) => ({ id, type: 'securityMonitors', x: 0, y: 0, turn: 0, tier: 1, condition: 100, boughtOn: 0 });
+
+  it('takes the monitors out of a room and out of storage, and buys them back at full price with one message', () => {
+    const s = base() as any;
+    s.rooms[0].furniture.push(piece('m1'), piece('m2'));
+    s.storage = [...(s.storage ?? []), piece('m3')];
+    const money = s.money;
+    const purchases = s.ledger.purchases;
+    const loaded = fromSaveFile({ version: 158, savedAt: 1, state: structuredClone(s) as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.rooms.flatMap((r) => r.furniture).some((f) => (f.type as string) === 'securityMonitors')).toBe(false);
+    expect(loaded.state.storage.some((f) => (f.type as string) === 'securityMonitors')).toBe(false);
+    expect(loaded.state.money).toBe(money + 3 * 2_500);
+    expect(loaded.state.ledger.purchases).toBe(purchases - 3 * 2_500);
+    expect(loaded.state.messages.filter((m) => /camera monitors are gone/.test(m.text))).toHaveLength(1);
+  });
+
+  it('says nothing to a game without them', () => {
+    const loaded = fromSaveFile({ version: 158, savedAt: 1, state: structuredClone(base()) as never });
+    expect(loaded.state.messages.filter((m) => /camera monitors are gone/.test(m.text))).toHaveLength(0);
+  });
+});
+
 // Version 131 (0.25.0, #633).
 describe('saves from before wired cameras and walls of monitors (#633)', () => {
   const base = () => structuredClone(unlockAll(sensibleBot(createInitialState(1)))) as unknown as GameState;
@@ -1318,7 +1344,7 @@ describe('saves from before wired cameras and walls of monitors (#633)', () => {
     const loaded = fromSaveFile({ version: 131, savedAt: 1, state: structuredClone(s) as never });
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.grace.securityCameras).toBe(s.day + GRACE.days);
-    expect(loaded.state.messages.filter((m) => /wall of camera monitors/.test(m.text))).toHaveLength(1);
+    expect(loaded.state.messages.filter((m) => /wired to the security room now/.test(m.text))).toHaveLength(1);
   });
 
   it('leave a game whose camera time is already running as it was', () => {
@@ -1327,7 +1353,7 @@ describe('saves from before wired cameras and walls of monitors (#633)', () => {
     s.grace = { securityCameras: s.day + 20 };
     const loaded = fromSaveFile({ version: 131, savedAt: 1, state: structuredClone(s) as never });
     expect(loaded.state.grace.securityCameras).toBe(s.day + 20);
-    expect(loaded.state.messages.filter((m) => /wall of camera monitors/.test(m.text))).toHaveLength(0);
+    expect(loaded.state.messages.filter((m) => /wired to the security room now/.test(m.text))).toHaveLength(0);
   });
 
   it('say nothing to a game without a security desk', () => {

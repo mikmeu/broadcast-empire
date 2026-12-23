@@ -99,7 +99,7 @@ describe('version 0.16.0', () => {
       // Without a technician nobody works it.
       const nobody = { ...s, employees: s.employees.filter((e) => e.role !== 'technician') };
       expect(channelOffAirReason(nobody, second!)).toMatch(/Nobody works the master control room/);
-      // Nor without its wall of monitors.
+      // Nor without its wall of monitors (the master control room's own, not the security room's).
       const bare = { ...s, rooms: s.rooms.map((r) => (r.type === 'masterControl' ? { ...r, furniture: r.furniture.filter((f) => f.type !== 'monitorWall') } : r)) };
       expect(channelOffAirReason(bare, second!)).toMatch(/No master control room/);
     });

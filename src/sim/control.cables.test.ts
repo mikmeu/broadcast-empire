@@ -466,8 +466,8 @@ describe('a switch board that breaks down (#632)', () => {
 });
 
 describe('security cameras on the cables (#633)', () => {
-  // The security room at the west end holds its desk and a wall of monitors; its middle is at (1.5, 2.5).
-  const security = () => room('sec', 'securityRoom', 1, 0, 0, 3, 5, ['securityDesk', 'securityMonitors']);
+  // The security room at the west end holds its desk; its middle is at (1.5, 2.5).
+  const security = () => room('sec', 'securityRoom', 1, 0, 0, 3, 5, ['securityDesk']);
   const hall = (id: string, x: number, floor = 1) => room(id, 'office', floor, x, 0, 3, 3, ['securityCamera']);
   const board = (id: string, x: number, floor = 1) => room(id, 'switchRoom', floor, x, 0, 1, 2, ['switchBoard']);
   const cam = (s: GameState, roomId: string) => `seccam:${s.rooms.find((r) => r.roomId === roomId)!.furniture[0]!.id}`;
@@ -546,9 +546,7 @@ describe('security cameras on the cables (#633)', () => {
     expect(cableDebt(s).count).toBe(0);
   });
 
-  it('the point of the monitors is missing while the room has none', () => {
-    const s = game([room('sec', 'securityRoom', 1, 0, 0, 3, 5, ['securityDesk']), hall('near', 10)]);
-    expect(cablePlan(s).points.find((p) => p.id === 'security:sec')!.missing).toBe(true);
+  it('the point of the security room is never missing for want of monitors (#799)', () => {
     expect(cablePlan(game([security(), hall('near', 10)])).points.find((p) => p.id === 'security:sec')!.missing).toBe(false);
   });
 
