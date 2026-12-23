@@ -1,7 +1,7 @@
 import { RENT_PER_TILE, SWITCH_BOARD } from '../config/balance';
 import { furnitureSpec, mountOf, WALL_EDGES, BUILDINGS, mapBuilding,CONTROL_ROOM_KIT, ROOM_TYPE_NAMES, inText, inRoom, partsOf, tileCount, DOOR_WIDTH, GUEST_DESK_TIER, ONE_DESK_ROOMS, RECEPTION, REMOTE_DESKS, STANDS_IN_FOR, coreOf, receptionOf, STUDIO_REQUIREMENTS, isStudioType, type Building, type FurnitureType, type Rect, type RoomLayout, type RoomShape, type RoomType } from '../config/office';
 import { costFactor, regionCostFactor } from './difficulty';
-import type { Employee, Furniture, GameState, GraceRule, Id, RentedRoom, Role } from './state';
+import type { Department, Employee, Furniture, GameState, GraceRule, Id, RentedRoom, Role } from './state';
 import { notWorking } from './teams';
 
 /** The office building a company is in: one of the written ones, or (`map`) the one of the custom map the game is played on (src/mods/playMap.ts). */
@@ -500,12 +500,42 @@ export function managerDeskCount(state: GameState): number {
 /** Who gets a desk first when there aren't enough: lower numbers first. */
 const DESK_PRIORITY: Partial<Record<Role, number>> = { channelManager: 0, manager: 1, production: 2, journalist: 2 };
 
+/** The department of each job, for the jobs that sit in an office. Managers have the one they lead (see `workDepartment`); channel managers have none. */
+const DEPARTMENT_OF_ROLE: Partial<Record<Role, Department>> = {
+  production: 'production', journalist: 'production', reporter: 'production', writer: 'production', editor: 'production', engineer: 'production', scheduler: 'production', meteorologist: 'production',
+  sales: 'sales',
+  marketing: 'marketing',
+  researcher: 'research',
+  recruiter: 'hr',
+  lawyer: 'hr',
+};
+
+/** The department someone works in, if they have one (0.26.0, #796). */
+export const workDepartment = (employee: Pick<Employee, 'role' | 'department'>): Department | null => (employee.role === 'manager' ? employee.department : (DEPARTMENT_OF_ROLE[employee.role] ?? null));
+
+const ALL_DEPARTMENTS: readonly Department[] = ['production', 'sales', 'marketing', 'research', 'hr', 'facilities'];
+
+/**
+ * The departments an office or a management office can be set for (0.26.0, #796): those with a job that works at the
+ * room's kind of desk. Empty for every other room, which already holds a single job.
+ */
+export function roomDepartments(room: Pick<RentedRoom, 'type'>): Department[] {
+  if (room.type === 'managementOffice') return [...ALL_DEPARTMENTS];
+  if (room.type !== 'office') return [];
+  return ALL_DEPARTMENTS.filter((d) => (Object.keys(DEPARTMENT_OF_ROLE) as Role[]).some((role) => DEPARTMENT_OF_ROLE[role] === d && deskOf({ role }) === 'workstation'));
+}
+
+/** Whether this person may work in a room: any room, unless it is set for another department. */
+export const worksIn = (room: Pick<RentedRoom, 'onlyDepartment'>, employee: Pick<Employee, 'role' | 'department'>) => !room.onlyDepartment || workDepartment(employee) === room.onlyDepartment;
+
 /** The desk an employee works at: a workstation, or for a manager a manager's desk. */
 export interface Desk {
   tier: number;
   roomId: string;
   /** The piece of furniture itself. */
   itemId: Id;
+  /** The department the room it stands in is set for (0.26.0, #796). */
+  only?: Department;
 }
 
 /** Employees who have a working desk. */
@@ -531,7 +561,7 @@ function deskWorkers(state: GameState, kind: DeskKind): Employee[] {
 function workingDesks(state: GameState, kind: DeskKind): Desk[] {
   return state.rooms
     .filter((r) => r.type === kind.room && (STUDIO_REQUIREMENTS[kind.room] === undefined || isFurnished(r)))
-    .flatMap((r) => r.furniture.filter((f) => f.type === kind.type && !isBroken(f)).map((f): Desk => ({ tier: f.tier, roomId: r.roomId, itemId: f.id })))
+    .flatMap((r) => r.furniture.filter((f) => f.type === kind.type && !isBroken(f)).map((f): Desk => ({ tier: f.tier, roomId: r.roomId, itemId: f.id, ...(r.onlyDepartment && { only: r.onlyDepartment }) })))
     .sort((a, b) => b.tier - a.tier);
 }
 
@@ -549,14 +579,22 @@ export function employeesWithDesk(state: GameState): Desks {
     const taken = new Set<Id>();
     for (const e of people) {
       const desk = e.desk ? places.find((d) => d.itemId === e.desk) : undefined;
-      if (!desk || taken.has(desk.itemId)) continue;
+      if (!desk || taken.has(desk.itemId) || (desk.only && desk.only !== workDepartment(e))) continue;
       own.set(e.id, desk);
       taken.add(desk.itemId);
     }
-    if (own.size === 0) return people.slice(0, places.length).map((e, i): [Id, Desk] => [e.id, places[i]!]);
     const free = places.filter((d) => !taken.has(d.itemId));
     const rest = people.filter((e) => !own.has(e.id));
-    return [...own, ...rest.slice(0, free.length).map((e, i): [Id, Desk] => [e.id, free[i]!])];
+    // People whose department has an office set for it fill that office first (0.26.0, #796); nobody else sits in it.
+    const first: [Id, Desk][] = [];
+    const left = rest.filter((e) => {
+      const i = free.findIndex((d) => d.only !== undefined && d.only === workDepartment(e));
+      if (i < 0) return true;
+      first.push([e.id, free.splice(i, 1)[0]!]);
+      return false;
+    });
+    const open = free.filter((d) => d.only === undefined);
+    return [...own, ...first, ...left.slice(0, open.length).map((e, i): [Id, Desk] => [e.id, open[i]!])];
   };
   return new Map(DESKS.flatMap((kind) => seated(deskWorkers(state, kind), workingDesks(state, kind))));
 }
@@ -582,8 +620,8 @@ export function ownDesk(state: GameState, employee: Employee): { room: RentedRoo
   for (const room of state.rooms) {
     const item = room.furniture.find((f) => f.id === employee.desk);
     if (!item) continue;
-    if (!isWorkplace(room, item) || item.type !== deskOf(employee)) return undefined;
-    return state.employees.find((e) => e.desk === item.id && needsDesk(e.role) && deskOf(e) === item.type) === employee ? { room, item } : undefined;
+    if (!isWorkplace(room, item) || item.type !== deskOf(employee) || !worksIn(room, employee)) return undefined;
+    return state.employees.find((e) => e.desk === item.id && needsDesk(e.role) && deskOf(e) === item.type && worksIn(room, e)) === employee ? { room, item } : undefined;
   }
   return undefined;
 }

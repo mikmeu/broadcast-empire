@@ -64,6 +64,8 @@ export interface RentedRoom extends RoomShape {
   fixed?: true;
   /** A dressing room set for one host (0.25.0, #672): it makes up only them, and fans find them harder to reach. Missing: for everyone. */
   hostId?: Id;
+  /** An office or a management office set for one department (0.26.0, #796): only its people work there, and they sit there first. Missing: for everyone. */
+  onlyDepartment?: Department;
   type: RoomType | null;
   furniture: Furniture[];
   /** 0–100; drops with use and is restored by cleaners. */
