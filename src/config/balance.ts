@@ -1537,9 +1537,9 @@ export const SERVERS = { pcsPerRack: 15, channelsPerRack: 1, unservedTier: 2 };
  * `incidentMorale` morale at once. A guard also needs cameras (0.25.0): they watch
  * `camerasEach` cameras, the dome cameras first. A wall camera keeps one target
  * safe, a dome camera (after research) `domeHosts`. A camera counts only when it is
- * wired to the security room (#633), and one wall of monitors shows `camerasPerWall`.
+ * wired to the security room (#633), where the guard's desk shows it.
  */
-export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15, camerasEach: 4, domeHosts: 2, camerasPerWall: 4 };
+export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15, camerasEach: 4, domeHosts: 2 };
 
 /**
  * Robberies (0.25.0, #609). A studio with audience seating draws visitors, and some have bad habits: each day a show

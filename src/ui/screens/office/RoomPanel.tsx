@@ -24,7 +24,7 @@ import { bareCost, bareness, canteenSeats, hasToilets, roomComfort, workplaces }
 import { meetingSeats } from '../../../sim/morale';
 import { Avatar } from '../../Avatar';
 import { Meter, Panel, Tag } from '../../components';
-import { Icon } from '../../Icon';
+import { Icon, type IconName } from '../../Icon';
 import { confirmThen } from '../../ConfirmDialog';
 import { formatMoney, formatPercent } from '../../format';
 import { play } from '../../../audio/player';
@@ -332,6 +332,15 @@ const WORKPLACE_WORDS: Partial<Record<RoomType, { piece: FurnitureType; one: str
   storageRoom: { piece: 'handTruck', one: 'salesperson on orders', many: 'salespeople on orders' },
 };
 
+type RoomTab = 'info' | 'workplaces' | 'checklist' | 'configure';
+
+const ROOM_TABS: { id: RoomTab; label: string; icon: IconName }[] = [
+  { id: 'info', label: 'Info', icon: 'info' },
+  { id: 'workplaces', label: 'Workplaces', icon: 'people' },
+  { id: 'checklist', label: 'Checklist', icon: 'check' },
+  { id: 'configure', label: 'Configure', icon: 'settings' },
+];
+
 export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
   roomId: string;
   room: RentedRoom | undefined;
@@ -341,6 +350,13 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
 }) {
   const run = useGameStore((s) => s.run);
   const game = useGame();
+  // The tab is not saved. The panel is mounted afresh for each room, so every room opens on Info; one with no kind yet opens on Configure, where its kind is chosen (0.26.0, #795).
+  const [tab, setTab] = useState<RoomTab>(() => (room && !room.type && !roomLayout(game, roomId)?.fixed ? 'configure' : 'info'));
+  const seating = useOfficeView((s) => s.seating);
+  // "Give to…" in a desk's small window opens its list of people, which is on the Workplaces tab.
+  useEffect(() => {
+    if (seating) setTab('workplaces');
+  }, [seating]);
   const layout = roomLayout(game, roomId);
   // A room that is gone, in a game that was loaded while its panel stood open: nothing to show.
   if (!layout) return null;
@@ -386,10 +402,29 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
   const outdated = outdatedItems(game, room);
   const level = equipmentLevel(game, room, toCalendarDate(game.day).year);
   const tiered = kit.some((f) => furnitureSpec(f.type).line);
+  /** The tabs the room has: one that has nothing for a tab doesn't show it, and one with only Info shows no row. */
+  const hasWorkplaces = (!!room.type && !!WORKPLACE_WORDS[room.type] && (room.type !== 'canteen' || room.furniture.some((f) => f.type === 'stove'))) || room.type === 'giftShop' || room.type === 'dressingRoom';
+  const present: Record<RoomTab, boolean> = { info: true, workplaces: hasWorkplaces, checklist: requirements.length > 0 || outdated.length > 0, configure: !layout.fixed };
+  const tabs = ROOM_TABS.filter((t) => present[t.id]);
+  const shown: RoomTab = present[tab] ? tab : 'info';
+  const info = shown === 'info';
+  /** Something on the checklist is missing, or there is equipment to upgrade. */
+  const checklistOpen = missing.length > 0 || outdated.length > 0;
 
   return (
     <Panel title={layout.name} className="room-panel" help={room.type && isStudioType(room.type) ? 'studios' : room.type === 'canteen' || room.type === 'meetingRoom' || room.type === 'postRoom' ? 'morale' : room.type === 'callCentre' ? 'call-centre' : room.type === 'audioRoom' || room.type === 'musicSchedulingOffice' ? 'writers' : room.type === 'library' ? 'content-market' : room.type === 'managementOffice' ? 'managers' : room.type === 'workshop' || room.type === 'psychologistRoom' ? 'staff' : 'office'} actions={close}>
-      <dl className="facts">
+      {tabs.length > 1 && (
+        <div className="segmented room-tabs" role="tablist" aria-label="Room window">
+          {tabs.map((t) => (
+            <button key={t.id} role="tab" data-guide={`room-tab-${t.id}`} aria-selected={t.id === shown} className={t.id === shown ? 'active' : undefined} aria-label={t.label} title={t.label} onClick={() => setTab(t.id)}>
+              <Icon name={t.icon} size={18} />
+              {t.id === 'checklist' && checklistOpen && <span className="dot" role="img" aria-label="Something is missing or can be upgraded" />}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {info && <dl className="facts">
         <dt>Rent</dt>
         <dd>{layout.fixed ? 'Comes with the building' : `${formatMoney(rent)} / month`}</dd>
         {!layout.fixed && (
@@ -483,32 +518,32 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
             <dd>{visitsToday(game, employeesWithDesk(game)).map((v) => v.visitor.name).join(', ') || 'Nobody'}</dd>
           </>
         )}
-      </dl>
+      </dl>}
 
-      {room.furniture.length === 0 && !layout.fixed && (
+      {shown === 'configure' && room.furniture.length === 0 && !layout.fixed && (
         <details className="change-kind" open={!room.type}>
           <summary>{room.type ? 'Make it another kind of room' : 'Choose what kind of room it is'}</summary>
           <RoomKinds value={room.type} onChange={(type) => run((s) => setRoomType(s, roomId, type))} />
         </details>
       )}
 
-      {room.issue && (
+      {info && room.issue && (
         <p>
           <Tag tone="warning">The {room.issue.kind} has failed</Tag>{' '}
           <span className="muted small">Morale here suffers until maintenance staff fix it.</span>
         </p>
       )}
 
-      {room.type && WORKPLACE_WORDS[room.type] && (room.type !== 'canteen' || room.furniture.some((f) => f.type === 'stove')) && <Workplaces game={game} room={room} onShow={onSelectFurniture} />}
-      {room.type === 'giftShop' && <ShopShelves game={game} room={room} onShow={onSelectFurniture} />}
-      {room.type === 'dressingRoom' && <DressingFor game={game} room={room} />}
-      {room.type === 'ceoOffice' && (
+      {shown === 'workplaces' && room.type && WORKPLACE_WORDS[room.type] && (room.type !== 'canteen' || room.furniture.some((f) => f.type === 'stove')) && <Workplaces game={game} room={room} onShow={onSelectFurniture} />}
+      {shown === 'workplaces' && room.type === 'giftShop' && <ShopShelves game={game} room={room} onShow={onSelectFurniture} />}
+      {shown === 'workplaces' && room.type === 'dressingRoom' && <DressingFor game={game} room={room} />}
+      {info && room.type === 'ceoOffice' && (
         <p className="muted small">
           {room.furniture.some((f) => f.type === 'ceoDesk') ? `This is your own office, ${game.playerName}: you work at the desk here.` : 'This is your own office. With a CEO’s desk in it, you work here instead of standing in the hall.'}
         </p>
       )}
 
-      {requirements.length > 0 && (
+      {shown === 'checklist' && requirements.length > 0 && (
         <div className="requirements">
           <h3>{room.type && isStudioType(room.type) ? 'Studio checklist' : 'Checklist'}</h3>
           <ul>
@@ -564,7 +599,6 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
           {kit.some(isBroken) && room.type && isStudioType(room.type) && (
             <p><Tag tone="danger">Broken equipment halves this studio’s level</Tag></p>
           )}
-          {room.type && isStudioType(room.type) && isUnlocked(game, 'sales') && <LetStudio game={game} room={room} />}
           {tiered && room.type !== 'office' && (
             <p className="muted small">
               Equipment level {Math.round(level * 100)}%
@@ -574,22 +608,23 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         </div>
       )}
 
-      {room.type === 'switchRoom' && room.furniture.some(isBroken) && (() => {
+      {info && room.type && isStudioType(room.type) && requirements.length > 0 && isUnlocked(game, 'sales') && <LetStudio game={game} room={room} />}
+      {info && room.type === 'switchRoom' && room.furniture.some(isBroken) && (() => {
         const off = game.rooms.filter((r) => studioOnBrokenBoard(game, r)).map((r) => roomName(game, r.roomId));
         return <p><Tag tone="danger">{off.length > 0 ? `Broken: ${either(off)} ${off.length === 1 ? 'is' : 'are'} off the air until a technician repairs it` : 'Broken: it carries nothing until a technician repairs it'}</Tag></p>;
       })()}
-      {(room.type === 'office' || room.type === 'writersRoom') && serversRequired(game) && (() => {
+      {info && (room.type === 'office' || room.type === 'writersRoom') && serversRequired(game) && (() => {
         const mine = pcList(game).filter((p) => p.room.roomId === roomId);
         const bare = mine.filter((p) => unservedPcs(game).has(p.item.id)).length;
         return bare > 0 ? <p><Tag tone="danger">{bare} of {mine.length} {mine.length === 1 ? 'PC has' : 'PCs have'} no server: they work like electric typewriters</Tag></p> : null;
       })()}
-      {room.type === 'library' && room.furniture.some((f) => f.type === 'serverRack') && (() => {
+      {info && room.type === 'library' && room.furniture.some((f) => f.type === 'serverRack') && (() => {
         const racks = rackList(game).filter((r) => r.room.roomId === roomId);
         const fed = fedRacks(game).filter((r) => r.room.roomId === roomId).length;
         const pcs = pcList(game).length;
         return <p className="small">{racks.length} {racks.length === 1 ? 'server rack' : 'server racks'}, {fed} drawn to master control: each carries one channel and up to {SERVERS.pcsPerRack} PCs. {pcs - unservedPcs(game).size} of {pcs} PCs have a server.</p>;
       })()}
-      {room.type === 'controlRoom' && (
+      {info && room.type === 'controlRoom' && (
         <div className="requirements">
           <h3>Serves</h3>
           {(() => {
@@ -626,7 +661,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         </div>
       )}
 
-      {room.type === 'weatherStudio' && (
+      {info && room.type === 'weatherStudio' && (
         <div className="requirements">
           <h3>Serves</h3>
           {(() => {
@@ -637,11 +672,11 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
           })()}
         </div>
       )}
-      {weatherStudioOf(game, roomId) && (
+      {info && weatherStudioOf(game, roomId) && (
         <p className="muted small">{weatherStudioOf(game, roomId)!.name} next door is its weather studio: its news shows draw more with a meteorologist at work there.</p>
       )}
 
-      {room.type === 'liveRoom' && (
+      {info && room.type === 'liveRoom' && (
         <div className="requirements">
           <h3>Serves</h3>
           {(() => {
@@ -653,11 +688,11 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
           })()}
         </div>
       )}
-      {liveRoomOf(game, roomId) && (
+      {info && liveRoomOf(game, roomId) && (
         <p className="muted small">{liveRoomOf(game, roomId)!.name} next door is its live room: its music shows draw more, the more so with a good audio engineer on the station.</p>
       )}
 
-      {room.type === 'masterControl' && (
+      {info && room.type === 'masterControl' && (
         <div className="requirements">
           <h3>Sends out</h3>
           {(() => {
@@ -674,7 +709,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         </div>
       )}
 
-      {outdated.length > 0 && (
+      {shown === 'checklist' && outdated.length > 0 && (
         <div className="row">
           <button className="primary" data-sound="none" onClick={() => run((s) => upgradeEquipment(s, roomId)) && play(placeSound(outdated[0]!.type))}>
             Upgrade {outdated.length} item{outdated.length === 1 ? '' : 's'} · {formatMoney(upgradeCost(game, roomId))}
@@ -683,20 +718,20 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         </div>
       )}
 
-      {room.furniture.some((f) => furnitureSpec(f.type).comfort) && (
+      {info && room.furniture.some((f) => furnitureSpec(f.type).comfort) && (
         <p className="muted small">
           Comfort +{comfort} morale{room.type === 'canteen' ? ' for everyone the canteen has a seat for' : room.type === 'reception' ? ': none, nobody works here' : ' for the people who work here'}
           {room.type !== 'reception' && ` (${COMFORT.maxPieces} pieces count at most).`}
         </p>
       )}
 
-      {lacking && (
+      {info && lacking && (
         <p className="small">
           <Tag tone={lacking.comfort >= BARE.comfort && lacking.bin ? 'danger' : 'warning'}>{lacking.comfort >= BARE.comfort && lacking.bin ? 'Dreadful' : 'Bare'}</Tag> It lacks {lacking.what}: −{lacking.cost} morale for the people who work here.
         </p>
       )}
 
-      {!layout.fixed && joinable.length > 0 && (
+      {shown === 'configure' && joinable.length > 0 && (
         <div className="furniture-shop">
           <h3>Join with…</h3>
           <p className="muted small">The wall between the two comes down and they are one room, with this room’s name and door. It costs nothing.</p>
@@ -711,7 +746,7 @@ export function RoomPanel({ roomId, room, onSelectFurniture, onClose }: {
         </div>
       )}
 
-      {!layout.fixed && (
+      {shown === 'configure' && (
         <div className="row">
           <button
             data-guide="reshape-room"

@@ -93,7 +93,6 @@ export const PLACE_SOUND: Record<BuiltInFurniture, SoundId> = {
   flatScreen: 'metalLight',
   securityCamera: 'metalLight',
   domeCamera: 'metalLight',
-  securityMonitors: 'metalLight',
   radio: 'metalLight',
   couch: 'woodMedium',
   fridge: 'metalHeavy',
