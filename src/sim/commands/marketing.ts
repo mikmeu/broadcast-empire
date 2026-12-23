@@ -9,10 +9,11 @@ import { spend, weeklyCost } from '../economy';
 import { mayLead } from '../grades';
 import { ownEventBlocker, ownEventCost, venueName, type EventVenue } from '../ownEvents';
 import { staffEvents } from '../ownEventBooking';
-import { campaignForecast, drawResult, freeMarketer, freeMarketers, mediumBlocker, rememberCampaign } from '../marketing';
+import { campaignForecast, drawResult, freeMarketer, freeMarketers, mediumBlocker, rememberCampaign, reservedMarketers } from '../marketing';
+import { formatDate } from '../calendar';
 import { employeesWithDesk } from '../office';
 import { isUnlocked, lockedReason } from '../unlocks';
-import { newId, type GameState, type Id } from '../state';
+import { newId, type EventTeam, type GameState, type Id } from '../state';
 import { type ActionResult, act, fail, formatEuro } from './core';
 
 export interface CampaignInput {
@@ -60,6 +61,13 @@ export function campaignBlocker(draft: GameState, input: CampaignInput): string 
   const desked = employeesWithDesk(draft);
   const free = new Set(freeMarketers(draft, desked).map((e) => e.id));
   if (new Set(input.team).size !== input.team.length || input.team.some((id) => !free.has(id))) return 'Every marketer must have a desk and run no other campaign or account.';
+  // Someone chosen for a planned event takes no campaign that runs into its last weeks (#793). The last day of the run is the day before it ends.
+  const lastDay = Number.isFinite(input.weeks) ? draft.day + input.weeks * 7 - 1 : draft.day;
+  const reserved = reservedMarketers(draft, lastDay);
+  for (const id of input.team) {
+    const event = reserved.get(id);
+    if (event) return `${draft.employees.find((e) => e.id === id)!.name} is on the team of “${event.name}” from ${formatDate(event.day - OWN_EVENT_LIMITS.teamDays)}, and this campaign would run into it.`;
+  }
   const grade = CAMPAIGN_MEDIA[input.medium].grade;
   if (!input.team.some((id) => mayLead(draft.employees.find((e) => e.id === id)!, input.medium))) return `${CAMPAIGN_MEDIA[input.medium].name} needs a ${grade} marketer or better on the team. Promote one on the Staff screen.`;
   const { min, max, step } = MARKETING.dailyBudget;
@@ -124,8 +132,9 @@ export function openSocialAccount(state: GameState, channelId: Id): ActionResult
     if (!channel) return fail('That channel doesn’t exist.');
     if (channel.social) return fail(`${channel.name} has an account already.`);
     if (draft.money < weeklyCost(draft, SOCIAL.weeklyCost)) return fail('Not enough money for the first week of the account.');
-    const marketer = freeMarketer(draft, employeesWithDesk(draft));
-    if (!marketer) return fail('Every marketer is busy, or none has a desk. Hire marketing staff to run an account.');
+    // An account has no end, so nobody chosen for a planned event takes it (#793).
+    const marketer = freeMarketer(draft, employeesWithDesk(draft), undefined, Infinity);
+    if (!marketer) return fail('Every marketer is busy, chosen for an event, or none has a desk. Hire marketing staff to run an account.');
     channel.social = { marketerId: marketer.id, following: 0 };
     freshWork(draft, [marketer.id]);
   });
@@ -174,7 +183,7 @@ export function cancelThemeWeek(state: GameState, weekId: Id): ActionResult {
 }
 
 /** Plans an event on a channel for a day, at a venue, with a host who gets the fame (0.24.0, #535). It is paid now; the rewards come on the day. */
-export function planEvent(state: GameState, input: { channelId: Id; name: string; kind: OwnEventKind; venue: EventVenue; hostId: Id | null; day: number; broadcastOn?: Id | null }): ActionResult {
+export function planEvent(state: GameState, input: { channelId: Id; name: string; kind: OwnEventKind; venue: EventVenue; hostId: Id | null; day: number; broadcastOn?: Id | null; team?: EventTeam }): ActionResult {
   return act(state, (draft) => {
     if (!isUnlocked(draft, 'events')) return fail(lockedReason('events'));
     const channel = draft.channels.find((c) => c.id === input.channelId);
@@ -183,7 +192,8 @@ export function planEvent(state: GameState, input: { channelId: Id; name: string
     if (!name) return fail('Give the event a name.');
     if (name.length > OWN_EVENT_LIMITS.nameLength) return fail(`A name can be up to ${OWN_EVENT_LIMITS.nameLength} letters.`);
     const broadcastOn = input.broadcastOn ?? null;
-    const blocker = ownEventBlocker(draft, channel, input.kind, input.venue, input.hostId, input.day, broadcastOn);
+    const chosen: EventTeam = { senior: input.team?.senior ?? null, medior: input.team?.medior ?? null, junior: input.team?.junior ?? null };
+    const blocker = ownEventBlocker(draft, channel, input.kind, input.venue, input.hostId, input.day, broadcastOn, chosen);
     if (blocker) return fail(blocker);
     const second = draft.channels.find((c) => c.id === broadcastOn) ?? null;
     const cost = ownEventCost(draft, channel, input.kind, input.venue, input.hostId, second);
@@ -192,9 +202,11 @@ export function planEvent(state: GameState, input: { channelId: Id; name: string
     draft.ownEvents.push({
       id, name, kind: input.kind, channelId: channel.id, channelName: channel.name, venue: input.venue, venueName: venueName(draft, input.venue),
       hostId: input.hostId, broadcastOn, broadcastName: second?.name ?? null, day: input.day, regions: channelRegions(draft, channel.id), cost, status: 'planned', result: null, review: null,
-      // The team is put together in the last weeks before the day (#568); a day that is within them gets it now.
-      team: { senior: null, medior: null, junior: null },
+      // The places you picked are kept; the rest are filled in the last weeks before the day (#568), or now when the day is within them.
+      team: chosen,
     });
+    // Whoever you chose starts on the event now when its last weeks have begun; staffEvents fills the rest and starts the others on their day.
+    if (input.day - draft.day <= OWN_EVENT_LIMITS.teamDays) freshWork(draft, Object.values(chosen).filter((id): id is Id => !!id));
     staffEvents(draft, employeesWithDesk(draft));
     return id;
   });

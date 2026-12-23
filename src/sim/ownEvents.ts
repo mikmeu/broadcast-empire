@@ -169,8 +169,32 @@ export function hallBlocker(state: GameState, room: RentedRoom, day: number = st
   return null;
 }
 
+/**
+ * Why the marketers you picked can't be the team of an event on a day, or null (#793): each must be a marketer with a desk who fits the place, not
+ * picked for another event whose last weeks overlap, and free of work that runs into these last weeks (a campaign past their start, or an account).
+ */
+export function eventPickBlocker(state: GameState, team: EventTeam, day: number): string | null {
+  const desked = employeesWithDesk(state);
+  const start = day - OWN_EVENT_LIMITS.teamDays;
+  const picked = TEAM_PLACES.filter((place) => team[place]);
+  const ids = picked.map((place) => team[place]!);
+  if (new Set(ids).size !== ids.length) return 'One marketer can’t fill two places.';
+  for (const place of picked) {
+    const e = state.employees.find((x) => x.id === team[place]);
+    if (!e || e.role !== 'marketing') return 'Pick marketers for the team.';
+    if (!desked.has(e.id)) return `${e.name} has no desk.`;
+    if (!meetsGrade(e, place)) return `${e.name} is not a ${place} marketer or better.`;
+    const other = state.ownEvents.find((o) => o.status === 'planned' && o.team && Object.values(o.team).includes(e.id) && o.day - OWN_EVENT_LIMITS.teamDays <= day && start <= o.day);
+    if (other) return `${e.name} is on the team of “${other.name}” from ${formatDate(other.day - OWN_EVENT_LIMITS.teamDays)} to ${formatDate(other.day)}.`;
+    const campaign = state.campaigns.find((c) => c.team.includes(e.id) && c.endDay > start);
+    if (campaign) return `${e.name} runs the campaign “${campaign.name}” until ${formatDate(campaign.endDay - 1)}, into the last ${OWN_EVENT_LIMITS.teamDays / 7} weeks before the event.`;
+    if (state.channels.some((c) => c.social?.marketerId === e.id)) return `${e.name} runs a social media account, which has no end.`;
+  }
+  return null;
+}
+
 /** Why the channel can't plan this event at this venue, with this host, for this day, or null. */
-export function ownEventBlocker(state: GameState, channel: Channel, kind: OwnEventKind, venue: EventVenue, hostId: Id | null, day: number, broadcastOn: Id | null = null): string | null {
+export function ownEventBlocker(state: GameState, channel: Channel, kind: OwnEventKind, venue: EventVenue, hostId: Id | null, day: number, broadcastOn: Id | null = null, team: EventTeam | null = null): string | null {
   const offAir = channelOffAirReason(state, channel);
   if (offAir) return `${channel.name} is off the air (${offAir.toLowerCase()}).`;
   if (!eventKindsFor(state, channel).includes(kind)) return `${channel.name} can’t hold a ${OWN_EVENTS[kind].name.toLowerCase()}: ${kindsLine(state, channel)}.`;
@@ -207,9 +231,14 @@ export function ownEventBlocker(state: GameState, channel: Channel, kind: OwnEve
     if (!eventHosts(state, channel).some((e) => e.id === hostId)) return `That host has no show on ${channel.name}.`;
     if (standing(state).some((e) => e.hostId === hostId && e.day === day)) return 'That host has another event that day.';
   }
+  if (team) {
+    const pick = eventPickBlocker(state, team, day);
+    if (pick) return pick;
+  }
   // The team is put together in the last weeks, so planning needs the marketers on the staff; if the day is within those weeks, they must be free now (#568).
+  // The places you picked are kept (#793); the rest are filled from the others.
   const soon = day - state.day <= OWN_EVENT_LIMITS.teamDays;
-  const { missing } = eventTeam(soon ? freeMarketers(state, employeesWithDesk(state)) : eventStaff(state));
+  const { missing } = eventTeam(soon ? freeMarketers(state, employeesWithDesk(state), undefined, day) : eventStaff(state), team ?? undefined);
   if (missing.length > 0) return `An event needs a senior, a medior and a junior marketer with a desk${soon ? ' and free of other work' : ''}. You have no ${missing.map((g) => `${soon ? 'free ' : ''}${SENIORITY_NAMES[g].toLowerCase()}`).join(' or ')}. Promote or hire one on the Staff screen.`;
   const cost = ownEventCost(state, channel, kind, venue, hostId, second).total;
   if (state.money < cost) return `Not enough money (€${cost.toLocaleString('en-IE')} needed).`;
