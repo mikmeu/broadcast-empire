@@ -597,7 +597,7 @@ export const GAME_ARTICLES = {
           `Building a room costs ${euro(BUILD_COST_PER_TILE)} a tile, once. From then on its rent is ${euro(RENT_PER_TILE)} a month for every tile on normal ([[saving|difficulty]]), paid day by day.`,
           `A room is a rectangle of at least ${ROOM_MIN_SHORT} by ${ROOM_MIN_LONG} tiles (a switch room may be as small as ${roomMin('switchRoom').short} by ${roomMin('switchRoom').long}). Rooms may stand wall to wall but not through each other, and a door has to open onto the corridor. Every room has to stay within reach of the stairs and the lifts: the game refuses a room that would close another one off.`,
           'The **kind** of a room decides what [[furniture]] goes in it. It can be changed as long as the room is empty. A room can also be given another shape or another door, as long as its furniture still fits: floor it gains is paid for like new, floor it gives up brings nothing back. An empty room can be taken away again.',
-          `Two rooms of the same kind that stand wall to wall can be **joined** (since 0.19.0): open the panel of one and press the name of the other under “Join with…”. They need at least ${JOIN_MIN_WALL} tiles of wall in common. The wall between them comes down and they are one room, an L or a T if they were not the same size. It costs nothing, and the rent stays what the two cost. The room you joined into keeps its name and door; the other door is closed up. A joined room can’t be drawn again, and not joined to a third: to change it, take it away and build again.`,
+          `Two rooms of the same kind that stand wall to wall can be **joined** (since 0.19.0): open the panel of one and, on its Configure tab, press the name of the other under “Join with…”. They need at least ${JOIN_MIN_WALL} tiles of wall in common. The wall between them comes down and they are one room, an L or a T if they were not the same size. It costs nothing, and the rent stays what the two cost. The room you joined into keeps its name and door; the other door is closed up. A joined room can’t be drawn again, and not joined to a third: to change it, take it away and build again.`,
         ],
       },
       {
@@ -613,7 +613,7 @@ export const GAME_ARTICLES = {
               ]),
             },
           },
-          'A room’s panel shows its checklist: what is there and what is still missing. Pieces are placed from the Furnishing tray, not from the panel: pick one and then the spot in the room yourself.',
+          'A room’s panel shows its checklist on the Checklist tab: what is there and what is still missing. Pieces are placed from the Furnishing tray, not from the panel: pick one and then the spot in the room yourself.',
         ],
       },
       {
@@ -695,7 +695,7 @@ export const GAME_ARTICLES = {
           'Some pieces hang on a wall or from the ceiling (0.25.0). They take no floor and block nobody: you can walk and sit under them. A piece on a wall hangs on the inside of a wall, never where a door is: point near the wall you want and it hangs on the one nearest the pointer. R moves it to the next wall of its tile. Two pieces can’t hang in the same place on a wall, and a wall that comes down, or is moved, needs its pieces moved or stored first.',
           'Click a piece in the office and a small window opens beside it, to **sell** it, **turn** it, **move** it, **store** it or leave it be. Moving, turning and storing cost nothing, and a piece can be moved to any room that takes its kind, on any floor: pick it up, change floor from the bar above the office, and put it down. A stored piece is out of the office, in no room and on no floor, and keeps its version and its wear. It is kept in the **Inventory** (the third button at the bottom left of the office), where it can be placed in any room that takes it, or sold. It doesn’t wear while it is stored, but it still gets older, and counts towards the worth of your company. A room can be given up or changed once its furniture is sold or stored.',
           `A piece is worth less as it gets older. Sold within ${FURNITURE_WORTH.graceDays} days of buying, it gives its whole price back, so a piece bought by mistake costs nothing. After that it is second-hand: it brings ${percent(FURNITURE_WORTH.used)} of its price, and that falls evenly to ${percent(FURNITURE_WORTH.floor)} over ${FURNITURE_WORTH.years} years. What is worn brings less still. Furniture counts towards the worth of your company for what it would sell for.`,
-          'Some pieces come in newer versions (tiers) that [[research]] unlocks. The catalog lists those with a lock until then. New pieces are always bought at the best version you have researched; a room’s panel can upgrade what stands there.',
+          'Some pieces come in newer versions (tiers) that [[research]] unlocks. The catalog lists those with a lock until then. New pieces are always bought at the best version you have researched; a room’s panel can upgrade what stands there, on its Checklist tab.',
         ],
       },
       {
