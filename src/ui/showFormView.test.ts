@@ -15,6 +15,13 @@ describe('the Show window’s request (#736)', () => {
     expect(useShowForm.getState()).toMatchObject({ request: { showId: 's2', channelId: 'c1' }, asked: 2 });
   });
 
+  it('keeps where a request came from, so a form from Staffing leaves On air alone (#788)', () => {
+    useShowForm.getState().edit('s1', 'c1', 'staffing');
+    expect(useShowForm.getState().request).toEqual({ showId: 's1', channelId: 'c1', from: 'staffing' });
+    useShowForm.getState().edit('s1', 'c1');
+    expect(useShowForm.getState().request).toEqual({ showId: 's1', channelId: 'c1' });
+  });
+
   it('keeps the show that was made, and hands it over once', () => {
     useShowForm.getState().newShow('radio', 'c1');
     useShowForm.getState().done('s9');

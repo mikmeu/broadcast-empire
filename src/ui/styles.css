@@ -5322,6 +5322,27 @@ label.settings-row {
   grid-column: 2 / -1;
 }
 
+/* In a table (a channel's Licences tab, #788): the tier on one line, its upgrade under it, so the table does not scroll sideways. */
+.data-table td > .transmitter-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  white-space: normal;
+}
+
+/* The fields of a channel's Settings tab, a step apart (#788). */
+.settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* A selected show's Edit, Revamp and jingles, at the top of its card (#788). */
+.show-card .show-actions {
+  margin: 8px 0;
+}
+
 /* Charts */
 
 .chart {

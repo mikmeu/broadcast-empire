@@ -255,6 +255,20 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
           {slot ? <Tag>{slot}</Tag> : !sale && <Tag tone="warning">Not scheduled</Tag>}
         </div>
       </header>
+      <div className="row show-actions">
+        <button onClick={onEdit}><Icon name="edit" size={13} /> Edit</button>
+        {!licensed && !hasFormat(show.genre) && !hasSwappableSegments(show.genre) && (
+          <button
+            onClick={() => run((s) => revampShow(s, show.id))}
+            disabled={show.freshness >= 1}
+            title="Resets freshness to 100%"
+          >
+            Revamp · {formatMoney(REVAMP_COST)}
+          </button>
+        )}
+      </div>
+      <ShowJingles game={game} show={show} />
+      <TvJingle game={game} show={show} />
       {supply && <CanLine supply={supply} />}
       {q.problems.length > 0 ? (
         <div className="tags">{q.problems.map((p) => <Tag key={p} tone="danger">{supply ? `Can’t shoot: ${p}` : p}</Tag>)}</div>
@@ -344,19 +358,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
       <ShowAppeal game={game} show={show} />
       <ShowAudience game={game} show={show} />
       <SellShow game={game} show={show} />
-      <ShowJingles game={game} show={show} />
-      <TvJingle game={game} show={show} />
       <footer className="row">
-        <button onClick={onEdit}><Icon name="edit" size={13} /> Edit</button>
-        {!licensed && !hasFormat(show.genre) && !hasSwappableSegments(show.genre) && (
-          <button
-            onClick={() => run((s) => revampShow(s, show.id))}
-            disabled={show.freshness >= 1}
-            title="Resets freshness to 100%"
-          >
-            Revamp · {formatMoney(REVAMP_COST)}
-          </button>
-        )}
         <button
           className="link danger"
           onClick={() => {
@@ -815,8 +817,9 @@ export function ShowFormScreen({ onClose, onGo }: ScreenProps) {
       show={show}
       sort={request.sort}
       onDone={(created, saved) => {
-        if (saved) {
+        if (saved && request.from !== 'staffing') {
           // Create and Save: On air comes to the front on the schedule, where a new show is pressed.
+          // From Staffing, On air stays where it is (#788).
           useOnAir.getState().show('schedule', request.channelId);
           onGo('broadcast:schedule');
         }

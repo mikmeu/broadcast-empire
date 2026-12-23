@@ -57,11 +57,12 @@ import { RecordCells, TransmitterRow } from './LicensesScreen';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { useGame, useGameStore } from '../store';
+import type { Destination } from '../App';
 import { useOnAir, type ChannelTab } from '../onAir';
 import { ChannelRatings } from './RatingsScreen';
 import { ChannelStaffing } from './StaffingScreen';
 
-export function ChannelScreen() {
+export function ChannelScreen({ onGo }: { onGo: (to: Destination) => void }) {
   const game = useGame();
   const [creating, setCreating] = useState<Medium | null>(null);
   const canAdd = game.channels.length < MAX_PLAYER_CHANNELS;
@@ -75,7 +76,7 @@ export function ChannelScreen() {
   return (
     <div className="two-col">
       <div className="stack">
-        {open ? <ChannelPage key={open.id} game={game} channel={open} /> : <>
+        {open ? <ChannelPage key={open.id} game={game} channel={open} onGo={onGo} /> : <>
         <BreakingStrip game={game} />
         {game.channels.length === 0 && !creating && (
           <Panel title="Your channels" help="channels">
@@ -116,8 +117,7 @@ export function ChannelScreen() {
         </>}
       </div>
       <div className="stack">
-        <AuctionsPanel game={game} />
-        <MarketPanel game={game} />
+        <LicensesLink game={game} onGo={onGo} />
         <RivalsPanel game={game} />
       </div>
     </div>
@@ -308,13 +308,10 @@ function CommercialsField({ game, channel }: { game: GameState; channel: Channel
     <div className="field">
       <span className="field-label">Commercials for sponsors</span>
       <div className="row wrap">
-        <button
-          aria-pressed={on}
-          title={`${on ? `${engineer.name} makes the commercials sponsors ask for by themselves. Click to stop` : `Click to have ${engineer.name} make the commercials sponsors ask for by themselves`}. You can accept one by hand in Sales either way.`}
-          onClick={() => run((s) => setCommercials(s, engineer.id, !on))}
-        >
-          {on ? 'On' : 'Off'}
-        </button>
+        <label className="settings-row" title={`${engineer.name} makes the commercials sponsors ask for by themselves. You can accept one by hand in Sales either way.`}>
+          <input type="checkbox" checked={on} onChange={(e) => run((s) => setCommercials(s, engineer.id, e.target.checked))} />
+          <span>Make the commercials sponsors ask for by themselves</span>
+        </label>
         <span className="small">
           {task ? `Making one for ${task.sponsor}, ${task.daysLeft} working ${task.daysLeft === 1 ? 'day' : 'days'} left` : on ? 'Ready for the next request' : 'Not taking requests by themselves'}
         </span>
@@ -512,7 +509,7 @@ const CHANNEL_TABS: { id: ChannelTab; label: string }[] = [
 ];
 
 /** A channel's own page: back to the list, its header and Schedule button, and the tabs Settings and Licences. */
-function ChannelPage({ game, channel }: { game: GameState; channel: Channel }) {
+function ChannelPage({ game, channel, onGo }: { game: GameState; channel: Channel; onGo: (to: Destination) => void }) {
   const tab = useOnAir((s) => s.channelTab);
   const offAir = channelOffAirReason(game, channel);
   return (
@@ -552,7 +549,7 @@ function ChannelPage({ game, channel }: { game: GameState; channel: Channel }) {
           ))}
         </div>
         {tab === 'settings' && <ChannelSettings game={game} channel={channel} />}
-        {tab === 'licences' && <ChannelLicenses game={game} channel={channel} />}
+        {tab === 'licences' && <ChannelLicenses game={game} channel={channel} onGo={onGo} />}
         {tab === 'staffing' && <ChannelStaffing game={game} channel={channel} />}
         {tab === 'ratings' && <ChannelRatings game={game} channel={channel} />}
       </Panel>
@@ -561,7 +558,7 @@ function ChannelPage({ game, channel }: { game: GameState; channel: Channel }) {
 }
 
 /** The Licences tab: where the channel broadcasts and could, and the record of each licence it holds. */
-function ChannelLicenses({ game, channel }: { game: GameState; channel: Channel }) {
+function ChannelLicenses({ game, channel, onGo }: { game: GameState; channel: Channel; onGo: (to: Destination) => void }) {
   const own = game.licenses.filter((l) => l.channelId === channel.id);
   return (
     <>
@@ -592,7 +589,9 @@ function ChannelLicenses({ game, channel }: { game: GameState; channel: Channel 
           </table>
         </div>
       )}
-      <p className="muted small">Switching licenses to renew by themselves, and the broadcasting authority’s rules and complaints, are under Licenses.</p>
+      <p className="muted small">Switching licenses to renew by themselves, and the broadcasting authority’s rules and complaints, are under{' '}
+        <button type="button" className="link" onClick={() => onGo('licenses')}>Licenses</button>.
+      </p>
     </>
   );
 }
@@ -618,6 +617,7 @@ function ChannelSettings({ game, channel }: { game: GameState; channel: Channel 
 
   return (
     <>
+      <div className="settings-fields">
       <div className="field">
         <span className="field-label">Channel manager</span>
         {managers.length === 0 ? (
@@ -684,6 +684,7 @@ function ChannelSettings({ game, channel }: { game: GameState; channel: Channel 
       {channel.medium === 'radio' && <JinglePackField game={game} channel={channel} />}
       {channel.medium === 'radio' && <CommercialsField game={game} channel={channel} />}
       <AdDial game={game} channel={channel} />
+      </div>
       <dl className="facts">
         <dt>Specialization</dt>
         <dd>
@@ -863,53 +864,24 @@ function RegionTable({ game, channel }: { game: GameState; channel: Channel }) {
   );
 }
 
-/** Licenses per region and medium: who holds them and how many are left. */
-function MarketPanel({ game }: { game: GameState }) {
-  const count = (medium: Medium, regionId: RegionId) => ({
-    mine: game.licenses.filter((l) => l.medium === medium && l.regionId === regionId).length,
-    rivals: game.rivals.flatMap((r) => r.channels).filter((c) => c.medium === medium && c.regionIds.includes(regionId)).length,
-  });
+/** The auctions the player can bid in: a rival's renewal round only matters if one of the player's channels could take the license over. */
+function openAuctions(game: GameState): Auction[] {
+  return game.auctions.filter(
+    (a) =>
+      !a.holder ||
+      a.holder.ownerId === PLAYER ||
+      game.channels.some((c) => c.medium === a.medium && !game.licenses.some((l) => l.channelId === c.id && l.regionId === a.regionId)),
+  );
+}
+
+/** The way to the Licenses window (0.26.0, #788): the licenses and their auctions are shown there. */
+function LicensesLink({ game, onGo }: { game: GameState; onGo: (to: Destination) => void }) {
+  const open = openAuctions(game).length;
   return (
     <Panel title="Licenses" help="licenses">
-      <p className="muted small">
-        Radio licenses grow with the population; rivals expand into free ones but never take the last one. TV licenses
-        are issued a few at a time: a second in every region by 1972, then more over the years. Every new license is auctioned for a week first.
-      </p>
-      <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col" rowSpan={2}>Region</th>
-              <th scope="colgroup" colSpan={3} className="center">Radio</th>
-              <th scope="colgroup" colSpan={3} className="center">TV</th>
-            </tr>
-            <tr>
-              <th scope="col" className="num">You</th>
-              <th scope="col" className="num">Rivals</th>
-              <th scope="col" className="num">Free</th>
-              <th scope="col" className="num">You</th>
-              <th scope="col" className="num">Rivals</th>
-              <th scope="col" className="num">Free</th>
-            </tr>
-          </thead>
-          <tbody>
-            {REGIONS.map((region) => {
-              const radio = count('radio', region.id);
-              const tv = count('tv', region.id);
-              return (
-                <tr key={region.id}>
-                  <th scope="row">{region.name}</th>
-                  <td className="num">{radio.mine}</td>
-                  <td className="num">{radio.rivals}</td>
-                  <td className="num">{freeLicenses(game, 'radio', region.id)}</td>
-                  <td className="num">{tv.mine}</td>
-                  <td className="num">{tv.rivals}</td>
-                  <td className="num">{freeLicenses(game, 'tv', region.id)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <p className="muted small">{open === 0 ? 'No auctions open.' : `${open} ${open === 1 ? 'auction' : 'auctions'} open.`}</p>
+      <div>
+        <button onClick={() => onGo('licenses')}>Open Licenses</button>
       </div>
     </Panel>
   );
@@ -917,13 +889,7 @@ function MarketPanel({ game }: { game: GameState }) {
 
 /** Open license auctions, with the player's sealed bid. */
 export function AuctionsPanel({ game }: { game: GameState }) {
-  // A rival's renewal round only matters if one of the player's channels could take the license over.
-  const auctions = game.auctions.filter(
-    (a) =>
-      !a.holder ||
-      a.holder.ownerId === PLAYER ||
-      game.channels.some((c) => c.medium === a.medium && !game.licenses.some((l) => l.channelId === c.id && l.regionId === a.regionId)),
-  );
+  const auctions = openAuctions(game);
   if (auctions.length === 0) return null;
   return (
     <Panel title="License auctions" help="auctions">
