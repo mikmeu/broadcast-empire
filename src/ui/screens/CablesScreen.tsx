@@ -46,7 +46,7 @@ export function CablesScreen() {
     (floor) => (floor === null ? 'Roof' : floorLabel(floor, floorsOf(buildingOf(game)).length, game.floorsUnlocked)),
     (id) => roomName(game, id),
   );
-  const { draw, ends } = useCableDraw();
+  const { draw, ends, why } = useCableDraw();
   const nameOf = (id: string) => {
     const point = chain.points.find((p) => p.id === id);
     if (!point) return id;
@@ -104,6 +104,7 @@ export function CablesScreen() {
             key={open?.id}
             layout={layout}
             ends={ends}
+            why={why}
             nameOf={nameOf}
             onDraw={draw}
             onRemove={(from, to) => {

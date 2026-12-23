@@ -61,6 +61,8 @@ export interface CableDraw {
   allowed: ReadonlySet<string> | null;
   /** Why the last line was refused, at the plug it was refused at. */
   message: { at: string; text: string } | null;
+  /** Why a cable picked up cannot go to this plug (for the tooltip of a dimmed plug), or null when it can. */
+  whyNot?: (id: string) => string | null;
   onPlug: (id: string) => void;
   /** Takes a drawn cable away (click it in the office, then Remove). */
   onRemove: (from: string, to: string) => void;

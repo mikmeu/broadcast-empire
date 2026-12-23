@@ -268,7 +268,7 @@ function PlugButton({ id, at, label, draw, y = 1.5 }: { id: string; at: [number,
   return (
     <Html position={[at[0], y, at[1]]} center zIndexRange={[6, 0]}>
       <div className="o3-plug-wrap" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
-        <button type="button" className={`o3-plug ${role}`} data-sound="none" aria-label={label} aria-pressed={picked} title={label} onClick={() => draw.onPlug(id)} />
+        <button type="button" className={`o3-plug ${role}`} data-sound="none" aria-label={label} aria-pressed={picked} title={role === 'dim' ? (draw.whyNot?.(id) ?? label) : label} onClick={() => draw.onPlug(id)} />
         {note && (
           <span className="o3-plug-note" role="status">
             {note}

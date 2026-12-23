@@ -99,7 +99,7 @@ describe('servers for PCs, channels and streaming (#634)', () => {
     const s = game([room('off', 'office', 1, 0, 6, pcs(1)), room('lib', 'library', 1, 30, 4, racks(1))]);
     expect(cablePlan(s).far).toEqual([{ unit: pc(s, 'off'), owner: 'servers:1' }]);
     expect(cableDebt(s).short.get('servers:1')).toBe(1);
-    expect(cableCheck(s, pc(s, 'off'), rack(s, 'lib'))).toEqual({ ok: false, error: 'Too far from this server: it reaches 15 tiles. Use a switch board.' });
+    expect(cableCheck(s, pc(s, 'off'), rack(s, 'lib'))).toEqual({ ok: false, error: expect.stringMatching(/^This PC is \d+ tiles from this server\. A cable reaches 15\. /) });
     expect(cableCheck(s, pc(s, 'off'), 'mcr:x')).toMatchObject({ ok: false });
   });
 
