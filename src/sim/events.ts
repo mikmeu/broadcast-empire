@@ -17,7 +17,7 @@ import { chargeRival, growthLimit, pushed } from './rivalMoney';
 import type { Rng } from './rng';
 import { isNewsGenre, leadStory, runBreakingNews, startStory, storyLift, storyReaches } from './breakingNews';
 import { SPORTS_DRAMAS } from '../config/breakingNews';
-import { PLAYER, addHeadline, addMessage, newId, type BreakingStory, type GameState, type Id, type Rival, type Show } from './state';
+import { PLAYER, addHeadline, addMessage, newId, type AudienceEffect, type BreakingStory, type GameState, type Id, type Rival, type Show } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -89,12 +89,18 @@ export interface EventContext {
   breaking: BreakingStory | null;
   /** The day it is for (0.25.0, #620): a story lifts the news shows of a channel only from the day it ran it. */
   day: number;
+  /** The lifts and drops a dilemma put on the player's channels that run today (0.26.0, #774). Missing: none. */
+  lifts?: AudienceEffect[];
 }
 
 export function eventContext(state: GameState): EventContext {
   const sports = sportsEventOn(state.day);
-  return { election: electionOn(state), sports, holderId: sports ? eventRightsHolder(state, sports) : undefined, breaking: leadStory(state), day: state.day };
+  const lifts = state.audienceEffects.filter((e) => state.day < e.until);
+  return { election: electionOn(state), sports, holderId: sports ? eventRightsHolder(state, sports) : undefined, breaking: leadStory(state), day: state.day, ...(lifts.length > 0 && { lifts }) };
 }
+
+/** Whether a dilemma's lift reaches a show of this genre. */
+const liftReaches = (scope: AudienceEffect['scope'], genre: Genre) => scope === 'all' || scope === genre.medium || (scope === 'news' && isNewsGenre(genre));
 
 /**
  * Appeal multiplier from today's events for a show of this genre: news during
@@ -111,6 +117,7 @@ export function eventAppeal(context: EventContext, genre: Genre, ownerId: Id, se
   if (context.election && (isNewsGenre(genre) || swappable) && covers('politics')) multiplier *= EVENTS.electionNewsAppeal;
   if (context.breaking && isNewsGenre(genre) && storyReaches(context.breaking, ownerId, context.day)) multiplier *= storyLift(context.breaking);
   if (context.sports && hasRights && (genre.group === 'Sports' || (swappable && covers('sports')))) multiplier *= EVENTS.sportsAppeal;
+  if (ownerId === PLAYER) for (const lift of context.lifts ?? []) if (liftReaches(lift.scope, genre)) multiplier *= lift.factor;
   return multiplier;
 }
 

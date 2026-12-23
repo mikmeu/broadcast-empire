@@ -1848,6 +1848,19 @@ export const EVENTS = {
 };
 
 /**
+ * "Something's come up" (0.26.0, #774; the list is in config/dilemmas.ts): from company level `fromLevel`, when `gapDays` have passed since the last
+ * one, a dilemma comes on a day with a chance of `chance`, unless `perYear` have come in the last 365 days. A money effect is `days` of what the
+ * channels earned yesterday, at least `minDay` a day.
+ */
+export const DILEMMAS = {
+  fromLevel: 11,
+  gapDays: 120,
+  chance: 0.02,
+  perYear: 2,
+  minDay: 1000,
+};
+
+/**
  * Breaking news (0.20.0, #21): a story that breaks on a few days a year, and at some moments of the elections and sports
  * events. A major story runs `majorDays` days and lifts every news show (the player's, the rivals' and the ones sold)
  * by `majorLift`, a minor one `minorDays` and `minorLift`. A news show with a crewed van gets `vanLift` more (scaled by

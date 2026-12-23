@@ -77,6 +77,7 @@ export const ARTICLE_IDS = [
   'prestige',
   'milestones',
   'levels',
+  'dilemmas',
   // A changing world
   'research',
   'rivals',

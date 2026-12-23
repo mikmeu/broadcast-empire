@@ -8,6 +8,7 @@ import {
   AUCTION,
   AWARDS,
   BREAKING,
+  DILEMMAS,
   SHOW_SALES,
   STUDIO_LETS,
   ADS,
@@ -3253,7 +3254,29 @@ export const GAME_ARTICLES = {
         ],
       },
     ],
-    seeAlso: ['milestones', 'dividends', 'office', 'awards'],
+    seeAlso: ['milestones', 'dividends', 'office', 'awards', 'dilemmas'],
+  },
+
+  dilemmas: {
+    title: 'Something’s come up',
+    category: 'money',
+    summary: 'Now and then someone asks you to decide something.',
+    facts: [
+      ['From', `Company level ${DILEMMAS.fromLevel}`],
+      ['How often', `At most ${DILEMMAS.perYear} a year, at least ${DILEMMAS.gapDays} days apart`],
+      ['If you decline', 'Nothing happens'],
+    ],
+    sections: [
+      {
+        body: [
+          `From company level ${DILEMMAS.fromLevel} ([[levels]]), now and then a pop-up says “Something’s come up”. Someone asks you to decide: a journalist who has found a story, a host in the papers, Penny or Uncle Tabby. The game waits, as it does for a milestone, until you answer.`,
+          'You can pick one of two choices, or say “Not now”. Under each choice a line says what it does: money, [[prestige]], morale, a host’s fame, a lift or a drop in your audiences for some days, a big story, a snap election, licenses at no cost, or a person leaving. “Not now” does nothing at all, so you never have to answer.',
+          'A dilemma comes only when the person who would bring it works for you. Some come once per game, others again after some years. What you chose is kept in the game, so you can read it in your e-mail afterwards.',
+          { tip: 'Money in a choice is counted in days of what your channels earned yesterday, so the price grows with the company. You can’t pick a choice you can’t pay for.' },
+        ],
+      },
+    ],
+    seeAlso: ['levels', 'prestige', 'breaking-news'],
   },
 
   // --- A changing world ---

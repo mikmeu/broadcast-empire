@@ -4354,6 +4354,38 @@ button.place-number {
   font-weight: var(--weight-medium);
 }
 
+/* Something's come up (#774): who asks, the question, and three buttons with what each does under it */
+.dilemma-card {
+  display: grid;
+  gap: 12px;
+  width: min(480px, 100%);
+  max-width: none;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.dilemma-card h2,
+.dilemma-card h3,
+.dilemma-card p {
+  margin: 0;
+}
+
+.dilemma-asker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dilemma-choices {
+  display: grid;
+  gap: 10px;
+}
+
+.dilemma-choice {
+  display: grid;
+  gap: 4px;
+}
+
 .confetti {
   position: absolute;
   inset: 0;
