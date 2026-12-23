@@ -5875,6 +5875,12 @@ button.show-chip.picked:hover:not(:disabled) {
 }
 
 .o3-plug-note,
+/* A refusal now names the distance and the next step: a few lines, so rounded corners rather than a pill (#784). */
+.o3-plug-note {
+  max-width: 240px;
+  border-radius: var(--radius);
+}
+
 .o3-connect {
   width: max-content;
   max-width: 200px;

@@ -98,7 +98,7 @@ function Symbol({ kind, x, y }: { kind: ChainKind; x: number; y: number }) {
 
 type Role = 'origin' | 'ok' | 'dim' | 'rest';
 
-function PointBox({ p, role, picked }: { p: DiagramPoint; role: Role; picked: boolean }) {
+function PointBox({ p, role, picked, reason }: { p: DiagramPoint; role: Role; picked: boolean; reason?: string | null }) {
   const note = p.missing ? 'missing' : p.broken ? 'broken' : p.loose ? 'to draw' : '';
   return (
     <g
@@ -110,6 +110,7 @@ function PointBox({ p, role, picked }: { p: DiagramPoint; role: Role; picked: bo
       aria-pressed={picked}
       style={{ touchAction: 'none' }}
     >
+      {reason && <title>{reason}</title>}
       <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={5} fill="var(--surface)" stroke={p.broken ? 'var(--red-deep)' : role === 'ok' ? 'var(--good)' : 'var(--border)'} strokeWidth={p.broken || role === 'ok' || role === 'origin' ? 3 : 1.5} strokeDasharray={p.missing ? '4 3' : undefined} />
       <Symbol kind={p.kind} x={p.x + p.w / 2 - 8.5} y={p.y + 5} />
       <text x={p.x + p.w / 2} y={p.y + 38} textAnchor="middle" fontSize={13} fill={p.missing ? 'var(--text-muted)' : 'var(--text)'}>
@@ -136,6 +137,8 @@ export interface CableDiagramProps {
   layout: DiagramLayout;
   /** Where a line from this point may go, by id: the points that light up while it is dragged. */
   ends: (id: string) => ReadonlySet<string>;
+  /** Why a line from the first point cannot go to the second: the tooltip of a dimmed point. */
+  why?: (a: string, b: string) => string | null;
   /** Draws a line between two points, either way round. Comes back with why not, or null once it is drawn. */
   onDraw: (a: string, b: string) => string | null;
   onRemove: (from: string, to: string) => void;
@@ -154,7 +157,7 @@ const ZOOMS = [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2];
  * away. The points that may take the line light up while it is dragged. Plus, minus and fit change the size; dragging the
  * background moves the drawing.
  */
-export function CableDiagram({ layout, ends, onDraw, onRemove, connect, onConnect, nameOf }: CableDiagramProps) {
+export function CableDiagram({ layout, ends, why, onDraw, onRemove, connect, onConnect, nameOf }: CableDiagramProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -362,7 +365,7 @@ export function CableDiagram({ layout, ends, onDraw, onRemove, connect, onConnec
                 if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), click(p.id));
               }}
             >
-              <PointBox p={p} picked={pick === p.id} role={origin === p.id ? 'origin' : allowed ? (allowed.has(p.id) ? 'ok' : 'dim') : 'rest'} />
+              <PointBox p={p} picked={pick === p.id} role={origin === p.id ? 'origin' : allowed ? (allowed.has(p.id) ? 'ok' : 'dim') : 'rest'} reason={origin && allowed && origin !== p.id && !allowed.has(p.id) ? why?.(origin, p.id) : null} />
             </g>
           ))}
         </svg>
