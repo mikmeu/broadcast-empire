@@ -596,13 +596,13 @@ input[type='checkbox']:disabled {
       overlay 120ms allow-discrete;
   }
 
-  select::picker(select):popover-open {
+  select:open::picker(select) {
     opacity: 1;
     transform: none;
   }
 
   @starting-style {
-    select::picker(select):popover-open {
+    select:open::picker(select) {
       opacity: 0;
       transform: translateY(-4px);
     }
