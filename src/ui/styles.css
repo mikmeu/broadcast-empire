@@ -699,7 +699,7 @@ legend {
   background: none;
   color: inherit;
   font: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .kpi-button:hover,
@@ -4328,7 +4328,7 @@ button.place-number {
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .level-bar {
