@@ -6,7 +6,7 @@ import { employeesWithDesk } from '../../sim/office';
 import { channelCrews, crewReport, freeHands, studioDays, type Crew, type ShowCrew, type StudioDay } from '../../sim/staffing';
 import type { Channel, Employee, GameState, Role } from '../../sim/state';
 import { Empty, Panel, Tag } from '../components';
-import { useOnAir } from '../onAir';
+import { useShowForm } from '../showFormView';
 import { useGame } from '../store';
 import { InvestigationsPanel } from './InvestigationsPanel';
 
@@ -263,7 +263,7 @@ function CrewCard({ game, crew }: { game: GameState; crew: ShowCrew }) {
       </ul>
       {channel && (
         <div>
-          <button type="button" onClick={() => useOnAir.getState().edit(channel.id, crew.show.id)}>
+          <button type="button" onClick={() => useShowForm.getState().edit(crew.show.id, channel.id, 'staffing')}>
             Change
           </button>
         </div>

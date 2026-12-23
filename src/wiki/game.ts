@@ -1736,7 +1736,7 @@ export const GAME_ARTICLES = {
         heading: 'A new license',
         body: [
           `When a new license is issued in a region, it is auctioned for ${AUCTION.days} days. Everyone bids once, without seeing the other bids; the highest bid wins and is paid at once. The lowest bid allowed is the list price. The auction names the rivals that want the license and can pay the reserve, not what they bid. A rival pays what it bids from its own money and cannot bid more than it has to spare, and a rival that watches you bids up to ${Math.round(RIVALRY.bidPush * 100)}% harder as its rivalry rises.`,
-          'Auctions are on the Channels page of the On air window.',
+          'Auctions are in the Licenses window.',
         ],
       },
       {
