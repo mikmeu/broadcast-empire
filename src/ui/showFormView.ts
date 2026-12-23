@@ -7,7 +7,9 @@ import type { Id } from '../sim/state';
 import type { SortId } from './screens/ShowForm';
 
 /** A new show of a sort, or a show that is changed; both on a channel's schedule. */
-export type ShowFormRequest = { sort: SortId; channelId: Id; showId?: undefined } | { showId: Id; channelId: Id; sort?: undefined };
+export type ShowFormRequest =
+  | { sort: SortId; channelId: Id; showId?: undefined; from?: undefined }
+  | { showId: Id; channelId: Id; sort?: undefined; from?: 'staffing' };
 
 interface ShowFormView {
   /** What the form is open for, or null when the window has nothing to show. */
@@ -19,8 +21,8 @@ interface ShowFormView {
 
   /** Asks for the form of a new show of a sort. */
   newShow(sort: SortId, channelId: Id): void;
-  /** Asks for the form of a show that is there. */
-  edit(showId: Id, channelId: Id): void;
+  /** Asks for the form of a show that is there. From Staffing, saving leaves On air where it is (#788). */
+  edit(showId: Id, channelId: Id, from?: 'staffing'): void;
   /** The form is finished: it closes, and keeps the show it made, if any. */
   done(created?: Id): void;
   /** Hands the show that was just made to the schedule, once. */
@@ -33,7 +35,8 @@ export const useShowForm = create<ShowFormView>()((set, get) => ({
   asked: 0,
 
   newShow: (sort, channelId) => set((s) => ({ request: { sort, channelId }, asked: s.asked + 1 })),
-  edit: (showId, channelId) => set((s) => ({ request: { showId, channelId }, asked: s.asked + 1 })),
+  edit: (showId, channelId, from) =>
+    set((s) => ({ request: from ? { showId, channelId, from } : { showId, channelId }, asked: s.asked + 1 })),
   done: (created) => set({ request: null, created: created ?? null }),
   take: () => {
     const { created } = get();
