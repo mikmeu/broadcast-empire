@@ -69,6 +69,11 @@
   --map-coast: #fdd08a;
   --map-heartland: var(--lavender);
   --map-highlands: #ffb0b0;
+  --map-plain: var(--mist);
+  --map-live: var(--purple-deep);
+  --map-live-ink: #fff;
+  --map-free: var(--lavender);
+  --map-stripe: var(--lavender);
   --map-line: var(--ink);
   --map-ink: var(--on-bright);
 
@@ -205,6 +210,10 @@
   --map-north: #127554;
   --map-coast: #9a6420;
   --map-heartland: #55448c;
+  --map-plain: #3a3358;
+  --map-live: #6b4fd6;
+  --map-free: #a898ee;
+  --map-stripe: #8a78d8;
   --map-highlands: #aa4949;
   --map-line: #120b20;
   --map-ink: #ffffff;
@@ -4211,6 +4220,11 @@ button.place-number {
   background: var(--negative);
 }
 
+/* Yellow: something waits for you (a licence to bid on or buy). Red is news. */
+.tab .dot.waiting {
+  background: var(--highlight);
+}
+
 /* The inbox counts its unread e-mails where other windows have a dot. */
 .tab .count {
   position: absolute;
@@ -5305,6 +5319,76 @@ label.settings-row {
   fill: var(--map-highlands);
 }
 
+/* The Licenses window (0.26.0, #787): the colour says where you stand, not which region it is. */
+.map-region.plain {
+  fill: var(--map-plain);
+}
+
+.map-region.live {
+  fill: var(--map-live);
+}
+
+.map-region.free {
+  fill: var(--map-free);
+}
+
+.map-region.locked {
+  fill: url(#map-stripes);
+}
+
+.map-stripe-back {
+  fill: var(--map-plain);
+}
+
+.map-stripe-line {
+  stroke: var(--map-stripe);
+  stroke-width: 3;
+}
+
+.map-label.live .map-name,
+.map-label.live .map-caption {
+  fill: var(--map-live-ink);
+}
+
+.map-label.free .map-name,
+.map-label.free .map-caption {
+  fill: var(--on-bright);
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0 0;
+}
+
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--map-line);
+  border-radius: 3px;
+  background: var(--map-plain);
+}
+
+.map-swatch.live {
+  background: var(--map-live);
+}
+
+.map-swatch.free {
+  background: var(--map-free);
+}
+
+.map-swatch.locked {
+  background: repeating-linear-gradient(90deg, var(--map-stripe) 0 2px, var(--map-plain) 2px 6px);
+}
+
 .map-region:hover {
   filter: brightness(1.07);
 }
@@ -5321,7 +5405,7 @@ label.settings-row {
 
 .map-outline {
   fill: none;
-  stroke: var(--purple);
+  stroke: var(--highlight-deep);
   stroke-width: 5;
   stroke-linejoin: round;
   pointer-events: none;

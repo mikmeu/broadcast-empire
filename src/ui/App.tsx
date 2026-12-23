@@ -21,6 +21,7 @@ import { Newspaper } from './Newspaper';
 import { useInbox } from './inbox';
 import { useShowForm } from './showFormView';
 import { ShowFormScreen } from './screens/ShowForm';
+import { auctionsToBid, licenseToBuy } from '../sim/auctions';
 import { cablesToDraw } from '../sim/control';
 import { firstParagraph, unreadCount } from '../sim/inbox';
 import { LicensesScreen } from './screens/LicensesScreen';
@@ -325,11 +326,13 @@ function DockButton({ id, game, open, news, onToggle }: { id: WindowId; game: Ga
   const unread = id === 'inbox' ? unreadCount(game) : 0;
   // The cables still to draw (0.24.0, #516).
   const toDraw = id === 'cables' ? cablesToDraw(game) : 0;
+  // A yellow dot while an auction waits for your bid, or a region has a free license you could buy (0.26.0, #787). Red news shows when it doesn't.
+  const waiting = id === 'licenses' && (auctionsToBid(game) > 0 || licenseToBuy(game));
   return (
     <button data-guide={`dock-${id}`} className={open ? 'tab active' : 'tab'} aria-pressed={open} onClick={onToggle}>
       <Icon name={icon} size={28} />
       <span>{label}</span>
-      {news && <span className="dot" role="img" aria-label="Something new" />}
+      {waiting ? <span className="dot waiting" role="img" aria-label="A license is waiting for you" /> : news && <span className="dot" role="img" aria-label="Something new" />}
       {unread > 0 && (
         <span className="count" role="img" aria-label={`${unread} unread`}>
           {unread > 99 ? '99+' : unread}
