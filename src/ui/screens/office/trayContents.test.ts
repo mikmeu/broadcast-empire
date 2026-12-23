@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONTROL_ROOM_KIT, furnitureSpec, RENTABLE_ROOM_TYPES } from '../../../config/office';
-import { opensFurnishing, piecesFor, trayGroups, trayPieces } from './trayContents';
+import { nextStored, opensFurnishing, piecesFor, storedLike, trayAfterPlacing, trayGroups, trayPieces } from './trayContents';
 
 describe('the build tray', () => {
   it('lists every rentable kind of room in exactly one group', () => {
@@ -60,6 +60,35 @@ describe('the build tray', () => {
     it('leaves the Inventory tray out, and stays shut on a narrow screen', () => {
       expect(opensFurnishing({ ...base, tray: 'inventory' })).toBe(false);
       expect(opensFurnishing({ ...base, narrow: true })).toBe(false);
+    });
+  });
+
+  describe('the tray after placing, and stored pieces one after another (#794)', () => {
+    const piece = (id: number, type: 'planter' | 'workstation', tier = 1) => ({ id: `f${id}`, type, x: 0, y: 0, turn: 0, tier, condition: 100, boughtOn: 0 });
+
+    it('brings back the tray that was out', () => {
+      expect(trayAfterPlacing({ before: 'furnish', roomSelected: true, narrow: false })).toBe('furnish');
+      expect(trayAfterPlacing({ before: 'inventory', roomSelected: true, narrow: false })).toBe('inventory');
+    });
+
+    it('brings back nothing when none was out, no room is selected, or the screen is narrow', () => {
+      expect(trayAfterPlacing({ before: null, roomSelected: true, narrow: false })).toBeNull();
+      expect(trayAfterPlacing({ before: 'room', roomSelected: true, narrow: false })).toBeNull();
+      expect(trayAfterPlacing({ before: 'furnish', roomSelected: false, narrow: false })).toBeNull();
+      expect(trayAfterPlacing({ before: 'furnish', roomSelected: true, narrow: true })).toBeNull();
+    });
+
+    it('picks the next stored piece of the same type and tier', () => {
+      const storage = [piece(1, 'workstation'), piece(2, 'planter', 2), piece(3, 'planter', 1), piece(4, 'planter', 1)];
+      expect(nextStored(storage, { type: 'planter', tier: 1 })?.id).toBe('f3');
+      expect(nextStored(storage, { type: 'planter', tier: 2 })?.id).toBe('f2');
+      expect(storedLike(storage, { type: 'planter', tier: 1 })).toHaveLength(2);
+    });
+
+    it('has no next piece when none of its kind is left', () => {
+      expect(nextStored([piece(1, 'workstation')], { type: 'planter', tier: 1 })).toBeNull();
+      expect(nextStored([piece(1, 'planter', 2)], { type: 'planter', tier: 1 })).toBeNull();
+      expect(nextStored([], { type: 'planter', tier: 1 })).toBeNull();
     });
   });
 

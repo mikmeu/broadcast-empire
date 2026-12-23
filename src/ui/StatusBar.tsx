@@ -54,7 +54,14 @@ export function StatusBar({ game, open, onToggle }: { game: GameState; open: str
           </button>
         ))}
       </div>
-      <LevelBadge game={game} />
+      <div className="level-group">
+        <LevelBadge game={game} />
+        {isUnlocked(game, 'events') && (
+          <dl className="kpis">
+            <Kpi icon="quality" label="Prestige" value={formatCount(game.prestige)} />
+          </dl>
+        )}
+      </div>
       <dl className="kpis">
         <Kpi icon="euro" label="Money" value={formatAmount(game.money)} tone={game.money < 0 ? 'negative' : undefined} />
         <Kpi
@@ -63,17 +70,16 @@ export function StatusBar({ game, open, onToggle }: { game: GameState; open: str
           value={`${result > 0 ? '+' : result < 0 ? '−' : ''}${formatAmount(Math.abs(result))}`}
           tone={result < 0 ? 'negative' : result > 0 ? 'good' : undefined}
         />
-        <Kpi icon="listeners" label="Listeners" value={formatCount(game.listeners)} />
+        <Kpi icon="headphone" label="Listeners" value={formatCount(game.listeners)} />
+        <Kpi icon="rank" label={hasTv ? 'Radio market rank' : 'Market rank'} value={marketRank(game, 'radio')} />
         {hasTv && <Kpi icon="viewers" label="Viewers" value={formatCount(game.viewers)} />}
+        {hasTv && <Kpi icon="rank" label="TV market rank" value={marketRank(game, 'tv')} />}
         {isUnlocked(game, 'research') && <Kpi icon="research" label="Research points" value={formatCount(game.researchPoints)} />}
         {game.channels.length === 0 ? (
           <Kpi icon="happy-face" label="Reputation (0–100)" value="–" />
         ) : (
           <Kpi icon={reputation < 40 ? 'sad-face' : 'happy-face'} label="Reputation (0–100)" value={`${reputation}`} tone={reputation < 40 ? 'negative' : 'good'} />
         )}
-        {isUnlocked(game, 'events') && <Kpi icon="quality" label="Prestige" value={formatCount(game.prestige)} />}
-        <Kpi icon="rank" label={hasTv ? 'Radio market rank' : 'Market rank'} value={marketRank(game, 'radio')} />
-        {hasTv && <Kpi icon="rank" label="TV market rank" value={marketRank(game, 'tv')} />}
       </dl>
       <div className="statusbar-windows" role="group" aria-label="Catalog, milestones, office and wiki">
         {(['catalog', 'milestones', 'office', 'wiki'] as const).map((id) => (
