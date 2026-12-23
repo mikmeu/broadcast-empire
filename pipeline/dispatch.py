@@ -151,6 +151,10 @@ RETRY_WAITS = (5, 30, 120)
 LIMITED = 'The usage limit stopped you; it has lifted now. Go on where you stopped.'
 # Fixes that come long after the build, when the prompt cache is gone: a short new session is cheaper than replaying the old one.
 FRESH_SESSION = {'ci failure'}
+# A developer whose last message has no block is asked once, in the same session, to answer again (#793).
+NO_BLOCK = ('Your last message has no `json` block, so the dispatcher could not read your result. A note in answer to a '
+            'background command that finished after your result is not a result. Answer again with your whole result '
+            'for Mike and the block, as your instructions say.')
 # Runs that go on in an earlier session: Claude reports that session's running cost, so only the difference is this run's.
 RESUMED = {'feedback', 'limit resume', 'uncommitted files', 'continue', 'new version', 'revise'}
 
@@ -693,9 +697,12 @@ class Pipeline:
         if total is not None and number:
             # A resumed session reports its running total, not just this run.
             seen = self.info(number).setdefault('cost_seen', {})
-            if reason in RESUMED:
+            if (reason or '').endswith('no block'):
+                # Asked for its block in the session that had just answered: only the difference is this run.
+                cost = max(total - (self.info(number).get('block_total') or 0), 0)
+            elif reason in RESUMED:
                 cost = max(total - seen.get(agent, 0), 0)
-            if reason != 'merge conflict':
+            if not (reason or '').startswith('merge conflict'):
                 # A merge runs in a session of its own, and what comes after goes on in the build's session.
                 seen[agent] = total
         models = sorted((result.get('modelUsage') or result.get('model_usage') or {}).keys())
@@ -1441,9 +1448,24 @@ class Pipeline:
 
     def after_build(self, number: int, result: dict, reason: str | None = None) -> None:
         info = self.info(number)
+        if reason == 'no block':
+            # The answer to NO_BLOCK below: handled as the run it was asked after, and logged as a run of its own.
+            reason = info.pop('block_reason', None)
+            usage_reason = f'{reason or "build"}, no block'
+        else:
+            info.pop('block_reason', None)
+            usage_reason = reason
         if reason != 'merge conflict':
             # Mike's feedback later goes to the session that made the build, not to the one that merged it.
             info['sessions']['developer'] = result.get('session_id')
+        if last_json_block(result.get('result', '')) is None and usage_reason == reason and result.get('session_id'):
+            # The session's last message is not its result: most often a note to a background command that
+            # finished after it (#793). Asked once, before the result it holds is replaced or it is called stuck.
+            self.record_usage(number, 'developer', result, reason)
+            info['block_reason'], info['block_total'] = reason, result.get('total_cost_usd')
+            self.start(f'build-{number}', 'developer', self.s.work / f'issue-{number}', NO_BLOCK,
+                       {'issue': number, 'reason': 'no block'}, resume=result['session_id'])
+            return
         answer = without_json_block(result.get('result', ''))
         if reason == 'merge conflict' and info.get('result'):
             # The build's own result stays the pull request's description.
@@ -1457,9 +1479,10 @@ class Pipeline:
         else:
             info['result'] = answer
         outcome = last_json_block(result.get('result', '')) or {}
-        info['measured'] = self.record_usage(number, 'developer', result, reason)
+        info['measured'] = self.record_usage(number, 'developer', result, usage_reason)
         self.file_new_issues(number, outcome.get('new_issues') or [])
         path = self.s.work / f'issue-{number}'
+        info.pop('no_change', None)
         if not outcome.get('done', False):
             self.set_stage(number, 'Result review')
             self.gh.comment(number, f'@{self.s.owner} the build is stuck: {outcome.get("blocked") or "see below"}\n\n{info["result"]}\n\nAnswer in a comment and it goes on.')
@@ -1485,8 +1508,12 @@ class Pipeline:
         info['dirty_tries'] = 0
         branch = self.branch(number)
         if self.git(path, 'rev-list', '--count', f'origin/next/{info["version"]}..HEAD') == '0':
+            # Done with nothing to merge: most often another issue fixed it already (#790). `/approve` closes it,
+            # and does not send it back to be built again.
+            info['no_change'] = True
             self.set_stage(number, 'Result review')
-            self.gh.comment(number, f'@{self.s.owner} the developer made no commits.\n\n{info["result"]}')
+            self.gh.comment(number, f'@{self.s.owner} the developer made no commits, so there is nothing to merge.\n\n{info["result"]}\n\n'
+                                    '`/approve` closes it with no change, or comment and it goes back to the developer.')
             return
         # Checked against the version as it is now: bring in what was merged into it since. A conflict goes back
         # to the developer now, before the push, and not after the pull request has failed to merge.
@@ -1583,6 +1610,9 @@ class Pipeline:
 
     def merge_build(self, number: int) -> None:
         info = self.info(number)
+        if info.get('no_change'):
+            self.close_unchanged(number)
+            return
         if self.keep_open(number):
             # Built on a version that is out: it is checked again on top of the new one before it is merged.
             info['approved'] = True
@@ -1636,6 +1666,17 @@ class Pipeline:
         info['merge_tries'] = 0
         self.set_stage(number, 'Ready to release')
         self.gh.comment(number, f'Merged into next/{info["version"]}. It is released with {info["version"]}.')
+
+    def close_unchanged(self, number: int) -> None:
+        """Approved with no commits: another issue fixed it, or it already worked. Nothing is merged, so it is
+        closed now, and no release needs it: a member's release note would claim a change that is not there."""
+        info = self.info(number)
+        info.pop('no_change', None)
+        info['approved'] = False
+        self.drop_worktree(f'issue-{number}')
+        self.set_stage(number, 'Released')
+        self.gh.close(number, 'completed', 'Closed with no change: the developer found nothing to change, so nothing is merged.')
+        self.issues.pop(number, None)
 
     # ------------------------------------------------------------------ bundles and releases
 

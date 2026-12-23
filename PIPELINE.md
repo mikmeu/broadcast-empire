@@ -46,6 +46,7 @@ You answer on the issue, **on github.com or by replying to the notification e-ma
 | `/approve` | the plan's questions answered in the same comment | Accepts the plan with your answers, which the developer reads. |
 | `/approve` | Plan review | Accepts the plan and the version it proposes; `/approve 0.18.0` puts it in another. |
 | `/approve` | Result review | Merges the pull request into the version's branch (once its checks are green). |
+| `/approve` | Result review, when the developer made no commits | Closes it with no change, in Released: another issue fixed it, or it already worked. |
 | `/plan` | any open status | Plans it now (from the Backlog, say). |
 | `/reject` *reason* | anywhere | Closes it as not planned. |
 | `/hold`, `/resume` | anywhere | Parks it, and brings it back where it was. |

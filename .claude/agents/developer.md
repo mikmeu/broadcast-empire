@@ -37,6 +37,10 @@ A result in Markdown for Mike's review: **What was built** (by system), **Filled
 }
 ```
 
+Your last message is the one the dispatcher reads. If a background command finishes after your result and wakes you, answer with the whole result and the block again, not a note about the command.
+
+When the issue needs no change (another issue fixed it, or it already works), say so under **What was built**, commit nothing and set `done` to true: Mike's `/approve` then closes it.
+
 Work that belongs in an issue of its own (Mike agreed it moves on, or the plan leaves it for later) goes in `new_issues`, as `{"title": "…", "summary": "…"}`: a short title, and a summary that a planner can start from without this issue's thread. You can't run `gh`; the dispatcher files them in the Backlog and names them on this issue. Give each one only once: one you gave in an earlier answer is already filed.
 
 If you cannot finish (the plan does not work, a question must be answered first), set `done` to false and say why in `blocked`, with the question for Mike. A test is not a question for Mike: fix what fails in what you changed. One that still fails and that you cannot tie to your change goes under **Not done**, with `done` true: the checks on GitHub then decide, and if they fail you are given the log. Never stop to ask whether a timeout matters. Do the same when the version you are building for is already released (it has a section in CHANGELOG.md on `origin/main`), or when the plan needs work that is in another version's branch and not in yours: never bring another version's branch in yourself. The version is the dispatcher's to change.
