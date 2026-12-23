@@ -24,6 +24,7 @@ import { unlockingTech } from '../../config/tech';
 import { isAway, onStrike } from '../../sim/teams';
 import type { Employee, GameState, Show, Tone } from '../../sim/state';
 import { Empty, Meter, Panel, PeoplePicker, Tag } from '../components';
+import { confirmThen } from '../ConfirmDialog';
 import { formatMoney, formatPercent } from '../format';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
@@ -360,7 +361,7 @@ export function ShowCard({ game, show, onEdit }: { game: GameState; show: Show; 
           className="link danger"
           onClick={() => {
             const penalty = sponsor ? ` ${sponsor.sponsor} will charge the ${formatMoney(sponsor.penalty)} penalty.` : owed ? ` ${owed.sponsor} will charge ${owed.daysLeft === undefined ? 'the refund' : 'the rest of the penalty'}.` : '';
-            if (window.confirm(`Cancel “${show.name}”?${penalty}`)) run((s) => deleteShow(s, show.id));
+            confirmThen({ title: `Cancel “${show.name}”?`, text: penalty.trim() || undefined, confirm: 'Cancel it', danger: true }, () => run((s) => deleteShow(s, show.id)));
           }}
         >
           Cancel show

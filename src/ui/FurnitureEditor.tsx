@@ -13,6 +13,7 @@ import { BoostsForm } from './furnitureEditor/BoostsForm';
 import { PartsForm } from './furnitureEditor/PartsForm';
 import { SpotsForm } from './furnitureEditor/SpotsForm';
 import { Fields, Num } from './furnitureEditor/fields';
+import { useConfirm } from './ConfirmDialog';
 import { useGameStore } from './store';
 
 // The picture is drawn with the office's own models, which come with the 3D library.
@@ -27,7 +28,7 @@ const FRONT: PreviewView = { turn: 0, zoom: 1, x: 0, y: 0 };
 const BUILT_IN = Object.keys(FURNITURE) as BuiltInFurniture[];
 const ROOMS = Object.keys(ROOM_TYPE_NAMES) as RoomType[];
 const systemReducesMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const LEAVE = 'Leave without saving? Your changes to this piece will be lost.';
+const askLeave = () => useConfirm.getState().ask({ title: 'Leave without saving?', text: 'Your changes to this piece will be lost.', confirm: 'Leave', danger: true });
 
 /** What a draft looks like as a file, for telling whether it changed. Its model counts by its bytes. */
 const snapshot = (draft: ModFurniture) => toFurnitureFile({ ...draft, glb: undefined }) + (draft.glb ? `#${draft.glb.length}:${draft.glb[0]}:${draft.glb[draft.glb.length - 1]}` : '');
@@ -92,17 +93,19 @@ export function FurnitureEditor({ mods, onClose }: { mods: Mods; onClose: () => 
 
   const dirty = draft !== null && snapshot(draft) !== clean;
   const check = useMemo(() => (draft ? checkDraft(draft) : undefined), [draft]);
-  const leave = () => !dirty || window.confirm(LEAVE);
+  const leave = async () => !dirty || (await askLeave());
 
   // Escape goes back: from the piece to the list, then to the home screen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || (e.target instanceof HTMLElement && e.target.tagName === 'SELECT')) return;
       if (draft) {
-        if (!dirty || window.confirm(LEAVE)) {
+        const back = () => {
           setDraft(null);
           setMessage(undefined);
-        }
+        };
+        if (!dirty) back();
+        else void askLeave().then((yes) => yes && back());
       } else onClose();
     };
     window.addEventListener('keydown', onKey);
@@ -123,8 +126,8 @@ export function FurnitureEditor({ mods, onClose }: { mods: Mods; onClose: () => 
     if (index !== undefined) setPart(undefined);
   };
 
-  const open = (next: ModFurniture, from: Source) => {
-    if (!leave()) return;
+  const open = async (next: ModFurniture, from: Source) => {
+    if (!(await leave())) return;
     setDraft(next);
     setSource(from);
     setClean(snapshot(next));
@@ -138,7 +141,7 @@ export function FurnitureEditor({ mods, onClose }: { mods: Mods; onClose: () => 
   const setSpec = (spec: Partial<ModFurniture['spec']>) => change((d) => ({ ...d, spec: { ...d.spec, ...spec } }));
 
   const importFile = async () => {
-    if (!leave()) return;
+    if (!(await leave())) return;
     const file = await importFurnitureFile(mods);
     if (!file) return;
     if (!file.ok) return setMessage({ text: `${file.fileName} cannot be used: ${file.reason}`, bad: true });
@@ -153,7 +156,7 @@ export function FurnitureEditor({ mods, onClose }: { mods: Mods; onClose: () => 
 
   const save = async () => {
     if (!draft || !check?.ok) return;
-    if (taken.includes(draft.id) && !(source.kind === 'mod' && source.id === draft.id) && !window.confirm(`There is a piece called “${draft.id}” in your folder already. Replace it?`)) return;
+    if (taken.includes(draft.id) && !(source.kind === 'mod' && source.id === draft.id) && !(await useConfirm.getState().ask({ title: 'Replace the piece?', text: `There is a piece called “${draft.id}” in your folder already.`, confirm: 'Replace', danger: true }))) return;
     try {
       await saveModPiece(draft, mods);
       setSource({ kind: 'mod', id: draft.id });
@@ -176,7 +179,7 @@ export function FurnitureEditor({ mods, onClose }: { mods: Mods; onClose: () => 
   };
 
   const remove = async () => {
-    if (source.kind !== 'mod' || !window.confirm(`Remove “${draft?.spec.name ?? source.id}” from your mods folder for good?`)) return;
+    if (source.kind !== 'mod' || !(await useConfirm.getState().ask({ title: `Remove “${draft?.spec.name ?? source.id}”?`, text: 'It goes from your mods folder for good.', confirm: 'Remove', danger: true }))) return;
     await mods.remove('furniture', source.id);
     setDraft(null);
     setMessage({ text: 'Removed.' });
@@ -210,7 +213,7 @@ export function FurnitureEditor({ mods, onClose }: { mods: Mods; onClose: () => 
       <header className="fe-head">
         <h2>Furniture editor</h2>
         <p className="muted small">Pieces you make are kept in your mods folder. They can’t be played with yet.</p>
-        <button type="button" onClick={() => leave() && onClose()}>Back to the menu</button>
+        <button type="button" onClick={() => void leave().then((yes) => yes && onClose())}>Back to the menu</button>
       </header>
 
       <div className="fe-body">
