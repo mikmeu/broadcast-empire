@@ -5,7 +5,7 @@
 const FILES = import.meta.glob<string>('../assets/icons/*.svg', { query: '?raw', import: 'default', eager: true });
 
 export type IconName =
-  | 'cables' | 'calendar' | 'catalog' | 'channel' | 'check' | 'close-button' | 'coach' | 'construction-helmet' | 'content' | 'contract' | 'course'
+  | 'airtime' | 'brands' | 'cables' | 'calendar' | 'catalog' | 'channel' | 'check' | 'close-button' | 'coach' | 'construction-helmet' | 'content' | 'contract' | 'course'
   | 'dollar-sign' | 'downward-trend' | 'edit' | 'euro' | 'events' | 'finance' | 'fire' | 'garage' | 'happy-face' | 'inventory' | 'listeners' | 'locked'
   | 'mail' | 'marketing' | 'milestones' | 'move' | 'open-window' | 'people' | 'policy' | 'promote' | 'quality' | 'rank'
   | 'ratings' | 'research' | 'sad-face' | 'schedule' | 'sell' | 'settings' | 'shows' | 'store' | 'story-crime' | 'story-culture' | 'story-economy' | 'story-entertainment' | 'story-investigative' | 'story-politics' | 'story-sports' | 'turn' | 'upward-trend' | 'viewers' | 'wiki';
