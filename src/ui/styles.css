@@ -4291,6 +4291,14 @@ button.place-number {
   color: var(--good-text);
 }
 
+/* The level badge with the prestige figure beside it, in the status bar */
+.level-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
 /* The company level and its XP bar: in the status bar, and larger on the Milestones screen */
 .level-badge {
   display: flex;
