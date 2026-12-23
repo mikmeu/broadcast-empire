@@ -22,7 +22,7 @@ import { drawingStatus, redraw, stepBack } from './office/drawingStatus';
 import { formatMoney } from '../format';
 import { PieceWindow, RoomPanel } from './office/RoomPanel';
 import { CeoPanel, PersonPanel } from './office/people';
-import { selectedKind } from './office/trayContents';
+import { nextStored, selectedKind, storedLike } from './office/trayContents';
 import { either, worldHours, worldTime } from './office/shared';
 import { AdviceList, DeskSummary, UpkeepSummary } from './office/summaries';
 import { roomAdvice } from '../../sim/roomAdvice';
@@ -149,6 +149,9 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
   /** The piece that was picked up to be moved, and what is on the pointer: that piece, or a new one. */
   const lifted = moving ? (moving.roomId ? findRoom(game, moving.roomId)?.furniture : game.storage)?.find((f) => f.id === moving.furnitureId) : undefined;
   const carried = placing ?? lifted?.type ?? null;
+  /** A piece from storage: more of its kind stored are placed one after another (#794). */
+  const fromStorage = Boolean(lifted && moving && moving.roomId === null);
+  const moreStored = lifted && fromStorage ? storedLike(game.storage, lifted).filter((f) => f.id !== lifted.id).length : 0;
   /** The rooms on this floor that take it. */
   const takers = carried ? roomsTaking(game, floor, carried) : [];
   /** Why it can't go where it is now, if it can't. */
@@ -214,7 +217,7 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
           now={worldTime}
           hours={worldHours}
           pace={pace}
-          onSelectRoom={(id) => id !== roomId && openRoom(id, selectedKind(game, id))}
+          onSelectRoom={(id) => openRoom(id, selectedKind(game, id))}
           onSelectFurniture={selectFurniture}
           onSelectPerson={selectPerson}
           onPlace={(id, x, y, byKey, snapped) => {
@@ -224,8 +227,16 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
               const { roomId: from, furnitureId: piece } = moving;
               if (!run((s) => (from ? moveFurniture(s, from, piece, { roomId: id, x, y, turn }) : placeStored(s, piece, id, x, y, turn)))) return;
               play(placeSound(lifted.type));
-              move(null);
               if (id !== roomId) selectRoom(id);
+              // A stored piece with more of its kind stored: the next one goes on the pointer at once (#794), until none is left or a checklist line is full.
+              const now = useGameStore.getState().game ?? game;
+              const next = from === null ? nextStored(now.storage, lifted) : null;
+              const was = findRoom(game, id);
+              const placedIn = findRoom(now, id);
+              const line = was && placedIn ? checklist(placedIn).find(([type]) => type === lifted.type) : undefined;
+              const full = Boolean(was && placedIn && line && countOf(was.furniture, line[0]) < line[1] && countOf(placedIn.furniture, line[0]) >= line[1]);
+              if (next && !full) move({ roomId: null, furnitureId: next.id, turn });
+              else move(null);
               return;
             }
             const before = findRoom(game, id);
@@ -282,7 +293,10 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
       {carried && (
         <div className="placing-banner" role="status">
           <span>
-            <strong>{lifted ? 'Moving' : 'Placing'}: {furnitureSpec(carried).name}</strong>
+            <strong>
+              {lifted ? 'Moving' : 'Placing'}: {furnitureSpec(carried).name}
+              {fromStorage && moreStored > 0 && ` · ${moreStored} more stored`}
+            </strong>
             <span className="small">
               {blocked
                 ? blocked
@@ -298,8 +312,8 @@ export function OfficeStage({ onCatalog, cables }: { onCatalog: () => void; cabl
           <button data-sound="turn" onClick={() => turnIt.current()} title={mountOf(carried) === 'wall' ? 'Hang it on the next wall of the tile' : 'Turn it a quarter'}>
             <kbd>R</kbd> Turn
           </button>
-          <button onClick={() => (place(null), move(null))} title={lifted ? 'Leave it where it stood' : 'Stop placing'}>
-            <kbd>Esc</kbd> {lifted ? 'Cancel' : 'Done'}
+          <button onClick={() => (place(null), move(null))} title={fromStorage ? 'Stop placing, and keep the rest stored' : lifted ? 'Leave it where it stood' : 'Stop placing'}>
+            <kbd>Esc</kbd> {lifted && !fromStorage ? 'Cancel' : 'Done'}
           </button>
         </div>
       )}

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { FurnitureType, RoomType } from '../config/office';
 import type { Id } from '../sim/state';
-import { opensFurnishing } from './screens/office/trayContents';
+import { opensFurnishing, trayAfterPlacing } from './screens/office/trayContents';
 
 /** A narrow screen shows the room's panel instead of an open tray (see styles.css), so the tray doesn't open by itself there. */
 const isNarrow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches;
@@ -55,6 +55,10 @@ interface OfficeView {
   drawing: Drawing | null;
   /** The tray folded out above the bottom bar, if any (0.21.0). Not saved. */
   tray: Tray | null;
+  /** The tray that was out when placing or moving started: it comes back when that stops (#794). Not saved. */
+  trayBefore: Tray | null;
+  /** Whether the Improvements group of the Furnishing tray is unfolded: it stays as the player left it. Not saved. */
+  improvementsOpen: boolean;
   /** The room type the catalog is open at. */
   catalogTab: RoomType;
   /** The piece the catalog shows in full. */
@@ -85,6 +89,7 @@ interface OfficeView {
   openCatalog(tab: RoomType, item?: FurnitureType | null, tier?: number | null): void;
   /** Folds a tray out, or in with null. */
   openTray(tray: Tray | null): void;
+  setImprovementsOpen(open: boolean): void;
 }
 
 /** The three trays of the build buttons: the kinds of room, the pieces for the selected room, and the stored pieces. */
@@ -104,6 +109,13 @@ export function floorLabel(floor: number, floors: number, floorsUnlocked: number
   return floor > floorsUnlocked ? `Floor ${floor} · locked` : `Floor ${floor}`;
 }
 
+/** The tray to bring back when placing stops: the one out when it started, kept while one piece follows another. */
+const remembered = (s: OfficeView): Tray | null => (s.placing || s.moving ? s.trayBefore : s.tray);
+
+/** What placing or moving stopping changes: the remembered tray comes back (#794), if `trayAfterPlacing` says so. */
+const tracesBack = (s: OfficeView): Partial<OfficeView> =>
+  s.trayBefore === null ? {} : { trayBefore: null, tray: trayAfterPlacing({ before: s.trayBefore, roomSelected: s.roomId !== null, narrow: isNarrow() }) };
+
 export const useOfficeView = create<OfficeView>()((setState) => ({
   floor: 1,
   roomId: null,
@@ -116,11 +128,13 @@ export const useOfficeView = create<OfficeView>()((setState) => ({
   seating: null,
   drawing: null,
   tray: null,
+  trayBefore: null,
+  improvementsOpen: false,
   catalogTab: 'office',
   catalogItem: null,
   catalogTier: null,
 
-  setFloor: (floor) => setState({ floor, roomId: null, furnitureId: null, personId: null, drawing: null, seating: null, tray: null }),
+  setFloor: (floor) => setState({ floor, roomId: null, furnitureId: null, personId: null, drawing: null, seating: null, trayBefore: null, tray: null }),
   // With no room selected, a Furnishing tray left open has nothing to show.
   selectRoom: (roomId) => setState((s) => ({ roomId, furnitureId: null, personId: null, seating: null, ...(roomId === null && s.tray === 'furnish' ? { tray: null } : {}) })),
   openRoom: (roomId, kind) =>
@@ -133,9 +147,14 @@ export const useOfficeView = create<OfficeView>()((setState) => ({
     })),
   selectFurniture: (furnitureId) => setState(furnitureId ? { furnitureId, personId: null } : { furnitureId }),
   selectPerson: (personId) => setState(personId ? { personId, furnitureId: null } : { personId }),
-  place: (placing) => setState(placing ? { placing, drawing: null, moving: null, furnitureId: null, tray: null } : { placing, cursor: null }),
+  place: (placing) => setState((s) => (placing ? { placing, drawing: null, moving: null, furnitureId: null, trayBefore: remembered(s), tray: null } : { placing, cursor: null, ...tracesBack(s) })),
   turnPlacing: () => setState((s) => ({ placingTurn: (s.placingTurn + 1) % 4 })),
-  move: (piece) => setState(piece ? { moving: { roomId: piece.roomId, furnitureId: piece.furnitureId }, placingTurn: piece.turn, placing: null, drawing: null, furnitureId: null, personId: null, tray: null } : { moving: null, cursor: null }),
+  move: (piece) =>
+    setState((s) =>
+      piece
+        ? { moving: { roomId: piece.roomId, furnitureId: piece.furnitureId }, placingTurn: piece.turn, placing: null, drawing: null, furnitureId: null, personId: null, trayBefore: remembered(s), tray: null }
+        : { moving: null, cursor: null, ...tracesBack(s) },
+    ),
   seat: (seating) => setState({ seating }),
   point: (cursor) =>
     setState((s) => {
@@ -144,7 +163,8 @@ export const useOfficeView = create<OfficeView>()((setState) => ({
       if (same && (turn === undefined || turn === s.placingTurn)) return s;
       return { cursor: cursor && { roomId: cursor.roomId, x: cursor.x, y: cursor.y }, ...(turn !== undefined && { placingTurn: turn }) };
     }),
-  draw: (drawing) => setState(drawing ? { drawing, placing: null, moving: null, furnitureId: null, personId: null, tray: null } : { drawing }),
+  draw: (drawing) => setState(drawing ? { drawing, placing: null, moving: null, furnitureId: null, personId: null, trayBefore: null, tray: null } : { drawing }),
   openTray: (tray) => setState({ tray }),
+  setImprovementsOpen: (improvementsOpen) => setState({ improvementsOpen }),
   openCatalog: (catalogTab, catalogItem = null, catalogTier = null) => setState({ catalogTab, catalogItem, catalogTier }),
 }));

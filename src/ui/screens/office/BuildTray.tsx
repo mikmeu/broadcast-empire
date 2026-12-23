@@ -57,9 +57,9 @@ function PieceTile({ game, type, need, have, onPlace }: { game: GameState; type:
   );
 }
 
-function Group({ name, guide, open = true, children }: { name: string; guide: string; open?: boolean; children: ReactNode }) {
+function Group({ name, guide, open = true, onToggle, children }: { name: string; guide: string; open?: boolean; onToggle?: (open: boolean) => void; children: ReactNode }) {
   return (
-    <details className="tray-group" open={open}>
+    <details className="tray-group" open={open} onToggle={onToggle && ((e) => onToggle(e.currentTarget.open))}>
       <summary data-guide={guide}>{name}</summary>
       <div className="tray-tiles">{children}</div>
     </details>
@@ -75,8 +75,8 @@ function Group({ name, guide, open = true, children }: { name: string; guide: st
  * window at a kind of room. Which tray is out is not saved.
  */
 export function BuildTray({ game, floor, closed, onCatalog }: { game: GameState; floor: number; closed: string | null; onCatalog: (tab: RoomType) => void }) {
-  const { tray, roomId, drawing } = useOfficeView();
-  const { openTray, place, draw, selectRoom, selectFurniture } = useOfficeView.getState();
+  const { tray, roomId, drawing, improvementsOpen } = useOfficeView();
+  const { openTray, place, draw, selectRoom, selectFurniture, setImprovementsOpen } = useOfficeView.getState();
   const kind = selectedKind(game, roomId);
   const room = roomId ? findRoom(game, roomId) : undefined;
   /** The stored pieces that could go in this room. */
@@ -141,7 +141,7 @@ export function BuildTray({ game, floor, closed, onCatalog }: { game: GameState;
                 </Group>
               )}
               {pieces.improvements.length > 0 && (
-                <Group name="Improvements" guide="tray-group-improvements" open={false}>
+                <Group name="Improvements" guide="tray-group-improvements" open={improvementsOpen} onToggle={setImprovementsOpen}>
                   {pieces.improvements.map((type) => (
                     <PieceTile key={type} game={game} type={type} need={null} have={0} onPlace={place} />
                   ))}
