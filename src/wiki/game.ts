@@ -2845,7 +2845,7 @@ export const GAME_ARTICLES = {
           {
             list: [
               `The better the salesperson, the faster it goes. Their grade (skill, times how well they work today) also says how many brands they can handle: ${BRANDS.base} under ${BRANDS.bands[0]!.from}, ${BRANDS.bands[0]!.brands} from ${BRANDS.bands[0]!.from}, ${BRANDS.bands[1]!.brands} from ${BRANDS.bands[1]!.from}. Their work is shared among their brands.`,
-              'A brand with nobody working on it earns no points. A free person on brands takes one by themselves; you can move brands by hand on the Team tab of the Sales window. A brand at the highest level needs nobody.',
+              'A brand with nobody working on it earns no points. A free person on brands takes one by themselves; to move one by hand, click a sponsor’s logo on the Team tab of the Sales window. A brand at the highest level needs nobody, so its logo is greyed out there. The Team tab offers a job as an icon: the till appears once the gift shop is open, and orders once phone lines are researched.',
               'A person whose grade falls under what they need keeps their brands, but the last ones pause until the grade is back.',
               `A sponsor you know comes back: about half of all offers are from one you have worked with, at the rate of its level.`,
               `A contract that ends in a penalty costs ${RELATIONS.lostOnPenalty} level with that sponsor.`,

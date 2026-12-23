@@ -2420,6 +2420,49 @@ li.done .check {
   white-space: nowrap;
 }
 
+/* The job of a salesperson (#791): five icons, the one they are on pressed. They wrap on a narrow window. */
+.job-icons,
+.brand-logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.icon-button.job-icon {
+  padding: 4px;
+  border-radius: var(--radius);
+  background: none;
+}
+
+button.icon-button.job-icon[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 var(--depth) 0 var(--accent-deep);
+}
+
+/* A brand's logo to click on (#791): pressed when the person holds it, faded when paused or at the top level. */
+button.brand-logo {
+  padding: 3px;
+  line-height: 0;
+  border-radius: var(--radius);
+  background: none;
+  box-shadow: none;
+  border: 2px solid transparent;
+}
+
+button.brand-logo[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+button.brand-logo.paused,
+button.brand-logo:disabled {
+  opacity: 0.45;
+}
+
+button.brand-logo .small {
+  line-height: 1.2;
+}
+
 /* The question before a firing or a promotion (#785), after the dilemma card: it scrolls on a short screen. */
 .confirm-overlay {
   z-index: 1000;
