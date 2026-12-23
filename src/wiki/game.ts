@@ -3270,7 +3270,7 @@ export const GAME_ARTICLES = {
     sections: [
       {
         body: [
-          `From company level ${DILEMMAS.fromLevel} ([[levels]]), now and then a pop-up says “Something’s come up”. Someone asks you to decide: a journalist who has found a story, a host in the papers, Penny or Uncle Tabby. The game waits, as it does for a milestone, until you answer.`,
+          `From company level ${DILEMMAS.fromLevel} ([[levels]]), now and then a pop-up says “Something’s come up”. Someone asks you to decide: a journalist who has found a story, a host in the papers, a meteorologist with a storm, a lawyer with an offer, a guard with a stolen van, Penny or Uncle Tabby. The game waits, as it does for a milestone, until you answer.`,
           'You can pick one of two choices, or say “Not now”. Under each choice a line says what it does: money, [[prestige]], morale, a host’s fame, a lift or a drop in your audiences for some days, a big story, a snap election, licenses at no cost, or a person leaving. “Not now” does nothing at all, so you never have to answer.',
           'A dilemma comes only when the person who would bring it works for you. Some come once per game, others again after some years. What you chose is kept in the game, so you can read it in your e-mail afterwards.',
           { tip: 'Money in a choice is counted in days of what your channels earned yesterday, so the price grows with the company. You can’t pick a choice you can’t pay for.' },

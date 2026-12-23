@@ -165,6 +165,41 @@ describe('Something’s come up (0.26.0, #774)', () => {
         expect(s.dilemma!.text).not.toMatch(/[{}]/);
       }
     });
+
+    it('the list holds 25 to 30 events, at least 40% of them repeatable (#776)', () => {
+      expect(DILEMMAS_LIST.length).toBeGreaterThanOrEqual(25);
+      expect(DILEMMAS_LIST.length).toBeLessThanOrEqual(30);
+      expect(DILEMMAS_LIST.filter((d) => d.again !== undefined).length / DILEMMAS_LIST.length).toBeGreaterThanOrEqual(0.4);
+    });
+
+    it('months and years run from low to high, within the game (#776)', () => {
+      for (const d of DILEMMAS_LIST) {
+        if (d.months) {
+          expect(d.months[0], d.id).toBeGreaterThanOrEqual(1);
+          expect(d.months[1], d.id).toBeLessThanOrEqual(12);
+          expect(d.months[0], d.id).toBeLessThanOrEqual(d.months[1]);
+        }
+        for (const y of [d.from, d.to]) if (y !== undefined) expect(y, d.id).toBeGreaterThanOrEqual(1970);
+        for (const y of [d.from, d.to]) if (y !== undefined) expect(y, d.id).toBeLessThanOrEqual(2030);
+        if (d.from !== undefined && d.to !== undefined) expect(d.from, d.id).toBeLessThanOrEqual(d.to);
+      }
+    });
+
+    it('the headline of a story fills in with nothing left over (#776)', () => {
+      const s = station();
+      for (const d of DILEMMAS_LIST) {
+        for (const c of d.choices) {
+          for (const e of c.effects) {
+            if (e.kind !== 'story') continue;
+            const filled = e.headline
+              .replace('{president}', s.politics.president.name)
+              .replace('{vicePresident}', s.politics.vicePresident.name)
+              .replace('{company}', 'Co');
+            expect(filled, d.id).not.toMatch(/[{}]/);
+          }
+        }
+      }
+    });
   });
 
   describe('answering', () => {

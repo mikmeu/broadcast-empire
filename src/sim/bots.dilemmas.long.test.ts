@@ -10,8 +10,8 @@ import { tick } from './tick';
 
 // A long test: it runs in its own job, when a change touches game logic (see PIPELINE.md, "Testing: what runs where").
 // Measured when it was written (seed 3, the TV player, 25 years): level 11 on 1 Oct 1973, 22 dilemmas in all, and at the end €13.7M when
-// it always declined, €13.3M on always the first choice and €14.0M on always the second; prestige 2077, 2069 and 2175. The list holds six
-// dilemmas and the test player has no senior journalist or famous host, so it hears about one a year, not two.
+// it always declined, €13.3M on always the first choice and €14.0M on always the second; prestige 2077, 2069 and 2175. The list then held six
+// dilemmas and the test player heard about one a year. Since #776 it holds 28, so it hears about two a year (see the numbers below).
 
 /** A test player who answers every dilemma with one choice, before it plays the day (the test players themselves decline). */
 const answering =
