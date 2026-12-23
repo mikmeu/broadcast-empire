@@ -451,9 +451,244 @@ select {
 }
 
 input[type='range'],
-input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--accent);
+}
+
+/* The game's own checkbox (#781): a raised box like a button, and a tick that draws itself in. */
+input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 var(--depth) 0 var(--edge);
+  transition:
+    background 120ms,
+    transform 80ms;
+}
+
+input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 1px;
+  width: 5px;
+  height: 10px;
+  border: solid var(--accent-text);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+  clip-path: inset(0 100% 100% 0);
+  transition: clip-path 150ms ease-out;
+}
+
+input[type='checkbox']:hover:not(:disabled) {
+  background: var(--surface-sunk);
+}
+
+input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 var(--depth) 0 var(--accent-deep);
+}
+
+input[type='checkbox']:checked::after {
+  clip-path: inset(0 0 0 0);
+}
+
+input[type='checkbox']:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--edge);
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.5;
+  cursor: var(--cursor-not-allowed);
+}
+
+@media (pointer: coarse) {
+  input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+  }
+
+  input[type='checkbox']::after {
+    left: 7px;
+    top: 2px;
+    width: 6px;
+    height: 12px;
+  }
+}
+
+.reduce-motion input[type='checkbox'],
+.reduce-motion input[type='checkbox']::after {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input[type='checkbox'],
+  input[type='checkbox']::after {
+    transition: none;
+  }
+}
+
+/* The game's own dropdown (#781): a button that opens a small window. It needs Electron's Chromium (appearance: base-select); older ones keep the system list. */
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: var(--cursor-pointer);
+    box-shadow: 0 var(--depth) 0 var(--edge);
+  }
+
+  select:hover:not(:disabled) {
+    background: var(--surface-sunk);
+  }
+
+  select:disabled {
+    opacity: 0.5;
+    cursor: var(--cursor-not-allowed);
+  }
+
+  select::picker-icon {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform 120ms;
+  }
+
+  select:open::picker-icon {
+    transform: translateY(1px) rotate(225deg);
+  }
+
+  select::picker(select) {
+    box-sizing: border-box;
+    max-height: min(320px, 70vh);
+    max-width: calc(100vw - 16px);
+    margin-block: 4px;
+    padding: 4px;
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 var(--depth) 0 var(--edge), 0 8px 20px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity 120ms,
+      transform 120ms,
+      display 120ms allow-discrete,
+      overlay 120ms allow-discrete;
+  }
+
+  select::picker(select):popover-open {
+    opacity: 1;
+    transform: none;
+  }
+
+  @starting-style {
+    select::picker(select):popover-open {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: var(--radius);
+    font-weight: var(--weight-medium);
+    cursor: var(--cursor-pointer);
+  }
+
+  select option:hover,
+  select option:focus-visible {
+    background: var(--surface-sunk);
+    outline: none;
+  }
+
+  select option:checked {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+
+  select option:disabled {
+    opacity: 0.5;
+    cursor: var(--cursor-not-allowed);
+  }
+
+  select option::checkmark {
+    content: '✓';
+    order: 1;
+    margin-left: auto;
+  }
+
+  .reduce-motion select::picker(select),
+  .reduce-motion select::picker-icon {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @supports (appearance: base-select) {
+    select::picker(select),
+    select::picker-icon {
+      transition: none;
+    }
+  }
+}
+
+/* The game's own tooltip (#781): what a title says, in the game's style. See TooltipLayer. */
+.tooltip {
+  position: fixed;
+  z-index: 3000;
+  max-width: 280px;
+  padding: 4px 8px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 var(--depth) 0 var(--edge);
+  font-size: 0.85rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  pointer-events: none;
+  animation: tooltip-in 120ms ease-out;
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.reduce-motion .tooltip {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip {
+    animation: none;
+  }
 }
 
 label {
