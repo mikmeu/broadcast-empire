@@ -136,30 +136,26 @@ export function camerasCover(state: GameState, desked: Desks): number {
 
 /**
  * The cameras the guards actually watch (0.25.0, #609): the wired ones, the domes first and then the wall cameras, as
- * many as the guards' `camerasEach` and the walls of monitors allow. `camerasCover` counts the hosts they keep safe;
+ * many as the guards' `camerasEach` allow. `camerasCover` counts the hosts they keep safe;
  * a studio with one of them in it has its thieves caught.
  */
 export function watchedCameras(state: GameState, desked: Desks): Furniture[] {
   const guarded = Math.floor(state.employees.filter((e) => e.role === 'guard' && desked.has(e.id)).reduce((sum, e) => sum + SECURITY.camerasEach * helperRate(state, e, desked), 0));
   const pieces = wiredCameras(state);
   const ordered = [...pieces.filter((f) => f.type === 'domeCamera'), ...pieces.filter((f) => f.type === 'securityCamera')];
-  return ordered.slice(0, Math.min(guarded, shownCameras(state)));
+  return ordered.slice(0, guarded);
 }
-
-/** How many cameras the walls of monitors show (0.25.0, #633): `camerasPerWall` for each, in every security room. */
-export const shownCameras = (state: GameState): number => state.rooms.filter((r) => r.type === 'securityRoom').reduce((n, r) => n + r.furniture.filter((f) => f.type === 'securityMonitors').length, 0) * SECURITY.camerasPerWall;
 
 /** The hosts a guard looks after: as many targets as the guards and their cameras cover, the most famous first. */
 export function guardedHosts(state: GameState, desked: Desks): Set<Id> {
   return new Set(targets(state).slice(0, Math.min(guardCapacity(state, desked), camerasCover(state, desked))).map((e) => e.id));
 }
 
-/** What stops the cameras from covering a host, in a few words (#633): cameras hung but not wired, a wall of monitors too few, or the guards' four each. */
+/** What stops the cameras from covering a host, in a few words (#633): cameras hung but not wired, or the guards' four each. */
 function cameraAdvice(state: GameState): string {
   const hung = state.rooms.flatMap((r) => r.furniture).filter((f) => f.type === 'securityCamera' || f.type === 'domeCamera').length;
   const wired = wiredCameras(state).length;
   if (hung > wired) return 'wire the cameras to the security room in Cables.';
-  if (wired > shownCameras(state)) return `a wall of monitors shows ${SECURITY.camerasPerWall}.`;
   return `a guard watches up to ${SECURITY.camerasEach}.`;
 }
 

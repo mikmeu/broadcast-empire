@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { buyOutCost } from './deals';
 import { reach } from './world';
-import { AUDIENCES } from '../config/world';
+import { AUDIENCES, SLOTS } from '../config/world';
+import { breakInBlocker } from './breakingNewsBooking';
 import type { GenreId } from '../config/genres';
 import { bestSlotOf } from './broadcast';
 import { brainstormShows } from './morale';
@@ -627,7 +628,10 @@ describe('the test players use social accounts, tone, the ad dial, breaking news
     expect(played.breakingNews.breakIns).toHaveLength(1);
     const made = played.breakingNews.breakIns[0]!;
     expect(made.channelIds.length).toBeGreaterThan(0);
-    expect(played.shows.filter((x) => whole.channels.some((c) => c.schedule[made.slot] === x.id)).some((x) => whole.contracts.some((c) => c.showId === x.id))).toBe(false);
+    // A slot with a sponsor is taken only when every slot it may break into has one (the played game decides which that is: #799 moved it).
+    const sponsored = (slot: number) => whole.channels.some((c) => whole.contracts.some((k) => k.showId === c.schedule[slot]));
+    const breakable = SLOTS.map((_, slot) => slot).filter((slot) => breakInBlocker({ ...whole, money: 400_000 }, slot) === null);
+    expect(sponsored(made.slot) && breakable.some((slot) => !sponsored(slot))).toBe(false);
     // Once per story.
     expect(growthBot({ ...played }).breakingNews.breakIns).toHaveLength(1);
     expect(without('breakingNews')(growthBot)(whole).breakingNews.breakIns.length).toBe(0);

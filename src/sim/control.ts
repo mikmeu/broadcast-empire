@@ -345,7 +345,7 @@ export function cablePlan(state: GameState): { points: ChainPoint[]; needs: Cabl
   const points: ChainPoint[] = [];
   if (mcr && mcrId) points.push({ id: mcrId, kind: 'mcr', room: mcr.roomId, floor: mcr.floor, missing: !mcr.furniture.some((f) => f.type === 'mcrDesk') });
   points.push({ id: 'antenna', kind: 'antenna', room: null, floor: null, missing: false });
-  if (securityHub) points.push({ id: securityHub.id, kind: 'security', room: securityHub.room.roomId, floor: securityHub.room.floor, missing: !securityHub.room.furniture.some((f) => f.type === 'securityMonitors') });
+  if (securityHub) points.push({ id: securityHub.id, kind: 'security', room: securityHub.room.roomId, floor: securityHub.room.floor, missing: false });
   if (mcrId || securityHub || serverHub) {
     // Each board takes one line on to master control, one on to the security room and one on to a server, from any floor; each is due once a mixer, a camera or a PC is drawn to the board.
     for (const board of boards) {
