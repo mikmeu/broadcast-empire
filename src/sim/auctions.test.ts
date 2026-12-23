@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RIVALRY } from '../config/balance';
 import { buyLicense, createChannel, hire, placeBid, setChannelManager, setRoomType, type ActionResult } from './actions';
 import { addMissingEquipment, autoPlaceFurniture, rentRoom, setUpMasterControl, setUpPostRoom } from './fixtures';
-import { issueLicenses } from './auctions';
+import { auctionsToBid, issueLicenses, licenseToBuy } from './auctions';
 import { sensibleBot } from './bots';
 import { freeLicenses, licensePrice } from './licenses';
 import { createInitialState } from './newGame';
@@ -196,5 +196,44 @@ describe('license auctions', () => {
     const after = tick(s);
     expect(freeLicenses(after, 'tv', 'north')).toBe(1);
     expect(ok(buyLicense(after, s.tvId, 'north')).licenses.some((l) => l.channelId === s.tvId && l.regionId === 'north')).toBe(true);
+  });
+});
+
+describe('the yellow dot on Licenses (#787)', () => {
+  const rivalHolder = { ownerId: 'rival-1', channelId: 'rc-1', value: 100_000 };
+
+  it('counts a new license auction until you have bid', () => {
+    const s = tvStation();
+    s.auctions.push({ id: 'a1', medium: 'tv', regionId: 'north', reserve: 100_000, endsOn: s.day + 7, interested: 0, bid: null, holder: null });
+    expect(auctionsToBid(s)).toBe(1);
+    expect(auctionsToBid(ok(placeBid(s, 'a1', s.tvId, 200_000)))).toBe(0);
+  });
+
+  it('counts a rival renewal round only when one of your channels could take that license', () => {
+    const s = tvStation();
+    s.auctions.push({ id: 'a1', medium: 'tv', regionId: 'north', reserve: 100_000, endsOn: s.day + 7, interested: 0, bid: null, holder: rivalHolder });
+    expect(auctionsToBid(s)).toBe(1);
+    // The TV channel already holds the Capital: a round there is not for you.
+    s.auctions[0]!.regionId = 'capital';
+    expect(auctionsToBid(s)).toBe(0);
+  });
+
+  it('leaves out your own renewal round while your channel manager bids for it', () => {
+    const s = tvStation();
+    s.auctions.push({ id: 'a1', medium: 'tv', regionId: 'capital', reserve: 100_000, endsOn: s.day + 7, interested: 1, bid: null, holder: { ownerId: 'player', channelId: s.tvId, value: 100_000 } });
+    s.automation.licenses = false;
+    expect(auctionsToBid(s)).toBe(1);
+    s.automation.licenses = true;
+    expect(auctionsToBid(s)).toBe(0);
+  });
+
+  it('shows a free license a channel of yours is not in yet', () => {
+    const s = tvStation();
+    s.licensesIssued.tv.north = 1;
+    expect(licenseToBuy(s)).toBe(true);
+    s.licensesIssued.tv.north = 0;
+    s.licensesIssued.radio = {};
+    s.licensesIssued.tv = {};
+    expect(licenseToBuy(s)).toBe(false);
   });
 });

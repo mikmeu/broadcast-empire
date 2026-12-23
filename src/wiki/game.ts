@@ -1594,6 +1594,7 @@ export const GAME_ARTICLES = {
     sections: [
       {
         body: [
+          'The Licenses window shows the map of Etheria for radio or TV. A region is dark purple where you are live, light purple where licenses are free, and striped where it is not open to you yet. A yellow dot on Licenses in the menu means an auction waits for your bid, or a region has a free license one of your channels could buy. The Competition panel with the rivals is in the same window.',
           `A new company buys its first license in the region it likes. Licenses in other regions, and the auctions of new ones, open with the milestone ${opensWith('regions')} ([[milestones]]).`,
           'To broadcast in a region, a channel needs a license for it: one for radio, another for TV. A license costs a price once and a fee every month. Both follow the number of people in the region, so they rise as it grows. The table has the prices of 1970 on normal; the [[saving|difficulty]] makes them lower or higher.',
           {
@@ -3363,7 +3364,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'How they see you',
         body: [
-          `The Competition panel (in Channels) says how each rival regards you: it ignores you, watches you, or fights you. It follows your share of the listeners where you meet it: under ${Math.round(RIVALRY.watchShare * 100)}% it ignores you, and at ${Math.round(RIVALRY.fightShare * 100)}% or more it fights you. It moves slowly, a little each month, and it falls back more slowly than it rises.`,
+          `The Competition panel (in Licenses) says how each rival regards you: it ignores you, watches you, or fights you. It follows your share of the listeners where you meet it: under ${Math.round(RIVALRY.watchShare * 100)}% it ignores you, and at ${Math.round(RIVALRY.fightShare * 100)}% or more it fights you. It moves slowly, a little each month, and it falls back more slowly than it rises.`,
           `A rival ignores you in the first years, whatever your share: not before ${RIVALRY.fromYear.easy} on easy, ${RIVALRY.fromYear.normal} on normal and ${RIVALRY.fromYear.hard} on hard, and not until you lead a market for the first time. Until then the panel says so. Penny sends an e-mail when a rival starts to watch you, and when it starts to fight you.`,
           `A rival that watches you picks the show of yours that draws most where you meet it. On the 1st of February, May, August and November it plans to move its own best show into that slot, and says so at once: a headline, an e-mail from Penny, and a note on that slot on your Schedule screen. The swap happens a month later, at the start of the season. A rival makes one move a season, and two rivals never take the same slot. You can move your show, or make it stronger before then.`,
           `[[epb]] does it too, but with a public duty: it moves only ${list((PERSONALITIES.highbrow.counters ?? []).map((id) => getGenre(id).name.toLowerCase()))}.`,

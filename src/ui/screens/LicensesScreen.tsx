@@ -16,10 +16,11 @@ import { Icon } from '../Icon';
 import type { GameState, License } from '../../sim/state';
 import { population, regionShare } from '../../sim/world';
 import { Empty, LogoBadge, Meter, Panel, Tag } from '../components';
-import { EtheriaMap } from '../EtheriaMap';
+import { EtheriaMap, type RegionTone } from '../EtheriaMap';
 import { formatCompact, formatCount, formatMoney, formatPercent } from '../format';
 import { useGame, useGameStore } from '../store';
 import { AuctionsPanel } from './ChannelScreen';
+import { RivalsPanel } from './RivalsPanel';
 
 /** Who broadcasts in a region in one medium. */
 function holders(game: GameState, medium: Medium, regionId: RegionId) {
@@ -58,11 +59,22 @@ export function LicensesScreen() {
           <EtheriaMap
             selected={regionId}
             onSelect={setRegionId}
+            tone={(id): RegionTone => {
+              const h = holders(game, medium, id);
+              if (h.yours.length > 0) return 'live';
+              if (!regionOpen(game, id)) return 'locked';
+              return h.free > 0 ? 'free' : 'plain';
+            }}
             caption={(id) => {
               const h = holders(game, medium, id);
               return `${id === game.headquarters ? 'HQ · ' : ''}you ${h.yours.length} · rivals ${h.rivals.length} · free ${h.free}${h.auctions > 0 ? ` · auction ${h.auctions}` : ''}`;
             }}
           />
+          <p className="map-legend muted small">
+            <span><i className="map-swatch live" /> Live</span>
+            <span><i className="map-swatch free" /> Licenses free</span>
+            <span><i className="map-swatch locked" /> Not open yet</span>
+          </p>
           <p className="muted small">
             {medium === 'tv' ? 'TV' : 'Radio'} licenses per region: yours, rivals’ and the ones still free. Click a region for its
             people and its broadcasters.
@@ -72,6 +84,7 @@ export function LicensesScreen() {
       </div>
       <LicenseSwitch game={game} />
       <AuctionsPanel game={game} />
+      <RivalsPanel game={game} />
       <RegulatorPanel game={game} />
     </div>
   );
