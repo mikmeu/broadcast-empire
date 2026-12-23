@@ -392,7 +392,7 @@ button.link:active:not(:disabled) {
   box-shadow: none;
 }
 
-button.icon-button {
+button.icon-button:not(.solid) {
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -401,8 +401,19 @@ button.icon-button {
   line-height: 0;
 }
 
-button.icon-button:hover:not(:disabled) {
+button.icon-button:not(.solid):hover:not(:disabled) {
   background: none;
+  filter: brightness(0.92);
+}
+
+/* A real button with an icon and words (#785): Course, Promote and Fire in a person's row. The red one is for what cannot be undone. */
+button.solid.danger {
+  background: var(--negative);
+  color: var(--on-bright);
+}
+
+button.solid.danger:hover:not(:disabled) {
+  background: var(--negative);
   filter: brightness(0.92);
 }
 
@@ -2400,8 +2411,74 @@ li.done .check {
   padding: 0 6px;
 }
 
-.icon-button.danger {
+.icon-button.danger:not(.solid) {
   color: var(--negative-text);
+}
+
+.icon-button.solid {
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+/* The question before a firing or a promotion (#785), after the dilemma card: it scrolls on a short screen. */
+.confirm-overlay {
+  z-index: 1000;
+}
+
+.confirm-card {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 100%);
+  max-width: none;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.confirm-card h2,
+.confirm-card p {
+  margin: 0;
+}
+
+.confirm-card h2 {
+  font-size: 1.5rem;
+}
+
+.confirm-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* A host's back-up, as a small tag in the row that opens the Back-ups tab (#785). */
+button.backup-tag {
+  min-height: 0;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+}
+
+.warning-text {
+  color: var(--warning-text);
+}
+
+.backup-grid tr.no-backup > th {
+  box-shadow: inset 4px 0 0 var(--warning-text);
+}
+
+/* Boredom in the Morale tab: who, how bored, since when. */
+.bored-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bored-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 @media (pointer: coarse) {
