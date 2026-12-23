@@ -5,8 +5,8 @@
 // kept in as few rooms as it can be (the command `seatTeams` uses it).
 
 import { TOGETHER } from '../config/balance';
-import { deskOf, employeesWithDesk, isBroken, needsDesk, ownDesk, ownerOf, type Desks } from './office';
-import type { Employee, GameState, Id, TeamId } from './state';
+import { deskOf, employeesWithDesk, isBroken, needsDesk, ownDesk, ownerOf, worksIn, type Desks } from './office';
+import type { Employee, GameState, Id, RentedRoom, TeamId } from './state';
 import { TEAMS, teamOf } from './teams';
 
 /** A department that sits at workstations. Hosts and support staff have no team room to share. */
@@ -74,10 +74,15 @@ export function seatingPlan(state: GameState): Map<Id, Id> {
   // Only people who have a desk today are moved: whoever there is no desk for (see `employeesWithDesk`) stays without, so nobody loses theirs.
   const desked = employeesWithDesk(state);
   const free = new Map<string, { itemId: Id; tier: number }[]>();
+  /** The free places of the offices set for a department (0.26.0, #796): only its people are put there, before the teams are seated. */
+  const reserved: { room: RentedRoom; places: { itemId: Id; tier: number }[] }[] = [];
   for (const room of state.rooms) {
     if (room.type !== 'office') continue;
     const places = room.furniture.filter((f) => f.type === 'workstation' && !isBroken(f) && !ownerOf(state, f.id)).map((f) => ({ itemId: f.id, tier: f.tier }));
-    if (places.length > 0) free.set(room.roomId, places.sort((a, b) => b.tier - a.tier));
+    places.sort((a, b) => b.tier - a.tier);
+    if (places.length === 0) continue;
+    if (room.onlyDepartment) reserved.push({ room, places });
+    else free.set(room.roomId, places);
   }
   const roomOfOwn = new Map<Id, string>();
   for (const e of state.employees) {
@@ -85,10 +90,19 @@ export function seatingPlan(state: GameState): Map<Id, Id> {
     if (own && atWorkstation(e)) roomOfOwn.set(e.id, own.room.roomId);
   }
 
-  const teams = new Map<TeamId | 'other', Employee[]>();
-  for (const e of state.employees) if (atWorkstation(e) && desked.has(e.id)) teams.set(departmentOf(e) ?? 'other', [...(teams.get(departmentOf(e) ?? 'other') ?? []), e]);
-
   const plan = new Map<Id, Id>();
+  const seatedAlready = new Set<Id>();
+  for (const { room, places } of reserved) {
+    const people = state.employees.filter((e) => atWorkstation(e) && desked.has(e.id) && !roomOfOwn.has(e.id) && !seatedAlready.has(e.id) && worksIn(room, e)).sort((a, b) => a.hiredOn - b.hiredOn);
+    people.slice(0, places.length).forEach((e, n) => {
+      plan.set(e.id, places[n]!.itemId);
+      seatedAlready.add(e.id);
+    });
+  }
+
+  const teams = new Map<TeamId | 'other', Employee[]>();
+  for (const e of state.employees) if (atWorkstation(e) && desked.has(e.id) && !seatedAlready.has(e.id)) teams.set(departmentOf(e) ?? 'other', [...(teams.get(departmentOf(e) ?? 'other') ?? []), e]);
+
   const order = [...teams].sort(([, a], [, b]) => b.length - a.length);
   for (const [, members] of order) {
     // How many of the team sit in each room: the places somebody was given, and those we give below.
