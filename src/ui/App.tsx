@@ -285,7 +285,7 @@ export function App() {
           </Suspense>
           <CheatConsole />
         </main>
-        <StatusBar game={game} open={windows.open} onToggle={(id) => (id === 'catalog' && catalogAtRoom(game), windows.toggle(id))} />
+        <StatusBar game={game} open={windows.open} onToggle={(id) => (id === 'catalog' && catalogAtRoom(game), windows.toggle(id))} onGo={go} />
         {game.bankrupt && !atHome && <BankruptOverlay />}
       </div>
       {home}
