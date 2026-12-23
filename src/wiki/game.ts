@@ -2969,7 +2969,7 @@ export const GAME_ARTICLES = {
         body: [
           lockLine('marketing'),
           'A campaign promotes one channel or one show in the regions you choose. While it runs, what it promotes becomes more appealing there ([[ratings]]); afterwards the effect fades over a few weeks. Promotion is kept per region.',
-          `You put a campaign together in the Marketing window: a **name**, a **target**, a **medium**, the **regions** (only where the target broadcasts), a **team** of one to ${MARKETING.teamSize} marketers, a **daily budget** (${euro(MARKETING.dailyBudget.min)} to ${euro(MARKETING.dailyBudget.max)}, paid day by day) and a **runtime** of ${MARKETING.runtime.min} to ${MARKETING.runtime.max} weeks. Each marketer needs a desk and is in one campaign, one account or one [[prestige|event]] team at a time: the team of a planned event is busy in its last ${OWN_EVENT_LIMITS.teamDays / 7} weeks.`,
+          `You put a campaign together with "New campaign" on the Running tab of the Marketing window: a **name**, a **target**, a **medium**, the **regions** (only where the target broadcasts), a **team** of one to ${MARKETING.teamSize} marketers, a **daily budget** (${euro(MARKETING.dailyBudget.min)} to ${euro(MARKETING.dailyBudget.max)}, paid day by day) and a **runtime** of ${MARKETING.runtime.min} to ${MARKETING.runtime.max} weeks. Each marketer needs a desk and is in one campaign, one account or one [[prestige|event]] team at a time: the team of a planned event is busy in its last ${OWN_EVENT_LIMITS.teamDays / 7} weeks.`,
           'Before you start, the window shows the **forecast**: the extra listeners it should bring in a slot, on average over its run, from low to high. What it really brings is drawn once, when it starts, and lies within that margin. When it ends, the news says what it brought and what was expected. Nothing starts again by itself, and a campaign cannot be extended: run something new.',
         ],
       },
@@ -2999,13 +2999,13 @@ export const GAME_ARTICLES = {
       {
         heading: 'Social media',
         body: [
-          'Once you have researched Social media ([[research]]), each channel can open an account in the Marketing window. A marketer runs it, and a marketer does either one campaign or one account.',
+          'Once you have researched Social media ([[research]]), each channel can open an account on the Social media tab of the Marketing window. A marketer runs it, and a marketer does either one campaign or one account.',
           `An account costs ${euro(SOCIAL.weeklyCost)} a week, paid day by day. It builds a following slowly, over months, as far as the marketer’s skill allows, and the following makes the channel more appealing: up to ${percent(SOCIAL.maxPromotion)} at a full following, most among teens and students (${list(Object.entries(SOCIAL.reach).map(([audience, reach]) => `${audience} ${percent(reach)}`))}). Without a marketer the following fades, slowly; closing the account loses it.`,
           `An account and a campaign add up, but never beyond the ${percent(MARKETING.maxPromotion)} that a campaign alone can reach. A campaign is a quick boost you pay for while it runs; an account is slow, cheap and lasting.`,
           `A radio station’s audio engineer adds a third source (since 0.25.0): their promos and moods, up to ${percent(PROMOS.maxPromotion)} for every audience alike, under the same cap ([[writers]]). They cost nothing beyond the engineer’s salary. They count in what the Marketing manager thinks a station needs, so he proposes a little less for a station that has them.`,
         ],
       },
-      { heading: 'A manager who proposes campaigns', body: ['From level ' + UNLOCKS.marketingManager.level + ' a head of Marketing can propose campaigns: switch on "Propose campaigns" in the Marketing window, set the most he may spend a day on one, and accept or decline what he proposes. Nothing starts until you accept ([[managers]]).'] },
+      { heading: 'A manager who proposes campaigns', body: ['From level ' + UNLOCKS.marketingManager.level + ' a head of Marketing can propose campaigns: switch on "Propose campaigns" on the Proposed tab of the Marketing window, set the most he may spend a day on one, and accept or decline what he proposes. Nothing starts until you accept ([[managers]]).'] },
       { heading: 'Events', body: ['Concerts, galas and other events have a window of their own, Events; see [[prestige]].'] },
     ],
     seeAlso: ['ratings', 'prestige', 'audiences', 'research', 'managers'],

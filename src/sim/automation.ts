@@ -326,7 +326,7 @@ export function runAutomation(draft: GameState): void {
   const marketing = draft.automation.campaigns ? automatingManager(draft, 'marketing', desked) : undefined;
   if (marketing) {
     const proposed = proposeCampaigns(draft);
-    if (proposed.length > 0) addMessage(draft, 'info', `${marketing.name}, head of Marketing, proposes ${proposed.join('; ')}. Accept or decline them in the Marketing window.`, 'routine', 'marketing');
+    if (proposed.length > 0) addMessage(draft, 'info', `${marketing.name}, head of Marketing, proposes ${proposed.join('; ')}. Accept or decline them on the Proposed tab of the Marketing window.`, 'routine', 'marketing');
   }
   // The head of Facilities writes on the 1st of the month, when he is at work (0.25.0, #600). Without a switch: the Upkeep mail group mutes it.
   const facilities = isFirstOfMonth(draft.day) ? automatingManager(draft, 'facilities', desked) : undefined;
