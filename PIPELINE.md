@@ -84,7 +84,7 @@ The plan itself doesn't give you that token figure, though: it gives a **cost in
 
 They are Claude Code agents, defined in [.claude/agents/](.claude/agents/), so each can also be used by hand in a session. On the server a small program, [pipeline/dispatch.py](pipeline/dispatch.py), watches the mailbox and the board and starts the right one.
 
-- **support** reads a message, splits it into requests, writes each as an issue without personal details, sorts it, looks for duplicates in the open issues and the changelog, and asks you. It has no tools that change anything: the dispatcher files what it writes.
+- **support** reads a message, splits it into requests, writes each as an issue without personal details, sorts it, looks for duplicates in the open issues and the changelog, and asks you. It reads the newest version's branch, so it knows what is built and not yet released. It has no tools that change anything: the dispatcher files what it writes.
 - **planner** reads the issue, the graph (`graphify-out`), Decisions.md, the changelog and the code, and writes the plan: what changes and where, the risks (save version, balance tests, Penny's lines), size and tokens, questions and references it needs, and the version it fits.
 - **developer** builds the approved plan on the issue's branch, with tests, and runs the type check and the tests of what it touched. It calls on:
   - **artist** for models, rooms, decor and anything drawn from shapes, after `design/style.md` and the references;
