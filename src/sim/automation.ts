@@ -196,8 +196,9 @@ function fullBudget(medium: CampaignMedium, regions: number, dial: number): numb
 
 /** The best way to promote a target now: the medium with the most forecast listeners per euro, its team and budget, the budget lowered a step at a time until the whole run leaves the reserve. */
 function bestCampaign(state: GameState, targetId: Id, regions: readonly RegionId[], desked: Desks, taken: ReadonlySet<Id>): CampaignInput | null {
-  const free = freeMarketers(state, desked).filter((e) => !taken.has(e.id));
   const weeks = AUTOMATION.campaignWeeks;
+  // He leaves out whoever you chose for an event that starts before the run ends (#793); the last day of the run is the day before it ends.
+  const free = freeMarketers(state, desked, undefined, state.day + weeks * 7 - 1).filter((e) => !taken.has(e.id));
   const targetName = campaignTargetName(state, targetId);
   const year = toCalendarDate(state.day).year;
   let best: { input: CampaignInput; value: number } | null = null;

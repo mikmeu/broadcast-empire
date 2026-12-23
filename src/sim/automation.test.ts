@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTOMATION, CAMPAIGN_MEDIA, MARKETING, MERCH, PRODUCTION, TRAINING } from '../config/balance';
+import { AUTOMATION, CAMPAIGN_MEDIA, MARKETING, MERCH, OWN_EVENT_LIMITS, PRODUCTION, TRAINING } from '../config/balance';
 import type { FurnitureType } from '../config/office';
 import { AUDIENCES } from '../config/world';
 import { acceptProposal, declineProposal, setAutomation, setCampaignBudget, setRestock, signStudio } from './actions';
@@ -414,6 +414,20 @@ describe('the Marketing manager proposes campaigns, you accept them (#567, #597)
     again.campaignHistory.push({ targetId: 'ch1', medium, endDay: again.day - 1 });
     runAutomation(again);
     expect(proposed(again)[0]!.medium).not.toBe(medium);
+  });
+
+  it('leaves out a marketer chosen for an event that starts before the run ends, and uses him for a run that ends first (#793)', () => {
+    const event = (day: number, team: string) => ({ id: 'ev1', name: 'Gala', status: 'planned', day, team: { senior: team, medior: null, junior: null } }) as never;
+    const crossing = marketing(['senior', 80]);
+    crossing.ownEvents.push(event(crossing.day + AUTOMATION.campaignWeeks * 7, 'm0'));
+    runAutomation(crossing);
+    expect(proposed(crossing).flatMap((p) => p.team)).not.toContain('m0');
+
+    // The event's last weeks start after the run has ended: he is free for it.
+    const before = marketing(['senior', 80]);
+    before.ownEvents.push(event(before.day + AUTOMATION.campaignWeeks * 7 + OWN_EVENT_LIMITS.teamDays + 1, 'm0'));
+    runAutomation(before);
+    expect(proposed(before).flatMap((p) => p.team)).toContain('m0');
   });
 
   it('accepting starts the campaign as the button does, and takes the proposal off the list', () => {
