@@ -35,6 +35,14 @@ export function playerLicensePrice(state: GameState, medium: Medium, regionId: R
   return roundTo(licensePrice(medium, regionId, state) * rise, 500);
 }
 
+/**
+ * What the player pays for a license right now (#777): nothing while a dilemma's gift is left (`state.freeLicences`, with a c: licenses given at no cost),
+ * the list price otherwise. Not `freeLicenses()` (with an s), which counts licenses still for sale in a region.
+ */
+export function playerLicenseCost(state: GameState, medium: Medium, regionId: RegionId): number {
+  return state.freeLicences > 0 ? 0 : playerLicensePrice(state, medium, regionId);
+}
+
 /** The least the player can bid for a license up for auction: the reserve, and for a new radio license the same rise (#430). A renewal keeps its reserve. */
 export function playerAuctionReserve(state: GameState, auction: GameState['auctions'][number]): number {
   if (auction.holder || auction.medium !== 'radio') return auction.reserve;
@@ -101,7 +109,7 @@ export function licensesTaken(state: GameState, medium: Medium, regionId: Region
   return player + rivals;
 }
 
-/** Licenses that can be bought at the list price right now (not taken and not up for auction). */
+/** Licenses that can be bought at the list price right now (not taken and not up for auction). Not `state.freeLicences` (with a c), the dilemma's gift. */
 export function freeLicenses(state: GameState, medium: Medium, regionId: RegionId): number {
   const issued = state.licensesIssued[medium][regionId] ?? 0;
   // Renewal rounds are for licenses that are still held, so only newly issued ones count here.

@@ -43,7 +43,7 @@ import { commercialTask } from '../../sim/commercials';
 import { formatDate } from '../../sim/calendar';
 import { dailyEpisodeCost, dailyRoyalties } from '../../sim/economy';
 import { suggestChannelName } from '../../sim/names';
-import { freeLicenses, licenseMonthly, licensePrice, licenseRise, licenseSlots, MEDIUM_NAMES, nextTvLicenseYear, playerAuctionReserve, playerLicenseMonthly, playerLicensePrice, startReputation } from '../../sim/licenses';
+import { freeLicenses, licenseMonthly, licensePrice, licenseRise, licenseSlots, MEDIUM_NAMES, nextTvLicenseYear, playerAuctionReserve, playerLicenseCost, playerLicenseMonthly, playerLicensePrice, startReputation } from '../../sim/licenses';
 import { PLAYER, type Auction, type Channel, type GameState, type Logo,type Rival, type RivalChannel } from '../../sim/state';
 import { rivalWants } from '../../sim/auctions';
 import { growthLimit } from '../../sim/rivalMoney';
@@ -843,7 +843,7 @@ function RegionTable({ game, channel }: { game: GameState; channel: Channel }) {
                       title={free === 0 && channel.medium === 'tv' ? (nextYear ? `The broadcasting authority issues the next TV license here in ${nextYear}. It will be auctioned.` : 'No more TV licenses are planned here.') : undefined}
                       onClick={() => run((s) => buyLicense(s, channel.id, region.id))}
                     >
-                      {free === 0 ? (channel.medium === 'tv' && nextYear ? `Next in ${nextYear}` : 'All taken') : `Buy · ${formatMoney(playerLicensePrice(game, channel.medium, region.id))}`}
+                      {free === 0 ? (channel.medium === 'tv' && nextYear ? `Next in ${nextYear}` : 'All taken') : `Buy · ${playerLicenseCost(game, channel.medium, region.id) === 0 ? 'no cost' : formatMoney(playerLicensePrice(game, channel.medium, region.id))}`}
                     </button>
                   )}
                 </td>

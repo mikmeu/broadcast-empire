@@ -1619,6 +1619,7 @@ export const GAME_ARTICLES = {
           { table: { head: ['Region', 'TV licenses issued in'], rows: REGIONS.map((r) => [r.name, TV_LICENSE_YEARS[r.id].join(', ')]) } },
           'Every region gets a second TV license in 1971 or 1972; the license screens say when the next one comes.',
           'A license that is still free can be bought at the list price. One that is issued later is [[auctions|auctioned]].',
+          'A [[dilemmas|dilemma]] can give you licenses at no cost. The Licenses window says how many are left. You still pay the monthly fee, and they don’t work at an auction or a takeover.',
           'The last TV licenses come late: the Capital’s in 1987 and 1996, the North’s in 1990, the Heartland’s in 1993 and the Coast’s in 1999. A third TV channel opens at level 12 to use them (see [[levels]]). No company runs more than three TV channels.',
         ],
       },
