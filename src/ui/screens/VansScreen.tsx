@@ -2,7 +2,7 @@ import { EXEC_HELICOPTER, HELICOPTER, NEWS_VAN } from '../../config/balance';
 import { getGenre } from '../../config/genres';
 import { SLOTS } from '../../config/world';
 import { assignVan, buyExecHelicopter, buyHelicopter, buyNewsVan, sellExecHelicopter, sellHelicopter, sellNewsVan } from '../../sim/actions';
-import { execHelicopterBlocker, helicopterBlocker, helicopterValue, rushShows, wantsExecHelicopter } from '../../sim/helicopter';
+import { execHelicopterBlocker, helicopterBlocker, helicopterValue, rushShowNames, wantsExecHelicopter } from '../../sim/helicopter';
 import { formatDate } from '../../sim/calendar';
 import { eventContext } from '../../sim/events';
 import { SHIFT_NAMES, VAN_SHIFTS, vanBlocker, crewRates, shiftOf, shiftSlots, vanAppeal, vanCovers, vanCrews, vanValue } from '../../sim/newsVans';
@@ -32,8 +32,7 @@ function HelicopterPanel({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const blocked = helicopterBlocker(game);
   const heli = game.helicopter;
-  const shows = rushShows(game);
-  const names = [...new Set(shows.map((a) => `${SLOT_NAMES[SLOTS[a.slot]!]} news`))];
+  const names = [...new Set(rushShowNames(game).map((a) => `${a.show} (${SLOT_NAMES[SLOTS[a.slot]!]})`))];
   return (
     <Panel title="Traffic helicopter" help="helicopter" actions={heli && <span className="muted small">Bought {formatDate(heli.boughtOn)} · worth {formatMoney(helicopterValue(heli, game.day))}</span>}>
       <p className="muted small">
@@ -42,11 +41,12 @@ function HelicopterPanel({ game }: { game: GameState }) {
       </p>
       {heli ? (
         <>
-          <p className="small">{names.length > 0 ? `It flies for: ${names.join(' and ')}.` : 'No news in the rush hours: it stays on the pad.'}</p>
+          <p className="small">{names.length > 0 ? `It flies for: ${names.join(', ')}.` : 'No news in the rush hours: it stays on the pad.'}</p>
           <button onClick={() => run((s) => sellHelicopter(s))}>Sell for {formatMoney(helicopterValue(heli, game.day))}</button>
         </>
       ) : (
         <>
+          <p className="small">{names.length > 0 ? `It would lift: ${names.join(', ')}.` : 'No news show in the morning or evening: it would have nothing to lift.'}</p>
           <button className="primary" data-guide="helicopter-buy" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => run((s) => buyHelicopter(s))}>
             Buy a helicopter ({formatMoney(HELICOPTER.price)})
           </button>
@@ -103,6 +103,10 @@ export function VansScreen() {
             news show on the air then draws about {Math.round((NEWS_VAN.lift - 1) * 100)}% more ({Math.round((NEWS_VAN.uplinkLift - 1) * 100)}% with a satellite uplink). Sports shows gain on days with a sports
             event on, and in an election campaign. A trip costs {formatMoney(NEWS_VAN.trip)} on each day the van goes out. Each van needs a reporter at a workstation.
           </p>
+          <p className="muted small">
+            A shift gets one trip a day, however many vans are on it: a second van on the same shift adds nothing, so put each van on a different shift. A van only
+            goes out, and only costs its trip, on a day a news show is on the air in its shift: a good shift is one where your news shows are.
+          </p>
           <button className="primary" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => run((s) => buyNewsVan(s))}>
             Buy a news van ({formatMoney(NEWS_VAN.price)})
           </button>
@@ -149,6 +153,15 @@ export function VansScreen() {
               <p className="small">
                 {rates[shift] === 0 ? 'No van goes out.' : `A crewed van goes out: news shows draw ${Math.round((lift - 1) * 100)}% more.`}{' '}
                 {shows.length === 0 ? 'No news show on the air in these slots.' : `On the air: ${shows.join(', ')}.`}
+              </p>
+              <p className="muted small">
+                {rates[shift] > 0 && shows.length > 0
+                  ? 'Worth it today.'
+                  : rates[shift] === 0 && shows.length === 0
+                    ? 'Not worth it today: no crewed van and no news show here.'
+                    : rates[shift] === 0
+                      ? 'Not worth it today: no reporter at a desk, or no van on this shift.'
+                      : 'Not worth it today: nothing on the air to lift, so the van stays in. Put a news show in these slots.'}
               </p>
             </div>
           );
