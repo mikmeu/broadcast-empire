@@ -9,6 +9,7 @@ import { uniqueId } from '../mods/draft';
 import type { RegionId } from '../config/world';
 import type { DesktopBridge } from '../persistence/desktop';
 import { TownEditor, lookOf as townLookOf } from './mapEditor/TownEditor';
+import { useConfirm } from './ConfirmDialog';
 import { useGameStore } from './store';
 
 type Mods = NonNullable<DesktopBridge['mods']>;
@@ -18,7 +19,7 @@ type Source = { kind: 'default'; id: string; name: string } | { kind: 'mod'; id:
 
 const GAME_MAPS = Object.values(MAPS);
 const systemReducesMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const LEAVE = 'Leave without saving? Your changes to this map will be lost.';
+const askLeave = () => useConfirm.getState().ask({ title: 'Leave without saving?', text: 'Your changes to this map will be lost.', confirm: 'Leave', danger: true });
 const HISTORY = 100;
 
 /** The map in the editor with what undo and redo can reach. */
@@ -61,7 +62,7 @@ export function MapEditor({ mods, onClose }: { mods: Mods; onClose: () => void }
 
   const townText = useMemo(() => (town.file ? toMapFile(town.file) : ''), [town.file]);
   const dirty = town.file !== null && townText !== clean;
-  const leave = () => !dirty || window.confirm(LEAVE);
+  const leave = async () => !dirty || (await askLeave());
   const close = () => {
     setTown(none);
     setMessage(undefined);
@@ -86,7 +87,8 @@ export function MapEditor({ mods, onClose }: { mods: Mods; onClose: () => void }
         if (e.target instanceof HTMLElement && e.target.tagName === 'SELECT') return;
         if (town.file) {
           if (busy.current) return;
-          if (!dirty || window.confirm(LEAVE)) close();
+          if (!dirty) close();
+          else void askLeave().then((yes) => yes && close());
         } else onClose();
         return;
       }
@@ -106,8 +108,8 @@ export function MapEditor({ mods, onClose }: { mods: Mods; onClose: () => void }
 
   const taken = [...GAME_MAPS.map((m) => m.id), ...found.maps.map((m) => m.id), ...found.problems.map((p) => p.id)];
 
-  const openTown = (next: MapFile, from: Source, saved = from.kind === 'default' || from.kind === 'mod') => {
-    if (!leave()) return;
+  const openTown = async (next: MapFile, from: Source, saved = from.kind === 'default' || from.kind === 'mod') => {
+    if (!(await leave())) return;
     setTown({ file: next, past: [], future: [] });
     setOpened((n) => n + 1);
     setEpoch((n) => n + 1);
@@ -118,20 +120,21 @@ export function MapEditor({ mods, onClose }: { mods: Mods; onClose: () => void }
   };
 
   const importFile = async () => {
-    if (!leave()) return;
+    if (!(await leave())) return;
     const picked = await importMapFile(mods);
     if (!picked) return;
     if (!picked.ok) return setMessage({ text: `${picked.fileName} cannot be used: ${picked.reason}`, bad: true });
-    openTown({ ...picked.file, id: uniqueId(picked.file.id, taken) }, { kind: 'import' });
+    await openTown({ ...picked.file, id: uniqueId(picked.file.id, taken) }, { kind: 'import' });
     setMessage({ text: `Opened ${picked.fileName}. It is not in your folder until you save it.` });
   };
 
-  const exists = (id: string) => taken.includes(id) && !(source.kind === 'mod' && source.id === id) && !window.confirm(`There is a map called “${id}” already. Replace it?`);
+  const exists = async (id: string) =>
+    taken.includes(id) && !(source.kind === 'mod' && source.id === id) && !(await useConfirm.getState().ask({ title: 'Replace the map?', text: `There is a map called “${id}” already.`, confirm: 'Replace', danger: true }));
 
   const saveTown = async () => {
     const file = town.file;
     if (!file) return;
-    if (exists(file.id)) return;
+    if (await exists(file.id)) return;
     if (GAME_MAPS.some((m) => m.id === file.id)) return setMessage({ text: `“${file.id}” is the id of one of the game’s maps. Choose another id.`, bad: true });
     try {
       await saveMapMod(file, mods);
@@ -155,7 +158,7 @@ export function MapEditor({ mods, onClose }: { mods: Mods; onClose: () => void }
   };
 
   const remove = async () => {
-    if (source.kind !== 'mod' || !window.confirm(`Remove “${town.file?.name ?? source.id}” from your mods folder for good?`)) return;
+    if (source.kind !== 'mod' || !(await useConfirm.getState().ask({ title: `Remove “${town.file?.name ?? source.id}”?`, text: 'It goes from your mods folder for good.', confirm: 'Remove', danger: true }))) return;
     await mods.remove('maps', source.id);
     close();
     setMessage({ text: 'Removed.' });
@@ -201,7 +204,7 @@ export function MapEditor({ mods, onClose }: { mods: Mods; onClose: () => void }
     <header className="fe-head">
       <h2>Map editor</h2>
       <p className="muted small">Maps you make are kept in your mods folder.</p>
-      <button type="button" onClick={() => leave() && onClose()}>Back to the menu</button>
+      <button type="button" onClick={() => void leave().then((yes) => yes && onClose())}>Back to the menu</button>
     </header>
   );
 

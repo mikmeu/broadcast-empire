@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { play } from '../audio/player';
 import { connectStudio, drawCable, removeCable } from '../sim/actions';
 import type { CableDraw } from '../office/scene/props';
-import { cablePlan } from '../sim/control';
+import { cableCheck, cablePlan } from '../sim/control';
 import { isUnlocked } from '../sim/unlocks';
 import { useGame, useGameStore } from './store';
 
@@ -19,6 +19,13 @@ export function useCableDraw() {
   const ends = useCallback((id: string): ReadonlySet<string> => new Set(needs.filter((n) => n.from === id || n.to === id).map((n) => (n.from === id ? n.to : n.from))), [needs]);
   const [message, setMessage] = useState<CableDraw['message']>(null);
 
+  /** Why a line from `a` cannot go to `b` (for the tooltip of a dimmed point), or null when it can. */
+  const why = (a: string, b: string): string | null => {
+    if (a === b) return null;
+    const check = cableCheck(game, a, b);
+    return check.ok ? null : check.error;
+  };
+
   const draw = (a: string, b: string): string | null => {
     const check = drawCable(game, a, b);
     if (!check.ok) {
@@ -32,7 +39,7 @@ export function useCableDraw() {
 
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(() => setMessage(null), 4000);
+    const timer = setTimeout(() => setMessage(null), 8000);
     return () => clearTimeout(timer);
   }, [message]);
 
@@ -40,6 +47,7 @@ export function useCableDraw() {
     picked,
     allowed: picked ? ends(picked) : null,
     message,
+    whyNot: (id) => (picked ? why(picked, id) : null),
     onPlug: (id) => {
       setMessage(null);
       if (!picked) setPick(id);
@@ -59,5 +67,5 @@ export function useCableDraw() {
         }
       : undefined,
   };
-  return { draw, ends, draft };
+  return { draw, ends, why, draft };
 }

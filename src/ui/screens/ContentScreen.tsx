@@ -17,6 +17,7 @@ import { isUnlocked, lockedReason } from '../../sim/unlocks';
 import { eventRightsHolder, nextSportsEvent } from '../../sim/events';
 import { PLAYER, type GameState, type RightsAuction, type StudioDeal } from '../../sim/state';
 import { Empty, Meter, Panel, Tag } from '../components';
+import { confirmThen } from '../ConfirmDialog';
 import { formatMoney, formatPercent } from '../format';
 import { useGame, useGameStore } from '../store';
 import { shownContentTab, useOnAir, type ContentTab } from '../onAir';
@@ -144,7 +145,7 @@ function FilmStudiosPanel({ game }: { game: GameState }) {
                   <button
                     className="link danger"
                     onClick={() =>
-                      window.confirm(`Ending it now costs ${formatMoney(penalty)}, half of what is left of it. Its titles leave the library.`) && run((s) => endStudio(s, deal.id))
+                      confirmThen({ title: 'End the deal now?', text: `Ending it now costs ${formatMoney(penalty)}, half of what is left of it. Its titles leave the library.`, confirm: 'End it', danger: true }, () => run((s) => endStudio(s, deal.id)))
                     }
                   >
                     End early
@@ -262,7 +263,7 @@ function ProductionPanel({ game }: { game: GameState }) {
                 <span className="muted small">{getCompany(game, order.companyId).name} · ready on {formatDate(order.readyDay)}</span>
                 <button
                   className="link danger"
-                  onClick={() => window.confirm(`The upfront ${formatMoney(order.upfront)} is not refunded.`) && run((s) => cancelOrder(s, order.id))}
+                  onClick={() => confirmThen({ title: 'Cancel the order?', text: `The upfront ${formatMoney(order.upfront)} is not refunded.`, confirm: 'Cancel it', danger: true }, () => run((s) => cancelOrder(s, order.id)))}
                 >
                   Cancel
                 </button>
@@ -289,7 +290,7 @@ function ProductionPanel({ game }: { game: GameState }) {
                   <button
                     className="link danger"
                     onClick={() =>
-                      window.confirm(`Ending it now costs ${formatMoney(penalty)}, half of what is left of it. Its episodes leave the library, and the season counts as made.`) && run((s) => endSeason(s, deal.id))
+                      confirmThen({ title: 'End the deal now?', text: `Ending it now costs ${formatMoney(penalty)}, half of what is left of it. Its episodes leave the library, and the season counts as made.`, confirm: 'End it', danger: true }, () => run((s) => endSeason(s, deal.id)))
                     }
                   >
                     End early
@@ -359,7 +360,7 @@ function SaleCard({ game, company }: { game: GameState; company: ProductionCompa
           className="primary"
           data-guide="buy-company"
           disabled={blocker !== null}
-          onClick={() => window.confirm(`Buy ${company.name} for ${formatMoney(price)}? Its ${titles} titles come into your library.`) && run((s) => buyCompany(s, company.id))}
+          onClick={() => confirmThen({ title: `Buy ${company.name}?`, text: `It costs ${formatMoney(price)}. Its ${titles} titles come into your library.`, confirm: 'Buy' }, () => run((s) => buyCompany(s, company.id)))}
         >
           Buy
         </button>
@@ -642,7 +643,7 @@ function LibraryPanel({ game }: { game: GameState }) {
                     {t.dealId === undefined && (
                       <button
                         className="link danger"
-                        onClick={() => window.confirm(`Throw “${t.name}” out of the library? Its airings that are left go back to the distributor.`) && run((s) => discardTitle(s, t.id))}
+                        onClick={() => confirmThen({ title: `Throw “${t.name}” out of the library?`, text: 'Its airings that are left go back to the distributor.', confirm: 'Discard', danger: true }, () => run((s) => discardTitle(s, t.id)))}
                       >
                         Discard
                       </button>

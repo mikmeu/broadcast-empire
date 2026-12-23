@@ -510,18 +510,23 @@ export function cableCheck(state: GameState, a: string, b: string): { ok: true; 
   if (match) return { ok: true, from: match.from, to: match.to };
   /** Why a mixer or radio studio can't go to master control or to a switch board (0.25.0, #631). */
   const farReason = (unit: ChainPoint, hub: ChainPoint): string => {
-    if (unit.kind === 'pc') {
-      if (hub.kind === 'board' && needs.some((n) => n.from === unit.id && n.kind === 'pc')) return 'A server is in reach of this PC: it goes straight there.';
-      if (hub.kind === 'server') return `Too far from this server: it reaches ${SWITCH_BOARD.reach} tiles. Use a switch board.`;
-    }
-    if (unit.kind === 'seccam') {
-      if (hub.kind === 'board' && needs.some((n) => n.from === unit.id && n.to.startsWith('security:') && n.kind === 'line')) return 'The security room is in reach of this camera: it goes straight there.';
-      if (hub.kind === 'security') return `Too far from the security room: it reaches ${SWITCH_BOARD.reach} tiles. Use a switch board.`;
-    }
-    if (hub.kind === 'board' && needs.some((n) => n.from === unit.id && n.to.startsWith('mcr:') && n.kind === 'line')) return 'Master control is in reach of this mixer: it goes straight there.';
-    if (unit.floor !== hub.floor && hub.kind === 'board') return 'A switch board only takes cables from its own floor.';
-    if (hub.kind === 'board') return `Too far from this switch board: it reaches ${SWITCH_BOARD.reach} tiles.`;
-    return `Master control is too far from this mixer: it reaches ${SWITCH_BOARD.reach} tiles. Use a switch board.`;
+    const reach = SWITCH_BOARD.reach;
+    const name = { pc: 'PC', seccam: 'camera', studio: 'studio' }[unit.kind as 'pc' | 'seccam' | 'studio'] ?? 'mixer';
+    const hubName = { board: 'this switch board', mcr: 'master control', security: 'the security room', server: 'this server' }[hub.kind as 'board' | 'mcr' | 'security' | 'server'] ?? 'this end';
+    const unitRoom = state.rooms.find((r) => r.roomId === unit.room);
+    const hubRoom = state.rooms.find((r) => r.roomId === hub.room);
+    const pieceId = unit.id.slice(unit.id.indexOf(':') + 1);
+    const piece = unitRoom?.furniture.find((f) => (unit.kind === 'pc' || unit.kind === 'seccam' ? f.id === pieceId : unit.kind === 'video' ? f.type === 'controlDesk' : unit.kind === 'audio' ? f.type === 'audioMixer' : f.type === 'mixingDesk'));
+    const distance = unitRoom && hubRoom ? cableDistance(unitRoom, piece, hubRoom) : null;
+    const boards = needs.filter((n) => n.from === unit.id && n.kind === 'board');
+    if (hub.kind === 'board' && unit.kind === 'pc' && needs.some((n) => n.from === unit.id && n.kind === 'pc')) return 'A server is in reach of this PC: it goes straight there.';
+    if (hub.kind === 'board' && unit.kind === 'seccam' && needs.some((n) => n.from === unit.id && n.to.startsWith('security:') && n.kind === 'line')) return 'The security room is in reach of this camera: it goes straight there.';
+    if (hub.kind === 'board' && unit.kind !== 'pc' && unit.kind !== 'seccam' && needs.some((n) => n.from === unit.id && n.to.startsWith('mcr:') && n.kind === 'line')) return 'Master control is in reach of this mixer: it goes straight there.';
+    if (distance === null) return `This ${name} is on another floor than ${hubName}. A cable only runs along one floor.`;
+    const far = `This ${name} is ${Math.round(distance)} tiles from ${hubName}. A cable reaches ${reach}.`;
+    if (hub.kind === 'board') return boards.length > 0 ? `${far} Use a switch board closer to it.` : `${far} Build a switch board within ${reach} tiles of it.`;
+    if (switchBoards(state).length === 0) return `${far} Build a switch board within ${reach} tiles of it.`;
+    return boards.length > 0 ? `${far} Use one of the switch boards in reach.` : `${far} No switch board is within ${reach} tiles of it: build one closer.`;
   };
   // Why not: look at the end the line would start from.
   const [source, target] = (['antenna', 'dish'] as ChainKind[]).includes(first.kind) ? [second, first] : [first, second];
@@ -553,7 +558,7 @@ export function cableCheck(state: GameState, a: string, b: string): { ok: true; 
     case 'mcr':
       return { ok: false, error: target.kind === 'dish' ? 'The dish comes with the satellite uplink.' : 'Master control goes up to the antenna.' };
     default:
-      return { ok: false, error: 'Cables go from the equipment up to the antenna.' };
+      return { ok: false, error: 'Cables go from the equipment up to master control and the antenna: start from a camera, mixer or PC.' };
   }
 }
 

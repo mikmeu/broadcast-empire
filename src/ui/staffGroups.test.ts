@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../sim/newGame';
-import type { Employee } from '../sim/state';
-import { GROUPS, GROUP_SUBS, TEAM_TABS, groupOf, openSub, openTop, topDots, visiblePoolGroups, visibleStaffGroups } from './staffList';
+import type { Employee, GameState } from '../sim/state';
+import { GROUPS, GROUP_SUBS, TEAMS_SUBS, TEAM_TABS, groupOf, hostsWithoutBackup, openSub, openTop, topDots, useStaffList, visiblePoolGroups, visibleStaffGroups } from './staffList';
 
 const ROLES = GROUPS.flatMap((g) => g.roles);
 
@@ -76,5 +76,27 @@ describe('the tabs of the Staff window (#604)', () => {
     expect(topDots(game).hr).toBe(true);
     game.employees[0]!.away = { ...away, temp: { name: 'Temp', salary: 100 } };
     expect(topDots(game).hr).toBe(false);
+  });
+});
+
+describe('the back-ups dot and the Teams sub-tabs (#785)', () => {
+  const host = (id: string, extra: Record<string, unknown> = {}) => ({ id, role: 'host', ...extra });
+  const company = (employees: unknown[], schedule: string[] = ['s1', 's2']) =>
+    ({ employees, shows: [{ id: 's1', hostId: 'a' }, { id: 's2', hostId: 'b' }], channels: [{ schedule }] }) as unknown as GameState;
+
+  it('counts the hosts on the air who have no back-up', () => {
+    expect(hostsWithoutBackup(company([host('a'), host('b')])).map((h) => h.id)).toEqual(['a', 'b']);
+    expect(hostsWithoutBackup(company([host('a', { backupId: 'b' }), host('b')])).map((h) => h.id)).toEqual(['b']);
+  });
+
+  it('does not count a held host, a lone host or a host with no show on the schedule', () => {
+    expect(hostsWithoutBackup(company([host('a', { contract: { held: true } }), host('b', { backupId: 'a' })]))).toEqual([]);
+    expect(hostsWithoutBackup(company([host('a')]))).toEqual([]);
+    expect(hostsWithoutBackup(company([host('a'), host('b')], ['s1'])).map((h) => h.id)).toEqual(['a']);
+  });
+
+  it('opens Teams on Teams, with Morale beside it', () => {
+    expect(TEAMS_SUBS.map((s) => s.id)).toEqual(['teams', 'morale']);
+    expect(useStaffList.getState().teamsSub).toBe('teams');
   });
 });

@@ -19,6 +19,7 @@ import { Panel } from '../components';
 import { defaultSaveName, useGame, useGameStore } from '../store';
 import { BUILD } from '../../version';
 import { Credits } from '../Credits';
+import { useConfirm } from '../ConfirmDialog';
 import { formatMoney } from '../format';
 
 export const DIFFICULTY_NAMES: Record<Difficulty, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
@@ -261,13 +262,15 @@ export function Options() {
 }
 
 /** The mods folder (desktop only): where it is, and what is in it, with the reason for each piece that cannot be used. */
+const askToRemove = (title: string, text: string) => useConfirm.getState().ask({ title, text, confirm: 'Remove', danger: true });
+
 function ModsRow({ mods }: { mods: NonNullable<DesktopBridge['mods']> }) {
   const [found, setFound] = useState<{ pieces: ModFurniture[]; problems: ModProblem[] }>();
   useEffect(() => {
     void loadFurnitureMods(mods).then(setFound);
   }, [mods]);
   const remove = async (id: string, name: string) => {
-    if (!window.confirm(`Remove “${name}” from your mods folder? Games that use it keep their own copy.`)) return;
+    if (!(await askToRemove(`Remove “${name}”?`, 'It goes from your mods folder. Games that use it keep their own copy.'))) return;
     await mods.remove('furniture', id);
     setFound(await loadFurnitureMods(mods));
     void useGameStore.getState().refreshMods();
@@ -279,7 +282,7 @@ function ModsRow({ mods }: { mods: NonNullable<DesktopBridge['mods']> }) {
     void playableMaps(mods).then(setMaps);
   }, [mods]);
   const removeMap = async (id: string, name: string) => {
-    if (!window.confirm(`Remove the map “${name}” from your mods folder? Games on it keep their own copy.`)) return;
+    if (!(await askToRemove(`Remove the map “${name}”?`, 'It goes from your mods folder. Games on it keep their own copy.'))) return;
     await mods.remove('maps', id);
     setMaps(await playableMaps(mods));
   };
