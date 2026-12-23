@@ -2862,7 +2862,7 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
 /* The build buttons (Room, Furnishing, Inventory) on the bottom edge of the office, and the tray each folds up from the bottom bar (0.21.0, #301) */
 .build-tray-area {
   position: absolute;
-  left: 104px;
+  left: var(--dock-width, 84px);
   right: 0;
   bottom: 0;
   z-index: 2;
@@ -3018,10 +3018,6 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
 
   .tray-button {
     min-width: 56px;
-  }
-
-  .build-tray-area {
-    left: 84px;
   }
 
   .office-stage:has(.build-tray) .office-side {

@@ -172,6 +172,21 @@ export function App() {
     });
   }, []);
 
+  // The build buttons touch the sidebar: its real width (the buttons' size and its border) goes to the stage as --dock-width (#794).
+  const stageRef = useRef<HTMLElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
+  const dockShown = Boolean(game) && ready;
+  useEffect(() => {
+    const dock = dockRef.current;
+    const stage = stageRef.current;
+    if (!dock || !stage || typeof ResizeObserver === 'undefined') return;
+    const measure = () => stage.style.setProperty('--dock-width', `${dock.offsetWidth}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, [dockShown]);
+
   useGameLoop();
   useKeyboardShortcuts();
   // Every button, tab and list on the page gets its sound from here.
@@ -233,9 +248,9 @@ export function App() {
     <div className={reduceMotion ? 'app reduce-motion' : 'app'}>
       {/* The game stays in place under the home screen, paused and out of reach, so coming back is instant. */}
       <div className="game" inert={atHome}>
-        <main className="stage">
+        <main className="stage" ref={stageRef}>
           <OfficeStage cables={windows.open.includes('cables')} onCatalog={() => (windows.show('catalog'), windows.fold('catalog', false))} />
-          <nav className="dock" aria-label="Windows">
+          <nav className="dock" aria-label="Windows" ref={dockRef}>
             {MENU.map((id) => (
               <DockButton key={id} id={id} game={game} open={windows.open.includes(id)} news={attention.some((about) => windowOf(about) === id)} onToggle={() => windows.toggle(id)} />
             ))}
