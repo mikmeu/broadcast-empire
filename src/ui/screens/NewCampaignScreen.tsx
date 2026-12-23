@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, MARKETING, type CampaignMedium } from '../../config/balance';
+import { CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, MARKETING, OWN_EVENT_LIMITS, type CampaignMedium } from '../../config/balance';
+import { formatDate } from '../../sim/calendar';
 import { AUDIENCES, REGIONS, type RegionId } from '../../config/world';
 import { startCampaign, targetRegions } from '../../sim/actions';
-import { campaignForecast, freeMarketers, mediumBlocker } from '../../sim/marketing';
+import { campaignForecast, freeMarketers, mediumBlocker, reservedMarketers } from '../../sim/marketing';
 import { hasPrinter, weeklyCost } from '../../sim/economy';
 import { mayLead, SENIORITY_NAMES } from '../../sim/grades';
 import { employeesWithDesk } from '../../sim/office';
@@ -34,7 +35,9 @@ export function NewCampaignScreen({ onClose }: ScreenProps) {
   const freeIds = new Set(free.map((e) => e.id));
   const reach = targetRegions(game, targetId);
   const regions = reach.filter((r) => !off.includes(r));
-  const chosen = team.filter((id) => freeIds.has(id));
+  // Someone chosen for a planned event takes no campaign that runs into its last weeks (#793).
+  const reserved = reservedMarketers(game, game.day + weeks * 7 - 1);
+  const chosen = team.filter((id) => freeIds.has(id) && !reserved.has(id));
   const led = chosen.some((id) => mayLead(game.employees.find((e) => e.id === id)!, medium));
   const plan = { targetId, medium, regions, team: chosen, dailyBudget, weeks };
   const ready = !!name.trim() && !!targetId && regions.length > 0 && chosen.length > 0 && led && !mediumBlocker(game, medium, targetId);
@@ -104,12 +107,13 @@ export function NewCampaignScreen({ onClose }: ScreenProps) {
                 <input
                   type="checkbox"
                   checked={chosen.includes(e.id)}
-                  disabled={!chosen.includes(e.id) && chosen.length >= MARKETING.teamSize}
+                  disabled={reserved.has(e.id) || (!chosen.includes(e.id) && chosen.length >= MARKETING.teamSize)}
                   onChange={(ev) => setTeam(toggle(chosen, e.id, ev.target.checked))}
                 />
                 <span>
                   {e.name} <Tag tone={mayLead(e, medium) ? undefined : 'warning'}>{e.seniority ? SENIORITY_NAMES[e.seniority] : 'Marketer'}</Tag>
                   <span className="muted small"> · skill {Math.round(e.skill)}</span>
+                  {reserved.has(e.id) && <span className="muted small"> · on the team of “{reserved.get(e.id)!.name}” from {formatDate(reserved.get(e.id)!.day - OWN_EVENT_LIMITS.teamDays)}</span>}
                 </span>
               </label>
             ))}

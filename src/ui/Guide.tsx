@@ -251,6 +251,8 @@ function spotsFor(line: Line, game: GameState, roomId: string | null, drawing: D
       return game.offers.length > 0 ? ['accept-offer', 'sales-tab-offers', 'dock-sales'] : [];
     case 'campaign':
       return ['start-campaign', 'new-campaign', 'marketing-tab-running', 'dock-marketing'];
+    case 'own-event':
+      return ['plan-event', 'open-plan-event', 'events-tab-planned', 'dock-events'];
     case 'channel':
       return ['create-channel', 'start-radio', 'section-channels', 'dock-broadcast'];
     case 'in-charge':
