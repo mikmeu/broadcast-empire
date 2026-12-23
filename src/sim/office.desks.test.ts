@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { xpForLevel } from '../config/levels';
 import { FURNITURE, RENTABLE_ROOM_TYPES, ROOM_SIZES, STUDIO_REQUIREMENTS, furnitureSpec, ONE_DESK_ROOMS, RECEPTION, type FurnitureType, type RoomType } from '../config/office';
 import { deskSeats, peopleOnFloor } from '../office/layout';
-import { assignDesk, buildRoom, moveFurniture, seatGroup, seatTeams, sellFurniture, setRoomType, type ActionResult, buyLicense, createChannel, hire, placeFurniture, setChannelManager } from './actions';
+import { assignDesk, buildRoom, moveFurniture, seatGroup, seatTeams, sellFurniture, setRoomDepartment, setRoomType, type ActionResult, buyLicense, createChannel, hire, placeFurniture, setChannelManager } from './actions';
 import { autoPlaceFurniture, setUpPostRoom, addMissingEquipment, withStaff } from './fixtures';
 import { sensibleBot } from './bots';
 import { createInitialState } from './newGame';
-import { deskFor, deskHolders, deskRoomFor, employeesWithDesk, findRoom, isStudioReady, needsDesk, ownDesk, ownerOf, workplacesIn, findFreeSpot } from './office';
+import { deskFor, deskHolders, deskRoomFor, employeesWithDesk, findRoom, isStudioReady, needsDesk, ownDesk, ownerOf, roomDepartments, workplacesIn, findFreeSpot } from './office';
 import { kindError, proposeRoom } from './rooms';
 import { splitTeams } from './seating';
 import { SAVE_VERSION, fromSaveFile, toSaveFile } from './save';
@@ -312,6 +312,85 @@ describe('who sits where (Phase 13f)', () => {
     expect(s.rooms.filter((r) => r.type === 'ceoOffice')).toHaveLength(1);
     const workers = s.employees.filter((e) => needsDesk(e.role));
     expect(workers.every((e) => employeesWithDesk(s).has(e.id))).toBe(true);
+  });
+});
+
+describe('an office set for one department (#796)', () => {
+  const seatedIn = (s: GameState, roomId: string) => [...employeesWithDesk(s)].filter(([, d]) => d.roomId === roomId).map(([id]) => person(s, id));
+
+  it('seats everyone as before while no office is set', () => {
+    const { s: before, second } = company();
+    const s = add(add(before, 'marketing', 2), 'sales', 3);
+    expect(employeesWithDesk(ok(setRoomDepartment(s, second, null)))).toEqual(employeesWithDesk(s));
+    const set = ok(setRoomDepartment(s, second, 'marketing'));
+    expect(ok(setRoomDepartment(set, second, null)).rooms.find((r) => r.roomId === second)!.onlyDepartment).toBeUndefined();
+    expect(employeesWithDesk(ok(setRoomDepartment(set, second, null)))).toEqual(employeesWithDesk(s));
+  });
+
+  it('holds only its department, and that department sits there before anywhere else', () => {
+    const { s: before, first, second } = company();
+    const s = ok(setRoomDepartment(add(add(before, 'sales', 2), 'marketing', 2), second, 'marketing'));
+    const desked = employeesWithDesk(s);
+    for (const e of staff(s, 'marketing')) expect(desked.get(e.id)!.roomId).toBe(second);
+    for (const e of s.employees.filter((x) => needsDesk(x.role) && x.role !== 'marketing')) expect(desked.get(e.id)?.roomId).not.toBe(second);
+    expect(seatedIn(s, first).length).toBeGreaterThan(0);
+  });
+
+  it('leaves others without a desk when only the desks of that office are left', () => {
+    const { s: before, second } = company();
+    const s = ok(setRoomDepartment(add(before, 'sales', 40), second, 'marketing'));
+    const desked = employeesWithDesk(s);
+    expect(staff(s, 'sales').some((e) => !desked.has(e.id))).toBe(true);
+    expect(seatedIn(s, second)).toEqual([]);
+    // With the office open to everyone again they sit there.
+    expect(seatedIn(ok(setRoomDepartment(s, second, null)), second).length).toBeGreaterThan(0);
+  });
+
+  it('takes the places of other departments away when it is set, and refuses to give them one', () => {
+    const { s: before, second } = company();
+    const anna = staff(before, 'production')[0]!;
+    const place = workplacesIn(findRoom(before, second)!)[0]!;
+    const given = ok(assignDesk(before, anna.id, place.id));
+    expect(ownDesk(given, person(given, anna.id))).toBeDefined();
+    const s = ok(setRoomDepartment(given, second, 'marketing'));
+    expect(person(s, anna.id).desk).toBeNull();
+    expect(ownDesk(s, person(s, anna.id))).toBeUndefined();
+    expect(error(assignDesk(s, anna.id, place.id))).toMatch(/This office is for Marketing only/);
+    expect(error(seatGroup(s, second, 'production'))).toMatch(/for Marketing only/);
+    // A marketing person may have it.
+    const marketing = add(s, 'marketing', 1);
+    const owned = ok(assignDesk(marketing, 'x-marketing-0', place.id));
+    expect(ownDesk(owned, person(owned, 'x-marketing-0'))).toBeDefined();
+  });
+
+  it('loses a place that stands in an office for another department, as when its owner is promoted', () => {
+    const { s: before, second } = company();
+    const place = workplacesIn(findRoom(before, second)!)[0]!;
+    const withMarketing = add(before, 'marketing', 1);
+    const given = ok(assignDesk(withMarketing, 'x-marketing-0', place.id));
+    const set = ok(setRoomDepartment(given, second, 'marketing'));
+    expect(ownDesk(set, person(set, 'x-marketing-0'))).toBeDefined();
+    const moved: GameState = { ...set, employees: set.employees.map((e) => (e.id === 'x-marketing-0' ? { ...e, role: 'sales' as Role } : e)) };
+    expect(ownDesk(moved, person(moved, 'x-marketing-0'))).toBeUndefined();
+    expect(employeesWithDesk(moved).get('x-marketing-0')?.roomId).not.toBe(second);
+  });
+
+  it('offers only departments that work there, and only for an office or a management office', () => {
+    const { s, first } = company();
+    expect(roomDepartments({ type: 'office' })).toEqual(['production', 'sales', 'marketing', 'research', 'hr']);
+    expect(roomDepartments({ type: 'managementOffice' })).toContain('facilities');
+    expect(roomDepartments({ type: 'writersRoom' })).toEqual([]);
+    expect(error(setRoomDepartment(s, first, 'facilities'))).toMatch(/Nobody in Facilities/);
+    const writers = s.rooms.find((r) => r.type !== 'office' && r.type !== 'managementOffice')!;
+    expect(error(setRoomDepartment(s, writers.roomId, 'sales'))).toMatch(/Only an office/);
+    expect(error(setRoomDepartment(s, 'nowhere', 'sales'))).toMatch(/don’t have this room/);
+  });
+
+  it('is forgotten when the room changes kind', () => {
+    const { s: before, second } = company();
+    const empty = ok(setRoomDepartment(before, second, 'sales'));
+    const cleared = { ...empty, rooms: empty.rooms.map((r) => (r.roomId === second ? { ...r, furniture: [] } : r)) };
+    expect(findRoom(ok(setRoomType(cleared, second, 'managementOffice')), second)!.onlyDepartment).toBeUndefined();
   });
 });
 

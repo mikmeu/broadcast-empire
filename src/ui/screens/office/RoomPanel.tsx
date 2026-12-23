@@ -11,13 +11,14 @@ import { reviewOf } from '../../../sim/eventReview';
 import { ReviewLine } from '../../EventNeeds';
 import { studioServed, weatherRate, weatherStudioOf } from '../../../sim/weather';
 import { liveRoomOf, liveStudioServed } from '../../../sim/liveRoom';
-import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomHost, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
+import { assignDesk, buyOut, clearShelf, placeItem, letStudio, joinRooms, releaseRoom, renameRoom, rotateFurniture, seatGroup, sellFurniture, setRoomDepartment, setRoomHost, setRoomType, storeFurniture, upgradeCost, upgradeEquipment } from '../../../sim/actions';
 import { joinPlan } from '../../../sim/rooms';
 import { buyOutCost, letBlocker, letFee, letOf, tenantFor } from '../../../sim/deals';
 import { isUnlocked } from '../../../sim/unlocks';
 import { crewing, crewPosts, masterControlRoom, needsMasterControl, studioOnBrokenBoard, throughMasterControl } from '../../../sim/control';
-import { adjacentRooms, borrowedDesks, controlRoomOf, countOf, isTvStudio, tvControlRooms, deskOf, deskHolders, employeesWithDesk, isFurnished, isWorkplace, ownDesk, ownerOf, workplacesIn, findRoom, isBroken, monthlyRent, needsDesk, requirements as checklist, roomLayout, roomName, studioKit, wearsOut } from '../../../sim/office';
-import type { Furniture, GameState, Id, RentedRoom } from '../../../sim/state';
+import { adjacentRooms, borrowedDesks, controlRoomOf, countOf, isTvStudio, tvControlRooms, deskOf, deskHolders, employeesWithDesk, isFurnished, isWorkplace, ownDesk, ownerOf, roomDepartments, workplacesIn, worksIn, findRoom, isBroken, monthlyRent, needsDesk, requirements as checklist, roomLayout, roomName, studioKit, wearsOut } from '../../../sim/office';
+import { DEPARTMENT_NAMES } from '../../../sim/staff';
+import type { Department, Furniture, GameState, Id, RentedRoom } from '../../../sim/state';
 import { formatDate, toCalendarDate } from '../../../sim/calendar';
 import { equipmentLevel, outdatedItems, resaleValue, saleBlocker, worthAt } from '../../../sim/tech';
 import { bareCost, bareness, canteenSeats, hasToilets, roomComfort, workplaces } from '../../../sim/upkeep';
@@ -219,6 +220,26 @@ function DressingFor({ game, room }: { game: GameState; room: RentedRoom }) {
   );
 }
 
+/** Who an office or a management office is for (0.26.0, #796): everyone, or one department, which sits there first and is the only one that works there. */
+function DepartmentFor({ room }: { room: RentedRoom }) {
+  const run = useGameStore((s) => s.run);
+  const departments = roomDepartments(room);
+  if (departments.length === 0) return null;
+  const only = room.onlyDepartment;
+  return (
+    <div className="workplaces">
+      <label>
+        <span className="muted small">For </span>
+        <select value={only ?? ''} aria-label="Which department this room is for" onChange={(e) => run((s) => setRoomDepartment(s, room.roomId, (e.target.value || null) as Department | null))}>
+          <option value="">Everyone</option>
+          {departments.map((d) => <option key={d} value={d}>{DEPARTMENT_NAMES[d]}</option>)}
+        </select>
+      </label>
+      <p className="muted small">{only ? `Only ${DEPARTMENT_NAMES[only]} works here, and they sit here before anywhere else.` : 'Set it for one department and only they work here.'}</p>
+    </div>
+  );
+}
+
 function Workplaces({ game, room, onShow }: { game: GameState; room: RentedRoom; onShow: (furnitureId: Id) => void }) {
   const run = useGameStore((s) => s.run);
   const seating = useOfficeView((s) => s.seating);
@@ -229,7 +250,7 @@ function Workplaces({ game, room, onShow }: { game: GameState; room: RentedRoom;
   const piece = words.piece;
   const taken = places.filter((item) => holders.has(item.id)).length;
   /** Everyone who works at this kind of desk, by job and then by name. */
-  const people = game.employees.filter((e) => needsDesk(e.role) && deskOf(e) === piece).sort((a, b) => jobOf(a).localeCompare(jobOf(b)) || a.name.localeCompare(b.name));
+  const people = game.employees.filter((e) => needsDesk(e.role) && deskOf(e) === piece && worksIn(room, e)).sort((a, b) => jobOf(a).localeCompare(jobOf(b)) || a.name.localeCompare(b.name));
   const open = places.some((item) => !ownerOf(game, item.id));
   /** The jobs that have people without a place of their own, with how many. */
   const jobs = [...new Set(people.map((e) => e.role))].map((role) => ({ role, waiting: people.filter((e) => e.role === role && !ownDesk(game, e)).length })).filter((job) => job.waiting > 0);
@@ -244,6 +265,7 @@ function Workplaces({ game, room, onShow }: { game: GameState; room: RentedRoom;
       <h3>
         Workplaces <span className="muted small">{places.length === 0 ? 'none yet' : `${taken} of ${places.length} taken`}</span>
       </h3>
+      <DepartmentFor room={room} />
       {places.length === 0 ? (
         <p className="muted small">Every {furnitureSpec(piece).name.toLowerCase()} in this room is a workplace for one {words.one}.</p>
       ) : (

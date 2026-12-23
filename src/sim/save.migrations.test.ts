@@ -1598,4 +1598,11 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.breakingNews.autoBreak).toBeUndefined();
   });
+
+  it('an older game has every office open to everyone (#796)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 159, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.rooms.every((r) => r.onlyDepartment === undefined)).toBe(true);
+  });
 });
