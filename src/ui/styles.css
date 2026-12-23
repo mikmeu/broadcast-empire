@@ -689,15 +689,38 @@ legend {
   border: 2px solid var(--surface-sunk);
 }
 
-.kpi dt {
+/* A figure is a button that opens its window (#797): it looks as it did, and shows the hand, a hover and a focus ring. */
+.kpi-button {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: var(--cursor-pointer);
+}
+
+.kpi-button:hover,
+.level-badge:hover {
+  background: var(--surface-sunk);
+}
+
+.kpi-button:focus-visible,
+.level-badge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.kpi-icon {
   display: grid;
   place-items: center;
   padding: 0 4px;
   background: var(--surface-sunk);
 }
 
-.kpi dd {
-  margin: 0;
+.kpi-value {
   min-width: 40px;
   padding: 1px 7px;
   text-align: right;
@@ -707,11 +730,11 @@ legend {
   white-space: nowrap;
 }
 
-.kpi dd.negative {
+.kpi-value.negative {
   color: var(--negative-text);
 }
 
-.kpi dd.good {
+.kpi-value.good {
   color: var(--good-text);
 }
 
@@ -4322,8 +4345,15 @@ button.place-number {
   flex-direction: column;
   gap: 2px;
   min-width: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 600;
+  text-align: left;
   white-space: nowrap;
+  cursor: var(--cursor-pointer);
 }
 
 .level-bar {
