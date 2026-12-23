@@ -3903,6 +3903,23 @@ button.place-number {
   font-size: 0.9rem;
 }
 
+/* The room window's tabs: icons only (0.26.0, #795) */
+.room-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+@media (pointer: coarse) {
+  .room-tabs button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* Channel */
 
 .license-list {
@@ -4312,6 +4329,14 @@ button.place-number {
 
 .milestone-opens.open {
   color: var(--good-text);
+}
+
+/* The level badge with the prestige figure beside it, in the status bar */
+.level-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
 }
 
 /* The company level and its XP bar: in the status bar, and larger on the Milestones screen */

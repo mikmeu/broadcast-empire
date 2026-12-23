@@ -5,9 +5,8 @@ import { levelProgress } from '../sim/levels';
 import { formatDate, formatHour, hourAt } from '../sim/calendar';
 import { listenersByOwner } from '../sim/broadcast';
 import { monthlyNet } from '../sim/economy';
-import { averageMorale } from '../sim/upkeep';
 import type { Destination } from './App';
-import { BAR_LINKS, linkTitle, moraleIsLow, type BarLink } from './statusBarLinks';
+import { BAR_LINKS, linkTitle, type BarLink } from './statusBarLinks';
 import { PLAYER, type GameState } from '../sim/state';
 import type { Medium } from '../config/world';
 import { formatAmount, formatCount } from './format';
@@ -32,7 +31,7 @@ export function StatusBar({ game, open, onToggle, onGo }: { game: GameState; ope
   const setSpeed = useGameStore((s) => s.setSpeed);
   const hasTv = game.channels.some((c) => c.medium === 'tv');
   const result = Math.round(monthlyNet(game.ledger));
-  const morale = Math.round(averageMorale(game));
+  const reputation = Math.round(game.reputation);
 
   return (
     <footer className="statusbar">
@@ -57,9 +56,17 @@ export function StatusBar({ game, open, onToggle, onGo }: { game: GameState; ope
           </button>
         ))}
       </div>
-      <LevelBadge game={game} onGo={onGo} />
+      <div className="level-group">
+        <LevelBadge game={game} onGo={onGo} />
+        {isUnlocked(game, 'events') && (
+          <div className="kpis" role="group" aria-label="Prestige">
+            <Kpi icon="quality" label="Prestige" value={formatCount(game.prestige)} link="prestige" onGo={onGo} />
+          </div>
+        )}
+      </div>
       <div className="kpis" role="group" aria-label="The company’s figures">
         <Kpi icon="euro" label="Money" value={formatAmount(game.money)} tone={game.money < 0 ? 'negative' : undefined} link="money" onGo={onGo} />
+
         <Kpi
           icon={result < 0 ? 'downward-trend' : 'upward-trend'}
           label="This month’s result so far"
@@ -68,17 +75,16 @@ export function StatusBar({ game, open, onToggle, onGo }: { game: GameState; ope
           link="result"
           onGo={onGo}
         />
-        <Kpi icon="listeners" label="Listeners" value={formatCount(game.listeners)} link="listeners" onGo={onGo} />
-        {hasTv && <Kpi icon="viewers" label="Viewers" value={formatCount(game.viewers)} link="viewers" onGo={onGo} />}
-        {isUnlocked(game, 'research') && <Kpi icon="research" label="Research points" value={formatCount(game.researchPoints)} link="research" onGo={onGo} />}
-        {game.employees.length === 0 ? (
-          <Kpi icon="happy-face" label="Morale (0–100)" value="–" link="morale" onGo={onGo} />
-        ) : (
-          <Kpi icon={moraleIsLow(morale) ? 'sad-face' : 'happy-face'} label="Morale (0–100)" value={`${morale}`} tone={moraleIsLow(morale) ? 'negative' : 'good'} link="morale" onGo={onGo} />
-        )}
-        {isUnlocked(game, 'events') && <Kpi icon="quality" label="Prestige" value={formatCount(game.prestige)} link="prestige" onGo={onGo} />}
+        <Kpi icon="headphone" label="Listeners" value={formatCount(game.listeners)} link="listeners" onGo={onGo} />
         <Kpi icon="rank" label={hasTv ? 'Radio market rank' : 'Market rank'} value={marketRank(game, 'radio')} link="rank" onGo={onGo} />
+        {hasTv && <Kpi icon="viewers" label="Viewers" value={formatCount(game.viewers)} link="viewers" onGo={onGo} />}
         {hasTv && <Kpi icon="rank" label="TV market rank" value={marketRank(game, 'tv')} link="rank" onGo={onGo} />}
+        {isUnlocked(game, 'research') && <Kpi icon="research" label="Research points" value={formatCount(game.researchPoints)} link="research" onGo={onGo} />}
+        {game.channels.length === 0 ? (
+          <Kpi icon="happy-face" label="Reputation (0–100)" value="–" link="morale" onGo={onGo} />
+        ) : (
+          <Kpi icon={reputation < 40 ? 'sad-face' : 'happy-face'} label="Reputation (0–100)" value={`${reputation}`} tone={reputation < 40 ? 'negative' : 'good'} link="morale" onGo={onGo} />
+        )}
       </div>
       <div className="statusbar-windows" role="group" aria-label="Catalog, milestones, office and wiki">
         {(['catalog', 'milestones', 'office', 'wiki'] as const).map((id) => (
