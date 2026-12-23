@@ -270,7 +270,7 @@ export function App() {
                 onFocus={() => windows.open[windows.open.length - 1] !== id && windows.show(id)}
                 onClose={() => windows.close(id)}
               >
-                {Screen ? <Screen onClose={() => windows.close(id)} onGo={go} labelOf={labelOf} /> : <BroadcastScreen />}
+                {Screen ? <Screen onClose={() => windows.close(id)} onGo={go} labelOf={labelOf} /> : <BroadcastScreen onGo={go} />}
               </Window>
             );
           })}
