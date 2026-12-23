@@ -2,7 +2,7 @@
 // after its peak, works less well when the target saw the same medium in the last two years, and shows the listeners it should bring.
 // What it really brings is drawn once, when it starts, from a stream of its own, so the game's main stream does not move.
 
-import { CAMPAIGN_MEDIA, MARKETING, PROMOS, SHARE_EXPONENT, SOCIAL, type CampaignMedium } from '../config/balance';
+import { CAMPAIGN_MEDIA, MARKETING, OWN_EVENT_LIMITS, PROMOS, SHARE_EXPONENT, SOCIAL, type CampaignMedium } from '../config/balance';
 import { AUDIENCES, type AudienceId, type RegionId } from '../config/world';
 import { freshWork } from './boredom';
 import { spend, weeklyCost } from './economy';
@@ -14,7 +14,7 @@ import type { Rng } from './rng';
 import { effectiveSkill } from './staff';
 import { ownsTech, techMultiplier } from './tech';
 import { workFactor } from './upkeep';
-import { addMessage, type Campaign, type CampaignRecord, type Employee, type GameState, type Id } from './state';
+import { addMessage, type Campaign, type CampaignRecord, type Employee, type GameState, type Id, type OwnEvent } from './state';
 
 /** What a campaign is made of before it starts: all that the strength and the forecast need. */
 export interface CampaignPlan {
@@ -176,25 +176,45 @@ export function promosPromotion(state: GameState, channelId: Id): number {
   return PROMOS.maxPromotion * promos * techMultiplier(state, 'marketing');
 }
 
-/** Marketers who run a campaign, a social media account or the team of a planned event (a marketer does one of them). */
+/** The first day a planned event's team works on it: OWN_EVENT_LIMITS.teamDays before the day. */
+const teamStart = (event: OwnEvent): number => event.day - OWN_EVENT_LIMITS.teamDays;
+
+/** Marketers who run a campaign, a social media account or the team of a planned event whose last weeks have begun (a marketer does one of them). */
 export function busyMarketers(state: GameState): Set<Id> {
   const busy = new Set(state.campaigns.flatMap((c) => c.team));
   for (const event of state.ownEvents) {
-    if (event.status !== 'planned' || !event.team) continue;
+    if (event.status !== 'planned' || !event.team || teamStart(event) > state.day) continue;
     for (const id of Object.values(event.team)) if (id) busy.add(id);
   }
   for (const channel of state.channels) if (channel.social?.marketerId) busy.add(channel.social.marketerId);
   return busy;
 }
 
-/** The marketers with a desk who run neither a campaign nor an account, and whose grade may lead the medium when one is given, the most skilled first. */
-export function freeMarketers(state: GameState, desked: Desks, medium?: CampaignMedium): Employee[] {
+/**
+ * The marketers chosen for planned events (#793) whose last weeks start on or before `untilDay`, with the event they are on: they take no work that
+ * runs that long. `Infinity` is work with no end, such as an account.
+ */
+export function reservedMarketers(state: GameState, untilDay: number): Map<Id, OwnEvent> {
+  const reserved = new Map<Id, OwnEvent>();
+  for (const event of [...state.ownEvents].sort((a, b) => a.day - b.day)) {
+    if (event.status !== 'planned' || !event.team || teamStart(event) > untilDay) continue;
+    for (const id of Object.values(event.team)) if (id && !reserved.has(id)) reserved.set(id, event);
+  }
+  return reserved;
+}
+
+/**
+ * The marketers with a desk who run neither a campaign nor an account, and whose grade may lead the medium when one is given, the most skilled first.
+ * With `untilDay` (the last day of the work they would take) those chosen for an event that starts by then are left out too (#793).
+ */
+export function freeMarketers(state: GameState, desked: Desks, medium?: CampaignMedium, untilDay?: number): Employee[] {
   const busy = busyMarketers(state);
-  return state.employees.filter((e) => e.role === 'marketing' && desked.has(e.id) && !busy.has(e.id) && (!medium || mayLead(e, medium))).sort((a, b) => b.skill - a.skill);
+  const reserved = untilDay === undefined ? new Map<Id, OwnEvent>() : reservedMarketers(state, untilDay);
+  return state.employees.filter((e) => e.role === 'marketing' && desked.has(e.id) && !busy.has(e.id) && !reserved.has(e.id) && (!medium || mayLead(e, medium))).sort((a, b) => b.skill - a.skill);
 }
 
 /** The most skilled free marketer; with a medium, one who may lead it (0.24.0, #566). */
-export const freeMarketer = (state: GameState, desked: Desks, medium?: CampaignMedium): Employee | undefined => freeMarketers(state, desked, medium)[0];
+export const freeMarketer = (state: GameState, desked: Desks, medium?: CampaignMedium, untilDay?: number): Employee | undefined => freeMarketers(state, desked, medium, untilDay)[0];
 
 /** Promotion for a show in its channel in a region, per audience: campaigns, social media and promos together, capped at MARKETING.maxPromotion. */
 export function promotionFor(state: GameState, ids: readonly Id[], region: RegionId, audience: AudienceId): number {
@@ -209,7 +229,8 @@ export function runSocial(draft: GameState, desked: Desks): void {
     if (!social) continue;
     spend(draft, weeklyCost(draft, SOCIAL.weeklyCost) / 7, 'marketing');
     if (!social.marketerId) {
-      social.marketerId = freeMarketer(draft, desked)?.id ?? null;
+      // An account has no end: nobody chosen for a planned event takes it (#793).
+      social.marketerId = freeMarketer(draft, desked, undefined, Infinity)?.id ?? null;
       if (social.marketerId) freshWork(draft, [social.marketerId]);
     }
     const marketer = draft.employees.find((e) => e.id === social.marketerId);

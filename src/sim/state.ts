@@ -1239,8 +1239,9 @@ export interface OwnEvent {
   /** Once held in your own hall (#538): how the event was reviewed, by what the hall had against what its seats called for. Null while planned, outside and for an event held before the rule. */
   review: EventReview | null;
   /**
-   * The marketers who run it (#568): a senior, a medior and a junior, picked OWN_EVENT_LIMITS.teamDays before the day and busy until it. A place is null
-   * until someone fills it, or when its marketer has left. Null for the whole team: planned before the rule, it needs none.
+   * The marketers who run it (#568): a senior, a medior and a junior, busy from OWN_EVENT_LIMITS.teamDays before the day until it. Before then a place
+   * holds the marketer you chose when you planned it (#793), or null for “pick for me”, which is filled at that time. A place is also null when its
+   * marketer has left. Null for the whole team: planned before the rule, it needs none.
    */
   team: EventTeam | null;
 }

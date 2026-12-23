@@ -12,12 +12,13 @@ import type { Desks } from './office';
 import { TEAM_PLACES, broadcastStopper, emptyPlaces, eventHostFor, eventStopper, eventTeam, isOutside, teamDue, teamShare } from './ownEvents';
 import { GRADE_NAMES, rewardShare, reviewGrade, reviewOf, reviewText, shortLine } from './eventReview';
 import { isUnlocked } from './unlocks';
-import { addHeadline, addMessage, type GameState, type OwnEvent } from './state';
+import { addHeadline, addMessage, type GameState, type Id, type OwnEvent } from './state';
 
 /** Puts the team of a planned event together from the free marketers with a desk, for the places that are empty (#568). Says who joined. */
 export function staffEvent(draft: GameState, event: OwnEvent, desked: Desks): void {
   if (!event.team || emptyPlaces(event).length === 0) return;
-  const { team } = eventTeam(freeMarketers(draft, desked), event.team);
+  // A stand-in is not someone chosen for another event whose last weeks start by this one's day (#793).
+  const { team } = eventTeam(freeMarketers(draft, desked, undefined, event.day), event.team);
   const joined = TEAM_PLACES.filter((p) => !event.team![p] && team[p]);
   if (joined.length === 0) return;
   event.team = team;
@@ -28,7 +29,12 @@ export function staffEvent(draft: GameState, event: OwnEvent, desked: Desks): vo
 
 /** Daily, before the campaigns: events in their last weeks get their team, and a stand-in for whoever left (#568). `day` is the day that begins. */
 export function staffEvents(draft: GameState, desked: Desks, day: number = draft.day): void {
-  for (const event of draft.ownEvents) if (event.status === 'planned' && teamDue(event, day)) staffEvent(draft, event, desked);
+  for (const event of draft.ownEvents) {
+    if (event.status !== 'planned' || !teamDue(event, day)) continue;
+    // The people you chose start on the event on the first day of its last weeks (#793); the others are told when they join.
+    if (event.day - day === OWN_EVENT_LIMITS.teamDays) freshWork(draft, Object.values(event.team!).filter((id): id is Id => !!id));
+    staffEvent(draft, event, desked);
+  }
 }
 
 /** Gives back what was paid for an event, whole, and takes it off the list of the planned. A mail says why. */

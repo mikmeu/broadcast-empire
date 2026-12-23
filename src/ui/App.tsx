@@ -29,6 +29,7 @@ import { OfficeOverview, OfficeStage } from './screens/OfficeScreen';
 import { EventsScreen } from './screens/EventsScreen';
 import { MarketingScreen } from './screens/MarketingScreen';
 import { NewCampaignScreen } from './screens/NewCampaignScreen';
+import { PlanEventScreen } from './screens/PlanEventScreen';
 import { MilestonesScreen } from './screens/MilestonesScreen';
 import { ResearchScreen } from './screens/ResearchScreen';
 import { SalesScreen } from './screens/SalesScreen';
@@ -84,6 +85,7 @@ const WINDOWS = {
   settings: { label: 'Settings', icon: 'settings', Screen: SettingsScreen, narrow: true },
   showForm: { label: 'Show', icon: 'channel', Screen: ShowFormScreen },
   newCampaign: { label: 'New campaign', icon: 'marketing', Screen: NewCampaignScreen, narrow: true },
+  planEvent: { label: 'Plan an event', icon: 'events', Screen: PlanEventScreen, narrow: true },
 } satisfies Record<string, { label: string; icon: IconName; Screen?: (props: ScreenProps) => ReactNode; narrow?: boolean; folds?: boolean }>;
 export type WindowId = keyof typeof WINDOWS;
 
@@ -91,7 +93,7 @@ export type WindowId = keyof typeof WINDOWS;
 export type Destination = WindowId | `broadcast:${BroadcastSection}` | 'floor';
 
 /** The windows a new company cannot open yet, and what has to be open first. */
-const LOCKS: Partial<Record<WindowId, Feature>> = { sales: 'sales', marketing: 'marketing', newCampaign: 'marketing', events: 'events', research: 'research' };
+const LOCKS: Partial<Record<WindowId, Feature>> = { sales: 'sales', marketing: 'marketing', newCampaign: 'marketing', events: 'events', planEvent: 'events', research: 'research' };
 
 /** Why a window is not open to the company yet, or null. Most follow a feature; the Garage opens with the research of the news van, or with the level of the helicopter. */
 function lockOf(id: WindowId, game: GameState): string | null {
@@ -101,7 +103,7 @@ function lockOf(id: WindowId, game: GameState): string | null {
 }
 
 /** Settings opens from the cog in the top right corner, Catalog, Milestones, Office and Wiki from small buttons in the bottom bar, the Show window from the schedule and Staffing; the rest from the menu beside the office. */
-const MENU = (Object.keys(WINDOWS) as WindowId[]).filter((id) => id !== 'settings' && id !== 'office' && id !== 'wiki' && id !== 'catalog' && id !== 'milestones' && id !== 'showForm' && id !== 'newCampaign');
+const MENU = (Object.keys(WINDOWS) as WindowId[]).filter((id) => id !== 'settings' && id !== 'office' && id !== 'wiki' && id !== 'catalog' && id !== 'milestones' && id !== 'showForm' && id !== 'newCampaign' && id !== 'planEvent');
 
 /** Which windows are open (back to front), where each one was last left and how big it was made; none of it is saved. */
 function useWindows() {
