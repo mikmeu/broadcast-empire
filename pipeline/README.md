@@ -11,6 +11,7 @@ How the pipeline of [PIPELINE.md](../PIPELINE.md) is put on the Linux server, st
 | `import-requests.py` | Moves the requests in REQUESTS.md to issues on the board, in the Backlog. |
 | `google-form.gs` | Sends the website form's answers to the support address. |
 | `../.claude/agents/` | The agents: support, planner, developer, artist, sound, release. |
+| `test_dispatch.py` | The tests of the dispatcher's releases: `python3 pipeline/test_dispatch.py`, also run on every push. |
 | `../.github/workflows/test.yml`, `release.yml` | The tests on every branch, and the installers before a release, on GitHub's machines. |
 
 ## 1. Accounts (on your laptop, in a browser)

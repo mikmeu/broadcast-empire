@@ -37,9 +37,11 @@ function importsOf(file: string): string[] {
 describe('the long tests', () => {
   it('hold up no build: test.yml leaves them out', () => {
     expect(longTests.length).toBeGreaterThan(0);
-    const runs = read('.github/workflows/test.yml').match(/vitest run.*/g) ?? [];
-    expect(runs.length).toBeGreaterThan(0);
-    for (const run of runs) expect(run).toContain("--exclude '**/*.long.test.ts'");
+    expect(read('.github/workflows/test.yml')).toContain('npm run test:related -- --shard=');
+    expect(read('.github/workflows/test.yml')).not.toContain('vitest run');
+    // Both ways the script runs vitest, by files and by shard, leave them out.
+    const script = read('scripts/testRelated.ts');
+    expect(script.match(/\['(run|related)'.*'--exclude', '\*\*\/\*\.long\.test\.ts'/g)).toHaveLength(2);
   });
 
   it('run only on files that a change to the paths of long.yml reaches', () => {

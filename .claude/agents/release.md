@@ -13,7 +13,10 @@ You prepare one version of Broadcast Empire for release. You work in a worktree 
 3. **The website** (`website/pages/`, `website/media/`, `website/media/media.json`): change any text or number the version made untrue, and add a bullet on the home page for the biggest change. A new screenshot is welcome when the version adds something to see: take it with the `screenshots` skill; one you cannot take goes under "Screenshots to take" for Mike. Build with `npm run website` and read what it warns.
 4. **Decisions.md:** check the choices filled in during the builds are written there.
 5. **Recordings:** Mike often adds the new voice lines to `public/voice/` just before a release. A line marked `'new'` on `TO_RECORD` (`src/config/voiceOver.ts`) whose file is now there is recorded: take it off and run `npm run voice-over`. A `'changed'` line comes off only when Mike says it is recorded again. Then `npx vitest run src/config/voiceOver.test.ts -t voices`.
-6. `npm run typecheck`, then commit on the version's branch: "Prepare <version>".
+6. **A failed build or red long tests** you are given: find the cause and fix it before you answer. Relax a guard on the economy only with the reason in the test, and never raise a time limit to make one pass.
+7. `npm run typecheck`, then commit on the version's branch: "Prepare <version>".
+
+The dispatcher builds only when your commit has the version in `package.json` and its section in `CHANGELOG.md`. If you can't prepare it, say why: Mike gets your answer.
 
 ## What you answer
 
