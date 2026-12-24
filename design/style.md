@@ -169,3 +169,4 @@ Short and dry, like the flat shapes: clicks from Kenney's UI Audio, knocks from 
 1. Use a token for every color, font, weight and radius. If none fits, add one at the top of `styles.css` with a light and a dark value.
 2. A new panel is a window; a new thing to click stands on an edge; a new state is a pill.
 3. A new icon is an SVG file in `src/assets/icons`, in one of the two styles above.
+4. No system controls: checkboxes (a raised box with a tick that draws in), dropdowns (a button that opens a small window) and tooltips (any `title`) all have the game's own look. Use a plain `<input type="checkbox">`, `<select>` and `title`; the stylesheet and `TooltipLayer` do the rest.
