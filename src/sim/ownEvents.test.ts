@@ -860,3 +860,92 @@ describe('the marketing team of an event (#568)', () => {
     expect(strong.prestige).toBeGreaterThanOrEqual(weak.prestige);
   });
 });
+
+// Choosing the team of an event (0.26.0, #793).
+describe('choosing the marketers of an event (#793)', () => {
+  /** A station with a second team of three, skills 70, 50 and 30, so that there is a choice. */
+  const choice = () => {
+    const s = withEventTeam(station(), { senior: 70, medior: 50, junior: 30 });
+    const of = (grade: 'senior' | 'medior' | 'junior', skill: number) => s.employees.find((e) => e.role === 'marketing' && e.seniority === grade && e.skill === skill)!.id;
+    return { s, mine: { senior: of('senior', 70), medior: of('medior', 50), junior: of('junior', 30) } };
+  };
+  const teamOf = (s: GameState) => s.ownEvents[0]!.team!;
+  const campaignFor = (s: GameState, id: string, weeks: number) => ({ name: 'X', targetId: s.channels[0]!.id, medium: 'newspaperSmall' as const, regions: channelRegions(s, s.channels[0]!.id), team: [id], dailyBudget: 350, weeks });
+
+  it('keeps the team you chose when its last weeks start, and fills only the places left empty', () => {
+    const { s, mine } = choice();
+    const planned = ok(concert(s, { day: s.day + 60, team: mine }));
+    expect(teamOf(planned)).toEqual(mine);
+    const due = advance(planned, 60 - OWN_EVENT_LIMITS.teamDays + 1);
+    expect(teamOf(due)).toEqual(mine);
+    expect(busyMarketers(due).has(mine.senior)).toBe(true);
+
+    const half = ok(concert(s, { day: s.day + 60, team: { senior: mine.senior, medior: null, junior: null } }));
+    const halfDue = advance(half, 60 - OWN_EVENT_LIMITS.teamDays + 1);
+    expect(teamOf(halfDue).senior).toBe(mine.senior);
+    expect(teamOf(halfDue).medior).not.toBeNull();
+    expect(teamOf(halfDue).junior).not.toBeNull();
+  });
+
+  it('keeps them free until then, for work that ends before, and refuses work that runs into it, naming the event', () => {
+    const { s, mine } = choice();
+    const planned = ok(concert(s, { day: s.day + 60, team: mine }));
+    expect(busyMarketers(planned).has(mine.junior)).toBe(false);
+    expect(freeMarketers(planned, employeesWithDesk(planned)).some((e) => e.id === mine.junior)).toBe(true);
+    expect(freeMarketers(planned, employeesWithDesk(planned), undefined, planned.day + 59).some((e) => e.id === mine.junior)).toBe(false);
+    // 4 weeks end before the 28 days start (day 32); 8 weeks run into them.
+    expect(startCampaign(planned, campaignFor(planned, mine.junior, 4)).ok).toBe(true);
+    expect(error(startCampaign(planned, campaignFor(planned, mine.junior, 8)))).toMatch(/is on the team of “Test Concert” from .*this campaign would run into it/);
+    // Someone not chosen is not held back.
+    const other = planned.employees.find((e) => e.role === 'marketing' && e.skill === 35)!;
+    expect(startCampaign(planned, campaignFor(planned, other.id, 8)).ok).toBe(true);
+  });
+
+  it('takes no social media account until the event, and not at all if cancelled', () => {
+    const { s, mine } = choice();
+    const planned = ok(concert(s, { day: s.day + 60, team: mine }));
+    const free = freeMarketers(planned, employeesWithDesk(planned), undefined, Infinity).map((e) => e.id);
+    for (const id of Object.values(mine)) expect(free).not.toContain(id);
+    const cancelled = ok(cancelEvent(planned, planned.ownEvents[0]!.id));
+    expect(freeMarketers(cancelled, employeesWithDesk(cancelled), undefined, Infinity).some((e) => e.id === mine.senior)).toBe(true);
+  });
+
+  it('refuses a pick that does not fit: the wrong grade, a twin, someone on a campaign that runs into it, someone chosen for an overlapping event', () => {
+    const { s, mine } = choice();
+    expect(error(concert(s, { day: s.day + 60, team: { senior: mine.junior, medior: null, junior: null } }))).toMatch(/not a senior marketer or better/);
+    expect(error(concert(s, { day: s.day + 60, team: { senior: mine.senior, medior: mine.senior, junior: null } }))).toMatch(/can’t fill two places/);
+    // A senior may fill the junior place.
+    expect(concert(s, { day: s.day + 60, team: { senior: null, medior: null, junior: mine.medior } }).ok).toBe(true);
+
+    const busy = ok(startCampaign(s, campaignFor(s, mine.junior, 12)));
+    expect(error(concert(busy, { day: busy.day + 60, team: { senior: null, medior: null, junior: mine.junior } }))).toMatch(/runs the campaign “X”/);
+    // A campaign that ends before the 28 days start is no obstacle.
+    const short = ok(startCampaign(s, campaignFor(s, mine.junior, 2)));
+    expect(concert(short, { day: short.day + 60, team: { senior: null, medior: null, junior: mine.junior } }).ok).toBe(true);
+
+    const first = ok(concert(s, { day: s.day + 60, team: mine }));
+    expect(error(concert(first, { name: 'Second', day: first.day + 70, team: { senior: mine.senior, medior: null, junior: null } }))).toMatch(/is on the team of “Test Concert”/);
+    // Events whose last weeks do not overlap share the person.
+    expect(concert(first, { name: 'Second', day: first.day + 60 + OWN_EVENT_LIMITS.teamDays + 5, team: { senior: mine.senior, medior: null, junior: null } }).ok).toBe(true);
+  });
+
+  it('puts a stand-in in the place of a chosen marketer who leaves, and says so', () => {
+    const { s, mine } = choice();
+    const planned = ok(concert(s, { day: s.day + 60, team: mine }));
+    const fired = ok(fire(planned, mine.junior));
+    expect(teamOf(fired).junior).toBeNull();
+    expect(fired.messages.some((m) => m.text.includes('has left the team of “Test Concert”'))).toBe(true);
+    const due = advance(fired, 60 - OWN_EVENT_LIMITS.teamDays + 1);
+    expect(teamOf(due).junior).not.toBeNull();
+    expect(teamOf(due).junior).not.toBe(mine.junior);
+    expect(due.messages.some((m) => /joins the team of “Test Concert”/.test(m.text))).toBe(true);
+  });
+
+  it('leaves the old way as it was: with no pick, “Pick for me” fills the team in the last weeks', () => {
+    const { s } = choice();
+    const planned = ok(concert(s, { day: s.day + 60 }));
+    expect(Object.values(teamOf(planned)).every((id) => id === null)).toBe(true);
+    expect(busyMarketers(planned).size).toBe(0);
+    expect(Object.values(teamOf(advance(planned, 60 - OWN_EVENT_LIMITS.teamDays + 1))).every((id) => id !== null)).toBe(true);
+  });
+});

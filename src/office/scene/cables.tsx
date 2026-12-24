@@ -256,7 +256,7 @@ function RemoveButton({ at, link, draw, done }: { at: [number, number]; link: Ch
 
 /** What a point is called, for the label of its plug: the unit, and the room it is in. */
 function pointLabel(game: GameState, point: ChainPoint): string {
-  const kind = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', seccam: 'Security camera', security: 'Camera monitors', server: 'Server', pc: 'PC', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' }[point.kind];
+  const kind = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', seccam: 'Security camera', security: 'Security room', server: 'Server', pc: 'PC', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' }[point.kind];
   return point.room ? `${kind} in ${roomName(game, point.room)}` : kind;
 }
 
@@ -268,7 +268,7 @@ function PlugButton({ id, at, label, draw, y = 1.5 }: { id: string; at: [number,
   return (
     <Html position={[at[0], y, at[1]]} center zIndexRange={[6, 0]}>
       <div className="o3-plug-wrap" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
-        <button type="button" className={`o3-plug ${role}`} data-sound="none" aria-label={label} aria-pressed={picked} title={label} onClick={() => draw.onPlug(id)} />
+        <button type="button" className={`o3-plug ${role}`} data-sound="none" aria-label={label} aria-pressed={picked} title={role === 'dim' ? (draw.whyNot?.(id) ?? label) : label} onClick={() => draw.onPlug(id)} />
         {note && (
           <span className="o3-plug-note" role="status">
             {note}

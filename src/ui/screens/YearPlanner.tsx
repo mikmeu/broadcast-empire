@@ -25,7 +25,8 @@ function markersOf(game: GameState, startDay: number): { campaign: boolean; spor
 /** The year ahead of each channel, week by week: what the world is doing, your events, and for radio your theme weeks and the rivals’. */
 export function YearPlanner() {
   const game = useGame();
-  const channels = game.channels;
+  // Theme weeks are for radio, so only radio channels are listed (#788).
+  const channels = game.channels.filter((c) => c.medium === 'radio');
   const shown = useOnAir((s) => s.channelId);
   const [chosen, setChosen] = useState<string>(channels.find((c) => c.id === shown)?.id ?? channels[0]?.id ?? '');
   const channel = channels.find((c) => c.id === chosen) ?? channels[0];
@@ -38,7 +39,7 @@ export function YearPlanner() {
           A booked week can be cancelled for the full price until it starts. The events of the channel (planned in the Events window) show in their week too.
         </p>
         {!channel ? (
-          <Empty>Start a channel to see its year.</Empty>
+          <Empty>Theme weeks are for radio. Start a radio channel to plan its year.</Empty>
         ) : (
           <>
             <label>
@@ -60,7 +61,6 @@ function Planner({ game, channel }: { game: GameState; channel: Channel }) {
   const first = mondayOf(game.day);
   const mondays = Array.from({ length: WEEKS }, (_, i) => first + 7 * i);
   const announced = rivalWeeksBetween(game, first, first + 7 * WEEKS).filter((w) => w.startDay <= game.day + THEME_WEEK_LIMITS.noticeDays);
-  const radio = channel.medium === 'radio';
   const mine = game.themeWeeks.filter((w) => w.channelId === channel.id);
   // Its own events, and the ones another channel of yours broadcasts on it (#536).
   const events = game.ownEvents.filter((e) => (e.channelId === channel.id || e.broadcastOn === channel.id) && e.status !== 'calledOff');
@@ -83,7 +83,6 @@ function Planner({ game, channel }: { game: GameState; channel: Channel }) {
 
   return (
     <>
-      {!radio && <p className="muted small">Theme weeks are for radio: only the world’s dates and this channel’s events are shown.</p>}
       <div className="planner-key small">
         <span className="planner-swatch campaign" /> Election campaign
         <span className="planner-swatch sport" /> World Cup or Olympics
@@ -127,7 +126,7 @@ function Planner({ game, channel }: { game: GameState; channel: Channel }) {
         ))}
       </div>
 
-      {picked !== null && radio && (
+      {picked !== null && (
         <article className="deal-card planner-detail">
           <header>
             <h3>Week of {formatDate(picked)}</h3>

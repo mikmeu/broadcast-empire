@@ -16,13 +16,15 @@ import { boxPrice, fairUnitPrice, groupHolds, groupOnShow, highestPrice, inStora
 import { busyLine } from '../../sim/busySpells';
 import { isUnlocked, lockedReason } from '../../sim/unlocks';
 import { employeesWithDesk, type Desks } from '../../sim/office';
-import { activeBrands, brandHolder, hasFreeShow, pointsForLevel, refusedShows, relationOf, renegotiatedMinimum, renegotiationBlocker, showForOffer, showListeners, showsForOffer, sponsorRate, unworkedBrands, workableBrands } from '../../sim/sales';
-import { salesJobFactor } from '../../sim/grades';
-import { airtimeChannels, brandLimit, dealsPower, onAirtime, onBrands, onDeals, onOrders, onTill, salesGrade } from '../../sim/staff';
+import { activeBrands, brandHolder, contractedBrands, hasFreeShow, pointsForLevel, refusedShows, relationOf, renegotiatedMinimum, renegotiationBlocker, showForOffer, showListeners, showsForOffer, sponsorRate, unworkedBrands, workableBrands } from '../../sim/sales';
+import { SENIORITY_NAMES, salesJobFactor } from '../../sim/grades';
+import { airtimeChannels, brandLimit, dealsPower, onAirtime, onBrands, onDeals, onOrders, onTill, salesGrade, salesJobsOpen } from '../../sim/staff';
 import type { GameState, MerchItem, Makegood, SalesJob, ShowSale, SponsorContract, SponsorOffer, StudioLet } from '../../sim/state';
 import { Empty, Meter, Panel, Tag } from '../components';
+import { confirmThen } from '../ConfirmDialog';
 import { formatCount, formatMoney, formatPercent } from '../format';
-import { SponsorLogo } from '../SponsorLogo';
+import { Icon, type IconName } from '../Icon';
+import { LOGOS, SponsorLogo } from '../SponsorLogo';
 import { useGame, useGameStore } from '../store';
 import { SALES_TABS, openSalesTab, salesDots, useSalesTab } from '../salesTabs';
 import { useWiki } from '../wiki';
@@ -126,7 +128,7 @@ function DealsPanel({ game }: { game: GameState }) {
               </div>
               <button
                 className="link danger"
-                onClick={() => window.confirm(`End this deal now? It costs ${formatMoney(cost)}.`) && run((s) => buyOut(s, deal.id))}
+                onClick={() => confirmThen({ title: 'End this deal now?', text: `It costs ${formatMoney(cost)}.`, confirm: 'End it', danger: true }, () => run((s) => buyOut(s, deal.id)))}
               >
                 Buy out {formatMoney(cost)}
               </button>
@@ -449,20 +451,32 @@ function Relations({ game, desked }: { game: GameState; desked: Desks }) {
   );
 }
 
+/** The five sales jobs on the Team tab (#791): the icon, the name and what each asks. */
+const JOBS: Record<SalesJob, { icon: IconName; name: string; about: string }> = {
+  deals: { icon: 'contract', name: 'Deals', about: `brings the offers, sells shows and lets studios. Asks for a ${GRADES.work.salesJob.deals}.` },
+  brands: { icon: 'brands', name: 'Brands', about: `works on the sponsors under contract. Asks for a ${GRADES.work.salesJob.brands}.` },
+  airtime: { icon: 'airtime', name: 'Airtime', about: `sells the ad minutes nobody bought. Asks for a ${GRADES.work.salesJob.airtime}.` },
+  till: { icon: 'store', name: 'On the till', about: 'serves the customers of a gift shop.' },
+  orders: { icon: 'inventory', name: 'On orders', about: 'packs the orders of the merchandise in a storage room.' },
+};
+
+const WORKS_AT_TIP = 'Their skill, the desk and workstation, morale, a clean room and a job that fits their grade, out of 100. No desk, low morale, a dirty room, a team meeting or a job above their grade pull it down.';
+
 /** The sales staff: what each works on, with their grade, and the brands of those on brands (0.21.0, #360). */
 function TeamPanel({ game, desked }: { game: GameState; desked: Desks }) {
   const run = useGameStore((s) => s.run);
   const staff = game.employees.filter((e) => e.role === 'sales');
   const open = workableBrands(game);
   const unworked = unworkedBrands(game, desked);
+  const topBrands = contractedBrands(game).filter((b) => !open.includes(b));
   // The channels each person on airtime sells for (0.21.0, #363), by name.
   const looked = new Map<string, string[]>();
   for (const [channelId, { sellerId }] of airtimeChannels(game, desked)) looked.set(sellerId, [...(looked.get(sellerId) ?? []), game.channels.find((c) => c.id === channelId)?.name ?? channelId]);
   return (
     <Panel title="Sales team" help="sponsors">
       <p className="muted small">
-        People on deals bring the offers, sell shows and let studios. People on airtime find buyers for the ad minutes that go unsold on {ADS.sellers.channelsEach} channels each, the biggest first. People on brands work on the sponsors under contract: one brand under a grade of {BRANDS.bands[0]!.from}, {BRANDS.bands[0]!.brands} from {BRANDS.bands[0]!.from}, {BRANDS.bands[1]!.brands} from{' '}
-        {BRANDS.bands[1]!.from}. A free person on brands takes a brand by themselves. Deals ask for a medior, brands and airtime for a senior: someone a grade short works at {formatPercent(GRADES.work.shortFactor)} for each.
+        People on deals bring the offers, sell shows and let studios. People on airtime find buyers for the ad minutes that go unsold on {ADS.sellers.channelsEach} channels each, the biggest first. People on brands work on the sponsors under contract: the number of brands someone can hold follows their “works at” figure: one brand under {BRANDS.bands[0]!.from}, {BRANDS.bands[0]!.brands} from {BRANDS.bands[0]!.from}, {BRANDS.bands[1]!.brands} from{' '}
+        {BRANDS.bands[1]!.from}. A free person on brands takes a brand by themselves. Deals ask for a {GRADES.work.salesJob.deals}, brands for a {GRADES.work.salesJob.brands}, airtime for a {GRADES.work.salesJob.airtime}: someone a grade short works at {formatPercent(GRADES.work.shortFactor)} for each.
       </p>
       {unworked.length > 0 && <Tag tone="warning">Nobody works on {unworked.join(', ')}</Tag>}
       {staff.length === 0 ? (
@@ -472,21 +486,24 @@ function TeamPanel({ game, desked }: { game: GameState; desked: Desks }) {
           const grade = salesGrade(game, e, desked);
           const limit = brandLimit(grade);
           const brands = e.brands ?? [];
+          const job = e.salesJob ?? 'deals';
           return (
             <article key={e.id} className="deal-card">
               <header>
                 <h3>{e.name}</h3>
-                <span className="muted small">{desked.has(e.id) ? `Working at ${grade}` : 'No desk'}</span>
+                {e.seniority && <Tag>{SENIORITY_NAMES[e.seniority]}</Tag>}
+                <span className="muted small" title={WORKS_AT_TIP}>
+                  {desked.has(e.id) ? `Works at ${grade} of 100 today` : 'No desk'}
+                </span>
               </header>
-              <div className="row">
-                <select value={e.salesJob ?? 'deals'} aria-label={`Job of ${e.name}`} onChange={(ev) => run((s) => setSalesJob(s, e.id, ev.target.value as SalesJob))}>
-                  <option value="deals">Deals ({GRADES.work.salesJob.deals})</option>
-                  <option value="brands">Brands ({GRADES.work.salesJob.brands})</option>
-                  <option value="airtime">Airtime ({GRADES.work.salesJob.airtime})</option>
-                  <option value="till">On the till</option>
-                  <option value="orders">On orders</option>
-                </select>
+              <div className="row job-icons" role="group" aria-label={`Job of ${e.name}`}>
+                {salesJobsOpen(game, [job]).map((j) => (
+                  <button key={j} className="icon-button job-icon" aria-pressed={j === job} aria-label={JOBS[j].name} title={`${JOBS[j].name}: ${JOBS[j].about}`} onClick={() => run((s) => setSalesJob(s, e.id, j))}>
+                    <Icon name={JOBS[j].icon} size={20} />
+                  </button>
+                ))}
               </div>
+              <div className="muted small">{JOBS[job].name}</div>
               {salesJobFactor(e) < 1 && (
                 <Tag tone="warning">
                   A {e.seniority} on {e.salesJob ?? 'deals'} works at {formatPercent(salesJobFactor(e))}
@@ -502,16 +519,32 @@ function TeamPanel({ game, desked }: { game: GameState; desked: Desks }) {
               {onBrands(e) && (
                 <div className="small">
                   {brands.length === 0 ? 'No brands yet.' : brands.map((b, n) => `${b}${n >= limit ? ' (paused)' : ''}`).join(', ')} <span className="muted">· room for {limit}</span>
-                  <div className="row">
+                  <div className="row brand-logos">
                     {open.map((b) => {
                       const mine = brands.includes(b);
+                      const holder = mine ? undefined : brandHolder(game, b);
+                      const full = !mine && brands.length >= limit;
+                      const paused = mine && brands.indexOf(b) >= limit;
+                      const title = mine
+                        ? `Stop working on ${b}${paused ? ' (paused: no room at this level)' : ''}`
+                        : holder
+                          ? `Worked on by ${holder.name}: click to move it to ${e.name}${full ? '. No room: room for ' + limit + ' brands at ' + grade : ''}`
+                          : full
+                            ? `${b}: room for ${limit} brands at ${grade}`
+                            : `Work on ${b}`;
                       return (
-                        <button key={b} className="link" disabled={!mine && brands.length >= limit} onClick={() => run((s) => setBrands(s, e.id, mine ? brands.filter((x) => x !== b) : [...brands, b]))}>
-                          {mine ? `Drop ${b}` : `Take ${b}`}
+                        <button key={b} className={`brand-logo${paused ? ' paused' : ''}`} aria-pressed={mine} aria-label={title} title={title} disabled={full} onClick={() => run((s) => setBrands(s, e.id, mine ? brands.filter((x) => x !== b) : [...brands, b]))}>
+                          {LOGOS[b] ? <SponsorLogo sponsor={b} size={32} /> : <span className="small">{b}</span>}
                         </button>
                       );
                     })}
+                    {topBrands.map((b) => (
+                      <button key={b} className="brand-logo" disabled aria-label={`${b}: as close as it gets, needs nobody`} title={`${b}: as close as it gets: needs nobody`}>
+                        {LOGOS[b] ? <SponsorLogo sponsor={b} size={32} /> : <span className="small">{b}</span>}
+                      </button>
+                    ))}
                   </div>
+                  <div className="muted small">Only sponsors under contract below level {RELATIONS.levels} need work.</div>
                 </div>
               )}
             </article>
@@ -714,8 +747,14 @@ function ContractCard({ game, contract }: { game: GameState; contract: SponsorCo
           {renegotiationBlocker(game, contract) === null ? (
             <button
               onClick={() =>
-                window.confirm(`Renegotiate? It pays ${Math.round((SPONSOR_TERMS.length.longPay - 1) * 100)}% extra instead of ${Math.round((1 - SPONSOR_TERMS.length.shortPay) * 100)}% less, but the minimum goes up to ${formatCount(renegotiatedMinimum(contract))} and the average starts again.`) &&
-                run((s) => renegotiateContract(s, contract.id))
+                confirmThen(
+                  {
+                    title: 'Renegotiate?',
+                    text: `It pays ${Math.round((SPONSOR_TERMS.length.longPay - 1) * 100)}% extra instead of ${Math.round((1 - SPONSOR_TERMS.length.shortPay) * 100)}% less, but the minimum goes up to ${formatCount(renegotiatedMinimum(contract))} and the average starts again.`,
+                    confirm: 'Renegotiate',
+                  },
+                  () => run((s) => renegotiateContract(s, contract.id)),
+                )
               }
             >
               Renegotiate
@@ -728,8 +767,7 @@ function ContractCard({ game, contract }: { game: GameState; contract: SponsorCo
       <button
         className="link danger"
         onClick={() =>
-          window.confirm(`Cancel the ${contract.sponsor} contract? You pay the ${formatMoney(contract.penalty)} penalty.`) &&
-          run((s) => cancelContract(s, contract.id))
+          confirmThen({ title: `Cancel the ${contract.sponsor} contract?`, text: `You pay the ${formatMoney(contract.penalty)} penalty.`, confirm: 'Cancel it', danger: true }, () => run((s) => cancelContract(s, contract.id)))
         }
       >
         Cancel contract

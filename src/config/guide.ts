@@ -371,7 +371,7 @@ export const STEPS: readonly Line[] = [
     speaker: 'penny',
     title: 'A first campaign',
     say: 'Start small. Promote the channel to everyone, on the smallest budget, for a few weeks, and watch what the ratings do. A campaign costs money every week it runs, so never start one you cannot pay for.',
-    how: ['Open Marketing.', 'Under “New campaign”, name it, keep your channel, a small newspaper ad, all its regions, the smallest budget and a short run.', 'Press “Start campaign”.'],
+    how: ['Open Marketing.', 'On Running, press “New campaign”, then name it, keep your channel, a small newspaper ad, all its regions, the smallest budget and a short run.', 'Press “Start campaign”.'],
     to: 'marketing',
   },
   {
@@ -996,7 +996,7 @@ export const HINTS: readonly Line[] = [
     when: 'Once a rival watches you (0.23.0, #410).',
     title: 'A rival has noticed you',
     say: 'A rival has noticed you. You are big enough now to be in its way, and it will not forget it. The Competition panel shows how closely each one watches you, and how much it has to spend.',
-    to: 'broadcast:channels',
+    to: 'licenses',
   },
   {
     id: 'takeovers',
@@ -1005,7 +1005,7 @@ export const HINTS: readonly Line[] = [
     when: 'Once takeovers are open, a rival channel has a region for sale and the company has its price over the dividend reserve (0.23.0, #476).',
     title: 'Rivals will sell',
     say: 'Rivals will sell now. Buy a rival’s licence in one region and part of its listeners come with it. The price is in the Competition panel, and it rises the more the rival minds you and the richer it is. EPB is not for sale.',
-    to: 'broadcast:channels',
+    to: 'licenses',
   },
   {
     id: 'transmitters',

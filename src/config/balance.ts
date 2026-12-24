@@ -1038,6 +1038,24 @@ export const MODS = {
   parts: 200,
   spots: 16,
   price: { min: 1, max: 50_000 },
+  /**
+   * An event pack (0.26.0, #782): stories and dilemmas written by a player. A game keeps a copy of its packs and clones it every day, so a pack
+   * is small. The effects stay inside what the game's own dilemmas do, a little wider.
+   */
+  events: {
+    bytes: 500_000,
+    stories: 200,
+    dilemmas: 100,
+    title: 300,
+    text: 800,
+    money: 10,
+    prestige: 25,
+    morale: 25,
+    fame: 20,
+    audiencePercent: 30,
+    audienceDays: 60,
+    freeLicences: 3,
+  },
 };
 
 /**
@@ -1537,9 +1555,9 @@ export const SERVERS = { pcsPerRack: 15, channelsPerRack: 1, unservedTier: 2 };
  * `incidentMorale` morale at once. A guard also needs cameras (0.25.0): they watch
  * `camerasEach` cameras, the dome cameras first. A wall camera keeps one target
  * safe, a dome camera (after research) `domeHosts`. A camera counts only when it is
- * wired to the security room (#633), and one wall of monitors shows `camerasPerWall`.
+ * wired to the security room (#633), where the guard's desk shows it.
  */
-export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15, camerasEach: 4, domeHosts: 2, camerasPerWall: 4 };
+export const SECURITY = { minFame: 50, hostsEach: 4, penalty: 6, incidentChance: 0.01, incidentMorale: 15, camerasEach: 4, domeHosts: 2 };
 
 /**
  * Robberies (0.25.0, #609). A studio with audience seating draws visitors, and some have bad habits: each day a show
@@ -1845,6 +1863,19 @@ export const EVENTS = {
   /** A rival that wins the rights airs the event in this slot (evening), at this quality before RIVAL_DIFFICULTY and the era. */
   rivalSlot: 3,
   rivalCoverageQuality: 0.9,
+};
+
+/**
+ * "Something's come up" (0.26.0, #774; the list is in config/dilemmas.ts): from company level `fromLevel`, when `gapDays` have passed since the last
+ * one, a dilemma comes on a day with a chance of `chance`, unless `perYear` have come in the last 365 days. A money effect is `days` of what the
+ * channels earned yesterday, at least `minDay` a day.
+ */
+export const DILEMMAS = {
+  fromLevel: 11,
+  gapDays: 120,
+  chance: 0.02,
+  perYear: 2,
+  minDay: 1000,
 };
 
 /**
@@ -2213,6 +2244,8 @@ export const RAILWAY = { closed: { before: 6, after: 2 } };
 export const MAX_HEADLINES = 12;
 /** The e-mails the inbox keeps (0.17.0): the newest, which is years of play. */
 export const MAX_MESSAGES = 300;
+/** The notices the inbox keeps (#783), apart from the e-mails, so they cannot push an e-mail out. */
+export const MAX_NOTICES = 100;
 /** The lines on the to-do list in the inbox (#500), and the letters in each. */
 export const MAX_TODOS = 50;
 export const TODO_LENGTH = 120;

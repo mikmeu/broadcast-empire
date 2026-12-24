@@ -39,6 +39,12 @@ describe('e-mail filters (0.21.0, #349)', () => {
     expect(s.messages.map((m) => m.text)).toEqual(['Sales has offers.', 'No group.']);
   });
 
+  it('sends no notice either for a group that is off (#783)', () => {
+    const s = structuredClone(off(createInitialState(1), 'research'));
+    addMessage(s, 'good', 'Research is done.', undefined, undefined, 'research', 'research');
+    expect(s.messages).toEqual([]);
+  });
+
   it('lets trouble through even when its group is off', () => {
     const s = structuredClone(off(createInitialState(1), 'upkeep'));
     addMessage(s, 'danger', 'The camera has broken down.', undefined, undefined, 'technician', 'upkeep');

@@ -9,6 +9,8 @@ import { modsBridge } from '../../mods/devMods';
 import type { ModFurniture } from '../../mods/furnitureFile';
 import type { MapFile } from '../../mods/mapFile';
 import { importMapFile, saveMapMod, type MapProblem } from '../../mods/mapMods';
+import { exportBuiltInEvents, importEventsFile, loadEventMods, saveEventMod, type EventsProblem } from '../../mods/eventMods';
+import type { EventsFile } from '../../mods/eventsFile';
 import { playableMaps } from '../../mods/playMap';
 import { getRegion } from '../../config/world';
 import { FAREWELL, SPEAKERS } from '../../config/guide';
@@ -19,6 +21,7 @@ import { Panel } from '../components';
 import { defaultSaveName, useGame, useGameStore } from '../store';
 import { BUILD } from '../../version';
 import { Credits } from '../Credits';
+import { useConfirm } from '../ConfirmDialog';
 import { formatMoney } from '../format';
 
 export const DIFFICULTY_NAMES: Record<Difficulty, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
@@ -261,13 +264,15 @@ export function Options() {
 }
 
 /** The mods folder (desktop only): where it is, and what is in it, with the reason for each piece that cannot be used. */
+const askToRemove = (title: string, text: string) => useConfirm.getState().ask({ title, text, confirm: 'Remove', danger: true });
+
 function ModsRow({ mods }: { mods: NonNullable<DesktopBridge['mods']> }) {
   const [found, setFound] = useState<{ pieces: ModFurniture[]; problems: ModProblem[] }>();
   useEffect(() => {
     void loadFurnitureMods(mods).then(setFound);
   }, [mods]);
   const remove = async (id: string, name: string) => {
-    if (!window.confirm(`Remove “${name}” from your mods folder? Games that use it keep their own copy.`)) return;
+    if (!(await askToRemove(`Remove “${name}”?`, 'It goes from your mods folder. Games that use it keep their own copy.'))) return;
     await mods.remove('furniture', id);
     setFound(await loadFurnitureMods(mods));
     void useGameStore.getState().refreshMods();
@@ -279,7 +284,7 @@ function ModsRow({ mods }: { mods: NonNullable<DesktopBridge['mods']> }) {
     void playableMaps(mods).then(setMaps);
   }, [mods]);
   const removeMap = async (id: string, name: string) => {
-    if (!window.confirm(`Remove the map “${name}” from your mods folder? Games on it keep their own copy.`)) return;
+    if (!(await askToRemove(`Remove the map “${name}”?`, 'It goes from your mods folder. Games on it keep their own copy.'))) return;
     await mods.remove('maps', id);
     setMaps(await playableMaps(mods));
   };
@@ -294,14 +299,58 @@ function ModsRow({ mods }: { mods: NonNullable<DesktopBridge['mods']> }) {
     setImportNote(`“${picked.file.name}” is in your mods folder.`);
     setMaps(await playableMaps(mods));
   };
+  // The event packs (0.26.0, #782): stories and dilemmas that a new game can play with.
+  const [events, setEvents] = useState<{ packs: EventsFile[]; problems: EventsProblem[] }>();
+  useEffect(() => {
+    void loadEventMods(mods).then(setEvents);
+  }, [mods]);
+  const removePack = async (id: string, name: string) => {
+    if (!(await askToRemove(`Remove the event pack “${name}”?`, 'It goes from your mods folder. Games that use it keep their own copy.'))) return;
+    await mods.remove('events', id);
+    setEvents(await loadEventMods(mods));
+  };
+  const importPack = async () => {
+    const picked = await importEventsFile(mods);
+    if (!picked) return;
+    if (!picked.ok) {
+      setImportNote(`${picked.fileName} can’t be used: ${picked.reason}`);
+      return;
+    }
+    await saveEventMod(picked.file, mods);
+    setImportNote(`“${picked.file.name}” is in your mods folder. Pick it when you start a new game.`);
+    setEvents(await loadEventMods(mods));
+  };
+  const exportOwn = async () => {
+    if (await exportBuiltInEvents(mods)) setImportNote('The game’s own stories and dilemmas are saved as a pack: change them, give the pack an id of your own and import it.');
+  };
   return (
     <div className="settings-group">
       <div className="row">
-        <span className="small">Mods: pieces of furniture and maps made by players are kept in a folder of their own.</span>
+        <span className="small">Mods: furniture, maps and event packs made by players are kept in a folder of their own.</span>
         <button onClick={() => void mods.showFolder()}>Show mods folder</button>
         <button onClick={() => void importMap()}>Import a map</button>
+        <button onClick={() => void importPack()}>Import an event pack</button>
+        <button onClick={() => void exportOwn()}>Export the game’s events</button>
       </div>
       {importNote && <p className="muted small" role="status">{importNote}</p>}
+      {events && events.packs.length + events.problems.length > 0 && (
+        <>
+          <p className="muted small">{events.packs.length} event {events.packs.length === 1 ? 'pack' : 'packs'}{events.problems.length > 0 ? `, ${events.problems.length} that cannot be used` : ''}. Pick them when you start a new game.</p>
+          <ul className="small">
+            {events.packs.map((p) => (
+              <li key={p.id}>
+                {p.name} <span className="muted">({p.id}) · {p.stories.length} {p.stories.length === 1 ? 'story' : 'stories'}, {p.dilemmas.length} {p.dilemmas.length === 1 ? 'dilemma' : 'dilemmas'}</span>{' '}
+                <button onClick={() => void removePack(p.id, p.name)}>Remove</button>
+              </li>
+            ))}
+            {events.problems.map((problem) => (
+              <li key={problem.id}>
+                <strong>{problem.id}</strong>: {problem.reason} <button onClick={() => void removePack(problem.id, problem.id)}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {maps && maps.playable.length + maps.refused.length > 0 && (
         <>
           <p className="muted small">{maps.playable.length} {maps.playable.length === 1 ? 'map' : 'maps'} to play on{maps.refused.length > 0 ? `, ${maps.refused.length} that cannot be played` : ''}. Pick one when you start a new game.</p>

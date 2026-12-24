@@ -4,7 +4,6 @@
 
 import { create } from 'zustand';
 import type { Id } from '../sim/state';
-import { useShowForm } from './showFormView';
 
 /** The menu of the window, and a channel's schedule, which is a page of Channels opened from the channel. */
 export type BroadcastSection = 'channels' | 'content' | 'ratings' | 'staffing' | 'streaming' | 'planner' | 'schedule';
@@ -21,8 +20,6 @@ interface OnAir {
   contentTab: ContentTab;
   /** Shows a section; for the schedule, of the given channel or of the one that was shown last. Channels leads back to the list. */
   show(section: BroadcastSection, channelId?: Id): void;
-  /** Opens a channel's schedule, and the form of one of its shows in the Show window. */
-  edit(channelId: Id, showId: Id): void;
   /** Opens a channel's page in Channels, on a tab. The schedule and the year planner follow that channel. */
   open(channelId: Id, tab?: ChannelTab): void;
   /** Back from a channel's page to the list. */
@@ -48,10 +45,6 @@ export const useOnAir = create<OnAir>()((set) => ({
   contentTab: 'series',
   show: (section, channelId) =>
     set((now) => ({ section, channelId: channelId ?? now.channelId, openChannelId: section === 'channels' ? null : now.openChannelId })),
-  edit: (channelId, showId) => {
-    set({ section: 'schedule', channelId });
-    useShowForm.getState().edit(showId, channelId);
-  },
   open: (channelId, tab = 'settings') => set({ section: 'channels', openChannelId: channelId, channelId, channelTab: tab }),
   closeChannel: () => set({ openChannelId: null }),
 }));

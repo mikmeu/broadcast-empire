@@ -11,10 +11,13 @@ import { clearItemsOf } from './merchClear';
 import { employeesWithDesk, findRoom, isFurnished, needsDesk, type Desks } from './office';
 import type { Rng } from './rng';
 import { isAway, onStrike } from './teams';
-import { officeOutput } from './tech';
+import { officeOutput, ownsTech } from './tech';
 import { featureOfRole, isUnlocked, lockedReason } from './unlocks';
 import { workFactor } from './upkeep';
-import { addMessage, type Department, type Employee, type GameState, type Id, type RentedRoom, type Role } from './state';
+import { addMessage, type Department, type Employee, type GameState, type Id, type RentedRoom, type Role, type SalesJob } from './state';
+
+/** The sales jobs, in the order of the Team tab (#791). */
+const SALES_JOBS: readonly SalesJob[] = ['deals', 'brands', 'airtime', 'till', 'orders'];
 
 /** Roles a department manager leads. HR (0.24.0, #511) and Facilities (0.25.0, #600) have no team: no skill boost, no meetings. */
 const DEPARTMENT_ROLE: Record<Exclude<Department, 'hr' | 'facilities'>, Role> = { production: 'production', sales: 'sales', marketing: 'marketing', research: 'researcher' };
@@ -270,6 +273,11 @@ export const onTill = (e: Employee) => e.role === 'sales' && e.salesJob === 'til
 
 /** Whether a salesperson packs the orders in a storage room (0.21.0, #362). */
 export const onOrders = (e: Employee) => e.role === 'sales' && e.salesJob === 'orders';
+
+/** The sales jobs the Team tab offers (#791), in its order: till once the gift shop is open, orders once phone lines are researched. A job someone already holds always shows. The rules do not refuse a locked job. */
+export function salesJobsOpen(state: GameState, held: readonly (SalesJob | undefined)[] = []): SalesJob[] {
+  return SALES_JOBS.filter((job) => held.includes(job) || (job === 'till' ? isUnlocked(state, 'merchandise') : job === 'orders' ? ownsTech(state, 'phoneIns') : true));
+}
 
 /** A salesperson's grade, "Working at 62": effective skill × how well they work today, rounded. Without a desk, 0. */
 export function salesGrade(state: GameState, employee: Employee, desked: Desks): number {

@@ -5,6 +5,8 @@ import { levelProgress } from '../sim/levels';
 import { formatDate, formatHour, hourAt } from '../sim/calendar';
 import { listenersByOwner } from '../sim/broadcast';
 import { monthlyNet } from '../sim/economy';
+import type { Destination } from './App';
+import { BAR_LINKS, linkTitle, type BarLink } from './statusBarLinks';
 import { PLAYER, type GameState } from '../sim/state';
 import type { Medium } from '../config/world';
 import { formatAmount, formatCount } from './format';
@@ -23,7 +25,7 @@ const BAR_WINDOWS = {
 } as const satisfies Record<string, { label: string; icon: IconName }>;
 
 /** The bar along the bottom of the screen: the date and time controls, the company's figures, and the Catalog, Milestones, Office and Wiki buttons. */
-export function StatusBar({ game, open, onToggle }: { game: GameState; open: string[]; onToggle: (id: 'catalog' | 'milestones' | 'office' | 'wiki') => void }) {
+export function StatusBar({ game, open, onToggle, onGo }: { game: GameState; open: string[]; onToggle: (id: 'catalog' | 'milestones' | 'office' | 'wiki') => void; onGo: (to: Destination) => void }) {
   const attention = useGameStore((s) => s.attention);
   const speed = useGameStore((s) => s.speed);
   const setSpeed = useGameStore((s) => s.setSpeed);
@@ -54,27 +56,36 @@ export function StatusBar({ game, open, onToggle }: { game: GameState; open: str
           </button>
         ))}
       </div>
-      <LevelBadge game={game} />
-      <dl className="kpis">
-        <Kpi icon="euro" label="Money" value={formatAmount(game.money)} tone={game.money < 0 ? 'negative' : undefined} />
+      <div className="level-group">
+        <LevelBadge game={game} onGo={onGo} />
+        {isUnlocked(game, 'events') && (
+          <div className="kpis" role="group" aria-label="Prestige">
+            <Kpi icon="quality" label="Prestige" value={formatCount(game.prestige)} link="prestige" onGo={onGo} />
+          </div>
+        )}
+      </div>
+      <div className="kpis" role="group" aria-label="The company’s figures">
+        <Kpi icon="euro" label="Money" value={formatAmount(game.money)} tone={game.money < 0 ? 'negative' : undefined} link="money" onGo={onGo} />
+
         <Kpi
           icon={result < 0 ? 'downward-trend' : 'upward-trend'}
           label="This month’s result so far"
           value={`${result > 0 ? '+' : result < 0 ? '−' : ''}${formatAmount(Math.abs(result))}`}
           tone={result < 0 ? 'negative' : result > 0 ? 'good' : undefined}
+          link="result"
+          onGo={onGo}
         />
-        <Kpi icon="listeners" label="Listeners" value={formatCount(game.listeners)} />
-        {hasTv && <Kpi icon="viewers" label="Viewers" value={formatCount(game.viewers)} />}
-        {isUnlocked(game, 'research') && <Kpi icon="research" label="Research points" value={formatCount(game.researchPoints)} />}
+        <Kpi icon="headphone" label="Listeners" value={formatCount(game.listeners)} link="listeners" onGo={onGo} />
+        <Kpi icon="rank" label={hasTv ? 'Radio market rank' : 'Market rank'} value={marketRank(game, 'radio')} link="rank" onGo={onGo} />
+        {hasTv && <Kpi icon="viewers" label="Viewers" value={formatCount(game.viewers)} link="viewers" onGo={onGo} />}
+        {hasTv && <Kpi icon="rank" label="TV market rank" value={marketRank(game, 'tv')} link="rank" onGo={onGo} />}
+        {isUnlocked(game, 'research') && <Kpi icon="research" label="Research points" value={formatCount(game.researchPoints)} link="research" onGo={onGo} />}
         {game.channels.length === 0 ? (
-          <Kpi icon="happy-face" label="Reputation (0–100)" value="–" />
+          <Kpi icon="happy-face" label="Reputation (0–100)" value="–" link="morale" onGo={onGo} />
         ) : (
-          <Kpi icon={reputation < 40 ? 'sad-face' : 'happy-face'} label="Reputation (0–100)" value={`${reputation}`} tone={reputation < 40 ? 'negative' : 'good'} />
+          <Kpi icon={reputation < 40 ? 'sad-face' : 'happy-face'} label="Reputation (0–100)" value={`${reputation}`} tone={reputation < 40 ? 'negative' : 'good'} link="morale" onGo={onGo} />
         )}
-        {isUnlocked(game, 'events') && <Kpi icon="quality" label="Prestige" value={formatCount(game.prestige)} />}
-        <Kpi icon="rank" label={hasTv ? 'Radio market rank' : 'Market rank'} value={marketRank(game, 'radio')} />
-        {hasTv && <Kpi icon="rank" label="TV market rank" value={marketRank(game, 'tv')} />}
-      </dl>
+      </div>
       <div className="statusbar-windows" role="group" aria-label="Catalog, milestones, office and wiki">
         {(['catalog', 'milestones', 'office', 'wiki'] as const).map((id) => (
           <button
@@ -96,13 +107,13 @@ export function StatusBar({ game, open, onToggle }: { game: GameState; open: str
 }
 
 /** The company level with a thin XP bar; on a narrow screen only "Lv 4" shows. */
-function LevelBadge({ game }: { game: GameState }) {
+function LevelBadge({ game, onGo }: { game: GameState; onGo: (to: Destination) => void }) {
   const { level, have, need, fraction } = levelProgress(game);
   return (
-    <div className="level-badge" title={`Company level ${level}: ${have} / ${need} XP to level ${level + 1}`}>
+    <button type="button" className="level-badge" title={`Company level ${level}: ${have} / ${need} XP to level ${level + 1}. Open ${BAR_LINKS.level.name}`} onClick={() => onGo(BAR_LINKS.level.to)}>
       <span>Lv {level}</span>
       <div className="level-bar" aria-hidden="true"><div className="level-bar-fill" style={{ width: `${fraction * 100}%` }} /></div>
-    </div>
+    </button>
   );
 }
 
@@ -135,11 +146,13 @@ function marketRank(game: GameState, medium: Medium): string {
 }
 
 /** One field of the status bar: an icon that says what it is, and the value. */
-function Kpi({ icon, label, value, tone }: { icon: IconName; label: string; value: string; tone?: 'good' | 'negative' }) {
+function Kpi({ icon, label, value, tone, link, onGo }: { icon: IconName; label: string; value: string; tone?: 'good' | 'negative'; link: BarLink; onGo: (to: Destination) => void }) {
   return (
-    <div className="kpi" title={label}>
-      <dt><Icon name={icon} label={label} /></dt>
-      <dd className={tone}>{value}</dd>
+    <div className="kpi">
+      <button type="button" className="kpi-button" title={linkTitle(label, link)} onClick={() => onGo(BAR_LINKS[link].to)}>
+        <span className="kpi-icon"><Icon name={icon} label={label} /></span>
+        <span className={tone ? `kpi-value ${tone}` : 'kpi-value'}>{value}</span>
+      </button>
     </div>
   );
 }

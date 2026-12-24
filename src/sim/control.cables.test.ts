@@ -291,12 +291,12 @@ describe('switch boards (#631)', () => {
     const at15 = game([...base(), board('sw', 26)]);
     expect(cableCheck(at15, 'video:ctl', 'board:sw')).toEqual({ ok: true, from: 'video:ctl', to: 'board:sw' });
     const at16 = game([...base(), board('sw', 25)]);
-    expect(cableCheck(at16, 'video:ctl', 'board:sw')).toEqual({ ok: false, error: 'Too far from this switch board: it reaches 15 tiles.' });
+    expect(cableCheck(at16, 'video:ctl', 'board:sw')).toEqual({ ok: false, error: expect.stringMatching(/^This mixer is \d+ tiles from this switch board\. A cable reaches 15\. Build a switch board within 15 tiles of it\.$/) });
   });
 
   it('a board takes the cables of its own floor only', () => {
     const s = game([...base(), board('sw', 41, 2)]);
-    expect(cableCheck(s, 'video:ctl', 'board:sw')).toEqual({ ok: false, error: 'A switch board only takes cables from its own floor.' });
+    expect(cableCheck(s, 'video:ctl', 'board:sw')).toEqual({ ok: false, error: 'This mixer is on another floor than this switch board. A cable only runs along one floor.' });
     // The board goes up to master control from any floor.
     expect(cablePlan(game([...base(), board('sw', 41, 2)])).needs.map((n) => `${n.from}>${n.to}`)).toContain('board:sw>mcr:mcr');
   });
@@ -311,7 +311,14 @@ describe('switch boards (#631)', () => {
 
   it('a mixer out of reach of master control is refused it, and told to use a board', () => {
     const s = game(base());
-    expect(cableCheck(s, 'video:ctl', 'mcr:mcr')).toEqual({ ok: false, error: 'Master control is too far from this mixer: it reaches 15 tiles. Use a switch board.' });
+    expect(cableCheck(s, 'video:ctl', 'mcr:mcr')).toEqual({ ok: false, error: expect.stringMatching(/^This mixer is \d+ tiles from master control\. A cable reaches 15\. Build a switch board within 15 tiles of it\.$/) });
+  });
+
+  it('says which end is on another floor, and when a board is built but out of reach (#784)', () => {
+    const upstairs = game([room('tv', 'tvNewsStudio', 2, 43, 0, 5, 5, tvKit), room('ctl', 'controlRoom', 2, 40, 0, 3, 5, controlKit), room('mcr', 'masterControl', 1, 0, 0, 3, 5, mcrKit)]);
+    expect(cableCheck(upstairs, 'video:ctl', 'mcr:mcr')).toEqual({ ok: false, error: 'This mixer is on another floor than master control. A cable only runs along one floor.' });
+    const far = game([...base(), board('sw', 100)]);
+    expect(cableCheck(far, 'video:ctl', 'mcr:mcr')).toEqual({ ok: false, error: expect.stringMatching(/tiles from master control\. A cable reaches 15\. No switch board is within 15 tiles of it: build one closer\.$/) });
   });
 
   it('with no board in reach each mixer counts one cable and its studio is short', () => {
@@ -459,8 +466,8 @@ describe('a switch board that breaks down (#632)', () => {
 });
 
 describe('security cameras on the cables (#633)', () => {
-  // The security room at the west end holds its desk and a wall of monitors; its middle is at (1.5, 2.5).
-  const security = () => room('sec', 'securityRoom', 1, 0, 0, 3, 5, ['securityDesk', 'securityMonitors']);
+  // The security room at the west end holds its desk; its middle is at (1.5, 2.5).
+  const security = () => room('sec', 'securityRoom', 1, 0, 0, 3, 5, ['securityDesk']);
   const hall = (id: string, x: number, floor = 1) => room(id, 'office', floor, x, 0, 3, 3, ['securityCamera']);
   const board = (id: string, x: number, floor = 1) => room(id, 'switchRoom', floor, x, 0, 1, 2, ['switchBoard']);
   const cam = (s: GameState, roomId: string) => `seccam:${s.rooms.find((r) => r.roomId === roomId)!.furniture[0]!.id}`;
@@ -475,7 +482,7 @@ describe('security cameras on the cables (#633)', () => {
 
   it('a camera out of reach goes through a board, and the board goes on to the security room', () => {
     const s = game([security(), hall('far', 30), board('sw', 22)]);
-    expect(cableCheck(s, cam(s, 'far'), 'security:sec')).toEqual({ ok: false, error: 'Too far from the security room: it reaches 15 tiles. Use a switch board.' });
+    expect(cableCheck(s, cam(s, 'far'), 'security:sec')).toEqual({ ok: false, error: expect.stringMatching(/^This camera is \d+ tiles from the security room\. A cable reaches 15\. /) });
     expect(cableCheck(s, cam(s, 'far'), 'board:sw')).toEqual({ ok: true, from: cam(s, 'far'), to: 'board:sw' });
     expect(cableCheck(s, 'board:sw', 'security:sec')).toEqual({ ok: true, from: 'board:sw', to: 'security:sec' });
     // The camera alone is not enough: the board needs its line to the security room.
@@ -539,9 +546,7 @@ describe('security cameras on the cables (#633)', () => {
     expect(cableDebt(s).count).toBe(0);
   });
 
-  it('the point of the monitors is missing while the room has none', () => {
-    const s = game([room('sec', 'securityRoom', 1, 0, 0, 3, 5, ['securityDesk']), hall('near', 10)]);
-    expect(cablePlan(s).points.find((p) => p.id === 'security:sec')!.missing).toBe(true);
+  it('the point of the security room is never missing for want of monitors (#799)', () => {
     expect(cablePlan(game([security(), hall('near', 10)])).points.find((p) => p.id === 'security:sec')!.missing).toBe(false);
   });
 

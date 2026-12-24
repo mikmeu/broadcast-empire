@@ -7,13 +7,13 @@ import { getRegion, type Medium, type RegionId } from '../config/world';
 import { formatDate, toCalendarDate } from './calendar';
 import { spend } from './economy';
 import { generateRivalChannel } from './generate';
-import { barredUntil, licensePrice, licenseSlots, licenseTermDays, licenseValue, MEDIUM_NAMES, renewalReserve, startReputation } from './licenses';
+import { barredUntil, freeLicenses, licensePrice, licenseSlots, licenseTermDays, licenseValue, MEDIUM_NAMES, renewalReserve, startReputation } from './licenses';
 import { fromChannel } from './inbox';
 import { holderAdvantage, recordNote, startTerm } from './regulator';
 import { chargeRival, growthLimit, pushed } from './rivalMoney';
 import type { Rng } from './rng';
 import { PLAYER, addHeadline, addMessage, newId, type Auction, type GameState, type Id, type Rival } from './state';
-import { tvLicenseBlocker } from './unlocks';
+import { regionOpen, tvLicenseBlocker } from './unlocks';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -23,6 +23,34 @@ export function rivalWants(state: GameState, rival: Rival, medium: Medium, regio
   if (channels.length > 0) return channels.some((c) => !c.regionIds.includes(regionId));
   // No channel of this medium yet: only TV, from the rival's launch year.
   return medium === 'tv' && toCalendarDate(state.day).year >= PERSONALITIES[rival.personality].tv.launchYear;
+}
+
+/** The auctions the player can take part in. A rival's renewal round only matters if one of the player's channels could take the license over. */
+export function biddableAuctions(state: GameState): Auction[] {
+  return state.auctions.filter(
+    (a) =>
+      !a.holder ||
+      a.holder.ownerId === PLAYER ||
+      state.channels.some((c) => c.medium === a.medium && !state.licenses.some((l) => l.channelId === c.id && l.regionId === a.regionId)),
+  );
+}
+
+/** How many of those have no bid from the player yet. Not your own renewal rounds while your channel managers bid for them (0.25.0, #679). */
+export function auctionsToBid(state: GameState): number {
+  const managed = state.automation.licenses && state.employees.some((e) => e.role === 'channelManager');
+  return biddableAuctions(state).filter((a) => !a.bid && !(managed && a.holder?.ownerId === PLAYER)).length;
+}
+
+/** True when a region has a free license (at the list price or a gift) that one of the player's channels is not in yet (0.26.0, #787). */
+export function licenseToBuy(state: GameState): boolean {
+  return state.channels.some((c) =>
+    ACTIVE_REGIONS.some(
+      (regionId) =>
+        regionOpen(state, regionId) &&
+        freeLicenses(state, c.medium, regionId) > 0 &&
+        !state.licenses.some((l) => l.channelId === c.id && l.regionId === regionId),
+    ),
+  );
 }
 
 /** Puts one newly issued license of this medium and region up for auction, for the usual week. */
@@ -132,7 +160,7 @@ export function closeAuctions(draft: GameState, rng: Rng): void {
       const yours = playerBid > 0 ? ` Your bid was ${formatEuro(playerBid)}.` : '';
       addMessage(draft, 'warning', `${topRival.rival.name} won the ${what} with ${formatEuro(topRival.amount)}: ${name} now broadcasts there.${yours}`, undefined, undefined, fromChannel(channel?.id));
     } else {
-      addMessage(draft, 'info', `Nobody bid for the ${what}. It can now be bought at the list price.`, undefined, undefined, fromChannel(channel?.id));
+      addMessage(draft, 'info', `Nobody bid for the ${what}. It can now be bought at the list price.`, undefined, undefined, fromChannel(channel?.id), undefined, true);
     }
   }
 }
@@ -270,7 +298,7 @@ function closeRenewal(draft: GameState, rng: Rng, auction: Auction, holder: NonN
     delete held.reputation[regionId];
     delete held.licenseExpiry[regionId];
     addHeadline(draft, `${held.name} goes off the air in ${getRegion(regionId).name}.`);
-    addMessage(draft, 'info', `${held.name} goes off the air in ${getRegion(regionId).name}: ${rival.name} could not pay to renew its license. It can be bought at the list price.`, undefined, 'licenses', undefined, 'rivals');
+    addMessage(draft, 'info', `${held.name} goes off the air in ${getRegion(regionId).name}: ${rival.name} could not pay to renew its license. It can be bought at the list price.`, undefined, 'licenses', undefined, 'rivals', true);
     return;
   }
   // It pays the reserve when you made no valid bid, and its defence when you did (down to 0 if it is short).

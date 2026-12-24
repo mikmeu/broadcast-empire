@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_MESSAGES } from '../config/balance';
+import { MAX_MESSAGES, MAX_NOTICES } from '../config/balance';
 import { readAllMessages, readMessage, unreadMessage, type ActionResult } from './actions';
 import { sensibleBot } from './bots';
-import { PENNY, TABBY, addressOf, deskOf, firstParagraph, letterOf, priorityOf, senderFor, slug, subjectOf, unreadCount, yourAddress, type Desk } from './inbox';
+import { PENNY, TABBY, addressOf, deskOf, firstParagraph, letterOf, priorityOf, senderFor, slug, subjectOf, trimMessages, unreadCount, yourAddress, type Desk } from './inbox';
 import { checkMilestones } from './milestones';
 import { createInitialState } from './newGame';
 import { fromSaveFile, toSaveFile } from './save';
@@ -101,7 +101,7 @@ describe('the inbox (0.17.0, #60)', () => {
 
     it('keeps a copy of the sender, so an e-mail reads the same after they leave', () => {
       const s = staffed();
-      addMessage(s, 'info', 'Weekly ratings are in: 1,000 listeners on average.', undefined, undefined, 'channel');
+      addMessage(s, 'warning', 'Weekly ratings are in: 1,000 listeners on average.', undefined, undefined, 'channel');
       s.employees = [];
       expect(s.messages.at(-1)!.from).toEqual({ name: 'Grace Hopper', title: 'Channel manager, Radio Two', kind: 'staff' });
       expect(s.messages.at(-1)!.read).toBe(false);
@@ -212,8 +212,8 @@ describe('the inbox (0.17.0, #60)', () => {
   describe('reading', () => {
     it('marks one e-mail or all of them read', () => {
       const s = empty();
-      addMessage(s, 'info', 'One.');
-      addMessage(s, 'info', 'Two.');
+      addMessage(s, 'warning', 'One.');
+      addMessage(s, 'warning', 'Two.');
       expect(unreadCount(s)).toBe(2);
       const one = ok(readMessage(s, s.messages[0]!.id));
       expect(one.messages.map((m) => m.read)).toEqual([true, false]);
@@ -223,8 +223,8 @@ describe('the inbox (0.17.0, #60)', () => {
 
     it('sets a read e-mail back to unread (#501)', () => {
       const s = empty();
-      addMessage(s, 'info', 'One.');
-      addMessage(s, 'info', 'Two.');
+      addMessage(s, 'warning', 'One.');
+      addMessage(s, 'warning', 'Two.');
       const all = ok(readAllMessages(s));
       expect(unreadCount(all)).toBe(0);
       const back = ok(unreadMessage(all, all.messages[0]!.id));
@@ -235,7 +235,7 @@ describe('the inbox (0.17.0, #60)', () => {
 
     it('keeps what was read through a save and a load', () => {
       const s = empty();
-      addMessage(s, 'info', 'One.');
+      addMessage(s, 'warning', 'One.');
       addMessage(s, 'warning', 'Two.', undefined, 'staff');
       const read = ok(readMessage(s, s.messages[0]!.id));
       const { state } = fromSaveFile(JSON.parse(JSON.stringify(toSaveFile(read, 0))));
@@ -264,6 +264,42 @@ describe('the inbox (0.17.0, #60)', () => {
       const { state } = fromSaveFile({ ...JSON.parse(JSON.stringify(toSaveFile(s, 0))), version: 35 });
       expect(state.messages.every((m) => m.read)).toBe(true);
       expect(state.messages.map((m) => m.from.name)).toEqual(['Tabby Loid', 'Head Sales', 'Penny Cash']);
+    });
+  });
+
+  describe('e-mail only for what needs you (#783)', () => {
+    it('makes plain news a read notice, and an e-mail only for trouble or when it asks for action', () => {
+      const s = structuredClone(createInitialState(1));
+      addMessage(s, 'info', 'Plain.');
+      addMessage(s, 'good', 'Well done.');
+      addMessage(s, 'info', 'Offers wait.', undefined, 'sales', undefined, undefined, true);
+      addMessage(s, 'warning', 'Fix this.');
+      addMessage(s, 'danger', 'Trouble.');
+      expect(s.messages.map((m) => [m.notice === true, m.read])).toEqual([[true, true], [true, true], [false, false], [false, false], [false, false]]);
+      expect(unreadCount(s)).toBe(3);
+    });
+
+    it('keeps the newest e-mails and the newest notices apart', () => {
+      const s = structuredClone(createInitialState(1));
+      for (let i = 0; i < MAX_MESSAGES + 5; i++) addMessage(s, 'warning', `Mail ${i}.`);
+      for (let i = 0; i < MAX_NOTICES + 5; i++) addMessage(s, 'info', `Notice ${i}.`);
+      s.messages = trimMessages(s.messages);
+      expect(s.messages.filter((m) => !m.notice)).toHaveLength(MAX_MESSAGES);
+      expect(s.messages.filter((m) => m.notice)).toHaveLength(MAX_NOTICES);
+      expect(s.messages.find((m) => m.text === 'Mail 5.')).toBeDefined();
+      expect(s.messages.find((m) => m.text === 'Mail 4.')).toBeUndefined();
+      expect(s.messages.find((m) => m.text === 'Notice 4.')).toBeUndefined();
+    });
+
+    it('turns old plain news into read notices in a save of version 160, and leaves the rest', () => {
+      const s = structuredClone(createInitialState(1));
+      s.messages = [
+        { id: 1, day: 1, kind: 'info', text: 'Plain.', from: { ...PENNY }, read: false },
+        { id: 2, day: 1, kind: 'info', text: 'Offers.', about: 'sales', from: { ...PENNY }, read: false },
+        { id: 3, day: 1, kind: 'warning', text: 'Fix.', from: { ...PENNY }, read: false },
+      ] as GameState['messages'];
+      const { state } = fromSaveFile({ ...JSON.parse(JSON.stringify(toSaveFile(s, 0))), version: 160 });
+      expect(state.messages.map((m) => [m.notice === true, m.read])).toEqual([[true, true], [false, false], [false, false]]);
     });
   });
 });

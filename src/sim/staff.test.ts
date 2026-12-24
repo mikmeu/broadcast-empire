@@ -7,7 +7,7 @@ import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { deskFor, deskRoomFor, employeesWithDesk } from './office';
 import { Rng } from './rng';
-import { effectiveSkill, gainBeatExperience, gainExperience, xpForNextLevel } from './staff';
+import { effectiveSkill, gainBeatExperience, gainExperience, salesJobsOpen, xpForNextLevel } from './staff';
 import { JOURNALISTS } from '../config/balance';
 import type { GenreId } from '../config/genres';
 import type { Desks } from './office';
@@ -140,5 +140,25 @@ describe('beat experience and mentoring (#702)', () => {
     expect(senior.beatXp).toEqual({ news: 1 });
     expect(sporty.beatXp).toEqual({ news: 1 });
     expect(away.beatXp).toBeUndefined();
+  });
+});
+
+describe('the sales jobs the Team tab offers (#791)', () => {
+  it('hides the till until the gift shop and orders until phone lines are researched', () => {
+    const s = structuredClone(createInitialState(1));
+    s.unlocked = s.unlocked.filter((f) => f !== 'merchandise');
+    s.techs = s.techs.filter((t) => t !== 'phoneIns');
+    expect(salesJobsOpen(s)).toEqual(['deals', 'brands', 'airtime']);
+    s.unlocked.push('merchandise');
+    expect(salesJobsOpen(s)).toEqual(['deals', 'brands', 'airtime', 'till']);
+    s.techs.push('phoneIns');
+    expect(salesJobsOpen(s)).toEqual(['deals', 'brands', 'airtime', 'till', 'orders']);
+  });
+
+  it('still shows a locked job someone already holds', () => {
+    const s = structuredClone(createInitialState(1));
+    s.unlocked = s.unlocked.filter((f) => f !== 'merchandise');
+    s.techs = s.techs.filter((t) => t !== 'phoneIns');
+    expect(salesJobsOpen(s, ['orders'])).toEqual(['deals', 'brands', 'airtime', 'orders']);
   });
 });

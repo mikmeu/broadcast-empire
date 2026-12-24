@@ -5,6 +5,8 @@ import { desktop } from '../persistence/desktop';
 import { modsBridge } from '../mods/devMods';
 import type { MapFile } from '../mods/mapFile';
 import type { MapProblem } from '../mods/mapMods';
+import { loadEventMods, type EventsProblem } from '../mods/eventMods';
+import { modEventsOf, type EventsFile } from '../mods/eventsFile';
 import { playableMaps } from '../mods/playMap';
 import { SAVE_SLOTS, slotId, slotNumber, type SaveInfo } from '../persistence/storage';
 import { formatDate } from '../sim/calendar';
@@ -193,7 +195,14 @@ function NewGame() {
   }, []);
   const [mapId, setMapId] = useState('');
   const customMap = maps?.playable.find((m) => m.id === mapId);
-  const setup = { playerName, companyName, headquarters, look, customMap };
+  // The event packs in the mods folder (0.26.0, #782): all are ticked until the player unticks one. The game keeps its own copy of the ticked ones.
+  const [events, setEvents] = useState<{ packs: EventsFile[]; problems: EventsProblem[] }>();
+  useEffect(() => {
+    if (modsBridge) void loadEventMods(modsBridge).then(setEvents);
+  }, []);
+  const [unticked, setUnticked] = useState<string[]>([]);
+  const modEvents = events && events.packs.length > 0 ? modEventsOf(events.packs.filter((p) => !unticked.includes(p.id))) : undefined;
+  const setup = { playerName, companyName, headquarters, look, customMap, modEvents };
   const problem = setupError(setup);
   const named = cleanName(playerName) !== '';
   const rivals = Math.round((RIVAL_DIFFICULTY[difficulty] / RIVAL_DIFFICULTY.normal - 1) * 100);
@@ -201,7 +210,7 @@ function NewGame() {
   const region = getRegion(headquarters);
   useEffect(() => {
     if (!starting) return;
-    const timer = setTimeout(() => newGame({ playerName, companyName, headquarters, look, customMap }), 0);
+    const timer = setTimeout(() => newGame({ playerName, companyName, headquarters, look, customMap, modEvents }), 0);
     return () => clearTimeout(timer);
     // Only when the start button is pressed: what was filled in by then is what the game starts with.
   }, [starting]);
@@ -310,6 +319,24 @@ function NewGame() {
                   {maps.refused.length > 0 && ` ${maps.refused.length} ${maps.refused.length === 1 ? 'map' : 'maps'} in the folder can’t be played: Settings tells why.`}
                 </span>
               </label>
+            )}
+            {events && events.packs.length > 0 && (
+              <fieldset className="settings-group">
+                <legend>Event packs</legend>
+                {events.packs.map((p) => (
+                  <label className="settings-row" key={p.id}>
+                    <input type="checkbox" checked={!unticked.includes(p.id)} onChange={(e) => setUnticked((now) => (e.target.checked ? now.filter((id) => id !== p.id) : [...now, p.id]))} />
+                    <span>
+                      {p.name}
+                      <span className="muted small"> · {p.stories.length} {p.stories.length === 1 ? 'story' : 'stories'}, {p.dilemmas.length} {p.dilemmas.length === 1 ? 'dilemma' : 'dilemmas'}</span>
+                    </span>
+                  </label>
+                ))}
+                <span className="muted small">
+                  Stories and dilemmas from your mods folder, added to the game’s own. This game keeps its own copy.
+                  {events.problems.length > 0 && ` ${events.problems.length} ${events.problems.length === 1 ? 'pack' : 'packs'} in the folder can’t be used: Settings tells why.`}
+                </span>
+              </fieldset>
             )}
             <p className="small">{SITES[headquarters].about}</p>
             <dl className="facts hq-facts">

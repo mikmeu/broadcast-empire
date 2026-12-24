@@ -17,7 +17,7 @@ import { chargeRival, growthLimit, pushed } from './rivalMoney';
 import type { Rng } from './rng';
 import { isNewsGenre, leadStory, runBreakingNews, startStory, storyLift, storyReaches } from './breakingNews';
 import { SPORTS_DRAMAS } from '../config/breakingNews';
-import { PLAYER, addHeadline, addMessage, newId, type BreakingStory, type GameState, type Id, type Rival, type Show } from './state';
+import { PLAYER, addHeadline, addMessage, newId, type AudienceEffect, type BreakingStory, type GameState, type Id, type Rival, type Show } from './state';
 
 const formatEuro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`;
 
@@ -89,12 +89,18 @@ export interface EventContext {
   breaking: BreakingStory | null;
   /** The day it is for (0.25.0, #620): a story lifts the news shows of a channel only from the day it ran it. */
   day: number;
+  /** The lifts and drops a dilemma put on the player's channels that run today (0.26.0, #774). Missing: none. */
+  lifts?: AudienceEffect[];
 }
 
 export function eventContext(state: GameState): EventContext {
   const sports = sportsEventOn(state.day);
-  return { election: electionOn(state), sports, holderId: sports ? eventRightsHolder(state, sports) : undefined, breaking: leadStory(state), day: state.day };
+  const lifts = state.audienceEffects.filter((e) => state.day < e.until);
+  return { election: electionOn(state), sports, holderId: sports ? eventRightsHolder(state, sports) : undefined, breaking: leadStory(state), day: state.day, ...(lifts.length > 0 && { lifts }) };
 }
+
+/** Whether a dilemma's lift reaches a show of this genre. */
+const liftReaches = (scope: AudienceEffect['scope'], genre: Genre) => scope === 'all' || scope === genre.medium || (scope === 'news' && isNewsGenre(genre));
 
 /**
  * Appeal multiplier from today's events for a show of this genre: news during
@@ -111,6 +117,7 @@ export function eventAppeal(context: EventContext, genre: Genre, ownerId: Id, se
   if (context.election && (isNewsGenre(genre) || swappable) && covers('politics')) multiplier *= EVENTS.electionNewsAppeal;
   if (context.breaking && isNewsGenre(genre) && storyReaches(context.breaking, ownerId, context.day)) multiplier *= storyLift(context.breaking);
   if (context.sports && hasRights && (genre.group === 'Sports' || (swappable && covers('sports')))) multiplier *= EVENTS.sportsAppeal;
+  if (ownerId === PLAYER) for (const lift of context.lifts ?? []) if (liftReaches(lift.scope, genre)) multiplier *= lift.factor;
   return multiplier;
 }
 
@@ -130,7 +137,7 @@ function openAuction(draft: GameState, event: SportsEvent): void {
   const how = draft.channels.some((c) => c.medium === 'tv')
     ? 'bid on the Content screen.'
     : 'only a TV channel can bid. On radio, sports shows draw the bigger crowd without any rights.';
-  addMessage(draft, 'info', `The TV rights to the ${event.name} are up for auction until ${formatDate(endsOn)}. Reserve ${formatEuro(reserve)}; ${how}`, undefined, undefined, 'channel');
+  addMessage(draft, 'info', `The TV rights to the ${event.name} are up for auction until ${formatDate(endsOn)}. Reserve ${formatEuro(reserve)}; ${how}`, undefined, undefined, 'channel', undefined, true);
 }
 
 function closeAuctions(draft: GameState, rng: Rng): void {
@@ -160,7 +167,7 @@ function closeAuctions(draft: GameState, rng: Rng): void {
       draft.eventRights.push({ eventId: auction.eventId, holderId: PLAYER });
       const runnerUp = topRival ? ` The highest rival bid was ${formatEuro(topRival.amount)}.` : ' No rival bid.';
       addHeadline(draft, `The ${auction.name} will be shown on your channels.`);
-      addMessage(draft, 'good', `You won the ${what} for ${formatEuro(playerBid)}.${runnerUp} Schedule a TV sports show to make the most of it.`, undefined, undefined, 'channel');
+      addMessage(draft, 'good', `You won the ${what} for ${formatEuro(playerBid)}.${runnerUp} Schedule a TV sports show to make the most of it.`, undefined, undefined, 'channel', undefined, true);
     } else if (topRival) {
       draft.eventRights.push({ eventId: auction.eventId, holderId: topRival.rival.id });
       chargeRival(topRival.rival, topRival.amount);
@@ -216,7 +223,7 @@ function runElections(draft: GameState): void {
 function runAdLaw(draft: GameState): void {
   if (draft.day === AD_LAW_NEWS_DAY) {
     addHeadline(draft, `Parliament shortens the ad breaks: no more than ${ADS.lawLimit} minutes an hour from the new year.`);
-    addMessage(draft, 'info', `Parliament has passed a change to the law of 1970: from ${formatDate(AD_LAW_DAY)} a channel may sell no more than ${ADS.lawLimit} minutes of ads an hour, down from ${ADS.limit}. The authority will fine channels it catches over the limit. The dial is on each channel’s page.`, undefined, 'licenses', 'legal', 'events');
+    addMessage(draft, 'info', `Parliament has passed a change to the law of 1970: from ${formatDate(AD_LAW_DAY)} a channel may sell no more than ${ADS.lawLimit} minutes of ads an hour, down from ${ADS.limit}. The authority will fine channels it catches over the limit. The dial is on each channel’s page.`, undefined, 'licenses', 'legal', 'events', true);
   }
   if (draft.day === AD_LAW_DAY) {
     const over = draft.channels.filter((c) => c.adMinutes > ADS.lawLimit);

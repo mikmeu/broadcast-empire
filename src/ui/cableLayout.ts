@@ -26,7 +26,7 @@ const KIND_LABEL: Record<ChainKind, string> = {
   studio: 'Radio studio',
   board: 'Switch board',
   seccam: 'Security camera',
-  security: 'Camera monitors',
+  security: 'Security room',
   server: 'Server',
   pc: 'PC',
   mcr: 'Master control',

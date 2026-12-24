@@ -1,4 +1,5 @@
 import { BREAKING_STORIES } from '../config/breakingNews';
+import { checkModEvents } from '../mods/eventsFile';
 import { FEATURES, UNLOCKS } from '../config/unlocks';
 import { levelOf, xpForLevel } from '../config/levels';
 import { catchUpMilestones } from './milestones';
@@ -37,7 +38,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 157;
+export const SAVE_VERSION = 162;
 
 export interface SaveFile {
   version: number;
@@ -1453,7 +1454,7 @@ const MIGRATIONS: Record<number, Migration> = {
     s.grace ??= {};
     if ((s.rooms ?? []).some((r) => (r.furniture ?? []).some((f) => f.type === 'securityDesk'))) {
       s.grace.securityCameras = s.day + GRACE.days;
-      addMessage(s, 'warning', `A guard needs cameras now: each keeps one famous host safe, and a guard watches up to four. Hang them in any room, wire them to the security room in Cables (through a switch board if it is more than 15 tiles away), and put up a wall of camera monitors there: one shows four. Do it before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
+      addMessage(s, 'warning', `A guard needs cameras now: each keeps one famous host safe, and a guard watches up to four. Hang them in any room, wire them to the security room in Cables (through a switch board if it is more than 15 tiles away). Do it before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
     }
     return s as unknown as Record<string, unknown>;
   },
@@ -1475,7 +1476,7 @@ const MIGRATIONS: Record<number, Migration> = {
     s.grace ??= {};
     if (!inGrace(s, 'securityCameras') && (s.rooms ?? []).some((r) => (r.furniture ?? []).some((f) => f.type === 'securityDesk'))) {
       s.grace.securityCameras = s.day + GRACE.days;
-      addMessage(s, 'warning', `A guard's cameras are wired to the security room now, and one wall of camera monitors shows four of them. Wire them in Cables and put up the walls before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
+      addMessage(s, 'warning', `A guard's cameras are wired to the security room now. Wire them in Cables before ${formatDate(s.grace.securityCameras)}, or the guards stop keeping the fans away.`);
     }
     return s as unknown as Record<string, unknown>;
   },
@@ -1672,6 +1673,54 @@ const MIGRATIONS: Record<number, Migration> = {
   },
   // Break by itself (0.25.1, #757): `BreakingNews.autoBreak`, `BreakingStory.autoNoted` and `BreakIn.auto` are optional and missing on old saves (the switch is off).
   156: (old) => structuredClone(old),
+  // "Something's come up" (0.26.0, #774): no dilemma has come, none waits, and no lift or free licence is running.
+  157: (old) => {
+    const s = structuredClone(old) as any;
+    s.dilemma ??= null;
+    s.dilemmaLog ??= [];
+    s.audienceEffects ??= [];
+    s.freeLicences ??= 0;
+    return s;
+  },
+  // No camera monitors (0.26.0, #799): the security desk's own monitors show the cameras. The pieces, in a room or in storage, are bought back at their full price (€2,500 each; the piece is gone from the game, so the price is written here).
+  158: (old) => {
+    const s = structuredClone(old) as any;
+    let gone = 0;
+    for (const room of s.rooms ?? []) {
+      const before = (room.furniture ?? []).length;
+      room.furniture = (room.furniture ?? []).filter((f: { type: string }) => f.type !== 'securityMonitors');
+      gone += before - room.furniture.length;
+    }
+    const stored = (s.storage ?? []).length;
+    s.storage = (s.storage ?? []).filter((f: { type: string }) => f.type !== 'securityMonitors');
+    gone += stored - s.storage.length;
+    if (gone > 0) {
+      const refund = gone * 2_500;
+      s.money += refund;
+      if (s.ledger) s.ledger.purchases -= refund;
+      addMessage(s, 'warning', `The camera monitors are gone: a guard watches the cameras on the security desk now. Yours were bought back at their full price, €${refund.toLocaleString('en-IE')}.`);
+    }
+    return s;
+  },
+  // An office set for one department (0.26.0, #796): `RentedRoom.onlyDepartment` is optional and missing on old rooms (the room is for everyone).
+  159: (old) => structuredClone(old),
+  // Fewer e-mails (0.26.0, #783): `Message.notice` is optional. Old plain news (info or good, about no window) becomes a read notice; the rest stays an e-mail.
+  160: (old) => {
+    const s = structuredClone(old) as any;
+    for (const m of s.messages ?? []) {
+      if ((m.kind === 'info' || m.kind === 'good') && m.about === undefined) {
+        m.notice = true;
+        m.read = true;
+      }
+    }
+    return s;
+  },
+  // Event packs (0.26.0, #782): `modEvents` is the game's copy of its packs; an old game has none.
+  161: (old) => {
+    const s = structuredClone(old) as any;
+    s.modEvents ??= { packs: [], stories: [], dilemmas: [] };
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */
@@ -1865,6 +1914,9 @@ export function fromSaveFile(data: unknown): SaveFile {
   }
 
   if (!isGameState(state)) throw new SaveError('Save file is corrupted.');
+  // The game's copy of its event packs goes through the checker, as mod furniture does (0.26.0, #782).
+  const packs = checkModEvents(state.modEvents);
+  if (!packs.ok) throw new SaveError(`This save holds an event pack that can’t be used: ${packs.reason}`);
   return { version: SAVE_VERSION, savedAt: data.savedAt, state };
 }
 

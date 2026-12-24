@@ -67,7 +67,7 @@ export function askForCommercials(draft: GameState, rng: Rng, desked: Desks): vo
       if (last != null && draft.day - last < COMMERCIALS.every) continue;
       if (side.next() >= COMMERCIALS.askChance) continue;
       draft.commercialRequests.push({ id: newId(draft, 'cr'), sponsor, askedOn: draft.day, expiresOn: draft.day + COMMERCIALS.waitDays });
-      addMessage(draft, 'info', `${sponsor} would like a commercial. An audio engineer can make it: ${holder.name} is working the relationship.`, 'routine', 'sales');
+      addMessage(draft, 'info', `${sponsor} would like a commercial. An audio engineer can make it: ${holder.name} is working the relationship.`, 'routine', 'sales', undefined, undefined, true);
     }
   }
 }

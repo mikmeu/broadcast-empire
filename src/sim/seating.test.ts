@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOGETHER } from '../config/balance';
-import { assignDesk, buildRoom, seatTeams, type ActionResult } from './actions';
+import { assignDesk, buildRoom, seatTeams, setRoomDepartment, type ActionResult } from './actions';
 import { autoPlaceFurniture, withStaff } from './fixtures';
 import { createInitialState } from './newGame';
 import { employeesWithDesk, workplacesIn } from './office';
@@ -126,5 +126,18 @@ describe('seating the teams together (#515)', () => {
     const plan = seatingPlan(s);
     expect(plan.size).toBe(10);
     expect(new Set(plan.values()).size).toBe(10);
+  });
+
+  it('puts only the people of an office set for a department there (#796)', () => {
+    const { s: open, a, b } = company();
+    const s = ok(setRoomDepartment(open, b, 'marketing'));
+    // They sit apart from the start: marketing in the office for it, sales in the other.
+    for (const e of s.employees.filter((x) => x.role === 'marketing')) expect(roomOf(s, e.id)).toBe(b);
+    for (const e of s.employees.filter((x) => x.role === 'sales')) expect(roomOf(s, e.id)).toBe(a);
+    // And nobody is planned into it who does not work there.
+    const placesOfB = new Set(workplacesIn(s.rooms.find((r) => r.roomId === b)!).map((f) => f.id));
+    const plan = seatingPlan(s);
+    for (const [id, desk] of plan) expect(placesOfB.has(desk)).toBe(s.employees.find((e) => e.id === id)!.role === 'marketing');
+    expect(plan.size).toBe(10);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVE_REGIONS, DIFFICULTIES, HOME_REGION, LICENSE_RAMP, LICENSE_RISE, RENEWAL, RIVALRY, SISTER_REPUTATION, STARTING_MONEY } from '../config/balance';
 import { toDay } from './calendar';
-import { startReputation, licenseMonthly, licenseSlots, nextTvLicenseYear, freeLicenses, licensePrice, licenseRamp, LIST_PRICES, playerAuctionReserve, playerLicenseMonthly, playerLicensePrice, safeRenewalBid } from './licenses';
+import { startReputation, licenseMonthly, licenseSlots, nextTvLicenseYear, freeLicenses, licensePrice, licenseRamp, LIST_PRICES, playerAuctionReserve, playerLicenseCost, playerLicenseMonthly, playerLicensePrice, safeRenewalBid } from './licenses';
 import { createInitialState } from './newGame';
 import { unlockAll } from './unlocks';
 import { furnitureSpec, STUDIO_REQUIREMENTS, type FurnitureType, type RoomType } from '../config/office';
@@ -149,6 +149,18 @@ describe('a sister station starts with part of your name (#436)', () => {
 
   it('leaves a one-channel game alone', () => {
     expect(startReputation(createInitialState(1), 'north')).toBe(0);
+  });
+});
+
+describe('a license given at no cost (#777)', () => {
+  it('costs nothing while a gift is left, and the list price after', () => {
+    const s = createInitialState(1);
+    expect(playerLicenseCost(s, 'radio', 'north')).toBe(playerLicensePrice(s, 'radio', 'north'));
+    s.freeLicences = 2;
+    expect(playerLicenseCost(s, 'radio', 'north')).toBe(0);
+    expect(playerLicenseCost(s, 'tv', 'capital')).toBe(0);
+    s.freeLicences = 0;
+    expect(playerLicenseCost(s, 'tv', 'capital')).toBe(playerLicensePrice(s, 'tv', 'capital'));
   });
 });
 

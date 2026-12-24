@@ -1,19 +1,17 @@
 import { lockedReason, regionOpen, tvLicenseBlocker } from '../../sim/unlocks';
 import { useState } from 'react';
-import { ADS, BREAKING, JINGLES, MAX_PLAYER_CHANNELS, RENEWAL, SPECIALIZATION, TAKEOVER, THEME_WEEKS, WHOLE_TAKEOVER } from '../../config/balance';
-import { findRivalChannel, isPublic, takeoverBlocker, takeoverChannels, takeoverPremium, takeoverPrice, takeoverTerms, wholeTakeoverBlocker, wholeTakeoverPrice, wholeTakeoverTerms } from '../../sim/takeovers';
+import { ADS, BREAKING, JINGLES, MAX_PLAYER_CHANNELS, RENEWAL, SPECIALIZATION, THEME_WEEKS } from '../../config/balance';
 import { isUnlocked } from '../../sim/unlocks';
 import { AD_LAW_DAY, adAppeal, adIncome, adLimit, adsIn } from '../../sim/adMinutes';
 import { nextThemeWeek } from '../../sim/themeWeekBooking';
 import { LOGO_COLORS, LOGO_FONTS, LOGO_SHAPE_LABELS, PLAYER_LOGO_SHAPES } from '../../config/names';
-import { PERSONALITIES } from '../../config/rivals';
 import { getStoryGenre } from '../../config/genres';
 import { adsLost, breakInPlan, storyForecast, storyPace, storyWorks } from '../../sim/breakingNewsBooking';
 import { aheadOfRivals, leadStory, rivalRunDays } from '../../sim/breakingNews';
 import { investigationOf } from '../../sim/investigations';
 import { beatAt, slotAt } from '../../office/layout';
 import { clock } from '../useGameLoop';
-import { REGIONS, SLOTS, SLOT_NAMES, getRegion, type Medium, type RegionId } from '../../config/world';
+import { REGIONS, SLOTS, SLOT_NAMES, getRegion, type Medium } from '../../config/world';
 import {
   assignToStory,
   breakIn,
@@ -28,8 +26,6 @@ import {
   setChannelEngineer,
   setCommercials,
   startJinglePack,
-  takeOverLicense,
-  takeOverRival,
   updateChannel,
   withdrawBid,
 } from '../../sim/actions';
@@ -43,24 +39,25 @@ import { commercialTask } from '../../sim/commercials';
 import { formatDate } from '../../sim/calendar';
 import { dailyEpisodeCost, dailyRoyalties } from '../../sim/economy';
 import { suggestChannelName } from '../../sim/names';
-import { freeLicenses, licenseMonthly, licensePrice, licenseRise, licenseSlots, MEDIUM_NAMES, nextTvLicenseYear, playerAuctionReserve, playerLicenseMonthly, playerLicensePrice, startReputation } from '../../sim/licenses';
-import { PLAYER, type Auction, type Channel, type GameState, type Logo,type Rival, type RivalChannel } from '../../sim/state';
-import { rivalWants } from '../../sim/auctions';
+import { freeLicenses, licenseMonthly, licensePrice, licenseSlots, MEDIUM_NAMES, nextTvLicenseYear, playerAuctionReserve, playerLicenseCost, playerLicenseMonthly, playerLicensePrice } from '../../sim/licenses';
+import { PLAYER, type Auction, type Channel, type GameState, type Logo } from '../../sim/state';
+import { biddableAuctions, rivalWants } from '../../sim/auctions';
 import { growthLimit } from '../../sim/rivalMoney';
-import { moveNote, rivalPurse, rivalStance, rivalValue, rivalryWaits, shareAgainst } from '../../sim/rivals';
 import { population } from '../../sim/world';
 import { Empty, LogoBadge, Meter, Panel, PeoplePicker, Tag } from '../components';
+import { confirmThen } from '../ConfirmDialog';
 import { formatCompact, formatCount, formatMoney, formatPercent } from '../format';
 import { channelRows, shownChannel, type ChannelRow } from '../channelList';
 import { RecordCells, TransmitterRow } from './LicensesScreen';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { useGame, useGameStore } from '../store';
+import type { Destination } from '../App';
 import { useOnAir, type ChannelTab } from '../onAir';
 import { ChannelRatings } from './RatingsScreen';
 import { ChannelStaffing } from './StaffingScreen';
 
-export function ChannelScreen() {
+export function ChannelScreen({ onGo }: { onGo: (to: Destination) => void }) {
   const game = useGame();
   const [creating, setCreating] = useState<Medium | null>(null);
   const canAdd = game.channels.length < MAX_PLAYER_CHANNELS;
@@ -74,7 +71,7 @@ export function ChannelScreen() {
   return (
     <div className="two-col">
       <div className="stack">
-        {open ? <ChannelPage key={open.id} game={game} channel={open} /> : <>
+        {open ? <ChannelPage key={open.id} game={game} channel={open} onGo={onGo} /> : <>
         <BreakingStrip game={game} />
         {game.channels.length === 0 && !creating && (
           <Panel title="Your channels" help="channels">
@@ -115,9 +112,8 @@ export function ChannelScreen() {
         </>}
       </div>
       <div className="stack">
-        <AuctionsPanel game={game} />
-        <MarketPanel game={game} />
-        <RivalsPanel game={game} />
+        <LicensesLink game={game} onGo={onGo} />
+
       </div>
     </div>
   );
@@ -307,13 +303,10 @@ function CommercialsField({ game, channel }: { game: GameState; channel: Channel
     <div className="field">
       <span className="field-label">Commercials for sponsors</span>
       <div className="row wrap">
-        <button
-          aria-pressed={on}
-          title={`${on ? `${engineer.name} makes the commercials sponsors ask for by themselves. Click to stop` : `Click to have ${engineer.name} make the commercials sponsors ask for by themselves`}. You can accept one by hand in Sales either way.`}
-          onClick={() => run((s) => setCommercials(s, engineer.id, !on))}
-        >
-          {on ? 'On' : 'Off'}
-        </button>
+        <label className="settings-row" title={`${engineer.name} makes the commercials sponsors ask for by themselves. You can accept one by hand in Sales either way.`}>
+          <input type="checkbox" checked={on} onChange={(e) => run((s) => setCommercials(s, engineer.id, e.target.checked))} />
+          <span>Make the commercials sponsors ask for by themselves</span>
+        </label>
         <span className="small">
           {task ? `Making one for ${task.sponsor}, ${task.daysLeft} working ${task.daysLeft === 1 ? 'day' : 'days'} left` : on ? 'Ready for the next request' : 'Not taking requests by themselves'}
         </span>
@@ -511,7 +504,7 @@ const CHANNEL_TABS: { id: ChannelTab; label: string }[] = [
 ];
 
 /** A channel's own page: back to the list, its header and Schedule button, and the tabs Settings and Licences. */
-function ChannelPage({ game, channel }: { game: GameState; channel: Channel }) {
+function ChannelPage({ game, channel, onGo }: { game: GameState; channel: Channel; onGo: (to: Destination) => void }) {
   const tab = useOnAir((s) => s.channelTab);
   const offAir = channelOffAirReason(game, channel);
   return (
@@ -551,7 +544,7 @@ function ChannelPage({ game, channel }: { game: GameState; channel: Channel }) {
           ))}
         </div>
         {tab === 'settings' && <ChannelSettings game={game} channel={channel} />}
-        {tab === 'licences' && <ChannelLicenses game={game} channel={channel} />}
+        {tab === 'licences' && <ChannelLicenses game={game} channel={channel} onGo={onGo} />}
         {tab === 'staffing' && <ChannelStaffing game={game} channel={channel} />}
         {tab === 'ratings' && <ChannelRatings game={game} channel={channel} />}
       </Panel>
@@ -560,7 +553,7 @@ function ChannelPage({ game, channel }: { game: GameState; channel: Channel }) {
 }
 
 /** The Licences tab: where the channel broadcasts and could, and the record of each licence it holds. */
-function ChannelLicenses({ game, channel }: { game: GameState; channel: Channel }) {
+function ChannelLicenses({ game, channel, onGo }: { game: GameState; channel: Channel; onGo: (to: Destination) => void }) {
   const own = game.licenses.filter((l) => l.channelId === channel.id);
   return (
     <>
@@ -591,7 +584,9 @@ function ChannelLicenses({ game, channel }: { game: GameState; channel: Channel 
           </table>
         </div>
       )}
-      <p className="muted small">Switching licenses to renew by themselves, and the broadcasting authority’s rules and complaints, are under Licenses.</p>
+      <p className="muted small">Switching licenses to renew by themselves, and the broadcasting authority’s rules and complaints, are under{' '}
+        <button type="button" className="link" onClick={() => onGo('licenses')}>Licenses</button>.
+      </p>
     </>
   );
 }
@@ -617,6 +612,7 @@ function ChannelSettings({ game, channel }: { game: GameState; channel: Channel 
 
   return (
     <>
+      <div className="settings-fields">
       <div className="field">
         <span className="field-label">Channel manager</span>
         {managers.length === 0 ? (
@@ -683,6 +679,7 @@ function ChannelSettings({ game, channel }: { game: GameState; channel: Channel 
       {channel.medium === 'radio' && <JinglePackField game={game} channel={channel} />}
       {channel.medium === 'radio' && <CommercialsField game={game} channel={channel} />}
       <AdDial game={game} channel={channel} />
+      </div>
       <dl className="facts">
         <dt>Specialization</dt>
         <dd>
@@ -764,8 +761,7 @@ function ChannelSettings({ game, channel }: { game: GameState; channel: Channel 
           <button
             className="link danger"
             onClick={() =>
-              window.confirm(`Close ${channel.name}? Its licenses are given back without a refund. Its shows stay.`) &&
-              run((s) => closeChannel(s, channel.id))
+              confirmThen({ title: `Close ${channel.name}?`, text: 'Its licenses are given back without a refund. Its shows stay.', confirm: 'Close it', danger: true }, () => run((s) => closeChannel(s, channel.id)))
             }
           >
             Close channel
@@ -823,8 +819,15 @@ function RegionTable({ game, channel }: { game: GameState; channel: Channel }) {
                     <button
                       className="link danger"
                       onClick={() =>
-                        window.confirm(`Stop broadcasting ${channel.name} in ${region.name}? The license is given back without a refund, and you can’t buy another ${MEDIUM_NAMES[channel.medium]} license there for ${RENEWAL.barYears} years.`) &&
-                        run((s) => dropLicense(s, license.id))
+                        confirmThen(
+                          {
+                            title: `Stop broadcasting ${channel.name} in ${region.name}?`,
+                            text: `The license is given back without a refund, and you can’t buy another ${MEDIUM_NAMES[channel.medium]} license there for ${RENEWAL.barYears} years.`,
+                            confirm: 'Drop it',
+                            danger: true,
+                          },
+                          () => run((s) => dropLicense(s, license.id)),
+                        )
                       }
                     >
                       Drop
@@ -843,7 +846,7 @@ function RegionTable({ game, channel }: { game: GameState; channel: Channel }) {
                       title={free === 0 && channel.medium === 'tv' ? (nextYear ? `The broadcasting authority issues the next TV license here in ${nextYear}. It will be auctioned.` : 'No more TV licenses are planned here.') : undefined}
                       onClick={() => run((s) => buyLicense(s, channel.id, region.id))}
                     >
-                      {free === 0 ? (channel.medium === 'tv' && nextYear ? `Next in ${nextYear}` : 'All taken') : `Buy · ${formatMoney(playerLicensePrice(game, channel.medium, region.id))}`}
+                      {free === 0 ? (channel.medium === 'tv' && nextYear ? `Next in ${nextYear}` : 'All taken') : `Buy · ${playerLicenseCost(game, channel.medium, region.id) === 0 ? 'no cost' : formatMoney(playerLicensePrice(game, channel.medium, region.id))}`}
                     </button>
                   )}
                 </td>
@@ -856,53 +859,14 @@ function RegionTable({ game, channel }: { game: GameState; channel: Channel }) {
   );
 }
 
-/** Licenses per region and medium: who holds them and how many are left. */
-function MarketPanel({ game }: { game: GameState }) {
-  const count = (medium: Medium, regionId: RegionId) => ({
-    mine: game.licenses.filter((l) => l.medium === medium && l.regionId === regionId).length,
-    rivals: game.rivals.flatMap((r) => r.channels).filter((c) => c.medium === medium && c.regionIds.includes(regionId)).length,
-  });
+/** The way to the Licenses window (0.26.0, #788): the licenses and their auctions are shown there. */
+function LicensesLink({ game, onGo }: { game: GameState; onGo: (to: Destination) => void }) {
+  const open = biddableAuctions(game).length;
   return (
     <Panel title="Licenses" help="licenses">
-      <p className="muted small">
-        Radio licenses grow with the population; rivals expand into free ones but never take the last one. TV licenses
-        are issued a few at a time: a second in every region by 1972, then more over the years. Every new license is auctioned for a week first.
-      </p>
-      <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col" rowSpan={2}>Region</th>
-              <th scope="colgroup" colSpan={3} className="center">Radio</th>
-              <th scope="colgroup" colSpan={3} className="center">TV</th>
-            </tr>
-            <tr>
-              <th scope="col" className="num">You</th>
-              <th scope="col" className="num">Rivals</th>
-              <th scope="col" className="num">Free</th>
-              <th scope="col" className="num">You</th>
-              <th scope="col" className="num">Rivals</th>
-              <th scope="col" className="num">Free</th>
-            </tr>
-          </thead>
-          <tbody>
-            {REGIONS.map((region) => {
-              const radio = count('radio', region.id);
-              const tv = count('tv', region.id);
-              return (
-                <tr key={region.id}>
-                  <th scope="row">{region.name}</th>
-                  <td className="num">{radio.mine}</td>
-                  <td className="num">{radio.rivals}</td>
-                  <td className="num">{freeLicenses(game, 'radio', region.id)}</td>
-                  <td className="num">{tv.mine}</td>
-                  <td className="num">{tv.rivals}</td>
-                  <td className="num">{freeLicenses(game, 'tv', region.id)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <p className="muted small">{open === 0 ? 'No auctions open.' : `${open} ${open === 1 ? 'auction' : 'auctions'} open.`}</p>
+      <div>
+        <button onClick={() => onGo('licenses')}>Open Licenses</button>
       </div>
     </Panel>
   );
@@ -910,13 +874,7 @@ function MarketPanel({ game }: { game: GameState }) {
 
 /** Open license auctions, with the player's sealed bid. */
 export function AuctionsPanel({ game }: { game: GameState }) {
-  // A rival's renewal round only matters if one of the player's channels could take the license over.
-  const auctions = game.auctions.filter(
-    (a) =>
-      !a.holder ||
-      a.holder.ownerId === PLAYER ||
-      game.channels.some((c) => c.medium === a.medium && !game.licenses.some((l) => l.channelId === c.id && l.regionId === a.regionId)),
-  );
+  const auctions = biddableAuctions(game);
   if (auctions.length === 0) return null;
   return (
     <Panel title="License auctions" help="auctions">
@@ -1011,189 +969,5 @@ function AuctionRow({ game, auction }: { game: GameState; auction: Auction }) {
         </p>
       )}
     </article>
-  );
-}
-
-const STANCE_WORDS = { ignores: 'Ignores you', watches: 'Watches you', fights: 'Fights you' } as const;
-const STANCE_TONES = { ignores: undefined, watches: 'warning', fights: 'danger' } as const;
-const PURSE_WORDS = { short: 'Short of money', comfortable: 'Comfortable', flush: 'Flush' } as const;
-
-/** How a rival regards you, how much it has to spend, and what it is worth. */
-function RivalRegard({ game, rival }: { game: GameState; rival: Rival }) {
-  const stance = rivalStance(rival);
-  const waits = rivalryWaits(game);
-  const share = shareAgainst(game, rival);
-  return (
-    <>
-      <Tag tone={STANCE_TONES[stance]}>{STANCE_WORDS[stance]}{waits ? ` ${waits}` : ''}</Tag>
-      {!waits && share > 0 && <span className="muted small">you have {Math.round(share * 100)}% of the listeners you share</span>}
-      <Tag>{PURSE_WORDS[rivalPurse(rival)]}</Tag>
-      <span className="muted small">
-        Worth {formatMoney(rivalValue(game, rival))}
-        {rival.personality === 'highbrow' ? ', not for sale' : ''}
-      </span>
-    </>
-  );
-}
-
-/** The card for buying a rival channel's licence in one region (#476): the price and what comes with it, and the channel that takes it. */
-function TakeoverCard({ game, rival, channel, regionId, onDone }: { game: GameState; rival: Rival; channel: RivalChannel; regionId: RegionId; onDone: () => void }) {
-  const run = useGameStore((s) => s.run);
-  const channels = takeoverChannels(game, channel, regionId);
-  const [chosen, setChosen] = useState('');
-  const channelId = channels.some((c) => c.id === chosen) ? chosen : (channels[0]?.id ?? '');
-  const { price } = takeoverTerms(game, rival, channel, regionId);
-  const fee = playerLicenseMonthly(game, channel.medium, regionId, 1);
-  const blocker = takeoverBlocker(game, channel.id, regionId, channelId || undefined);
-  const reputation = Math.max(startReputation(game, regionId), TAKEOVER.reputation * (channel.reputation[regionId] ?? 0));
-  const rise = channel.medium === 'radio' ? licenseRise(game, 1) / licenseRise(game, 0) - 1 : 0;
-  return (
-    <article className="deal-card">
-      <header>
-        <h3>Buy {channel.name}’s licence · {getRegion(regionId).name}</h3>
-        <button className="link" onClick={onDone}>Close</button>
-      </header>
-      <div className="row muted small">
-        <span>{formatMoney(price)}</span>·<span>{takeoverPremium(rival).toFixed(1)}× its value, for its rivalry and money</span>·
-        <span>{formatMoney(fee)}/month in fees{rise > 0 ? `, and your radio fees rise by ${formatPercent(rise)}` : ''}</span>
-      </div>
-      <p className="muted small">
-        You start with {Math.round(reputation * 100)} reputation there and {Math.round(TAKEOVER.listeners * 100)}% of its people at first. {rival.name} keeps the money.
-      </p>
-      {channels.length === 0 ? (
-        <span className="muted small">{blocker}</span>
-      ) : (
-        <form
-          className="row bid-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run((s) => takeOverLicense(s, channel.id, regionId, channelId));
-            onDone();
-          }}
-        >
-          <label>
-            Channel
-            <select value={channelId} onChange={(e) => setChosen(e.target.value)}>
-              {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-          <button className="primary" type="submit" disabled={blocker !== null} title={blocker ?? undefined}>Buy</button>
-          {blocker && <span className="muted small">{blocker}</span>}
-        </form>
-      )}
-    </article>
-  );
-}
-
-/** The card for buying a whole rival (#477): which channels to keep, the hosts who join, and what you pay and get back. */
-function WholeTakeoverCard({ game, rival, onDone }: { game: GameState; rival: Rival; onDone: () => void }) {
-  const run = useGameStore((s) => s.run);
-  const room = Math.max(0, MAX_PLAYER_CHANNELS - game.channels.length);
-  // Kept by default while there is room, the first channels first.
-  const [closed, setClosed] = useState<string[] | null>(null);
-  const keep = rival.channels.filter((c, i) => (closed ? !closed.includes(c.id) : i < room)).map((c) => c.id);
-  const toggle = (id: string) => setClosed(rival.channels.filter((c) => (keep.includes(c.id) ? c.id === id : c.id !== id)).map((c) => c.id));
-  const terms = wholeTakeoverTerms(game, rival, keep);
-  const blocker = wholeTakeoverBlocker(game, rival.id, keep);
-  const gain = terms.revenue - terms.fees - terms.salaries;
-  return (
-    <article className="deal-card">
-      <header>
-        <h3>Buy {rival.name} outright</h3>
-        <button className="link" onClick={onDone}>Close</button>
-      </header>
-      <div className="row muted small">
-        <span>You pay {formatMoney(terms.price)}</span>·<span>and get its {formatMoney(terms.money)} back</span>·
-        <span>{takeoverPremium(rival).toFixed(1)}× + {WHOLE_TAKEOVER.extraPremium} its value</span>
-      </div>
-      <div className="column">
-        {rival.channels.map((c) => (
-          <label key={c.id} className="row small">
-            <input type="checkbox" checked={keep.includes(c.id)} onChange={() => toggle(c.id)} />
-            {keep.includes(c.id) ? 'Keep' : 'Close'} {c.name}{c.medium === 'tv' ? ' (TV)' : ''}, {c.regionIds.length} region{c.regionIds.length === 1 ? '' : 's'}
-          </label>
-        ))}
-      </div>
-      <p className="muted small">
-        A closed channel’s licences go free. A kept one comes with its shows and hosts, but without studios or crews: give it some before it airs.
-        Kept channels earn about {formatMoney(terms.revenue)} a year and cost {formatMoney(terms.fees)} a year in licence fees (your radio fees rise); the hosts cost {formatMoney(terms.salaries)} a year. That is {gain >= 0 ? '' : '−'}{formatMoney(Math.abs(gain))} a year.
-      </p>
-      <div className="small">
-        <strong>Hosts who join:</strong>{' '}
-        {terms.hosts.length === 0 ? 'none' : terms.hosts.map((h) => `${h.name} (fame ${Math.round(h.fame)}, ${formatMoney(h.salary)}/month)`).join(', ')}
-      </div>
-      <div className="row bid-form">
-        <button className="primary" disabled={blocker !== null} title={blocker ?? undefined} onClick={() => { run((s) => takeOverRival(s, rival.id, keep)); onDone(); }}>
-          Buy {rival.name}
-        </button>
-        {blocker && <span className="muted small">{blocker}</span>}
-      </div>
-    </article>
-  );
-}
-
-function RivalsPanel({ game }: { game: GameState }) {
-  const regionName = (id: string) => REGIONS.find((r) => r.id === id)?.name ?? id;
-  const open = isUnlocked(game, 'takeovers');
-  const wholeOpen = isUnlocked(game, 'wholeTakeover');
-  const [buying, setBuying] = useState<{ channelId: string; regionId: RegionId } | null>(null);
-  const [buyingRival, setBuyingRival] = useState<string | null>(null);
-  const card = buying && findRivalChannel(game, buying.channelId);
-  const wholeCard = game.rivals.find((r) => r.id === buyingRival);
-  return (
-    <Panel title="Competition" help="rivals">
-      {card && buying && <TakeoverCard game={game} rival={card.rival} channel={card.channel} regionId={buying.regionId} onDone={() => setBuying(null)} />}
-      {wholeCard && <WholeTakeoverCard game={game} rival={wholeCard} onDone={() => setBuyingRival(null)} />}
-      {game.rivals.map((rival) => (
-        <div key={rival.id} className="rival-block">
-          <div className="rival-head">
-            <strong>{rival.name}</strong> <Tag>{PERSONALITIES[rival.personality].label}</Tag>
-            {wholeOpen && !isPublic(rival) && <button className="link" onClick={() => setBuyingRival(rival.id)}>Buy outright {formatMoney(wholeTakeoverPrice(game, rival))}</button>}
-          </div>
-          <div className="rival-head">
-            <RivalRegard game={game} rival={rival} />
-          </div>
-          {moveNote(rival, false, game.day) && <div className="muted small">{moveNote(rival, false, game.day)}</div>}
-          {rival.channels.map((rc) => {
-            const reps = Object.values(rc.reputation);
-            const avg = reps.reduce((a, b) => a + (b ?? 0), 0) / Math.max(1, reps.length);
-            return (
-              <div key={rc.id} className="rival">
-                <LogoBadge logo={rc.logo} size={28} />
-                <div>
-                  <div>
-                    {rc.name} {rc.medium === 'tv' && <Tag>TV</Tag>}
-                  </div>
-                  <div className="muted small">
-                    {rc.regionIds.map((r, i) => {
-                      const blocker = open ? takeoverBlocker(game, rc.id, r) : 'locked';
-                      // A licence that can be bought gets a link, even when the money is short (the card says so); the rest give their reason.
-                      const buyable = blocker === null || blocker.startsWith('Not enough money');
-                      return (
-                        <span key={r}>
-                          {i > 0 && ', '}
-                          {regionName(r)}
-                          {buyable ? (
-                            <>
-                              {' '}
-                              <button className="link" onClick={() => setBuying({ channelId: rc.id, regionId: r })}>Buy {formatMoney(takeoverPrice(game, rival, rc, r))}</button>
-                            </>
-                          ) : (
-                            open && blocker.includes('last region') && <span title={blocker}> (last region)</span>
-                          )}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-                <span className="stat">
-                  <Meter value={avg} tone="green" label={`Reputation ${Math.round(avg * 100)}`} /> {Math.round(avg * 100)}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      ))}
-    </Panel>
   );
 }

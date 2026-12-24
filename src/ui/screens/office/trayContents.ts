@@ -2,7 +2,7 @@
 
 import { furnitureSpec, furnitureTypes, CONTROL_ROOM_KIT, RENTABLE_ROOM_TYPES, ROOM_GROUP, ROOM_GROUP_NAMES, STUDIO_REQUIREMENTS, type FurnitureType, type RoomGroup, type RoomType } from '../../../config/office';
 import { findRoom, roomLayout } from '../../../sim/office';
-import type { GameState } from '../../../sim/state';
+import type { Furniture, GameState } from '../../../sim/state';
 
 /** The pieces that go in a kind of room, in the order of the furniture list; what is no longer sold is left out. */
 export const piecesFor = (type: RoomType): FurnitureType[] => furnitureTypes().filter((t) => furnitureSpec(t).rooms.includes(type) && !furnitureSpec(t).retired);
@@ -22,6 +22,28 @@ export function opensFurnishing({ kind, placing, moving, drawing, tray, narrow }
   if (!kind || narrow || placing || moving || drawing || tray === 'inventory') return false;
   const { required, improvements } = trayPieces(kind);
   return required.length + improvements.length > 0;
+}
+
+/**
+ * The tray that comes back when placing or moving stops (#794): the one that was out when it started. Nothing comes back
+ * when none was out, below 760px (the room's panel is shown there), or for Furnishing when no room is selected.
+ * A floor change doesn't go through here: it forgets the tray.
+ */
+export function trayAfterPlacing({ before, roomSelected, narrow }: { before: 'room' | 'furnish' | 'inventory' | null; roomSelected: boolean; narrow: boolean }): 'furnish' | 'inventory' | null {
+  if (narrow) return null;
+  if (before === 'inventory') return 'inventory';
+  if (before === 'furnish' && roomSelected) return 'furnish';
+  return null;
+}
+
+/** The stored pieces of the same type, and for a piece with tiers the same tier, as `piece`, in the order of the storage. */
+export function storedLike(storage: Furniture[], piece: { type: FurnitureType; tier: number }): Furniture[] {
+  return storage.filter((f) => f.type === piece.type && f.tier === piece.tier);
+}
+
+/** The next stored piece to put down after `placed`, or null when there is none of its kind left. */
+export function nextStored(storage: Furniture[], placed: { type: FurnitureType; tier: number }): Furniture | null {
+  return storedLike(storage, placed)[0] ?? null;
 }
 
 /** The kinds of room that can be built, by group, in the order of the groups; a group without a kind is left out. */

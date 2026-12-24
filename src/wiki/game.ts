@@ -8,6 +8,7 @@ import {
   AUCTION,
   AWARDS,
   BREAKING,
+  DILEMMAS,
   SHOW_SALES,
   STUDIO_LETS,
   ADS,
@@ -416,7 +417,7 @@ export const GAME_ARTICLES = {
         body: [
           'The [[office]] is always in view. Everything else opens as a window on top of it, from the menu on the left. Windows can be dragged by their title bar and closed with their button or with Escape. Drag a window’s right or bottom edge, or its bottom right corner, to make it bigger or smaller, so that several fit side by side; double-click the corner for its normal size.',
           'Some news is about one window: new [[sponsors|sponsor offers]], a [[marketing]] campaign that has ended. A pop-up at the top says so, with a button that opens the window, and the window’s icon in the menu carries a red dot until you open it.',
-          'Nearly every piece of news is also an e-mail from your staff, kept in the [[inbox]], so you can read what you missed.',
+          'News that needs you is an e-mail from your staff, and the rest a notice, both kept in the [[inbox]], so you can read what you missed.',
         ],
       },
       {
@@ -426,8 +427,8 @@ export const GAME_ARTICLES = {
             table: {
               head: ['Button', 'What is there'],
               rows: [
-                ['Inbox', 'The news, as e-mails from your staff ([[inbox]]). The number on it is what you have not read.'],
-                ['Staff', 'Seven tabs: HR (flex workers, who is away), Hosts, Content, Management, Business and Support, each with those you employ and the pool to hire from, and Teams. Under Hosts are also the rival [[hosts]] you could sign and the back-ups.'],
+                ['Inbox', 'E-mails from your staff for what needs you, and notices for the rest ([[inbox]]). The number on it is the e-mails you have not read.'],
+                ['Staff', 'Seven tabs: HR (flex workers, who is away), Hosts, Content, Management, Business and Support, each with those you employ and the pool to hire from, and Teams (with its sub-tabs Teams and Morale). Under Hosts are also the rival [[hosts]] you could sign and the back-ups.'],
                 ['On air', '[[channels]], [[shows]], the [[schedule]], bought [[content-market|content]], the [[ratings]], and who makes which [[shows|show]].'],
                 ['Garage', 'The company’s vehicles: the [[news-van|news vans]], the traffic [[helicopter]], the executive helicopter, and your own delivery van. It opens with the research of the news van, at level 10 for the helicopter, or with merchandise (level 9).'],
                 ['Licenses', 'The map of [[etheria]]: who broadcasts where, and which [[licenses]] are free.'],
@@ -445,13 +446,13 @@ export const GAME_ARTICLES = {
         heading: 'The bar at the bottom',
         body: [
           'From left to right: the date, the speed buttons ([[time]]), and the company’s figures: money, this month’s result so far, listeners (and viewers, once you have television), research points, [[reputation]], [[prestige]] and your rank among the broadcasters. At the right end are four small buttons: Catalog, with every kind of room there is, what it is for and what it needs, and the furniture that goes in each ([[furniture]]); Milestones, with what the company has reached ([[milestones]]); Office, with whether everyone has a desk, whether cleaning, repairs and [[morale]] are in order, and every room of the building; and Wiki, which is this.',
-          'When something happens, a small newspaper, The Media Times, comes up in the bottom right corner with the headline. It goes by itself after a few seconds, or when you click it. Nearly every piece of news is kept in the [[inbox]].',
+          'When something happens, a small newspaper, The Media Times, comes up in the bottom right corner with the headline. It goes by itself after a few seconds, or when you click it. Every piece of news is kept in the [[inbox]], as an e-mail or a notice.',
         ],
       },
       {
         heading: 'The office view',
         body: [
-          { list: ['The three buttons at the bottom left of the office fold a tray up from the bottom bar. “Room” lists the kinds of room by group and starts drawing one on the floor; “Furnishing” lists the pieces for the room you have selected, those it requires and the improvements, and puts one on the pointer; “Inventory” lists the pieces you have put away, to place again or sell. Escape puts the tray away.', 'Click a room, build one, or pick one in the Office window, and the Furnishing tray opens by itself (not on a narrow screen), with “Required” open and “Improvements” folded shut. Closing the room’s panel closes it.', 'Click a room, or its name, to furnish it; the Office window lists every room as well, which is the way with the keyboard. The pencil beside a room’s name in its panel gives it a name of your own.', 'The two arrow buttons at the top left, with the name of the floor in view, go one floor up or down, up to the roof. Page Up and Page Down do the same (Fn with the up or down arrow on a Mac without those keys).', 'Click a person to see who they are and what they are doing.','“Cables”, in the menu, opens a window where you draw the cables of the building: from every studio to the [[headquarters|master control room]] and up to the antenna. The cables you have drawn show in the office while the window is open, from piece to piece, green while they carry a channel on the air, red where one can’t go out. A cable still to draw ends in a loose yellow plug, and you can draw there too: click a plug over the equipment, then the plug it goes to.', 'Q and E turn the view, + and − zoom, W A S D move it, and 0 puts it back; the buttons at the top right, beside the settings cog, do the same. The view can also be dragged, with the mouse or a finger; two fingers zoom.', 'While placing furniture, R turns the piece and Escape stops. With a piece selected, R turns it and I stores it.'] },
+          { list: ['The three buttons at the bottom left of the office fold a tray up from the bottom bar. “Room” lists the kinds of room by group and starts drawing one on the floor; “Furnishing” lists the pieces for the room you have selected, those it requires and the improvements, and puts one on the pointer; “Inventory” lists the pieces you have put away, to place again or sell. Escape puts the tray away.', 'Click a room, build one, or pick one in the Office window, and the Furnishing tray opens by itself (not on a narrow screen), with “Required” open and “Improvements” folded shut at first; after that it stays as you left it. Closing the room’s panel closes it. When you stop placing, the tray you had out comes back by itself.', 'Click a room, or its name, to furnish it; the Office window lists every room as well, which is the way with the keyboard. The pencil beside a room’s name in its panel gives it a name of your own.', 'The two arrow buttons at the top left, with the name of the floor in view, go one floor up or down, up to the roof. Page Up and Page Down do the same (Fn with the up or down arrow on a Mac without those keys).', 'Click a person to see who they are and what they are doing.','“Cables”, in the menu, opens a window where you draw the cables of the building: from every studio to the [[headquarters|master control room]] and up to the antenna. The cables you have drawn show in the office while the window is open, from piece to piece, green while they carry a channel on the air, red where one can’t go out. A cable still to draw ends in a loose yellow plug, and you can draw there too: click a plug over the equipment, then the plug it goes to.', 'Q and E turn the view, + and − zoom, W A S D move it, and 0 puts it back; the buttons at the top right, beside the settings cog, do the same. The view can also be dragged, with the mouse or a finger; two fingers zoom.', 'While placing furniture, R turns the piece and Escape stops. With a piece selected, R turns it and I stores it.'] },
         ],
       },
       {
@@ -476,8 +477,15 @@ export const GAME_ARTICLES = {
     sections: [
       {
         body: [
-          'Almost everything the game tells you while it runs, in a toast at the bottom or a pop-up at the top, also arrives as an e-mail to you, the CEO. The Inbox, in the menu under the Office, keeps them, so you can read again what went by too fast. Click a toast to open its e-mail.',
-          'The number on the Inbox in the menu is how many you have not read. An e-mail is read once you open it; “Mark as unread” on an open e-mail puts it back, so you can find it again later. “Mark all as read” does them all.',
+          'You get an e-mail only when something needs you: trouble, a warning, or news that asks for a decision, such as new sponsor offers or research points to spend. The Inbox, in the menu under the Office, keeps them. Click a toast to open its e-mail.',
+          'The rest is a notice. It still comes as a toast or a pop-up, but it goes into the Notices folder of the Inbox, already read, and adds nothing to the number on the Inbox in the menu. A notice is something that happened, such as a report, research that is done, a promotion, or what you just did yourself.',
+          'The number on the Inbox in the menu is how many e-mails you have not read. An e-mail is read once you open it; “Mark as unread” on an open e-mail puts it back, so you can find it again later. “Mark all as read” does them all.',
+        ],
+      },
+      {
+        heading: 'Notices',
+        body: [
+          'The “Notices” button at the top of the Inbox switches to the folder of notices, newest first. It has no unread state; click one to read it on the right. A toast of a notice opens it there. The last 100 notices are kept, apart from the last 300 e-mails, so notices never push an e-mail out.',
         ],
       },
       {
@@ -501,9 +509,9 @@ export const GAME_ARTICLES = {
         ],
       },
       {
-        heading: 'Which e-mails',
+        heading: 'Which news',
         body: [
-          '“Which e-mails” in the Inbox lists thirteen groups of e-mail, each with a tick: sales offers, sales reports, HR employee updates (illness, leave, retirement and death), breaking news, milestones, audience reports, minutes, the monthly report, the channel managers’ advice, research, upkeep, events in the country and rivals. Untick a group and it is no longer sent: no e-mail, no toast. The choice belongs to your company and is saved with it.',
+          '“Which news” in the Inbox lists thirteen groups, each with a tick: sales offers, sales reports, HR employee updates (illness, leave, retirement and death), breaking news, milestones, audience reports, minutes, the monthly report, the channel managers’ advice, research, upkeep, events in the country and rivals. Untick a group and you hear nothing of it: no e-mail, no notice, no toast. The choice belongs to your company and is saved with it.',
           'Trouble, a red e-mail, always comes through. E-mails already in the inbox stay, and switching a group on again does not bring back what was not sent. The game itself plays the same either way, but you hear less: without audience reports, nobody warns you when a show loses listeners; without the monthly report, nobody tells you who reached a new level; without milestones you lose Uncle Tabby’s thanks, though the pop-up stays; without sales offers the dot on Sales still shows when offers wait.',
         ],
       },
@@ -521,7 +529,7 @@ export const GAME_ARTICLES = {
             list: [
               '**High** (red): trouble, and milestones.',
               '**Medium** (amber): warnings, news about one window, something starting in the country, and good news.',
-              '**Low**: the rest, such as the weekly ratings, the monthly report and a sponsor contract that ran its course. Low news has no toast: it only lands in the inbox.',
+              '**Low**: the rest of the e-mails, such as a weekly rating in which a show lost listeners. Low news has no toast: it only lands in the inbox.',
             ],
           },
           'The High filter shows only the e-mails that matter most; Unread, those you have not opened.',
@@ -596,7 +604,7 @@ export const GAME_ARTICLES = {
           `Building a room costs ${euro(BUILD_COST_PER_TILE)} a tile, once. From then on its rent is ${euro(RENT_PER_TILE)} a month for every tile on normal ([[saving|difficulty]]), paid day by day.`,
           `A room is a rectangle of at least ${ROOM_MIN_SHORT} by ${ROOM_MIN_LONG} tiles (a switch room may be as small as ${roomMin('switchRoom').short} by ${roomMin('switchRoom').long}). Rooms may stand wall to wall but not through each other, and a door has to open onto the corridor. Every room has to stay within reach of the stairs and the lifts: the game refuses a room that would close another one off.`,
           'The **kind** of a room decides what [[furniture]] goes in it. It can be changed as long as the room is empty. A room can also be given another shape or another door, as long as its furniture still fits: floor it gains is paid for like new, floor it gives up brings nothing back. An empty room can be taken away again.',
-          `Two rooms of the same kind that stand wall to wall can be **joined** (since 0.19.0): open the panel of one and press the name of the other under “Join with…”. They need at least ${JOIN_MIN_WALL} tiles of wall in common. The wall between them comes down and they are one room, an L or a T if they were not the same size. It costs nothing, and the rent stays what the two cost. The room you joined into keeps its name and door; the other door is closed up. A joined room can’t be drawn again, and not joined to a third: to change it, take it away and build again.`,
+          `Two rooms of the same kind that stand wall to wall can be **joined** (since 0.19.0): open the panel of one and, on its Configure tab, press the name of the other under “Join with…”. They need at least ${JOIN_MIN_WALL} tiles of wall in common. The wall between them comes down and they are one room, an L or a T if they were not the same size. It costs nothing, and the rent stays what the two cost. The room you joined into keeps its name and door; the other door is closed up. A joined room can’t be drawn again, and not joined to a third: to change it, take it away and build again.`,
         ],
       },
       {
@@ -612,7 +620,7 @@ export const GAME_ARTICLES = {
               ]),
             },
           },
-          'A room’s panel shows its checklist: what is there and what is still missing. Pieces are placed from the Furnishing tray, not from the panel: pick one and then the spot in the room yourself.',
+          'A room’s panel shows its checklist on the Checklist tab: what is there and what is still missing. Pieces are placed from the Furnishing tray, not from the panel: pick one and then the spot in the room yourself.',
         ],
       },
       {
@@ -692,9 +700,9 @@ export const GAME_ARTICLES = {
         body: [
           'Furniture is bought from **Catalog** in the bar at the bottom, which groups the kinds of room into offices, studios, production and morale, with the furniture that goes in each, or from the list in a room’s panel. With a room selected, it opens at its kind. A piece is placed on the tiles of a room of the right kind: point at a free spot and click, or take it there with the arrow keys and press Enter. R turns it. Select a placed piece and press I to put it in storage. The floor in front of a door stays clear: nothing can be placed there, and a door can’t be moved to where something stands.',
           'Some pieces hang on a wall or from the ceiling (0.25.0). They take no floor and block nobody: you can walk and sit under them. A piece on a wall hangs on the inside of a wall, never where a door is: point near the wall you want and it hangs on the one nearest the pointer. R moves it to the next wall of its tile. Two pieces can’t hang in the same place on a wall, and a wall that comes down, or is moved, needs its pieces moved or stored first.',
-          'Click a piece in the office and a small window opens beside it, to **sell** it, **turn** it, **move** it, **store** it or leave it be. Moving, turning and storing cost nothing, and a piece can be moved to any room that takes its kind, on any floor: pick it up, change floor from the bar above the office, and put it down. A stored piece is out of the office, in no room and on no floor, and keeps its version and its wear. It is kept in the **Inventory** (the third button at the bottom left of the office), where it can be placed in any room that takes it, or sold. It doesn’t wear while it is stored, but it still gets older, and counts towards the worth of your company. A room can be given up or changed once its furniture is sold or stored.',
+          'Click a piece in the office and a small window opens beside it, to **sell** it, **turn** it, **move** it, **store** it or leave it be. Moving, turning and storing cost nothing, and a piece can be moved to any room that takes its kind, on any floor: pick it up, change floor from the bar above the office, and put it down. A stored piece is out of the office, in no room and on no floor, and keeps its version and its wear. It is kept in the **Inventory** (the third button at the bottom left of the office), where it can be placed in any room that takes it, or sold. If you have several of one kind stored (same piece, same version), the next one is on the pointer as soon as you put one down, so you can place them one after another; Escape or Done stops. It doesn’t wear while it is stored, but it still gets older, and counts towards the worth of your company. A room can be given up or changed once its furniture is sold or stored.',
           `A piece is worth less as it gets older. Sold within ${FURNITURE_WORTH.graceDays} days of buying, it gives its whole price back, so a piece bought by mistake costs nothing. After that it is second-hand: it brings ${percent(FURNITURE_WORTH.used)} of its price, and that falls evenly to ${percent(FURNITURE_WORTH.floor)} over ${FURNITURE_WORTH.years} years. What is worn brings less still. Furniture counts towards the worth of your company for what it would sell for.`,
-          'Some pieces come in newer versions (tiers) that [[research]] unlocks. The catalog lists those with a lock until then. New pieces are always bought at the best version you have researched; a room’s panel can upgrade what stands there.',
+          'Some pieces come in newer versions (tiers) that [[research]] unlocks. The catalog lists those with a lock until then. New pieces are always bought at the best version you have researched; a room’s panel can upgrade what stands there, on its Checklist tab.',
         ],
       },
       {
@@ -724,23 +732,26 @@ export const GAME_ARTICLES = {
       {
         heading: 'Comfort',
         body: [
-          `Planters, couches, TV screens, radios, filing cabinets and dressers make a room nicer. Each adds ${COMFORT.perPiece} to the [[morale]] of the people who work there; an aquarium counts as ${FURNITURE.aquarium.comfort} of them. The best ${COMFORT.maxPieces} pieces of a room count.`,
+          `Plants (a ${FURNITURE.planter.name.toLowerCase()}, a ${FURNITURE.rubberPlant.name.toLowerCase()}, a ${FURNITURE.cactus.name.toLowerCase()}), couches, TV screens, radios, filing cabinets and dressers make a room nicer. Each adds ${COMFORT.perPiece} to the [[morale]] of the people who work there; an aquarium counts as ${FURNITURE.aquarium.comfort} of them. The best ${COMFORT.maxPieces} pieces of a room count.`,
           `From ${BARE.from} staff a workroom should have ${BARE.comfort} comfort points and a bin (an aquarium covers both points). Each one missing costs the people there ${BARE.perMissing} [[morale]], and they say so. Once a head of Facilities is at work ([[managers]]), the Recommendations in the Office window list what each room lacks, with the price and who it helps, and a piece for a job where those people sit, such as a sales chart or a production calendar.`,
-          `Paintings hang on the wall of a workroom or the reception and give the people who work there ${DECOR.printSmall}, ${DECOR.oilPainting} or ${DECOR.oldMaster} [[morale]] points (a ${FURNITURE.printSmall.name.toLowerCase()}, an ${FURNITURE.oilPainting.name.toLowerCase()}, an ${FURNITURE.oldMaster.name.toLowerCase()}). Paintings add up, on top of the comfort pieces, but they are not comfort pieces: a bare room still wants its planters.`,
+          `Paintings hang on the wall of a workroom or the reception and give the people who work there ${DECOR.printSmall}, ${DECOR.oilPainting} or ${DECOR.oldMaster} [[morale]] points (a ${FURNITURE.printSmall.name.toLowerCase()}, a ${FURNITURE.watercolour.name.toLowerCase()} or a ${FURNITURE.concertPoster.name.toLowerCase()} for the first; an ${FURNITURE.oilPainting.name.toLowerCase()} or an ${FURNITURE.oilLandscape.name.toLowerCase()} for the second; an ${FURNITURE.oldMaster.name.toLowerCase()}). Paintings add up, on top of the comfort pieces, but they are not comfort pieces: a bare room still wants its plants.`,
           `Once Flat screens is researched ([[research]]), a ${FURNITURE.flatScreen.name.toLowerCase()} can hang on the wall of an office, a management office, the CEO’s office or a canteen. It gives the people who work there ${DECOR.flatScreen} [[morale]] points, or everyone the canteen serves. One screen counts in a room, on top of the paintings.`,
         ],
       },
       {
         heading: 'Pieces that help',
         body: [
-          'Some small pieces do more than look nice (0.16.0). One of each counts in a room:',
+          'Some small pieces do more than look nice (0.16.0). One of each counts in a room, except paintings, which all count:',
           {
             table: {
               head: ['Piece', 'Where', 'What it does'],
               rows: [
                 [FURNITURE.calendar.name, 'An office, on the wall', `The production staff who work there get ${percent(DECOR.calendar)} more done`],
                 [FURNITURE.printSmall.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.printSmall} morale point; paintings add up`],
+                [FURNITURE.watercolour.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.printSmall} morale point; paintings add up`],
+                [FURNITURE.concertPoster.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.printSmall} morale point; paintings add up`],
                 [FURNITURE.oilPainting.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.oilPainting} morale points; from level ${FURNITURE.oilPainting.level}`],
+                [FURNITURE.oilLandscape.name, 'An office or reception, on the wall', `The people who work there get ${DECOR.oilPainting} morale points; from level ${FURNITURE.oilLandscape.level}`],
                 [FURNITURE.oldMaster.name, 'An office or reception, on the wall, two tiles wide', `The people who work there get ${DECOR.oldMaster} morale points; from level ${FURNITURE.oldMaster.level}`],
                 [FURNITURE.flatScreen.name, 'An office, management office, CEO’s office or canteen, on the wall', `The people who work there, or eat there, get ${DECOR.flatScreen} morale points; one counts; needs the Flat screens research`],
                 [FURNITURE.salesChart.name, 'An office',`The sales staff who work there work ${percent(DECOR.salesChart)} better`],
@@ -816,8 +827,18 @@ export const GAME_ARTICLES = {
           'A save that has a mod piece with no copy and no mod, or a copy that is not good, is refused, with the name of the piece.',
         ],
       },
+      {
+        heading: 'Event packs',
+        body: [
+          `An event pack is one file with **breaking stories**, **dilemmas** ([[dilemmas]]) or both, written by a player. There is no editor: you write the file as JSON, best by starting from the game’s own. In **Settings**, **Export the game’s events** saves the game’s stories and dilemmas as a pack (\`broadcast-empire.events.json\`). Change them, give the pack an id and a name of your own, and **Import an event pack** puts it in your mods folder (\`mods/events/<id>/\`). A file that is no good is refused, with the reason.`,
+          'A pack looks like this: `format` (1), `id` (lower-case letters, digits and -), `name`, and the lists `stories` and `dilemmas`. A story has an `id`, `major`, `light`, a `genre` (economy, politics, sports, culture, entertainment, crime or investigative), a `headline`, and the years it can break in (`from` and `to`, both or neither). A dilemma has an `id`, a `title`, a `text`, who `asks` (a staff job and grade, a host with a `minFame`, `penny` or `tabby`), optional `from`, `to`, `months` (like [6, 8]) and `again` (years before it can come back), two `choices` (each with a `label`, a `result` and a list of `effects`) and a `decline` text.',
+          'A headline can hold {place}, {kingdom}, {landmark} and {name}, once each. A dilemma’s texts can hold {president}, {vicePresident}, {person} (who asks), {channel} and {company}; a button’s label holds none.',
+          `The effects are the ones the game’s own dilemmas have: money (in days of income), prestige, morale (for everyone, your hosts or the person who asks), fame, an audience lift or drop for some days, a story, a snap election, free licences and a person leaving. A pack may not go further than money of ${MODS.events.money} days, prestige of ${MODS.events.prestige}, morale of ${MODS.events.morale}, fame of ${MODS.events.fame}, an audience change of ${MODS.events.audiencePercent}% for ${MODS.events.audienceDays} days, ${MODS.events.freeLicences} licenses at no cost, 4 effects to a choice, ${MODS.events.stories} stories and ${MODS.events.dilemmas} dilemmas to a pack, and ${MODS.events.bytes / 1000} kB.`,
+          'A pack only adds: it never takes away or changes a story or dilemma of the game’s own. You choose the packs when you start a new game, in the form under the headquarters. The game keeps its own copy of the packs it started with, so changing or removing a pack later changes nothing in a game that is running, and a dilemma that waits for your answer still works. To use a new pack, start a new game.',
+        ],
+      },
     ],
-    seeAlso: ['furniture', 'saving'],
+    seeAlso: ['furniture', 'saving', 'dilemmas', 'breaking-news'],
   },
 
   studios: {
@@ -943,7 +964,7 @@ export const GAME_ARTICLES = {
         body: [
           'The panel of an office, a management office, a writers’ room, an editing room, an audio room, a music scheduling office, a post room or a workshop, and of a canteen with a stove, lists its **workplaces**: how many are taken, and who works at each desk. The same count stands under the room’s name in the office.',
           'As long as you decide nothing, people take whatever desk is free. The newest desks go first: to production, then to the others in the order they were hired; channel managers come before department managers. They may be moved when someone is hired or leaves.',
-          'You can give someone a place of their **own**: press “Give to…” beside a workplace and pick who gets it. From then on that desk is theirs. With the buttons under the list, every place of a room that is nobody’s own goes to one job at once, such as Marketing. That is how a department gets an office to itself, with its manager at a desk in a management office next door.',
+          'You can give someone a place of their **own**: press “Give to…” beside a workplace and pick who gets it. From then on that desk is theirs. With the buttons under the list, every place of a room that is nobody’s own goes to one job at once, such as Marketing. That is how a department gets an office to itself, with its manager at a desk in a management office next door. An office or a management office can also be set **for** one department, under the “Workplaces” heading: only that department works there, and they take its desks before anywhere else. Anyone else who had a place of their own there loses it.',
           `From ${TOGETHER.from} staff a team should sit together: someone at a workstation with fewer than ${TOGETHER.mates} of their team in the room (all of them, in a smaller team) loses ${TOGETHER.penalty} [[morale]]. When a team is split, “Seat teams together” in the Office window gives everyone without a place of their own a workstation, each team in as few offices as it can, the largest first. Places you gave yourself stay. People you hire later take what is left, and may sit apart until you press it again.`,
           'Where someone works matters: the version of their desk, the cleanliness of the room, its comfort pieces and the toilets on its floor are those of the room they sit in ([[morale]], [[upkeep]]). If someone’s own desk breaks, they take a free one until it is repaired. A desk that is sold is nobody’s any more; one that is moved stays whose it was.',
         ],
@@ -1029,7 +1050,7 @@ export const GAME_ARTICLES = {
             ],
           },
           `While someone is away, nobody does their work: a show whose host is away goes out in reruns, and an away producer, editor or engineer is missed like one on strike ([[morale]]). You have two ways out. **Hire a temp** with the button beside them in the Staff window: a temp does ${percent(TRAINING.standIn)} of the skill of the one they stand in for, at their desk, and the agency charges ${percent(LIFE.temp.agency)} of their salary while they are there. A temp host brings no fame. The temp goes when the person is back. Or **hire someone else** for good, and give them the work: the only way when someone retires or dies. Or **take on a flex worker** on the HR tab of the Staff window, ${euro(LIFE.flex.salary)} a month whether anyone is away or not: they stand in by themselves, at the same ${percent(TRAINING.standIn)} of the skill, for channel managers first, then production, then whoever is paid most. They take over from an agency temp too, and the agency stops charging you. A flex worker does not stand in for a host, and you can have as many as you like. You can also choose for them. Under "Stands in for", or with "Put … on it" in the list of those who are away on the HR tab, you pick whom a flex worker stands in for today; whoever they stood in for loses them, and when that person is back the game places them again. Under "Covers by themselves" you pick who they stand in for from now on: anyone but a host, only channel managers, or only the production team. From level ${UNLOCKS.hrManager.level} a **head of HR** can take on the temps for you ([[managers]]): switch on "Hire temps by themselves" in the Staff window, and everyone who is away with nobody in their place gets an agency temp at the usual price, apart from a host whose back-up stands in and anyone whose temp you sent away. With a head of HR at work, the news of illness (and why: low morale, boredom or age), parental leave, who stands in for whom and who came back is not sent one by one: one **HR report** comes on the 1st, with a pop-up. Deaths, retirements and a host, producer or channel manager nobody covers still come at once.`,
-          `**A back-up host.** Every host can have a back-up, chosen with "Back-up host" beside them in the Staff window, or in the Back-ups grid under Hosts: a row for each host, a cell for each other host with their skill in the row host’s genre, and ⚠ where they are on the air at the same time. When the host falls ill, the back-up presents their shows as well as their own, at their own skill and fame, for the first ${LIFE.backup.maxDays} days of the spell. It is the one time a host does two shows in a day. The back-up gets tired of it: ${LIFE.backup.morale} morale for each day. It does not work when the back-up is away, on a course or in the talent programme, when they are on the air in the same slot, or for parental leave. A temp you hire comes first. One back-up covers one host a day: the one who fell ill first.`,
+          `**A back-up host.** Every host can have a back-up, chosen in the Back-ups grid under Hosts (a yellow dot on the tab says some host on the air has none; the host’s row shows who it is): a row for each host, a cell for each other host with their skill in the row host’s genre, and ⚠ where they are on the air at the same time. When the host falls ill, the back-up presents their shows as well as their own, at their own skill and fame, for the first ${LIFE.backup.maxDays} days of the spell. It is the one time a host does two shows in a day. The back-up gets tired of it: ${LIFE.backup.morale} morale for each day. It does not work when the back-up is away, on a course or in the talent programme, when they are on the air in the same slot, or for parental leave. A temp you hire comes first. One back-up covers one host a day: the one who fell ill first.`,
         ],
       },
       {
@@ -1044,7 +1065,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'Boredom',
         body: [
-          `Producers, writers, editors, audio engineers, salespeople and marketers get bored of doing the same work. ${BOREDOM.after / 365} to ${(BOREDOM.after + BOREDOM.spread) / 365} years after it began (it differs for each person) they start to lose [[morale]], growing to ${BOREDOM.max} points over a year. They say so, and the Staff window tags them "Bored" with the day their work began.`,
+          `Producers, writers, editors, audio engineers, salespeople and marketers get bored of doing the same work. ${BOREDOM.after / 365} to ${(BOREDOM.after + BOREDOM.spread) / 365} years after it began (it differs for each person) they start to lose [[morale]], growing to ${BOREDOM.max} points over a year. They say so, and the Staff window tags them "Bored" with the day their work began, shows a boredom meter on their row, and lists everyone bored on the Morale tab under Teams.`,
           `New work starts the count again: a new person on a show (or a new genre for everyone on it), a different station for an engineer, a different sales job or a new brand, a new campaign or social media account for a marketer, and a promotion to a higher grade. A revamp of a show does not count.`,
           `A TV screen, a flat screen or a radio bought for a canteen less than ${BOREDOM.reliefDays} days ago takes ${percent(BOREDOM.relief)} off boredom, as far as the canteen serves the staff. Only the newest one counts.`,
           `**The psychologist.** A psychologist who is not coaching a host sees one bored person a day, the most bored first. That person is ${percent(PSYCHOLOGY.visitRelief)} less bored for ${PSYCHOLOGY.visitDays} days, and is not seen again before they are over. It adds to the canteen’s relief. A visit costs no work, and does not take back a notice. The Staff window tags who was seen.`,
@@ -1106,7 +1127,7 @@ export const GAME_ARTICLES = {
         body: [
           `A host of fame ${SECURITY.minFame} or more, with about ${count(FAME_HALF_LISTENERS)} listeners at their best, has fans at the door, and not all of them are friendly. A famous host nobody guards is on edge: their morale aims ${SECURITY.penalty} points lower ([[morale]]), which weakens their shows. And each day there is a ${percent(SECURITY.incidentChance)} chance that a fan gets in and shakes them, which takes ${SECURITY.incidentMorale} points off their morale at once. The news says who.`,
           `A **security room** has a **security desk** (${euro(FURNITURE.securityDesk.cost)}) for a guard, with a bank of small monitors. A guard of average skill looks after ${SECURITY.hostsEach} hosts, the most famous first, and a guarded host has neither the penalty nor the fans. A host who is not famous enough needs no guard.`,
-          `A guard also needs **cameras**. A ${FURNITURE.securityCamera.name.toLowerCase()} (${euro(FURNITURE.securityCamera.cost)}) hangs on a wall, in any room of the building, and keeps one famous host safe. A guard watches up to ${SECURITY.camerasEach} cameras, so extra cameras do nothing. Once Dome cameras is researched ([[research]]), a ${FURNITURE.domeCamera.name.toLowerCase()} (${euro(FURNITURE.domeCamera.cost)}) hangs from the ceiling and keeps ${SECURITY.domeHosts} hosts safe; a guard watches the domes first. A guard with no camera guards nobody. A camera counts only when it is **wired** in Cables: straight to the security room if that is within ${SWITCH_BOARD.reach} tiles on the same floor, or through a switch board ([[headquarters]]). The security room needs a **${FURNITURE.securityMonitors.name.toLowerCase()}** (${euro(FURNITURE.securityMonitors.cost)}) on its wall, and one wall shows ${SECURITY.camerasPerWall} cameras, so a guard watches at most four, and no more than the walls show. A game from before cameras got ${GRACE.days} days to hang and wire them.`,
+          `A guard also needs **cameras**. A ${FURNITURE.securityCamera.name.toLowerCase()} (${euro(FURNITURE.securityCamera.cost)}) hangs on a wall, in any room of the building, and keeps one famous host safe. A guard watches up to ${SECURITY.camerasEach} cameras, so extra cameras do nothing. Once Dome cameras is researched ([[research]]), a ${FURNITURE.domeCamera.name.toLowerCase()} (${euro(FURNITURE.domeCamera.cost)}) hangs from the ceiling and keeps ${SECURITY.domeHosts} hosts safe; a guard watches the domes first. A guard with no camera guards nobody. A camera counts only when it is **wired** in Cables: straight to the security room if that is within ${SWITCH_BOARD.reach} tiles on the same floor, or through a switch board ([[headquarters]]). The cameras are watched on the monitors of the security desk, so the room needs nothing more. A game from before cameras got ${GRACE.days} days to hang and wire them.`,
           `**Thieves.** A studio with audience seating draws visitors, and some have bad habits. Each day, in a studio that has a show, a thief takes the dearest small piece in the studio (a ${FURNITURE.camera.name.toLowerCase()}, studio lights) with a chance of ${percent(ROBBERY.perBlock)} for each block of seating. If a camera that a guard watches hangs in that studio, the thief is caught and nothing is lost. If not, the piece is gone, and SafeSure Insurance pays ${percent(ROBBERY.insured)} of its price: there is no policy to buy. A studio that lost its TV camera cannot make its show until you buy another. The room panel says whether a studio is watched.`,
         ],
       },
@@ -1327,8 +1348,8 @@ export const GAME_ARTICLES = {
         heading: 'Channel managers',
         body: [
           'Every channel needs a channel manager, or it does not broadcast. One manager runs one channel. A skilled channel manager makes the channel’s [[reputation]] grow faster, and fills empty slots on the [[schedule]] with reruns.',
-          'On the 1st of each month every channel manager writes to you about their own channel, as a low-priority e-mail with no toast. It names the shows that have gone stale, the hosts who are not on a genre they are best at, the shows short of producers and a jingle pack that can be made. It ends with last month’s average listeners or viewers against the month before, and what is left of the contracts of the channel’s hosts. A channel without a manager sends nothing. Every manager sees everything, whatever their skill. You can switch these e-mails off under “Which e-mails” in the [[inbox]].',
-          `While a head of Sales is at work, the everyday sales news no longer comes one e-mail at a time (since 0.25.0). On the 1st of each month he writes one sales report: last month’s sponsor income, gift shop sales against the stock bought, show sales and studio lets, each against the month before; the ${SALES_ADVICE.bestSellers} best-selling items; what he bought and signed, better terms with a sponsor, contracts that ended well, free airtime given and deals that ended. He then says where the sales team is held back (people with no desk, sponsors nobody works on, ad minutes nobody bought, people who cannot pack orders, no free show left for a sponsor) and what to change in the shop (prices too high or low, goods on no shelf, goods sold out or not selling, stuck deliveries). What you must answer or act on, such as new offers, penalties and make-goods, still comes at once. You can switch the report off with “Sales reports” under “Which e-mails” in the [[inbox]].`,
+          'On the 1st of each month every channel manager writes to you about their own channel, as a low-priority e-mail with no toast. It names the shows that have gone stale, the hosts who are not on a genre they are best at, the shows short of producers and a jingle pack that can be made. It ends with last month’s average listeners or viewers against the month before, and what is left of the contracts of the channel’s hosts. A channel without a manager sends nothing. Every manager sees everything, whatever their skill. You can switch these e-mails off under “Which news” in the [[inbox]].',
+          `While a head of Sales is at work, the everyday sales news no longer comes one e-mail at a time (since 0.25.0). On the 1st of each month he writes one sales report: last month’s sponsor income, gift shop sales against the stock bought, show sales and studio lets, each against the month before; the ${SALES_ADVICE.bestSellers} best-selling items; what he bought and signed, better terms with a sponsor, contracts that ended well, free airtime given and deals that ended. He then says where the sales team is held back (people with no desk, sponsors nobody works on, ad minutes nobody bought, people who cannot pack orders, no free show left for a sponsor) and what to change in the shop (prices too high or low, goods on no shelf, goods sold out or not selling, stuck deliveries). What you must answer or act on, such as new offers, penalties and make-goods, still comes at once. You can switch the report off with “Sales reports” under “Which news” in the [[inbox]].`,
         ],
       },
       {
@@ -1449,7 +1470,7 @@ export const GAME_ARTICLES = {
                 ['A canteen that serves everyone', `+${MORALE.canteenBonus}; less if it serves only part of the staff`],
                 ['Hot meals from its cooks', `+${COOKS.morale} for everyone who gets one`],
                 ['Their team’s meeting', `+${MEETINGS.morale} for ${MEETINGS.lasts} days, less when people have to stand`],
-                ['The yearly office party', `+${PARTY.canteen.morale} for ${PARTY.lasts} days after a party in the canteen (${euro(PARTY.canteen.perGuest)} a head), +${PARTY.hall.morale} after one in the event hall (${euro(PARTY.hall.perGuest)} a head), less when the room is too small for the staff. It also halves boredom for ${PARTY.boredDays} days. Once a calendar year, and you throw it yourself`],
+                ['The yearly office party', `+${PARTY.canteen.morale} for ${PARTY.lasts} days after a party in the canteen (${euro(PARTY.canteen.perGuest)} a head), +${PARTY.hall.morale} after one in the event hall (${euro(PARTY.hall.perGuest)} a head), less when the room is too small for the staff. It also halves boredom for ${PARTY.boredDays} days. Once a calendar year, and you throw it yourself, on the Morale tab under Teams in the Staff window`],
                 ['A manager’s or host’s demand not met', `−${DEMANDS.moralePerUnmet} for each ([[managers]], [[hosts]])`],
                 ['The post, sorted', `+${POST.morale} for everyone whose post is sorted`],
                 ['Comfort pieces in the room, or in the canteen', `+${COMFORT.perPiece} each (an aquarium ${FURNITURE.aquarium.comfort}), the best ${COMFORT.maxPieces} of a room`],
@@ -1464,13 +1485,13 @@ export const GAME_ARTICLES = {
               ],
             },
           },
-          'Morale tops out at 100. A canteen and its comfort alone no longer get people there (since 0.15.0): the cook, the meetings and the post do the rest. The Teams tab of the Staff window shows each team’s morale, and what lifts everyone’s.',
+          'Morale tops out at 100. A canteen and its comfort alone no longer get people there (since 0.15.0): the cook, the meetings and the post do the rest. The Teams tab of the Staff window shows each team’s morale and its meetings; its Morale tab has the office party, what lifts everyone’s morale, what people say and who is bored.',
         ],
       },
       {
         heading: 'What is on their mind',
         body: [
-          'Click someone in the office to hear what is on their mind: up to three short thoughts, the problems you can fix first (no desk, no show, a dirty room, a fault, fans at the door), then offers and leaving, then the good things. The first one shows on their card in the Staff window as well, and the morale there says what it is made of. The Teams tab adds up what people say. Thoughts only tell you how things stand today; they change nothing.',
+          'Click someone in the office to hear what is on their mind: up to three short thoughts, the problems you can fix first (no desk, no show, a dirty room, a fault, fans at the door), then offers and leaving, then the good things. The first one shows on their card in the Staff window as well, and the morale there says what it is made of. The Morale tab under Teams adds up what people say. Thoughts only tell you how things stand today; they change nothing.',
         ],
       },
       {
@@ -1486,7 +1507,7 @@ export const GAME_ARTICLES = {
           `In a **meeting room** with a meeting table (${euro(FURNITURE.meetingTable.cost)}, ${SEATS_PER_MEETING_TABLE} seats), a manager can call their team together: the manager of Production for the production staff, writers, video editors and audio engineers; the manager of Sales, Marketing or R&D for theirs. Hosts and support staff have no meetings. The button is on the Teams tab of the Staff window, and so is a choice of room for each team: if it is taken that day, they get the largest free one. The team sits at the table from ${MEETINGS.from}:00 to ${MEETINGS.to}:00 on the day, and anyone without a seat stands: each of them costs ${MEETINGS.standing} morale (shared over the team, down to nothing) and a share of the day's work.`,
           `A **channel manager** at a desk calls the meetings of the production team of their channel: everyone in production who works on its shows, and the audio engineer you put on it. Someone on the shows of two such channels meets with the one where most of their shows air. They no longer sit in the meeting of Production, which is for those who are left; a channel manager needs no manager of Production for theirs. Each channel has its own row on the Teams tab, with its own Meeting button and “Every month”.`,
           `A meeting lifts the team’s morale by ${MEETINGS.morale} for ${MEETINGS.lasts} days, in full when everyone has a seat, and for less when the team is bigger than the room; a flip chart in the room makes it ${percent(DECOR.flipChart)} more. It costs a day: while the team sits there, it gets only ${percent(MEETINGS.workOnTheDay)} of its work done. A team meets once every ${MEETINGS.every} days at most, and a meeting room holds one meeting a day. On the day of a meeting you see the team at the table from ${MEETINGS.from}:00 to ${MEETINGS.to}:00. Tick “Every month” and the team meets by itself whenever it may and a room is free.`,
-          `After each meeting the leader e-mails you the **minutes**: where the team met, who came, a point of business from their work, and the date of the next meeting. They are low priority, so they land in the inbox without a toast. Untick “Minutes” beside “Every month” to stop them for a team, or switch off the group “Minutes” under “Which e-mails” in the [[inbox]] to stop them for all.`,
+          `After each meeting the leader e-mails you the **minutes**: where the team met, who came, a point of business from their work, and the date of the next meeting. They are a notice, so they land in the Notices folder of the [[inbox]] without a toast. Untick “Minutes” beside “Every month” to stop them for a team, or switch off the group “Minutes” under “Which news” in the [[inbox]] to stop them for all.`,
         ],
       },
       {
@@ -1590,6 +1611,7 @@ export const GAME_ARTICLES = {
     sections: [
       {
         body: [
+          'The Licenses window shows the map of Etheria for radio or TV. A region is dark purple where you are live, light purple where licenses are free, and striped where it is not open to you yet. A yellow dot on Licenses in the menu means an auction waits for your bid, or a region has a free license one of your channels could buy. The Competition panel with the rivals is in the same window.',
           `A new company buys its first license in the region it likes. Licenses in other regions, and the auctions of new ones, open with the milestone ${opensWith('regions')} ([[milestones]]).`,
           'To broadcast in a region, a channel needs a license for it: one for radio, another for TV. A license costs a price once and a fee every month. Both follow the number of people in the region, so they rise as it grows. The table has the prices of 1970 on normal; the [[saving|difficulty]] makes them lower or higher.',
           {
@@ -1615,6 +1637,7 @@ export const GAME_ARTICLES = {
           { table: { head: ['Region', 'TV licenses issued in'], rows: REGIONS.map((r) => [r.name, TV_LICENSE_YEARS[r.id].join(', ')]) } },
           'Every region gets a second TV license in 1971 or 1972; the license screens say when the next one comes.',
           'A license that is still free can be bought at the list price. One that is issued later is [[auctions|auctioned]].',
+          'A [[dilemmas|dilemma]] can give you licenses at no cost. The Licenses window says how many are left. You still pay the monthly fee, and they don’t work at an auction or a takeover.',
           'The last TV licenses come late: the Capital’s in 1987 and 1996, the North’s in 1990, the Heartland’s in 1993 and the Coast’s in 1999. A third TV channel opens at level 12 to use them (see [[levels]]). No company runs more than three TV channels.',
         ],
       },
@@ -1731,7 +1754,7 @@ export const GAME_ARTICLES = {
         heading: 'A new license',
         body: [
           `When a new license is issued in a region, it is auctioned for ${AUCTION.days} days. Everyone bids once, without seeing the other bids; the highest bid wins and is paid at once. The lowest bid allowed is the list price. The auction names the rivals that want the license and can pay the reserve, not what they bid. A rival pays what it bids from its own money and cannot bid more than it has to spare, and a rival that watches you bids up to ${Math.round(RIVALRY.bidPush * 100)}% harder as its rivalry rises.`,
-          'Auctions are on the Channels page of the On air window.',
+          'Auctions are in the Licenses window.',
         ],
       },
       {
@@ -2482,7 +2505,7 @@ export const GAME_ARTICLES = {
         heading: 'What it costs',
         body: [
           `Each trip costs ${euro(NEWS_VAN.trip)}, paid on every day the van goes out: a day with a news show on the air in its shift, or a sports show on a big day. It has a line of its own in Finance ([[money]]). A van sells for what it is worth, as furniture does, less as it ages.`,
-          { tip: 'A second van needs a second reporter. Look at the shows of each shift in the Garage before you buy one.' },
+          { tip: 'A shift gets one trip a day, so a second van on the same shift adds nothing: put each van on its own shift. A second van needs a second reporter. Look at the shows of each shift in the Garage before you buy one.' },
         ],
       },
     ],
@@ -2840,7 +2863,7 @@ export const GAME_ARTICLES = {
           {
             list: [
               `The better the salesperson, the faster it goes. Their grade (skill, times how well they work today) also says how many brands they can handle: ${BRANDS.base} under ${BRANDS.bands[0]!.from}, ${BRANDS.bands[0]!.brands} from ${BRANDS.bands[0]!.from}, ${BRANDS.bands[1]!.brands} from ${BRANDS.bands[1]!.from}. Their work is shared among their brands.`,
-              'A brand with nobody working on it earns no points. A free person on brands takes one by themselves; you can move brands by hand on the Team tab of the Sales window. A brand at the highest level needs nobody.',
+              'A brand with nobody working on it earns no points. A free person on brands takes one by themselves; to move one by hand, click a sponsor’s logo on the Team tab of the Sales window. A brand at the highest level needs nobody, so its logo is greyed out there. The Team tab offers a job as an icon: the till appears once the gift shop is open, and orders once phone lines are researched.',
               'A person whose grade falls under what they need keeps their brands, but the last ones pause until the grade is back.',
               `A sponsor you know comes back: about half of all offers are from one you have worked with, at the rate of its level.`,
               `A contract that ends in a penalty costs ${RELATIONS.lostOnPenalty} level with that sponsor.`,
@@ -2963,7 +2986,7 @@ export const GAME_ARTICLES = {
         body: [
           lockLine('marketing'),
           'A campaign promotes one channel or one show in the regions you choose. While it runs, what it promotes becomes more appealing there ([[ratings]]); afterwards the effect fades over a few weeks. Promotion is kept per region.',
-          `You put a campaign together in the Marketing window: a **name**, a **target**, a **medium**, the **regions** (only where the target broadcasts), a **team** of one to ${MARKETING.teamSize} marketers, a **daily budget** (${euro(MARKETING.dailyBudget.min)} to ${euro(MARKETING.dailyBudget.max)}, paid day by day) and a **runtime** of ${MARKETING.runtime.min} to ${MARKETING.runtime.max} weeks. Each marketer needs a desk and is in one campaign, one account or one [[prestige|event]] team at a time: the team of a planned event is busy in its last ${OWN_EVENT_LIMITS.teamDays / 7} weeks.`,
+          `You put a campaign together with "New campaign" on the Running tab of the Marketing window: a **name**, a **target**, a **medium**, the **regions** (only where the target broadcasts), a **team** of one to ${MARKETING.teamSize} marketers, a **daily budget** (${euro(MARKETING.dailyBudget.min)} to ${euro(MARKETING.dailyBudget.max)}, paid day by day) and a **runtime** of ${MARKETING.runtime.min} to ${MARKETING.runtime.max} weeks. Each marketer needs a desk and is in one campaign, one account or one [[prestige|event]] team at a time: the team of a planned event is busy in its last ${OWN_EVENT_LIMITS.teamDays / 7} weeks. A marketer you chose for an event takes no campaign or account that runs into those weeks, and the Marketing manager does not propose one.`,
           'Before you start, the window shows the **forecast**: the extra listeners it should bring in a slot, on average over its run, from low to high. What it really brings is drawn once, when it starts, and lies within that margin. When it ends, the news says what it brought and what was expected. Nothing starts again by itself, and a campaign cannot be extended: run something new.',
         ],
       },
@@ -2993,13 +3016,13 @@ export const GAME_ARTICLES = {
       {
         heading: 'Social media',
         body: [
-          'Once you have researched Social media ([[research]]), each channel can open an account in the Marketing window. A marketer runs it, and a marketer does either one campaign or one account.',
+          'Once you have researched Social media ([[research]]), each channel can open an account on the Social media tab of the Marketing window. A marketer runs it, and a marketer does either one campaign or one account.',
           `An account costs ${euro(SOCIAL.weeklyCost)} a week, paid day by day. It builds a following slowly, over months, as far as the marketer’s skill allows, and the following makes the channel more appealing: up to ${percent(SOCIAL.maxPromotion)} at a full following, most among teens and students (${list(Object.entries(SOCIAL.reach).map(([audience, reach]) => `${audience} ${percent(reach)}`))}). Without a marketer the following fades, slowly; closing the account loses it.`,
           `An account and a campaign add up, but never beyond the ${percent(MARKETING.maxPromotion)} that a campaign alone can reach. A campaign is a quick boost you pay for while it runs; an account is slow, cheap and lasting.`,
           `A radio station’s audio engineer adds a third source (since 0.25.0): their promos and moods, up to ${percent(PROMOS.maxPromotion)} for every audience alike, under the same cap ([[writers]]). They cost nothing beyond the engineer’s salary. They count in what the Marketing manager thinks a station needs, so he proposes a little less for a station that has them.`,
         ],
       },
-      { heading: 'A manager who proposes campaigns', body: ['From level ' + UNLOCKS.marketingManager.level + ' a head of Marketing can propose campaigns: switch on "Propose campaigns" in the Marketing window, set the most he may spend a day on one, and accept or decline what he proposes. Nothing starts until you accept ([[managers]]).'] },
+      { heading: 'A manager who proposes campaigns', body: ['From level ' + UNLOCKS.marketingManager.level + ' a head of Marketing can propose campaigns: switch on "Propose campaigns" on the Proposed tab of the Marketing window, set the most he may spend a day on one, and accept or decline what he proposes. Nothing starts until you accept ([[managers]]).'] },
       { heading: 'Events', body: ['Concerts, galas and other events have a window of their own, Events; see [[prestige]].'] },
     ],
     seeAlso: ['ratings', 'prestige', 'audiences', 'research', 'managers'],
@@ -3130,7 +3153,7 @@ export const GAME_ARTICLES = {
             },
           },
           `A channel can hold ${OWN_EVENT_LIMITS.perYear} events in a calendar year, planned ${OWN_EVENT_LIMITS.noticeDays} days to ${OWN_EVENT_LIMITS.monthsAhead} months ahead, one a day. You pay when you plan it and cancel for the whole price back until the day before. The rewards come on the day. If the channel has gone off the air by then, or the hall is not ready, let out or without a technician, the event is called off and refunded, and you are told a week before what would stop it. If the host cannot come, it goes ahead without one and the fee is back. Your own hall holds one event a month. The rent, the catering and the prestige count once for each region the channel is in. On top comes the **host’s fee**, one month of their salary, paid once. Without a host on the channel there is no fee and nobody gains fame.`,
-          `An event also needs a marketing team: a senior, a medior and a junior [[marketing|marketer]] with a desk (a senior can fill a lower place). You need them on the staff to plan it, and they are picked ${OWN_EVENT_LIMITS.teamDays / 7} weeks before the day: for each place the lowest grade that fits, and the most skilled of it. Until the day they run no campaign or account. If one leaves, a free marketer of the grade takes the place at once; if nobody can, the event is called off and refunded, and you are told a week before. A more skilled team brings more: from ${percent(OWN_EVENT_LIMITS.teamShare.low)} of the rewards at skill 0 to ${percent(OWN_EVENT_LIMITS.teamShare.high)} at skill 100, by the average of the three. An event planned before this rule needs no team.`,
+          `An event also needs a marketing team: a senior, a medior and a junior [[marketing|marketer]] with a desk (a senior can fill a lower place). You need them on the staff to plan it, and you can pick them yourself when you plan it, and any place left on "Pick for me" is filled ${OWN_EVENT_LIMITS.teamDays / 7} weeks before the day: for each place the lowest grade that fits, and the most skilled of it. Those you pick take no campaign or social media account that runs into the last ${OWN_EVENT_LIMITS.teamDays / 7} weeks, and the [[managers|Marketing manager]] does not propose them for one; they can run a campaign that ends before. Until the day they run no campaign or account. To change the team, cancel the event and plan it again. If one leaves, a free marketer of the grade takes the place at once; if nobody can, the event is called off and refunded, and you are told a week before. A more skilled team brings more: from ${percent(OWN_EVENT_LIMITS.teamShare.low)} of the rewards at skill 0 to ${percent(OWN_EVENT_LIMITS.teamShare.high)} at skill 100, by the average of the three. An event planned before this rule needs no team.`,
           'Events cost more than they earn back in profit. They are for prestige and the score, and for a short lift in reputation and host fame. Prestige makes rivals poach your hosts less, and hosts ask for less.',
           `Prestige also comes with the radio and TV [[awards]]: ${AWARDS.prestige.nomination} for each nomination, and ${AWARDS.prestige.win} more for each win.`,
         ],
@@ -3250,7 +3273,30 @@ export const GAME_ARTICLES = {
         ],
       },
     ],
-    seeAlso: ['milestones', 'dividends', 'office', 'awards'],
+    seeAlso: ['milestones', 'dividends', 'office', 'awards', 'dilemmas'],
+  },
+
+  dilemmas: {
+    title: 'Something’s come up',
+    category: 'money',
+    summary: 'Now and then someone asks you to decide something.',
+    facts: [
+      ['From', `Company level ${DILEMMAS.fromLevel}`],
+      ['How often', `At most ${DILEMMAS.perYear} a year, at least ${DILEMMAS.gapDays} days apart`],
+      ['If you decline', 'Nothing happens'],
+    ],
+    sections: [
+      {
+        body: [
+          `From company level ${DILEMMAS.fromLevel} ([[levels]]), now and then a pop-up says “Something’s come up”. Someone asks you to decide: a journalist who has found a story, a host in the papers, a meteorologist with a storm, a lawyer with an offer, a guard with a stolen van, Penny or Uncle Tabby. The game waits, as it does for a milestone, until you answer.`,
+          'You can pick one of two choices, or say “Not now”. Under each choice a line says what it does: money, [[prestige]], morale, a host’s fame, a lift or a drop in your audiences for some days, a big story, a snap election, licenses at no cost, or a person leaving. “Not now” does nothing at all, so you never have to answer.',
+          'A dilemma comes only when the person who would bring it works for you. Some come once per game, others again after some years. What you chose is kept in the game, so you can read it in your e-mail afterwards.',
+          'In the desktop app you can add dilemmas of your own, and breaking stories, in an event pack: see [[mods]].',
+          { tip: 'Money in a choice is counted in days of what your channels earned yesterday, so the price grows with the company. You can’t pick a choice you can’t pay for.' },
+        ],
+      },
+    ],
+    seeAlso: ['levels', 'prestige', 'breaking-news'],
   },
 
   // --- A changing world ---
@@ -3336,7 +3382,7 @@ export const GAME_ARTICLES = {
       {
         heading: 'How they see you',
         body: [
-          `The Competition panel (in Channels) says how each rival regards you: it ignores you, watches you, or fights you. It follows your share of the listeners where you meet it: under ${Math.round(RIVALRY.watchShare * 100)}% it ignores you, and at ${Math.round(RIVALRY.fightShare * 100)}% or more it fights you. It moves slowly, a little each month, and it falls back more slowly than it rises.`,
+          `The Competition panel (in Licenses) says how each rival regards you: it ignores you, watches you, or fights you. It follows your share of the listeners where you meet it: under ${Math.round(RIVALRY.watchShare * 100)}% it ignores you, and at ${Math.round(RIVALRY.fightShare * 100)}% or more it fights you. It moves slowly, a little each month, and it falls back more slowly than it rises.`,
           `A rival ignores you in the first years, whatever your share: not before ${RIVALRY.fromYear.easy} on easy, ${RIVALRY.fromYear.normal} on normal and ${RIVALRY.fromYear.hard} on hard, and not until you lead a market for the first time. Until then the panel says so. Penny sends an e-mail when a rival starts to watch you, and when it starts to fight you.`,
           `A rival that watches you picks the show of yours that draws most where you meet it. On the 1st of February, May, August and November it plans to move its own best show into that slot, and says so at once: a headline, an e-mail from Penny, and a note on that slot on your Schedule screen. The swap happens a month later, at the start of the season. A rival makes one move a season, and two rivals never take the same slot. You can move your show, or make it stronger before then.`,
           `[[epb]] does it too, but with a public duty: it moves only ${list((PERSONALITIES.highbrow.counters ?? []).map((id) => getGenre(id).name.toLowerCase()))}.`,

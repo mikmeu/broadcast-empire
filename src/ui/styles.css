@@ -69,6 +69,11 @@
   --map-coast: #fdd08a;
   --map-heartland: var(--lavender);
   --map-highlands: #ffb0b0;
+  --map-plain: var(--mist);
+  --map-live: var(--purple-deep);
+  --map-live-ink: #fff;
+  --map-free: var(--lavender);
+  --map-stripe: var(--lavender);
   --map-line: var(--ink);
   --map-ink: var(--on-bright);
 
@@ -205,6 +210,10 @@
   --map-north: #127554;
   --map-coast: #9a6420;
   --map-heartland: #55448c;
+  --map-plain: #3a3358;
+  --map-live: #6b4fd6;
+  --map-free: #a898ee;
+  --map-stripe: #8a78d8;
   --map-highlands: #aa4949;
   --map-line: #120b20;
   --map-ink: #ffffff;
@@ -392,7 +401,7 @@ button.link:active:not(:disabled) {
   box-shadow: none;
 }
 
-button.icon-button {
+button.icon-button:not(.solid) {
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -401,8 +410,19 @@ button.icon-button {
   line-height: 0;
 }
 
-button.icon-button:hover:not(:disabled) {
+button.icon-button:not(.solid):hover:not(:disabled) {
   background: none;
+  filter: brightness(0.92);
+}
+
+/* A real button with an icon and words (#785): Course, Promote and Fire in a person's row. The red one is for what cannot be undone. */
+button.solid.danger {
+  background: var(--negative);
+  color: var(--on-bright);
+}
+
+button.solid.danger:hover:not(:disabled) {
+  background: var(--negative);
   filter: brightness(0.92);
 }
 
@@ -431,9 +451,244 @@ select {
 }
 
 input[type='range'],
-input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--accent);
+}
+
+/* The game's own checkbox (#781): a raised box like a button, and a tick that draws itself in. */
+input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 var(--depth) 0 var(--edge);
+  transition:
+    background 120ms,
+    transform 80ms;
+}
+
+input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 1px;
+  width: 5px;
+  height: 10px;
+  border: solid var(--accent-text);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+  clip-path: inset(0 100% 100% 0);
+  transition: clip-path 150ms ease-out;
+}
+
+input[type='checkbox']:hover:not(:disabled) {
+  background: var(--surface-sunk);
+}
+
+input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 var(--depth) 0 var(--accent-deep);
+}
+
+input[type='checkbox']:checked::after {
+  clip-path: inset(0 0 0 0);
+}
+
+input[type='checkbox']:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--edge);
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.5;
+  cursor: var(--cursor-not-allowed);
+}
+
+@media (pointer: coarse) {
+  input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+  }
+
+  input[type='checkbox']::after {
+    left: 7px;
+    top: 2px;
+    width: 6px;
+    height: 12px;
+  }
+}
+
+.reduce-motion input[type='checkbox'],
+.reduce-motion input[type='checkbox']::after {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input[type='checkbox'],
+  input[type='checkbox']::after {
+    transition: none;
+  }
+}
+
+/* The game's own dropdown (#781): a button that opens a small window. It needs Electron's Chromium (appearance: base-select); older ones keep the system list. */
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: var(--cursor-pointer);
+    box-shadow: 0 var(--depth) 0 var(--edge);
+  }
+
+  select:hover:not(:disabled) {
+    background: var(--surface-sunk);
+  }
+
+  select:disabled {
+    opacity: 0.5;
+    cursor: var(--cursor-not-allowed);
+  }
+
+  select::picker-icon {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform 120ms;
+  }
+
+  select:open::picker-icon {
+    transform: translateY(1px) rotate(225deg);
+  }
+
+  select::picker(select) {
+    box-sizing: border-box;
+    max-height: min(320px, 70vh);
+    max-width: calc(100vw - 16px);
+    margin-block: 4px;
+    padding: 4px;
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 var(--depth) 0 var(--edge), 0 8px 20px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity 120ms,
+      transform 120ms,
+      display 120ms allow-discrete,
+      overlay 120ms allow-discrete;
+  }
+
+  select:open::picker(select) {
+    opacity: 1;
+    transform: none;
+  }
+
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: var(--radius);
+    font-weight: var(--weight-medium);
+    cursor: var(--cursor-pointer);
+  }
+
+  select option:hover,
+  select option:focus-visible {
+    background: var(--surface-sunk);
+    outline: none;
+  }
+
+  select option:checked {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+
+  select option:disabled {
+    opacity: 0.5;
+    cursor: var(--cursor-not-allowed);
+  }
+
+  select option::checkmark {
+    content: '✓';
+    order: 1;
+    margin-left: auto;
+  }
+
+  .reduce-motion select::picker(select),
+  .reduce-motion select::picker-icon {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @supports (appearance: base-select) {
+    select::picker(select),
+    select::picker-icon {
+      transition: none;
+    }
+  }
+}
+
+/* The game's own tooltip (#781): what a title says, in the game's style. See TooltipLayer. */
+.tooltip {
+  position: fixed;
+  z-index: 3000;
+  max-width: 280px;
+  padding: 4px 8px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 var(--depth) 0 var(--edge);
+  font-size: 0.85rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  pointer-events: none;
+  animation: tooltip-in 120ms ease-out;
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.reduce-motion .tooltip {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip {
+    animation: none;
+  }
 }
 
 label {
@@ -669,15 +924,38 @@ legend {
   border: 2px solid var(--surface-sunk);
 }
 
-.kpi dt {
+/* A figure is a button that opens its window (#797): it looks as it did, and shows the hand, a hover and a focus ring. */
+.kpi-button {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: var(--cursor-pointer);
+}
+
+.kpi-button:hover,
+.level-badge:hover {
+  background: var(--surface-sunk);
+}
+
+.kpi-button:focus-visible,
+.level-badge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.kpi-icon {
   display: grid;
   place-items: center;
   padding: 0 4px;
   background: var(--surface-sunk);
 }
 
-.kpi dd {
-  margin: 0;
+.kpi-value {
   min-width: 40px;
   padding: 1px 7px;
   text-align: right;
@@ -687,11 +965,11 @@ legend {
   white-space: nowrap;
 }
 
-.kpi dd.negative {
+.kpi-value.negative {
   color: var(--negative-text);
 }
 
-.kpi dd.good {
+.kpi-value.good {
   color: var(--good-text);
 }
 
@@ -2400,8 +2678,117 @@ li.done .check {
   padding: 0 6px;
 }
 
-.icon-button.danger {
+.icon-button.danger:not(.solid) {
   color: var(--negative-text);
+}
+
+.icon-button.solid {
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+/* The job of a salesperson (#791): five icons, the one they are on pressed. They wrap on a narrow window. */
+.job-icons,
+.brand-logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.icon-button.job-icon {
+  padding: 4px;
+  border-radius: var(--radius);
+  background: none;
+}
+
+button.icon-button.job-icon[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 var(--depth) 0 var(--accent-deep);
+}
+
+/* A brand's logo to click on (#791): pressed when the person holds it, faded when paused or at the top level. */
+button.brand-logo {
+  padding: 3px;
+  line-height: 0;
+  border-radius: var(--radius);
+  background: none;
+  box-shadow: none;
+  border: 2px solid transparent;
+}
+
+button.brand-logo[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+button.brand-logo.paused,
+button.brand-logo:disabled {
+  opacity: 0.45;
+}
+
+button.brand-logo .small {
+  line-height: 1.2;
+}
+
+/* The question before a firing or a promotion (#785), after the dilemma card: it scrolls on a short screen. */
+.confirm-overlay {
+  z-index: 1000;
+}
+
+.confirm-card {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 100%);
+  max-width: none;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.confirm-card h2,
+.confirm-card p {
+  margin: 0;
+}
+
+.confirm-card h2 {
+  font-size: 1.5rem;
+}
+
+.confirm-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* A host's back-up, as a small tag in the row that opens the Back-ups tab (#785). */
+button.backup-tag {
+  min-height: 0;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+}
+
+.warning-text {
+  color: var(--warning-text);
+}
+
+.backup-grid tr.no-backup > th {
+  box-shadow: inset 4px 0 0 var(--warning-text);
+}
+
+/* Boredom in the Morale tab: who, how bored, since when. */
+.bored-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bored-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 @media (pointer: coarse) {
@@ -2785,7 +3172,7 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
 /* The build buttons (Room, Furnishing, Inventory) on the bottom edge of the office, and the tray each folds up from the bottom bar (0.21.0, #301) */
 .build-tray-area {
   position: absolute;
-  left: 104px;
+  left: var(--dock-width, 84px);
   right: 0;
   bottom: 0;
   z-index: 2;
@@ -2941,10 +3328,6 @@ button.catalog-entry.locked.active:hover:not(:disabled) {
 
   .tray-button {
     min-width: 56px;
-  }
-
-  .build-tray-area {
-    left: 84px;
   }
 
   .office-stage:has(.build-tray) .office-side {
@@ -3755,6 +4138,23 @@ button.place-number {
   font-size: 0.9rem;
 }
 
+/* The room window's tabs: icons only (0.26.0, #795) */
+.room-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+@media (pointer: coarse) {
+  .room-tabs button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* Channel */
 
 .license-list {
@@ -4091,6 +4491,11 @@ button.place-number {
   background: var(--negative);
 }
 
+/* Yellow: something waits for you (a licence to bid on or buy). Red is news. */
+.tab .dot.waiting {
+  background: var(--highlight);
+}
+
 /* The inbox counts its unread e-mails where other windows have a dot. */
 .tab .count {
   position: absolute;
@@ -4161,14 +4566,29 @@ button.place-number {
   color: var(--good-text);
 }
 
+/* The level badge with the prestige figure beside it, in the status bar */
+.level-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
 /* The company level and its XP bar: in the status bar, and larger on the Milestones screen */
 .level-badge {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 600;
+  text-align: left;
   white-space: nowrap;
+  cursor: var(--cursor-pointer);
 }
 
 .level-bar {
@@ -4352,6 +4772,38 @@ button.place-number {
 .milestone-reward {
   color: var(--good-text);
   font-weight: var(--weight-medium);
+}
+
+/* Something's come up (#774): who asks, the question, and three buttons with what each does under it */
+.dilemma-card {
+  display: grid;
+  gap: 12px;
+  width: min(480px, 100%);
+  max-width: none;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.dilemma-card h2,
+.dilemma-card h3,
+.dilemma-card p {
+  margin: 0;
+}
+
+.dilemma-asker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dilemma-choices {
+  display: grid;
+  gap: 10px;
+}
+
+.dilemma-choice {
+  display: grid;
+  gap: 4px;
 }
 
 .confetti {
@@ -5153,6 +5605,76 @@ label.settings-row {
   fill: var(--map-highlands);
 }
 
+/* The Licenses window (0.26.0, #787): the colour says where you stand, not which region it is. */
+.map-region.plain {
+  fill: var(--map-plain);
+}
+
+.map-region.live {
+  fill: var(--map-live);
+}
+
+.map-region.free {
+  fill: var(--map-free);
+}
+
+.map-region.locked {
+  fill: url(#map-stripes);
+}
+
+.map-stripe-back {
+  fill: var(--map-plain);
+}
+
+.map-stripe-line {
+  stroke: var(--map-stripe);
+  stroke-width: 3;
+}
+
+.map-label.live .map-name,
+.map-label.live .map-caption {
+  fill: var(--map-live-ink);
+}
+
+.map-label.free .map-name,
+.map-label.free .map-caption {
+  fill: var(--on-bright);
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0 0;
+}
+
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--map-line);
+  border-radius: 3px;
+  background: var(--map-plain);
+}
+
+.map-swatch.live {
+  background: var(--map-live);
+}
+
+.map-swatch.free {
+  background: var(--map-free);
+}
+
+.map-swatch.locked {
+  background: repeating-linear-gradient(90deg, var(--map-stripe) 0 2px, var(--map-plain) 2px 6px);
+}
+
 .map-region:hover {
   filter: brightness(1.07);
 }
@@ -5169,7 +5691,7 @@ label.settings-row {
 
 .map-outline {
   fill: none;
-  stroke: var(--purple);
+  stroke: var(--highlight-deep);
   stroke-width: 5;
   stroke-linejoin: round;
   pointer-events: none;
@@ -5211,6 +5733,27 @@ label.settings-row {
 /* A licence's transmitter (0.23.0, #478): on its own line under the licence. */
 .license-row > .transmitter-row {
   grid-column: 2 / -1;
+}
+
+/* In a table (a channel's Licences tab, #788): the tier on one line, its upgrade under it, so the table does not scroll sideways. */
+.data-table td > .transmitter-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  white-space: normal;
+}
+
+/* The fields of a channel's Settings tab, a step apart (#788). */
+.settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* A selected show's Edit, Revamp and jingles, at the top of its card (#788). */
+.show-card .show-actions {
+  margin: 8px 0;
 }
 
 /* Charts */
@@ -5766,6 +6309,12 @@ button.show-chip.picked:hover:not(:disabled) {
 }
 
 .o3-plug-note,
+/* A refusal now names the distance and the next step: a few lines, so rounded corners rather than a pill (#784). */
+.o3-plug-note {
+  max-width: 240px;
+  border-radius: var(--radius);
+}
+
 .o3-connect {
   width: max-content;
   max-width: 200px;

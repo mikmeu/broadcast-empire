@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { channelOffAirReason } from '../../sim/broadcast';
 import { cableChain, cableDebt, cables as cablesOf, licensedChannels, studioConnected, studioOnBrokenBoard, wiredCameras } from '../../sim/control';
-import { shownCameras } from '../../sim/upkeep';
 import { channelServers, pcList, unservedPcs } from '../../sim/servers';
 import { connectStudio, removeCable } from '../../sim/actions';
 import { floorsOf } from '../../config/office';
@@ -17,7 +16,7 @@ import { floorLabel } from '../officeView';
 import { useGame, useGameStore } from '../store';
 import { useCableDraw } from '../useCableDraw';
 
-const KIND_NAME = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', seccam: 'Security camera', security: 'Camera monitors', server: 'Server', pc: 'PC', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
+const KIND_NAME = { camera: 'Camera', mic: 'Microphone', video: 'Video mixer', audio: 'Audio mixer', studio: 'Radio studio', board: 'Switch board', seccam: 'Security camera', security: 'Security room', server: 'Server', pc: 'PC', mcr: 'Master control', antenna: 'Antenna', dish: 'Dish' } as const;
 
 /**
  * The cables, drawn by you (0.24.0, #516): a big drawing floor by floor, where you draw a line from each camera to its control room, from there to master control
@@ -46,7 +45,7 @@ export function CablesScreen() {
     (floor) => (floor === null ? 'Roof' : floorLabel(floor, floorsOf(buildingOf(game)).length, game.floorsUnlocked)),
     (id) => roomName(game, id),
   );
-  const { draw, ends } = useCableDraw();
+  const { draw, ends, why } = useCableDraw();
   const nameOf = (id: string) => {
     const point = chain.points.find((p) => p.id === id);
     if (!point) return id;
@@ -72,7 +71,6 @@ export function CablesScreen() {
   const mcrRoom = chain.points.find((p) => p.kind === 'mcr')?.room;
   const wired = wiredCameras(game);
   const hung = chain.points.filter((p) => p.kind === 'seccam').length;
-  const shown = shownCameras(game);
   const pcs = pcList(game).length;
   const served = pcs - unservedPcs(game).size;
   const channels = licensedChannels(game).length;
@@ -104,6 +102,7 @@ export function CablesScreen() {
             key={open?.id}
             layout={layout}
             ends={ends}
+            why={why}
             nameOf={nameOf}
             onDraw={draw}
             onRemove={(from, to) => {
@@ -131,7 +130,7 @@ export function CablesScreen() {
             })}
             {openGroup?.id === 'security' && (
               <li className={wired.length > 0 ? 'cable-idle' : 'cable-loose'}>
-                {wired.length} of {hung} {hung === 1 ? 'camera' : 'cameras'} wired to the security room · the monitors show {shown}
+                {wired.length} of {hung} {hung === 1 ? 'camera' : 'cameras'} wired to the security room
               </li>
             )}
             {openGroup?.id === 'servers' && (

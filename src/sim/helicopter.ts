@@ -80,6 +80,18 @@ export function rushShows(state: GameState): { slot: number; genre: string }[] {
   return aired.filter(isRush);
 }
 
+/** The same shows by name, for the Garage: which show the helicopter lifts, in which slot. Works without a helicopter. */
+export function rushShowNames(state: GameState): { slot: number; channel: string; show: string }[] {
+  const list: { slot: number; channel: string; show: string }[] = [];
+  for (const channel of state.channels) {
+    for (const slot of HELICOPTER.slots) {
+      const show = state.shows.find((s) => s.id === channel.schedule[slot]);
+      if (show && isRush({ slot, genre: show.genre })) list.push({ slot, channel: channel.name, show: show.name });
+    }
+  }
+  return list;
+}
+
 /** Whether a day's flight would happen from the schedules as they stand (for the screens, the guide and the bot). */
 export const plannedFlight = (state: GameState) => state.helicopter !== null && rushShows(state).length > 0;
 

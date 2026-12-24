@@ -4,6 +4,51 @@ What changed in each version of Broadcast Empire, newest first. What is still wa
 
 Version numbers are `0.minor.patch` until the game is finished: the minor number goes up with a bundle of requests, the patch number with fixes only.
 
+## 0.26.0 (24 December 2026)
+
+Something's come up, and tidier windows: from company level 11 someone asks you to decide something, event packs let players add their own, the inbox keeps only what needs you, the game draws its own checkboxes, dropdowns and tooltips, and nearly every window got the clean-up players asked for.
+
+**New**
+
+- **Something's come up (#774, #776).** From company level 11, at most twice a year, a member of staff, a host, Penny or Uncle Tabby asks you to decide: pick one of two choices, or decline and nothing happens. The game waits, like at a milestone. Choices can change money, prestige, morale or a host's fame, lift or lower audiences for a while, start a story or a snap election, give licenses at no cost, or make someone leave. There are 28 events, 14 of them come back after some years, and some belong to an era or a month.
+- **Event packs (#782).** A pack is one file with breaking stories, dilemmas, or both. Import it in Settings, export the game's own events as a template, and tick the packs a new game uses. A game keeps its own copy. Desktop app only.
+- **More decorations (#766).** A rubber plant and a cactus beside the planter, two more framed prints (a watercolour and a concert poster) at the same price, and an oil landscape for level 9.
+- **Licenses at no cost, shown (#777).** The Licenses window says how many you have left, and the buttons say "no cost".
+- **Pick the team of your event (#793).** When you plan an event you choose the senior, medior and junior marketer yourself. They take no campaign or account that runs into the last four weeks, and the Marketing manager does not propose them for one.
+- **Departments in offices (#796).** An office or management office can be set for one department, and only they work there.
+- **Your own dialog (#785).** Firing, promoting, closing a channel and the other questions open a window in the game's style instead of the system's alert.
+- **Click the bar (#797).** The figures in the bottom bar open their windows: level and prestige the Milestones, money and result Finance, listeners and viewers the Ratings, research the Research window, and the reputation face the Office.
+
+**Changed**
+
+- **Fewer e-mails (#783).** Only trouble, warnings and news that asks for a decision arrive as e-mail. Reports and confirmations go to a Notices folder in the Inbox, already read. A group you switch off sends nothing.
+- **Controls in the game's style (#781).** Checkboxes, dropdowns and tooltips are drawn by the game, not the system.
+- **Why a cable will not connect (#784).** The message names the distance, the other floor or the missing switch board, stays longer, and a dimmed plug says why on hover.
+- **The Staff window (#785).** No back-up dropdown on a host, a yellow dot on Back-ups when a host has none, Course, Promote and Fire as real buttons, a boredom meter, and a Morale tab under Teams with the office party.
+- **The Garage explains itself (#786).** One trip a shift, which shifts are worth it today, and the shows the traffic helicopter lifts.
+- **Licenses (#787, #788).** Regions are dark purple where you are live, light purple where licenses are free and striped where they are not open. The Competition panel moved here from On air, and Licenses gets a yellow dot while there is something to bid on or buy. On air has a button to open Licenses.
+- **On air (#788).** Space between the channel settings, commercials as a checkbox, a two-line transmitter column, and Edit, Revamp and jingles at the top of a show card. The Year planner lists radio channels only.
+- **Sales team (#791).** Grade next to each name, "works at 63 of 100" explained, icons for the five jobs, and sponsor logos to click instead of Take and Drop.
+- **Marketing in tabs (#792).** Running, Proposed, Promotion now and Social media, with New campaign in a window of its own.
+- **Events in tabs (#793).** Planned and Past, and Plan an event in a window of its own.
+- **Furnishing (#794).** The bar touches the sidebar, the tray comes back after you place a piece, and pieces from storage go down one after another.
+- **The Room window has tabs (#795).** Info, Workplaces, Checklist and Configure, with icons.
+- **The bottom bar (#798).** A headphone for listeners, prestige beside the level, and each market rank beside its audience.
+- **Four models fixed (#800).** The framed print, oil painting, old master and security camera.
+
+**Fixed**
+
+- **Staffing no longer throws On air to the schedule (#788).** Saving a show opened from Staffing leaves On air where it was.
+- **The Year planner no longer offers TV channels (#788).**
+
+**Removed**
+
+- **Camera monitors (#799).** The security desk's own monitors show the cameras now. A guard still watches four wired cameras, and saves get the price of the old piece back.
+
+**Saves**
+
+- Saves are at version 162. Older games load with no dilemmas waiting, plain news as notices, no event packs, and Camera monitors bought back at €2,500 each.
+
 ## 0.25.1 (22 December 2026)
 
 Breaking news you can win, and a show card that is easier to read: stories break faster, show a forecast and can break by themselves, shows are edited in one place, the content page has tabs, and managers are no longer teenagers.

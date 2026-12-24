@@ -9,6 +9,7 @@ import type { Beat, Format, GenreId, StoryGenre } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
 import type { Flavour, ProductionCompany, SeriesKind } from '../config/productionCompanies';
 import type { MapFile } from '../mods/mapFile';
+import type { ModEvents } from '../mods/eventsFile';
 import type { BuildingId,FurnitureSpec, FurnitureType, RoomShape, RoomType } from '../config/office';
 import type { FurnitureAsset } from '../office/assets';
 import type { Feature, WindowRef } from '../config/unlocks';
@@ -64,6 +65,8 @@ export interface RentedRoom extends RoomShape {
   fixed?: true;
   /** A dressing room set for one host (0.25.0, #672): it makes up only them, and fans find them harder to reach. Missing: for everyone. */
   hostId?: Id;
+  /** An office or a management office set for one department (0.26.0, #796): only its people work there, and they sit there first. Missing: for everyone. */
+  onlyDepartment?: Department;
   type: RoomType | null;
   furniture: Furniture[];
   /** 0–100; drops with use and is restored by cleaners. */
@@ -1237,8 +1240,9 @@ export interface OwnEvent {
   /** Once held in your own hall (#538): how the event was reviewed, by what the hall had against what its seats called for. Null while planned, outside and for an event held before the rule. */
   review: EventReview | null;
   /**
-   * The marketers who run it (#568): a senior, a medior and a junior, picked OWN_EVENT_LIMITS.teamDays before the day and busy until it. A place is null
-   * until someone fills it, or when its marketer has left. Null for the whole team: planned before the rule, it needs none.
+   * The marketers who run it (#568): a senior, a medior and a junior, busy from OWN_EVENT_LIMITS.teamDays before the day until it. Before then a place
+   * holds the marketer you chose when you planned it (#793), or null for “pick for me”, which is filled at that time. A place is also null when its
+   * marketer has left. Null for the whole team: planned before the rule, it needs none.
    */
   team: EventTeam | null;
 }
@@ -1588,8 +1592,10 @@ export interface Message {
   topic?: MessageTopic;
   about?: MessageAbout;
   from: Sender;
-  /** Whether the player has opened it in the inbox. */
+  /** Whether the player has opened it in the inbox. A notice is always read. */
   read: boolean;
+  /** A notice (#783): news that needs no action. It sits in the Notices folder, already read, and adds nothing to the unread number. */
+  notice?: true;
 }
 
 // --- The guide ---
@@ -1831,6 +1837,45 @@ export interface GameState {
   merch: Merchandise;
   /** What the managers do by themselves (0.24.0, #511): the Sales manager signs sponsor offers, the HR manager takes on temps. See sim/automation.ts. */
   automation: Automation;
+  /** The dilemma that waits for an answer (0.26.0, #774), or null. See sim/dilemmas.ts. */
+  dilemma: PendingDilemma | null;
+  /** The dilemmas answered so far, oldest first: for the gap, the two a year and the ones that come once. */
+  dilemmaLog: DilemmaAnswer[];
+  /** Factors on what the player's channels draw, from dilemmas, until a day. */
+  audienceEffects: AudienceEffect[];
+  /** How many of the next licences bought at the fixed price cost nothing (a dilemma's gift). */
+  freeLicences: number;
+  /**
+   * The event packs this game plays with (0.26.0, #782): the game's own copy of the stories and dilemmas of the packs chosen at the start, with
+   * ids of the form `mod:<pack>:<id>`. The folder can change or lose a pack; the game does not look again. See src/mods/eventsFile.ts.
+   */
+  modEvents: ModEvents;
+}
+
+/** A dilemma that has come (0.26.0, #774): who asks, and the words as they were filled in that day. Its effects are in the spec by `id`. */
+export interface PendingDilemma {
+  id: string;
+  day: number;
+  sender: Sender;
+  /** The employee who asks, or null for Penny and Uncle Tabby. */
+  personId: Id | null;
+  title: string;
+  text: string;
+  choices: [{ label: string }, { label: string }];
+}
+
+export interface DilemmaAnswer {
+  id: string;
+  day: number;
+  choice: 0 | 1 | 'decline';
+}
+
+/** A lift or a drop on what the player's channels draw, until the day `until` (not including it). */
+export interface AudienceEffect {
+  scope: 'all' | 'radio' | 'tv' | 'news';
+  /** 1.25 for a quarter more. */
+  factor: number;
+  until: number;
 }
 
 /** The switches the player sets for the managers. A switch keeps its setting while its manager is missing; the work waits. */
@@ -1975,8 +2020,10 @@ export function logSale(draft: GameState, kind: SalesLogEntry['kind'], text: str
  * and window don't say (see `deskOf` in sim/inbox.ts); the person at that desk today sends it.
  * `group` is the filter it belongs to (0.21.0, #349): when you switched that group off, nothing is sent, unless it is trouble.
  */
-export function addMessage(draft: GameState, kind: MessageKind, text: string, topic?: MessageTopic, about?: MessageAbout, from?: From, group?: MailGroup): void {
+export function addMessage(draft: GameState, kind: MessageKind, text: string, topic?: MessageTopic, about?: MessageAbout, from?: From, group?: MailGroup, act?: true): void {
   if (group && kind !== 'danger' && draft.mailOff.includes(group)) return;
   const sender = senderFor(draft, { topic, about }, from);
-  draft.messages.push({ id: draft.nextMessageId++, day: draft.day, kind, text, ...(topic && { topic }), ...(about && { about }), from: sender, read: false });
+  // An e-mail only when it is trouble or asks for a decision (#783); the rest is a notice, already read.
+  const notice = (kind === 'info' || kind === 'good') && !act;
+  draft.messages.push({ id: draft.nextMessageId++, day: draft.day, kind, text, ...(topic && { topic }), ...(about && { about }), from: sender, read: notice, ...(notice && { notice: true as const }) });
 }

@@ -1,39 +1,77 @@
-import { useState } from 'react';
-import { AUTOMATION, CAMPAIGN_MEDIA, CAMPAIGN_MEDIUM_IDS, MARKETING, SOCIAL, type CampaignMedium } from '../../config/balance';
 import { AUDIENCES, REGIONS, type RegionId } from '../../config/world';
-import { acceptProposal, closeSocialAccount, declineProposal, openSocialAccount, setAutomation, setCampaignBudget, startCampaign, stopCampaign, targetRegions } from '../../sim/actions';
+import { AUTOMATION, CAMPAIGN_MEDIA, MARKETING, SOCIAL } from '../../config/balance';
+import { acceptProposal, closeSocialAccount, declineProposal, openSocialAccount, setAutomation, setCampaignBudget, stopCampaign } from '../../sim/actions';
 import { automationWaiting } from '../../sim/automation';
-import { campaignForecast, campaignOutcome, campaignTargetName, campaignWeek, freeMarketers, mediumBlocker } from '../../sim/marketing';
+import { campaignForecast, campaignOutcome, campaignTargetName, campaignWeek, freeMarketers } from '../../sim/marketing';
 import { formatDate } from '../../sim/calendar';
-import { hasPrinter, weeklyCost } from '../../sim/economy';
-import { mayLead, SENIORITY_NAMES } from '../../sim/grades';
+import { weeklyCost } from '../../sim/economy';
 import { employeesWithDesk } from '../../sim/office';
-import type { GameState, Id } from '../../sim/state';
+import type { GameState } from '../../sim/state';
 import { Empty, Meter, Panel, Tag } from '../components';
+import { Icon } from '../Icon';
 import { formatCount, formatMoney, formatPercent } from '../format';
+import { MARKETING_TABS, marketingDots, marketingTabLock, openMarketingTab, openProposals, useMarketingTab } from '../marketingTabs';
 import { useGame, useGameStore } from '../store';
+import type { ScreenProps } from '../App';
 
 const regionName = (id: RegionId) => REGIONS.find((r) => r.id === id)?.name ?? id;
 
-export function MarketingScreen() {
+/** Four tabs (0.26.0, #792): the campaigns running, what the manager proposes, the promotion now and the social accounts. */
+export function MarketingScreen({ onGo }: ScreenProps) {
   const game = useGame();
+  const notify = useGameStore((s) => s.notify);
+  const picked = openMarketingTab(useMarketingTab((s) => s.tab));
+  const setTab = useMarketingTab((s) => s.setTab);
+  // A tab that is not open yet falls back to Running.
+  const tab = marketingTabLock(game, picked) ? 'running' : picked;
+  const dots = marketingDots(game);
+
   return (
-    <div className="two-col">
-      <div className="stack">
-        <NewCampaign game={game} />
-        <PromotionTable game={game} />
-      </div>
-      <div className="stack">
-        <Panel title="Running campaigns">
-          {game.campaigns.length === 0 ? (
-            <Empty>No campaigns running.</Empty>
+    <div className="stack">
+      <div className="segmented top-tabs" role="tablist" aria-label="Marketing window">
+        {MARKETING_TABS.map((t) => {
+          const lock = marketingTabLock(game, t.id);
+          return lock ? (
+            <button key={t.id} role="tab" data-guide={`marketing-tab-${t.id}`} aria-selected={false} aria-disabled="true" className="locked" data-sound="denied" title={lock} onClick={() => notify(lock)}>
+              <Icon name="locked" size={13} /> {t.label}
+            </button>
           ) : (
-            game.campaigns.map((c) => <CampaignRow key={c.id} game={game} campaignId={c.id} />)
-          )}
-        </Panel>
-        <SocialPanel game={game} />
+            <button key={t.id} role="tab" data-guide={`marketing-tab-${t.id}`} aria-selected={t.id === tab} className={t.id === tab ? 'active' : undefined} onClick={() => setTab(t.id)}>
+              {t.label}
+              {dots[t.id] && <span className="dot" role="img" aria-label={t.dot} />}
+            </button>
+          );
+        })}
       </div>
+      {tab === 'running' && <RunningCampaigns game={game} onGo={onGo} />}
+      {tab === 'proposed' && (
+        <Panel title="Proposed campaigns" help="marketing">
+          <CampaignSwitch game={game} />
+          {openProposals(game).length === 0 && <Empty>No proposals waiting.</Empty>}
+          <Proposals game={game} />
+        </Panel>
+      )}
+      {tab === 'promotion' && <PromotionTable game={game} />}
+      {tab === 'social' && <SocialPanel game={game} />}
     </div>
+  );
+}
+
+function RunningCampaigns({ game, onGo }: { game: GameState; onGo: ScreenProps['onGo'] }) {
+  const marketers = game.employees.filter((e) => e.role === 'marketing');
+  const free = freeMarketers(game, employeesWithDesk(game));
+  return (
+    <Panel title="Running campaigns" help="marketing" actions={<span className="muted small">{free.length} of {marketers.length} marketers free</span>}>
+      <div className="row">
+        <button className="primary" data-guide="new-campaign" disabled={marketers.length === 0} onClick={() => onGo('newCampaign')}>New campaign</button>
+      </div>
+      {marketers.length === 0 && <Empty>Hire marketing staff on the Staff screen to run campaigns.</Empty>}
+      {game.campaigns.length === 0 ? (
+        <Empty>No campaigns running.</Empty>
+      ) : (
+        game.campaigns.map((c) => <CampaignRow key={c.id} game={game} campaignId={c.id} />)
+      )}
+    </Panel>
   );
 }
 
@@ -147,134 +185,6 @@ function CampaignSwitch({ game }: { game: GameState }) {
         <input type="range" min={min} max={max} step={step} value={game.automation.campaignBudget} onChange={(e) => run((s) => setCampaignBudget(s, Number(e.target.value)))} />
       </label>
     </div>
-  );
-}
-
-function NewCampaign({ game }: { game: GameState }) {
-  const run = useGameStore((s) => s.run);
-  const [name, setName] = useState('');
-  const [targetId, setTargetId] = useState(game.channels[0]?.id ?? '');
-  const [medium, setMedium] = useState<CampaignMedium>('newspaperSmall');
-  // Regions the player took off; a new target starts with all of its regions.
-  const [off, setOff] = useState<RegionId[]>([]);
-  const [team, setTeam] = useState<Id[]>([]);
-  // A new campaign starts small: the smallest budget and a short run.
-  const [dailyBudget, setDailyBudget] = useState<number>(MARKETING.dailyBudget.min);
-  const [weeks, setWeeks] = useState<number>(4);
-
-  const desked = employeesWithDesk(game);
-  const marketers = game.employees.filter((e) => e.role === 'marketing');
-  const free = freeMarketers(game, desked);
-  const freeIds = new Set(free.map((e) => e.id));
-  const reach = targetRegions(game, targetId);
-  const regions = reach.filter((r) => !off.includes(r));
-  const chosen = team.filter((id) => freeIds.has(id));
-  const led = chosen.some((id) => mayLead(game.employees.find((e) => e.id === id)!, medium));
-  const plan = { targetId, medium, regions, team: chosen, dailyBudget, weeks };
-  const ready = !!name.trim() && !!targetId && regions.length > 0 && chosen.length > 0 && led && !mediumBlocker(game, medium, targetId);
-  const forecast = ready ? campaignForecast(game, plan, desked) : null;
-  const weeklyPrice = weeklyCost(game, dailyBudget) * 7;
-  const toggle = <T,>(list: T[], item: T, on: boolean) => (on ? [...list.filter((x) => x !== item), item] : list.filter((x) => x !== item));
-
-  return (
-    <Panel title="New campaign" help="marketing" actions={<span className="muted small">{free.length} of {marketers.length} marketers free</span>}>
-      <p className="muted small">
-        A campaign makes a channel or show more appealing in the regions you choose while it runs; the effect fades slowly after it ends. Each
-        marketer runs one campaign at a time.
-      </p>
-      {marketers.length === 0 ? (
-        <Empty>Hire marketing staff on the Staff screen to run campaigns.</Empty>
-      ) : (
-        <form
-          className="stack-sm"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run((s) => startCampaign(s, { name, targetId, medium, regions, team: chosen, dailyBudget, weeks }));
-          }}
-        >
-          <label>
-            Name
-            <input type="text" value={name} maxLength={MARKETING.nameLength} placeholder="Campaign name" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Promote
-            <select value={targetId} onChange={(e) => { setTargetId(e.target.value); setOff([]); }}>
-              <optgroup label="Channels">
-                {game.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </optgroup>
-              <optgroup label="Shows">
-                {game.shows.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </optgroup>
-            </select>
-          </label>
-          <label>
-            Medium
-            <select value={medium} onChange={(e) => setMedium(e.target.value as CampaignMedium)}>
-              {CAMPAIGN_MEDIUM_IDS.map((id) => {
-                const reason = mediumBlocker(game, id, targetId);
-                return <option key={id} value={id} disabled={!!reason}>{CAMPAIGN_MEDIA[id].name} ({CAMPAIGN_MEDIA[id].grade}){reason ? ` – ${reason}` : ''}</option>;
-              })}
-            </select>
-          </label>
-          <p className="muted small">{CAMPAIGN_MEDIA[medium].about} Needs a {CAMPAIGN_MEDIA[medium].grade} marketer or better, and reaches {CAMPAIGN_MEDIA[medium].leans.length >= AUDIENCES.length ? 'everyone' : CAMPAIGN_MEDIA[medium].leans.join(', ')} best. The result may stray ±{Math.round(CAMPAIGN_MEDIA[medium].spread * 100)}% from the forecast.</p>
-          <fieldset className="wrap-row">
-            <legend>Regions</legend>
-            {reach.length === 0 && <span className="muted small">This target is not on the air anywhere yet.</span>}
-            {reach.map((r) => (
-              <label key={r} className="settings-row">
-                <input type="checkbox" checked={!off.includes(r)} onChange={(e) => setOff(toggle(off, r, !e.target.checked))} />
-                <span>{regionName(r)}</span>
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="wrap-row">
-            <legend>Team (1 to {MARKETING.teamSize})</legend>
-            {free.length === 0 && <span className="muted small">Every marketer is busy or has no desk.</span>}
-            {free.map((e) => (
-              <label key={e.id} className="settings-row">
-                <input
-                  type="checkbox"
-                  checked={chosen.includes(e.id)}
-                  disabled={!chosen.includes(e.id) && chosen.length >= MARKETING.teamSize}
-                  onChange={(ev) => setTeam(toggle(chosen, e.id, ev.target.checked))}
-                />
-                <span>
-                  {e.name} <Tag tone={mayLead(e, medium) ? undefined : 'warning'}>{e.seniority ? SENIORITY_NAMES[e.seniority] : 'Marketer'}</Tag>
-                  <span className="muted small"> · skill {Math.round(e.skill)}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <div className="row">
-            <label>
-              Budget a day: {formatMoney(dailyBudget)}
-              <input type="range" min={MARKETING.dailyBudget.min} max={MARKETING.dailyBudget.max} step={MARKETING.dailyBudget.step} value={dailyBudget} onChange={(e) => setDailyBudget(Number(e.target.value))} />
-            </label>
-            <label>
-              Runs {weeks} {weeks === 1 ? 'week' : 'weeks'}
-              <input type="range" min={MARKETING.runtime.min} max={MARKETING.runtime.max} step={1} value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} />
-            </label>
-          </div>
-          <div className="preview">
-            {forecast ? (
-              <>
-                <span className="stat">+{formatCount(forecast.low)} to +{formatCount(forecast.high)} listeners in a slot, on average</span>
-                <div className="muted small">
-                  Total cost {formatMoney(weeklyPrice * weeks)}, paid daily{hasPrinter(game) && ', 10% less for your printer'} · peaks in week {Math.min(weeks, MARKETING.peakWeek)}{weeks > MARKETING.peakWeek ? `, then wears out` : ''}
-                </div>
-              </>
-            ) : chosen.length > 0 && !led ? (
-              <Tag tone="warning">{CAMPAIGN_MEDIA[medium].name} needs a {CAMPAIGN_MEDIA[medium].grade} marketer or better on the team.</Tag>
-            ) : (
-              <span className="muted small">Name it and choose the regions and a team to see what it should bring.</span>
-            )}
-          </div>
-          <button className="primary" type="submit" data-guide="start-campaign" disabled={!ready}>Start campaign</button>
-        </form>
-      )}
-      <CampaignSwitch game={game} />
-      <Proposals game={game} />
-    </Panel>
   );
 }
 

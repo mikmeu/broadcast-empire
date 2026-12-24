@@ -8,7 +8,7 @@ import { breakFine, contractsToRenew, payForLength, showsLeft } from '../../sim/
 import { ageOf, flexBlocker, freeFlexWorkers, retiresOn, tempPrice } from '../../sim/life';
 import { isPoachableManager, poachCooldown, poachTargets } from '../../sim/poaching';
 import { automationWaiting } from '../../sim/automation';
-import { boredom } from '../../sim/boredom';
+import { boredom, boreOutShare } from '../../sim/boredom';
 import { demandsOf } from '../../sim/demands';
 import { SENIORITY_NAMES, goingRate, nextSeniority, seniorityBlocker } from '../../sim/grades';
 import { TASK_NAMES } from '../../sim/engineers';
@@ -38,7 +38,8 @@ import { canHire, isUnlocked } from '../../sim/unlocks';
 import { coachBlocker, hasVisited, isCoached, isUnsafe, visitsToday } from '../../sim/conduct';
 import { Empty, KindTabs, LockNote, Meter, Panel, Tag } from '../components';
 import { formatMoney, formatPercent } from '../format';
-import { CONTROLS_FROM, GROUPS, GROUP_SUBS, TEAM_TABS, awayStaff, listStaff, needsAttention, openSub, openTop, sortsFor, topDots, useStaffList, visiblePoolGroups, visibleStaffGroups, type GroupId, type StaffSort, type StaffTop } from '../staffList';
+import { confirmThen } from '../ConfirmDialog';
+import { CONTROLS_FROM, GROUPS, GROUP_SUBS, TEAMS_SUBS, TEAM_TABS, awayStaff, groupOf, hostsWithoutBackup, listStaff, needsAttention, openSub, openTop, sortsFor, topDots, useStaffList, visiblePoolGroups, visibleStaffGroups, type GroupId, type StaffSort, type StaffTop } from '../staffList';
 import { useGame, useGameStore } from '../store';
 
 /** The tasks of a post room clerk (0.25.0, #611), for the picker; '' is everything. */
@@ -144,7 +145,7 @@ export function StaffScreen() {
         ))}
       </div>
       {top === 'hr' && <HrTab game={game} />}
-      {top === 'teams' && <Teams game={game} />}
+      {top === 'teams' && <TeamsTab game={game} />}
       {groups.some((g) => g.id === top) && <GroupTab key={top} game={game} group={top as GroupId} />}
     </Panel>
   );
@@ -167,6 +168,7 @@ function GroupTab({ game, group }: { game: GameState; group: GroupId }) {
           <button key={s.id} role="tab" data-guide={`staff-sub-${group}-${s.id}`} aria-selected={s.id === sub} className={s.id === sub ? 'active' : undefined} onClick={() => view.setSub(group, s.id)}>
             {s.label}
             {(s.id === 'hiring' || s.id === 'market') && found(roles) && <span className="dot" role="img" aria-label="Your recruiter has found someone" />}
+            {s.id === 'backups' && hostsWithoutBackup(game).length > 0 && <span className="dot" role="img" aria-label="Some hosts on the air have no back-up" />}
           </button>
         ))}
       </div>
@@ -410,6 +412,7 @@ function BackupMatrix({ game }: { game: GameState }) {
   const run = useGameStore((s) => s.run);
   const hosts = game.employees.filter((e) => e.role === 'host');
   if (hosts.length < 2) return <Empty>Back-ups need two hosts at least.</Empty>;
+  const without = new Set(hostsWithoutBackup(game).map((h) => h.id));
   return (
     <>
       <p className="muted small">
@@ -432,8 +435,8 @@ function BackupMatrix({ game }: { game: GameState }) {
               const shows = game.shows.filter((s) => s.hostId === host.id);
               const genre = shows[0]?.genre ?? host.specialties[0]!;
               return (
-                <tr key={host.id}>
-                  <th scope="row">
+                <tr key={host.id} className={without.has(host.id) ? 'no-backup' : undefined}>
+                  <th scope="row" title={without.has(host.id) ? `${host.name} is on the air and has no back-up` : undefined}>
                     {host.name}
                     <span className="muted small"> · {shows.length > 0 ? shows.map((s) => s.name).join(', ') : 'no show'}</span>
                   </th>
@@ -540,13 +543,30 @@ function Unrest({ game, onTeams }: { game: GameState; onTeams: () => void }) {
  * and their meetings in a meeting room. What lifts everyone's morale is
  * listed under them.
  */
-function Teams({ game }: { game: GameState }) {
-  const run = useGameStore((s) => s.run);
-  const desked = employeesWithDesk(game);
-  const rooms = meetingRooms(game);
-  const shared = sharedMorale(game, desked);
-  const teams = TEAM_IDS.filter((team) => teamMembers(game, team).length > 0);
-  if (teams.length === 0) return <Empty>No teams yet: they form as you hire people.</Empty>;
+function TeamsTab({ game }: { game: GameState }) {
+  const view = useStaffList();
+  const sub = view.teamsSub;
+  return (
+    <>
+      <div className="segmented sub-tabs" role="tablist" aria-label="Teams: section">
+        {TEAMS_SUBS.map((s) => (
+          <button key={s.id} role="tab" data-guide={`staff-sub-teams-${s.id}`} aria-selected={s.id === sub} className={s.id === sub ? 'active' : undefined} onClick={() => view.setTeamsSub(s.id)}>
+            {s.label}
+          </button>
+        ))}
+      </div>
+      {sub === 'teams' ? <Teams game={game} /> : <Morale game={game} />}
+    </>
+  );
+}
+
+/**
+ * What lifts everyone's morale and what weighs on it (#785): the office party, the lifts of the canteen, the meals and the post,
+ * what people say, and who is bored.
+ */
+function Morale({ game }: { game: GameState }) {
+  const view = useStaffList();
+  const shared = sharedMorale(game, employeesWithDesk(game));
   const said = thoughtTally(game).filter((t) => TALLY_NAMES[t.kind]).slice(0, 4);
   const parts = [
     shared.canteen > 0 && `the canteen +${Math.round(shared.canteen)}`,
@@ -554,6 +574,60 @@ function Teams({ game }: { game: GameState }) {
     shared.post > 0 && `the post +${Math.round(shared.post)}`,
     partyLift(game) > 0 && `the party +${Math.round(partyLift(game))}`,
   ].filter(Boolean);
+  const bored = game.employees
+    .map((employee) => ({ employee, share: boreOutShare(game, employee) }))
+    .filter((b) => b.share > 0)
+    .sort((a, b) => b.share - a.share);
+  const open = (employee: Employee) => {
+    view.setTop(groupOf([employee.role]));
+    view.setTab(TEAM_TABS.find((t) => t.roles.includes(employee.role))!.id);
+    view.setSub(groupOf([employee.role]), 'employed');
+  };
+  return (
+    <Panel title="Morale" help="morale">
+      <OfficeParty game={game} />
+      <p className="muted small">
+        Morale lifted for everyone: {parts.length > 0 ? parts.join(', ') : 'nothing yet (a canteen, a cook and a post room each add to it)'}. A team whose morale stays under {STRIKES.below} for {STRIKES.warnAfter} days threatens to strike.
+      </p>
+      {said.length > 0 && (
+        <p className="muted small">
+          What people say: {said.map(({ kind, count }) => `${count} ${TALLY_NAMES[kind]}`).join(', ')}.
+        </p>
+      )}
+      <h3>Bored</h3>
+      {bored.length === 0 ? (
+        <p className="muted small">Nobody is bored of their work.</p>
+      ) : (
+        <>
+          <p className="muted small">
+            Doing the same work for years costs morale. New work, a new TV or radio in the canteen, the psychologist or the party eases it.
+          </p>
+          <ul className="bored-list">
+            {bored.map(({ employee, share }) => (
+              <li key={employee.id}>
+                <button className="link" onClick={() => open(employee)} title={`Open ${employee.name} in the staff list`}>
+                  {employee.name}
+                </button>
+                <span className="stat">
+                  Boredom <Meter value={share} tone="yellow" label={`Boredom ${Math.round(share * 100)}%`} /> {Math.round(share * 100)}%
+                </span>
+                <span className="muted small">same work since {formatDate(employee.sameWorkSince!)}</span>
+                {employee.quitting && <Tag tone="danger">Leaves on {formatDate(employee.quitting.on)}</Tag>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function Teams({ game }: { game: GameState }) {
+  const run = useGameStore((s) => s.run);
+  const desked = employeesWithDesk(game);
+  const rooms = meetingRooms(game);
+  const teams = TEAM_IDS.filter((team) => teamMembers(game, team).length > 0);
+  if (teams.length === 0) return <Empty>No teams yet: they form as you hire people.</Empty>;
   return (
     <Panel title="Teams" help="morale">
       <ul className="teams">
@@ -634,15 +708,6 @@ function Teams({ game }: { game: GameState }) {
           );
         })}
       </ul>
-      <OfficeParty game={game} />
-      <p className="muted small">
-        Morale lifted for everyone: {parts.length > 0 ? parts.join(', ') : 'nothing yet (a canteen, a cook and a post room each add to it)'}. A team whose morale stays under {STRIKES.below} for {STRIKES.warnAfter} days threatens to strike.
-      </p>
-      {said.length > 0 && (
-        <p className="muted small">
-          What people say: {said.map(({ kind, count }) => `${count} ${TALLY_NAMES[kind]}`).join(', ')}.
-        </p>
-      )}
     </Panel>
   );
 }
@@ -946,6 +1011,7 @@ const ROLE_TITLES: Record<Role, string> = {
 export function PersonDetails({ person, breakdown, thought }: { person: Person; breakdown?: string; thought?: Thought }) {
   const day = useGameStore((s) => s.game?.day ?? 0);
   const technician = useGameStore((s) => (s.game ? technicianTitle(s.game) : 'Technician'));
+  const bored = useGameStore((s) => (s.game && isEmployee(person) ? boreOutShare(s.game, person) : 0));
   const age = ageOf({ day }, person);
   const job = person.role === 'technician' ? technician : ROLE_TITLES[person.role];
   return (
@@ -964,6 +1030,11 @@ export function PersonDetails({ person, breakdown, thought }: { person: Person; 
         {isEmployee(person) && (
           <span className="stat" title={breakdown ?? 'Morale follows how clean and sound their workplace is, and rises with a canteen'}>
             Morale <Meter value={person.morale / 100} tone="green" label={`Morale ${Math.round(person.morale)}`} /> {Math.round(person.morale)}
+          </span>
+        )}
+        {bored > 0 && isEmployee(person) && (
+          <span className="stat" title={`Same work since ${formatDate(person.sameWorkSince!)}. New work, a new TV or radio in the canteen, the psychologist or the office party eases it.`}>
+            Boredom <Meter value={bored} tone="yellow" label={`Boredom ${Math.round(bored * 100)}%`} /> {Math.round(bored * 100)}%
           </span>
         )}
         {person.role === 'host' && (
@@ -1009,28 +1080,21 @@ function AwayTag({ game, employee }: { game: GameState; employee: Employee }) {
   return <Tag tone={away.temp ? 'warning' : 'danger'}>{ahead ? text : away.temp ? `${text} · ${away.temp.name}${away.temp.flexId ? ' (flex)' : ''} stands in` : `${text} · nobody does their work`}</Tag>;
 }
 
-/** A host's back-up (0.21.0, #352): who presents their shows too while they are ill. A native select, so it works on a small screen. */
-function BackupSelect({ game, host }: { game: GameState; host: Employee }) {
-  const run = useGameStore((s) => s.run);
-  const others = game.employees.filter((e) => e.role === 'host' && e.id !== host.id);
-  const genre = game.shows.find((s) => s.hostId === host.id)?.genre ?? host.specialties[0]!;
+/** A host's back-up (0.21.0, #352; #785): who presents their shows too while they are ill. It is picked in the Back-ups tab, which this tag opens. */
+function BackupTag({ game, host }: { game: GameState; host: Employee }) {
+  const view = useStaffList();
+  const backup = host.backupId ? game.employees.find((e) => e.id === host.backupId) : undefined;
   return (
-    <label className="backup-select">
-      <span className="small">Back-up host</span>
-      <select
-        value={host.backupId ?? ''}
-        title={`If ${host.name} is ill, the back-up presents their shows as well as their own, for up to ${LIFE.backup.maxDays} days, and is a little more tired for it. A temp you hire wins over them.`}
-        onChange={(e) => run((s) => setBackupHost(s, host.id, e.target.value || null))}
-      >
-        <option value="">None</option>
-        {others.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name} · {formatPercent(hostSkill(o, genre))} in {getGenre(genre).name}
-            {sameSlot(game, host, o) ? ' · on the air at the same time' : ''}
-          </option>
-        ))}
-      </select>
-    </label>
+    <button
+      className="backup-tag"
+      title={`${backup ? `If ${host.name} is ill, ${backup.name} presents their shows as well as their own, for up to ${LIFE.backup.maxDays} days.` : `Nobody presents ${host.name}’s shows while they are ill, unless you hire a temp.`} Open the Back-ups tab to change it.`}
+      onClick={() => {
+        view.setTop('hosts');
+        view.setSub('hosts', 'backups');
+      }}
+    >
+      {backup ? `Back-up: ${backup.name}` : <span className="warning-text">No back-up</span>}
+    </button>
   );
 }
 
@@ -1132,7 +1196,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         </div>
       </div>
       <TempButton game={game} employee={employee} />
-      {employee.role === 'host' && !employee.contract?.held && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupSelect game={game} host={employee} />}
+      {employee.role === 'host' && !employee.contract?.held && game.employees.some((e) => e.role === 'host' && e.id !== employee.id) && <BackupTag game={game} host={employee} />}
       {employee.role === 'clerk' && <ClerkTaskSelect game={game} clerk={employee} />}
       {employee.role === 'researcher' && <ResearchTaskSelect game={game} researcher={employee} />}
       {employee.role === 'host' && employee.courtedOn != null && employee.courtedOn + POACH.restDays > game.day && (
@@ -1140,7 +1204,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
       )}
       {hasCourses(employee.role) && employee.trainingUntil == null && (
         <button
-          className="icon-button with-price"
+          className="icon-button solid with-price"
           data-guide="send-on-course"
           disabled={noCourse !== null}
           aria-label={`Send ${employee.name} on a course for ${formatMoney(trainingCost(game, employee))}`}
@@ -1148,6 +1212,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
           onClick={() => run((s) => sendOnTraining(s, employee.id))}
         >
           <Icon name="course" />
+          <span>Course</span>
           <span className="price">{formatMoney(trainingCost(game, employee))}</span>
         </button>
       )}
@@ -1179,22 +1244,26 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         <IconButton
           icon="promote"
           primary
+          text="Promote"
           label={`Promote to ${nextGrade}`}
           title={`Promote to ${nextGrade} · +${formatMoney(Math.max(0, goingRate(employee, game, nextGrade) - employee.salary))}/mo. Their skill asks for it. They are paid at least ${formatMoney(goingRate(employee, game, nextGrade))}/mo from then on. There is no way back down.`}
           onClick={() => {
             const pay = Math.max(employee.salary, goingRate(employee, game, nextGrade));
-            if (window.confirm(`Promote ${employee.name} to ${nextGrade}? They are paid ${formatMoney(pay)}/mo, up from ${formatMoney(employee.salary)}.`)) run((s) => promoteGrade(s, employee.id));
+            confirmThen({ title: `Promote ${employee.name} to ${nextGrade}?`, text: `They are paid ${formatMoney(pay)}/mo, up from ${formatMoney(employee.salary)}.`, confirm: 'Promote' }, () => run((s) => promoteGrade(s, employee.id)));
           }}
         />
       )}
       {headOf && !game.employees.some((e) => e.role === 'manager' && e.department === headOf) && (
         <IconButton
           icon="promote"
+          primary
+          text="Head of dept."
           label={`Make head of ${DEPARTMENT_NAMES[headOf]}`}
           title={`Make head of ${DEPARTMENT_NAMES[headOf]}. ${noPromotion ?? 'They leave their work and their desk for a manager’s desk, and are paid as a manager.'}`}
           disabled={noPromotion !== null}
           onClick={() => {
-            if (window.confirm(promotionWarning(game, employee, headOf))) run((s) => promote(s, employee.id));
+            const { title, text } = promotionWarning(game, employee, headOf);
+            confirmThen({ title, text, confirm: 'Promote' }, () => run((s) => promote(s, employee.id)));
           }}
         />
       )}
@@ -1211,6 +1280,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
         <IconButton
           icon="fire"
           danger
+          text="Fire"
           label={`Fire ${employee.name}`}
           title={`Fire ${employee.name}. You are asked to confirm first; severance is ${SEVERANCE_MONTHS} months of pay.`}
           onClick={() => {
@@ -1220,7 +1290,7 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
             const fine = within
               ? ` ${left} shows are left on their contract: a fine of ${formatMoney(breakFine(employee, game.day))} and a month’s severance, ${severance}.${left >= HOST_CONTRACTS.noticeDays && !employee.leaving ? ` One host in five holds you to it instead: paid until ${formatDate(employee.contract!.endsOn)}, presenting nothing.` : ''}`
               : ` Severance is ${severance}.`;
-            if (window.confirm(`Fire ${employee.name}?${fine}`)) run((s) => fire(s, employee.id));
+            confirmThen({ title: `Fire ${employee.name}?`, text: fine.trim(), confirm: 'Fire', danger: true }, () => run((s) => fire(s, employee.id)));
           }}
         />
       )}
@@ -1229,10 +1299,11 @@ function EmployeeRow({ game, employee, context }: { game: GameState; employee: E
 }
 
 /** A small square button with an icon (0.25.0, #604): what it does is in its label and its tooltip, with the price and why it is off. */
-function IconButton({ icon, label, title, onClick, disabled, primary, danger }: { icon: IconName; label: string; title: string; onClick: () => void; disabled?: boolean; primary?: boolean; danger?: boolean }) {
+function IconButton({ icon, label, title, onClick, disabled, primary, danger, text }: { icon: IconName; label: string; title: string; onClick: () => void; disabled?: boolean; primary?: boolean; danger?: boolean; text?: string }) {
   return (
-    <button className={`icon-button${primary ? ' primary' : ''}${danger ? ' danger' : ''}`} aria-label={label} title={title} disabled={disabled} onClick={onClick}>
+    <button className={`icon-button${text ? ' solid' : ''}${primary ? ' primary' : ''}${danger ? ' danger' : ''}`} aria-label={label} title={title} disabled={disabled} onClick={onClick}>
       <Icon name={icon} />
+      {text && <span>{text}</span>}
     </button>
   );
 }
@@ -1241,7 +1312,7 @@ function IconButton({ icon, label, title, onClick, disabled, primary, danger }: 
 const seatsFree = (n: number) => (n === 0 ? 'no seat free' : n === 1 ? '1 seat free' : `${n} seats free`);
 
 /** The confirm before a promotion (0.17.0): what they leave, and what they will be paid. */
-function promotionWarning(game: GameState, employee: Employee, department: Department): string {
+function promotionWarning(game: GameState, employee: Employee, department: Department): { title: string; text: string } {
   const leaves: string[] = [];
   const shows = game.shows.filter((s) => s.hostId === employee.id || [...(s.jury ?? []), ...s.staffIds, ...s.writerIds, ...s.editorIds].includes(employee.id));
   if (shows.length > 0) leaves.push(shows.map((s) => `“${s.name}”`).join(', '));
@@ -1253,13 +1324,10 @@ function promotionWarning(game: GameState, employee: Employee, department: Depar
   const desk = employeesWithDesk(game).get(employee.id);
   if (desk) leaves.push(`their desk in ${roomName(game, desk.roomId)}`);
   const salary = Math.max(employee.salary, salaryFor('manager', employee.skill, employee.fame, game));
-  return [
-    `Make ${employee.name} head of ${DEPARTMENT_NAMES[department]}?`,
-    leaves.length > 0 ? `They leave ${leaves.join('; ')}.` : null,
-    `They need a ${FURNITURE.managerDesk.name.toLowerCase()}, and are paid ${formatMoney(salary)}/mo.`,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  return {
+    title: `Make ${employee.name} head of ${DEPARTMENT_NAMES[department]}?`,
+    text: [leaves.length > 0 ? `They leave ${leaves.join('; ')}.` : null, `They need a ${FURNITURE.managerDesk.name.toLowerCase()}, and are paid ${formatMoney(salary)}/mo.`].filter(Boolean).join(' '),
+  };
 }
 
 function AssignmentTag({ game, employee, load, manages }: { game: GameState; employee: Employee; load: number; manages?: string }) {

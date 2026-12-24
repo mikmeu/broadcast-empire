@@ -6,10 +6,11 @@ import { furnitureAsset } from '../../office/assets';
 import { pruneWires } from '../control';
 import { cleanName } from '../newGame';
 import { letRefusal } from '../deals';
-import { findRoom, fitError, nextWallTurn, placementError } from '../office';
+import { findRoom, fitError, nextWallTurn, placementError, roomDepartments, workDepartment } from '../office';
+import { DEPARTMENT_NAMES } from '../staff';
 import { buildCost, hasOwnKindOfName, joinPlan, kindError, reshapeCost, roomError, roomNameFor, type RoomPlan } from '../rooms';
 import { furniturePrice, outdatedItems, purchaseTier, resaleValue, saleBlocker } from '../tech';
-import { newId, type BuildingIssue, type GameState, type Id, type RentedRoom } from '../state';
+import { newId, type BuildingIssue, type Department, type GameState, type Id, type RentedRoom } from '../state';
 import { type ActionResult, act, fail, pay } from './core';
 
 /**
@@ -103,6 +104,8 @@ export function joinRooms(state: GameState, keepId: string, otherId: string): Ac
     keep.cleanliness = (keep.cleanliness * tileCount(keep) + other.cleanliness * tileCount(other)) / tiles;
     keep.issue = [keep.issue, other.issue].reduce((worst, i) => (i && (!worst || i.workLeft > worst.workLeft) ? i : worst), null as BuildingIssue | null);
     keep.furniture.push(...other.furniture);
+    // Two offices set for different departments are one office for everyone.
+    if (keep.onlyDepartment !== other.onlyDepartment) delete keep.onlyDepartment;
     keep.type = joined.type;
     Object.assign(keep, { x: plan.x, y: plan.y, w: plan.w, h: plan.h, parts: plan.parts });
     // A piece on a wall that came down hangs on nothing now: it goes to storage, as a stored piece does.
@@ -144,6 +147,7 @@ export function setRoomType(state: GameState, roomId: string, type: RoomType): A
     if (hasOwnKindOfName(room)) room.name = roomNameFor(draft, type, roomId);
     room.type = type;
     delete room.hostId;
+    delete room.onlyDepartment;
     for (const show of draft.shows) if (show.studioId === roomId && getGenre(show.genre).studio !== type) show.studioId = null;
   });
 }
@@ -162,6 +166,27 @@ export function setRoomHost(state: GameState, roomId: string, hostId: Id | null)
     if (!draft.employees.some((e) => e.id === hostId && e.role === 'host')) return fail('Only a host can have a dressing room.');
     for (const other of draft.rooms) if (other.hostId === hostId) delete other.hostId;
     target.hostId = hostId;
+  });
+}
+
+/**
+ * Sets an office or a management office for one department, or for everyone again (0.26.0, #796). Only that department
+ * works there, and sits there first. Anyone else who was given a place in it loses it and takes a free one elsewhere.
+ */
+export function setRoomDepartment(state: GameState, roomId: string, department: Department | null): ActionResult {
+  return act(state, (draft) => {
+    const room = findRoom(draft, roomId);
+    if (!room) return fail('You don’t have this room.');
+    if (room.type !== 'office' && room.type !== 'managementOffice') return fail('Only an office or a management office can be set for a department.');
+    const target = ownRoom(draft, roomId)!;
+    if (department === null) {
+      delete target.onlyDepartment;
+      return;
+    }
+    if (!roomDepartments(target).includes(department)) return fail(`Nobody in ${DEPARTMENT_NAMES[department]} works at a desk in this room.`);
+    target.onlyDepartment = department;
+    const desks = new Set(target.furniture.map((f) => f.id));
+    for (const e of draft.employees) if (e.desk && desks.has(e.desk) && workDepartment(e) !== department) e.desk = null;
   });
 }
 

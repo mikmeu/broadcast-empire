@@ -1,0 +1,120 @@
+{
+  "format": 2,
+  "id": "oil-painting",
+  "builtIn": "oilPainting",
+  "spec": {
+    "name": "Oil painting (copy)",
+    "about": "A sea under a red evening sky, in a wooden frame. It hangs on the wall and cheers up everyone who works in the room. Paintings in a room add up. Dear and easy to carry: it can be stolen.",
+    "note": "Morale +2",
+    "cost": 3000,
+    "w": 1,
+    "h": 1,
+    "rooms": [
+      "office",
+      "managementOffice",
+      "ceoOffice",
+      "writersRoom",
+      "editingRoom",
+      "audioRoom",
+      "musicSchedulingOffice",
+      "postRoom",
+      "callCentre",
+      "workshop",
+      "securityRoom",
+      "psychologistRoom",
+      "masterControl",
+      "reception",
+      "dressingRoom"
+    ],
+    "durable": true,
+    "boosts": [
+      {
+        "kind": "morale",
+        "amount": 2,
+        "reach": "room"
+      }
+    ]
+  },
+  "asset": {
+    "parts": [
+      {
+        "box": [
+          0.86,
+          0.66,
+          0.03
+        ],
+        "tone": "woodDark",
+        "at": [
+          0.5,
+          0.88,
+          0.085
+        ]
+      },
+      {
+        "box": [
+          0.74,
+          0.54,
+          0.01
+        ],
+        "tone": "wood",
+        "at": [
+          0.5,
+          0.95,
+          0.105
+        ]
+      },
+      {
+        "box": [
+          0.7,
+          0.5,
+          0.005
+        ],
+        "tone": "onAir",
+        "at": [
+          0.5,
+          0.96,
+          0.1125
+        ]
+      },
+      {
+        "box": [
+          0.7,
+          0.2,
+          0.005
+        ],
+        "tone": "water",
+        "at": [
+          0.5,
+          1.1,
+          0.1175
+        ]
+      },
+      {
+        "box": [
+          0.3,
+          0.05,
+          0.005
+        ],
+        "tone": "lamp",
+        "at": [
+          0.35,
+          1.35,
+          0.1175
+        ]
+      },
+      {
+        "box": [
+          0.14,
+          0.03,
+          0.005
+        ],
+        "tone": "white",
+        "at": [
+          0.7,
+          1,
+          0.1175
+        ]
+      }
+    ]
+  }
+}

@@ -3,6 +3,7 @@ import { startingMoney } from './difficulty';
 import { cleanLook, defaultLook, isLook, type Look } from '../config/looks';
 import { buildingFor } from '../config/office';
 import type { MapFile } from '../mods/mapFile';
+import { NO_MOD_EVENTS, type ModEvents } from '../mods/eventsFile';
 import type { RegionId } from '../config/world';
 import { refreshMarket } from './content';
 import { PRODUCTION_COMPANIES } from '../config/productionCompanies';
@@ -22,6 +23,8 @@ export interface Setup {
   look?: Look;
   /** A custom map to play on, instead of the region's own town (0.21.0, #290). The caller has set it up with `useMapFor` (src/mods/playMap.ts). */
   customMap?: MapFile | null;
+  /** The event packs the game plays with (0.26.0, #782), as `modEventsOf` makes them. Left out: none. */
+  modEvents?: ModEvents;
 }
 
 /** For games that start without the form: tests, and saves from before the form existed. */
@@ -157,7 +160,13 @@ export function createInitialState(seed: number, difficulty: Difficulty = 'norma
     salesLog: { entries: [], units: {} },
     marketResearch: 0,
     automation: { sponsors: false, temps: false, contracts: false, promotions: false, campaigns: false, campaignBudget: AUTOMATION.campaignBudget, licenses: false, contentDeals: false, ended: [] },
+    dilemma: null,
+    dilemmaLog: [],
+    audienceEffects: [],
+    freeLicences: 0,
     modFurniture: {},
+    // The game's own copy of its event packs, as of the map below.
+    modEvents: setup.modEvents ? structuredClone(setup.modEvents) : NO_MOD_EVENTS(),
     // The game's own copy: nothing that happens to the map in the folder (or to the list the form holds) reaches it.
     customMap: setup.customMap ? structuredClone(setup.customMap) : null,
   };

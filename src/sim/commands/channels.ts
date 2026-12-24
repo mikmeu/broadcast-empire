@@ -72,8 +72,13 @@ export function buyLicense(state: GameState, channelId: Id, regionId: RegionId):
       );
     }
     const price = playerLicensePrice(draft, channel.medium, regionId);
-    const paid = pay(draft, price, 'purchases');
-    if (paid) return paid;
+    // A dilemma's gift (0.26.0, #774): the licence costs nothing, and counts at its price.
+    if (draft.freeLicences > 0) {
+      draft.freeLicences -= 1;
+    } else {
+      const paid = pay(draft, price, 'purchases');
+      if (paid) return paid;
+    }
     draft.licenses.push({ id: newId(draft, 'l'), regionId, medium: channel.medium, channelId, price, expiresOn: draft.day + licenseTermDays(), ...(channel.medium === 'radio' && draft.licenses.some((l) => l.medium === 'radio') ? { since: draft.day } : {}) });
     channel.reputation[regionId] ??= startReputation(draft, regionId);
     // A first TV license opens the content market: at once, so the channel's library can be stocked the same day.

@@ -1,0 +1,110 @@
+{
+  "format": 2,
+  "id": "security-camera-copy",
+  "spec": {
+    "name": "Security camera (copy)",
+    "about": "A small grey camera on a bracket, hung high on a wall in any room. Wire it to the security room (or to a switch board within 15 tiles): a camera that is not wired watches nothing. A guard at a security desk watches up to four cameras on one wall of monitors, and each keeps one famous host safe from fans.",
+    "note": "Wired to the security room",
+    "cost": 600,
+    "w": 1,
+    "h": 1,
+    "rooms": [
+      "office",
+      "managementOffice",
+      "ceoOffice",
+      "radioStudio",
+      "radioTalkStudio",
+      "tvTalkStudio",
+      "tvGameStudio",
+      "tvSoapStudio",
+      "tvNewsStudio",
+      "tvSitcomStudio",
+      "tvKidsStudio",
+      "tvRealityStudio",
+      "eventHall",
+      "writersRoom",
+      "editingRoom",
+      "dressingRoom",
+      "audioRoom",
+      "musicSchedulingOffice",
+      "meetingRoom",
+      "postRoom",
+      "callCentre",
+      "workshop",
+      "securityRoom",
+      "psychologistRoom",
+      "weatherStudio",
+      "liveRoom",
+      "controlRoom",
+      "masterControl",
+      "switchRoom",
+      "library",
+      "canteen",
+      "toilets",
+      "giftShop",
+      "storageRoom",
+      "reception"
+    ],
+    "durable": true
+  },
+  "asset": {
+    "parts": [
+      {
+        "box": [
+          0.2,
+          0.12,
+          0.1
+        ],
+        "tone": "metalMid",
+        "at": [
+          0.5,
+          1.34,
+          0.2
+        ],
+        "turn": 1,
+        "roll": 25
+      },
+      {
+        "cylinder": [
+          0.055,
+          0.06
+        ],
+        "tone": "fabricDark",
+        "roll": 115,
+        "at": [
+          0.5,
+          1.3,
+          0.3
+        ],
+        "turn": 1
+      },
+      {
+        "cylinder": [
+          0.03,
+          0.01
+        ],
+        "tone": "glass",
+        "roll": 115,
+        "at": [
+          0.5,
+          1.3,
+          0.34
+        ],
+        "turn": 1
+      },
+      {
+        "box": [
+          0.1,
+          0.1,
+          0.05
+        ],
+        "tone": "metalMid",
+        "at": [
+          0.5,
+          1.4,
+          0.07
+        ]
+      }
+    ]
+  }
+}

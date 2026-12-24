@@ -6,7 +6,6 @@ import {
   FRESHNESS_DECAY,
   FRESHNESS_MIN,
   MAX_HEADLINES,
-  MAX_MESSAGES,
   MAX_WEEKLY_REPORTS,
   POST,
   REPUTATION_RATE,
@@ -15,6 +14,7 @@ import {
 } from '../config/balance';
 import { levelOf } from '../config/levels';
 import { addXp } from './levels';
+import { trimMessages } from './inbox';
 import { closeAuctions, issueLicenses, openRenewals } from './auctions';
 import { resolveRaises, runAwards } from './awards';
 import { engineeredShows, isMarketLeader, simulateDay } from './broadcast';
@@ -25,6 +25,7 @@ import { closeSeasons, deliverOrders, recordSeasonAirings, runCompanyTurnover, w
 import { dividendDue, payDailyCosts, payEpisodes, payRoyalties, payTitles, runningResult, settleMonth } from './economy';
 import { reportLosses, type Loss, snapshotSlots, titleSupply, warnAboutTitles, watchOffAir } from './insight';
 import { watchCrews } from './staffing';
+import { checkDilemmas } from './dilemmas';
 import { eventContext, runEvents } from './events';
 import { payTrips } from './newsVans';
 import { payExecFlight, payFlight } from './helicopter';
@@ -156,6 +157,7 @@ export function tick(state: GameState): GameState {
   closeAuctions(draft, rng);
   openRenewals(draft);
   runEvents(draft, rng);
+  checkDilemmas(draft);
   runThemeWeeks(draft);
   runOwnEvents(draft);
   hearLawsuits(draft, desked);
@@ -221,7 +223,7 @@ export function tick(state: GameState): GameState {
   announceResearch(draft, inReach, decadeWasReady);
 
   draft.rngState = rng.state;
-  draft.messages = draft.messages.slice(-MAX_MESSAGES);
+  draft.messages = trimMessages(draft.messages);
   draft.headlines = draft.headlines.slice(-MAX_HEADLINES);
   return draft;
 }
@@ -260,11 +262,11 @@ const decadeReady = (state: GameState) => {
 /** News for the Research window: a technology came within reach today, in points or in time. */
 function announceResearch(draft: GameState, before: ReadonlySet<TechId>, decadeWasReady: boolean): void {
   if (!isUnlocked(draft, 'research')) return;
-  if (!decadeWasReady && decadeReady(draft)) addMessage(draft, 'info', `Your researchers have the points to open up the ${nextDecade(draft)}s. It is yours to open.`, undefined, 'research', undefined, 'research');
+  if (!decadeWasReady && decadeReady(draft)) addMessage(draft, 'info', `Your researchers have the points to open up the ${nextDecade(draft)}s. It is yours to open.`, undefined, 'research', undefined, 'research', true);
   const fresh = researchable(draft).filter((tech) => !before.has(tech.id));
   if (fresh.length === 0) return;
   const more = fresh.length > 1 ? ` and ${fresh.length - 1} more` : '';
-  addMessage(draft, 'info', `Your researchers have the points for ${fresh[0]!.name}${more}. It is yours to research.`, undefined, 'research', undefined, 'research');
+  addMessage(draft, 'info', `Your researchers have the points for ${fresh[0]!.name}${more}. It is yours to research.`, undefined, 'research', undefined, 'research', true);
 }
 
 /** XP for a month that ended in the black. The first one is the milestone "First profitable month", which has its XP. */

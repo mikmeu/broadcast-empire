@@ -4,9 +4,12 @@ import { BANKRUPTCY_MONTHS } from '../config/balance';
 import { isTextField, speedForKey } from './keys';
 import { CheatConsole } from './CheatConsole';
 import { CONFETTI } from './confetti';
+import { DilemmaPopup } from './DilemmaPopup';
 import { desktop } from '../persistence/desktop';
 import { Guide } from './Guide';
 import { HomeScreen } from './HomeScreen';
+import { ConfirmDialog } from './ConfirmDialog';
+import { TooltipLayer } from './TooltipLayer';
 import { Icon, type IconName } from './Icon';
 import { BroadcastScreen } from './screens/BroadcastScreen';
 import { useOnAir, type BroadcastSection } from './onAir';
@@ -19,12 +22,15 @@ import { Newspaper } from './Newspaper';
 import { useInbox } from './inbox';
 import { useShowForm } from './showFormView';
 import { ShowFormScreen } from './screens/ShowForm';
+import { auctionsToBid, licenseToBuy } from '../sim/auctions';
 import { cablesToDraw } from '../sim/control';
 import { firstParagraph, unreadCount } from '../sim/inbox';
 import { LicensesScreen } from './screens/LicensesScreen';
 import { OfficeOverview, OfficeStage } from './screens/OfficeScreen';
 import { EventsScreen } from './screens/EventsScreen';
 import { MarketingScreen } from './screens/MarketingScreen';
+import { NewCampaignScreen } from './screens/NewCampaignScreen';
+import { PlanEventScreen } from './screens/PlanEventScreen';
 import { MilestonesScreen } from './screens/MilestonesScreen';
 import { ResearchScreen } from './screens/ResearchScreen';
 import { SalesScreen } from './screens/SalesScreen';
@@ -79,6 +85,8 @@ const WINDOWS = {
   wiki: { label: 'Wiki', icon: 'wiki', Screen: WikiScreen },
   settings: { label: 'Settings', icon: 'settings', Screen: SettingsScreen, narrow: true },
   showForm: { label: 'Show', icon: 'channel', Screen: ShowFormScreen },
+  newCampaign: { label: 'New campaign', icon: 'marketing', Screen: NewCampaignScreen, narrow: true },
+  planEvent: { label: 'Plan an event', icon: 'events', Screen: PlanEventScreen, narrow: true },
 } satisfies Record<string, { label: string; icon: IconName; Screen?: (props: ScreenProps) => ReactNode; narrow?: boolean; folds?: boolean }>;
 export type WindowId = keyof typeof WINDOWS;
 
@@ -86,7 +94,7 @@ export type WindowId = keyof typeof WINDOWS;
 export type Destination = WindowId | `broadcast:${BroadcastSection}` | 'floor';
 
 /** The windows a new company cannot open yet, and what has to be open first. */
-const LOCKS: Partial<Record<WindowId, Feature>> = { sales: 'sales', marketing: 'marketing', events: 'events', research: 'research' };
+const LOCKS: Partial<Record<WindowId, Feature>> = { sales: 'sales', marketing: 'marketing', newCampaign: 'marketing', events: 'events', planEvent: 'events', research: 'research' };
 
 /** Why a window is not open to the company yet, or null. Most follow a feature; the Garage opens with the research of the news van, or with the level of the helicopter. */
 function lockOf(id: WindowId, game: GameState): string | null {
@@ -96,7 +104,7 @@ function lockOf(id: WindowId, game: GameState): string | null {
 }
 
 /** Settings opens from the cog in the top right corner, Catalog, Milestones, Office and Wiki from small buttons in the bottom bar, the Show window from the schedule and Staffing; the rest from the menu beside the office. */
-const MENU = (Object.keys(WINDOWS) as WindowId[]).filter((id) => id !== 'settings' && id !== 'office' && id !== 'wiki' && id !== 'catalog' && id !== 'milestones' && id !== 'showForm');
+const MENU = (Object.keys(WINDOWS) as WindowId[]).filter((id) => id !== 'settings' && id !== 'office' && id !== 'wiki' && id !== 'catalog' && id !== 'milestones' && id !== 'showForm' && id !== 'newCampaign' && id !== 'planEvent');
 
 /** Which windows are open (back to front), where each one was last left and how big it was made; none of it is saved. */
 function useWindows() {
@@ -170,6 +178,21 @@ export function App() {
     });
   }, []);
 
+  // The build buttons touch the sidebar: its real width (the buttons' size and its border) goes to the stage as --dock-width (#794).
+  const stageRef = useRef<HTMLElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
+  const dockShown = Boolean(game) && ready;
+  useEffect(() => {
+    const dock = dockRef.current;
+    const stage = stageRef.current;
+    if (!dock || !stage || typeof ResizeObserver === 'undefined') return;
+    const measure = () => stage.style.setProperty('--dock-width', `${dock.offsetWidth}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, [dockShown]);
+
   useGameLoop();
   useKeyboardShortcuts();
   // Every button, tab and list on the page gets its sound from here.
@@ -189,17 +212,19 @@ export function App() {
 
   // News from the simulation is an e-mail too: its toast opens it in the inbox.
   const mail = notice?.messageId;
+  // A notice (#783) opens in the Notices folder.
+  const showMail = () => mail !== undefined && useInbox.getState().show(mail, game?.messages.find((m) => m.id === mail)?.notice === true);
   const toast = notice && (
     <div
       key={notice.text}
       className={`notice ${notice.kind}${mail !== undefined || notice.todo ? ' mail' : ''}`}
       role="status"
       aria-live="polite"
-      onClick={mail !== undefined ? () => useInbox.getState().show(mail) : notice.todo ? () => useInbox.getState().showTodo() : undefined}
+      onClick={mail !== undefined ? showMail : notice.todo ? () => useInbox.getState().showTodo() : undefined}
     >
       {notice.text}
       {mail !== undefined && (
-        <button type="button" className="notice-open" onClick={(e) => (e.stopPropagation(), useInbox.getState().show(mail))}>
+        <button type="button" className="notice-open" onClick={(e) => (e.stopPropagation(), showMail())}>
           Read
         </button>
       )}
@@ -211,6 +236,8 @@ export function App() {
       <div className="app">
         {home}
         {toast}
+        <ConfirmDialog />
+        <TooltipLayer />
       </div>
     );
   }
@@ -230,9 +257,9 @@ export function App() {
     <div className={reduceMotion ? 'app reduce-motion' : 'app'}>
       {/* The game stays in place under the home screen, paused and out of reach, so coming back is instant. */}
       <div className="game" inert={atHome}>
-        <main className="stage">
+        <main className="stage" ref={stageRef}>
           <OfficeStage cables={windows.open.includes('cables')} onCatalog={() => (windows.show('catalog'), windows.fold('catalog', false))} />
-          <nav className="dock" aria-label="Windows">
+          <nav className="dock" aria-label="Windows" ref={dockRef}>
             {MENU.map((id) => (
               <DockButton key={id} id={id} game={game} open={windows.open.includes(id)} news={attention.some((about) => windowOf(about) === id)} onToggle={() => windows.toggle(id)} />
             ))}
@@ -265,7 +292,7 @@ export function App() {
                 onFocus={() => windows.open[windows.open.length - 1] !== id && windows.show(id)}
                 onClose={() => windows.close(id)}
               >
-                {Screen ? <Screen onClose={() => windows.close(id)} onGo={go} labelOf={labelOf} /> : <BroadcastScreen />}
+                {Screen ? <Screen onClose={() => windows.close(id)} onGo={go} labelOf={labelOf} /> : <BroadcastScreen onGo={go} />}
               </Window>
             );
           })}
@@ -273,16 +300,19 @@ export function App() {
           <Newspaper />
           <Guide game={game} onGo={go} />
           <MilestonePopup onGo={go} />
+          <DilemmaPopup />
           <Suspense fallback={null}>
             <AwardShow />
           </Suspense>
           <CheatConsole />
         </main>
-        <StatusBar game={game} open={windows.open} onToggle={(id) => (id === 'catalog' && catalogAtRoom(game), windows.toggle(id))} />
+        <StatusBar game={game} open={windows.open} onToggle={(id) => (id === 'catalog' && catalogAtRoom(game), windows.toggle(id))} onGo={go} />
         {game.bankrupt && !atHome && <BankruptOverlay />}
       </div>
       {home}
       {toast}
+      <ConfirmDialog />
+      <TooltipLayer />
     </div>
   );
 }
@@ -320,11 +350,13 @@ function DockButton({ id, game, open, news, onToggle }: { id: WindowId; game: Ga
   const unread = id === 'inbox' ? unreadCount(game) : 0;
   // The cables still to draw (0.24.0, #516).
   const toDraw = id === 'cables' ? cablesToDraw(game) : 0;
+  // A yellow dot while an auction waits for your bid, or a region has a free license you could buy (0.26.0, #787). Red news shows when it doesn't.
+  const waiting = id === 'licenses' && (auctionsToBid(game) > 0 || licenseToBuy(game));
   return (
     <button data-guide={`dock-${id}`} className={open ? 'tab active' : 'tab'} aria-pressed={open} onClick={onToggle}>
       <Icon name={icon} size={28} />
       <span>{label}</span>
-      {news && <span className="dot" role="img" aria-label="Something new" />}
+      {waiting ? <span className="dot waiting" role="img" aria-label="A license is waiting for you" /> : news && <span className="dot" role="img" aria-label="Something new" />}
       {unread > 0 && (
         <span className="count" role="img" aria-label={`${unread} unread`}>
           {unread > 99 ? '99+' : unread}
@@ -494,7 +526,7 @@ function useKeyboardShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       const { game, atHome, celebration, ceremony, togglePause, setSpeed, quickSave } = useGameStore.getState();
       // The welcome is a conversation, and a milestone or the awards night a pop-up: the game waits until it is over.
-      if (!game || atHome || celebration || ceremony || game.guide.stage === 'welcome' || game.guide.stage === 'offer') return;
+      if (!game || atHome || celebration || ceremony || game.dilemma || game.guide.stage === 'welcome' || game.guide.stage === 'offer') return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void quickSave();

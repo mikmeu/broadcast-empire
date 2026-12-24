@@ -7,7 +7,7 @@ import { ADS, AUTOMATION, LICENSE_RAMP, LICENSE_RISE, REGULATOR, RENEWAL } from 
 import { AD_LAW_DAY, adLimit } from '../../sim/adMinutes';
 import { formatDate } from '../../sim/calendar';
 import { holderAdvantage, recordOf } from '../../sim/regulator';
-import { barredUntil, freeLicenses, MEDIUM_NAMES, nextTvLicenseYear, playerLicenseMonthly, playerLicensePrice } from '../../sim/licenses';
+import { barredUntil, freeLicenses, MEDIUM_NAMES, nextTvLicenseYear, playerLicenseCost, playerLicenseMonthly, playerLicensePrice } from '../../sim/licenses';
 import { rivalNameOf } from '../../sim/takeovers';
 import { ownsTech } from '../../sim/tech';
 import { transmitterBlocker, transmitterPrice, transmitterTech, transmitterTier } from '../../sim/transmitters';
@@ -16,10 +16,12 @@ import { Icon } from '../Icon';
 import type { GameState, License } from '../../sim/state';
 import { population, regionShare } from '../../sim/world';
 import { Empty, LogoBadge, Meter, Panel, Tag } from '../components';
-import { EtheriaMap } from '../EtheriaMap';
+import { EtheriaMap, type RegionTone } from '../EtheriaMap';
+import { confirmThen } from '../ConfirmDialog';
 import { formatCompact, formatCount, formatMoney, formatPercent } from '../format';
 import { useGame, useGameStore } from '../store';
 import { AuctionsPanel } from './ChannelScreen';
+import { RivalsPanel } from './RivalsPanel';
 
 /** Who broadcasts in a region in one medium. */
 function holders(game: GameState, medium: Medium, regionId: RegionId) {
@@ -58,11 +60,22 @@ export function LicensesScreen() {
           <EtheriaMap
             selected={regionId}
             onSelect={setRegionId}
+            tone={(id): RegionTone => {
+              const h = holders(game, medium, id);
+              if (h.yours.length > 0) return 'live';
+              if (!regionOpen(game, id)) return 'locked';
+              return h.free > 0 ? 'free' : 'plain';
+            }}
             caption={(id) => {
               const h = holders(game, medium, id);
               return `${id === game.headquarters ? 'HQ · ' : ''}you ${h.yours.length} · rivals ${h.rivals.length} · free ${h.free}${h.auctions > 0 ? ` · auction ${h.auctions}` : ''}`;
             }}
           />
+          <p className="map-legend muted small">
+            <span><i className="map-swatch live" /> Live</span>
+            <span><i className="map-swatch free" /> Licenses free</span>
+            <span><i className="map-swatch locked" /> Not open yet</span>
+          </p>
           <p className="muted small">
             {medium === 'tv' ? 'TV' : 'Radio'} licenses per region: yours, rivals’ and the ones still free. Click a region for its
             people and its broadcasters.
@@ -72,6 +85,7 @@ export function LicensesScreen() {
       </div>
       <LicenseSwitch game={game} />
       <AuctionsPanel game={game} />
+      <RivalsPanel game={game} />
       <RegulatorPanel game={game} />
     </div>
   );
@@ -206,6 +220,7 @@ function RegionPanel({ game, medium, regionId }: { game: GameState; medium: Medi
   const { yours, rivals, free, auctions } = holders(game, medium, regionId);
   const candidates = game.channels.filter((c) => c.medium === medium && !yours.some((y) => y.channel.id === c.id));
   const price = playerLicensePrice(game, medium, regionId);
+  const gift = playerLicenseCost(game, medium, regionId) === 0;
   const name = MEDIUM_NAMES[medium];
   const barred = barredUntil(game, medium, regionId);
   const nextYear = nextTvLicenseYear(regionId, game.day);
@@ -233,8 +248,13 @@ function RegionPanel({ game, medium, regionId }: { game: GameState; medium: Medi
       <p className="muted small">The three tagged audiences are this region’s main ones: twice as common here as in a region where they aren’t.</p>
 
       <h3>{medium === 'tv' ? 'TV' : 'Radio'} licenses</h3>
+      {gift && (
+        <p className="small">
+          <strong>{game.freeLicences} {game.freeLicences === 1 ? 'license' : 'licenses'} at no cost</strong> left, from a dilemma. The monthly fee is still paid.
+        </p>
+      )}
       <p className="muted small">
-        {free} free at {formatMoney(price)} plus {formatMoney(playerLicenseMonthly(game, medium, regionId, 1))} a month
+        {free} free at {gift ? `no cost (list price ${formatMoney(price)})` : formatMoney(price)} plus {formatMoney(playerLicenseMonthly(game, medium, regionId, 1))} a month
         {auctions > 0 && ` · ${auctions} being auctioned`}
       </p>
       {medium === 'radio' && (
@@ -259,7 +279,17 @@ function RegionPanel({ game, medium, regionId }: { game: GameState; medium: Medi
           </span>
           <button
             className="link danger"
-            onClick={() => window.confirm(`Stop broadcasting ${channel.name} in ${region.name}? The license is given back without a refund${license.transmitter ? ', and its transmitter goes with it' : ''}, and you can’t buy another ${name} license there for ${RENEWAL.barYears} years.`) && run((s) => dropLicense(s, license.id))}
+            onClick={() =>
+              confirmThen(
+                {
+                  title: `Stop broadcasting ${channel.name} in ${region.name}?`,
+                  text: `The license is given back without a refund${license.transmitter ? ', and its transmitter goes with it' : ''}, and you can’t buy another ${name} license there for ${RENEWAL.barYears} years.`,
+                  confirm: 'Drop it',
+                  danger: true,
+                },
+                () => run((s) => dropLicense(s, license.id)),
+              )
+            }
           >
             Drop
           </button>
@@ -292,7 +322,7 @@ function RegionPanel({ game, medium, regionId }: { game: GameState; medium: Medi
           <div className="row">
             {candidates.map((c) => (
               <button key={c.id} className="primary" disabled={free === 0 || barred !== undefined || (medium === 'tv' && tvLicenseBlocker(game, c.id) !== null)} onClick={() => run((s) => buyLicense(s, c.id, regionId))}>
-                {free === 0 ? `No free license for ${c.name}` : `Buy for ${c.name} · ${formatMoney(price)}`}
+                {free === 0 ? `No free license for ${c.name}` : `Buy for ${c.name} · ${gift ? 'no cost' : formatMoney(price)}`}
               </button>
             ))}
           </div>
