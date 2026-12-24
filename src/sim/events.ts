@@ -137,7 +137,7 @@ function openAuction(draft: GameState, event: SportsEvent): void {
   const how = draft.channels.some((c) => c.medium === 'tv')
     ? 'bid on the Content screen.'
     : 'only a TV channel can bid. On radio, sports shows draw the bigger crowd without any rights.';
-  addMessage(draft, 'info', `The TV rights to the ${event.name} are up for auction until ${formatDate(endsOn)}. Reserve ${formatEuro(reserve)}; ${how}`, undefined, undefined, 'channel');
+  addMessage(draft, 'info', `The TV rights to the ${event.name} are up for auction until ${formatDate(endsOn)}. Reserve ${formatEuro(reserve)}; ${how}`, undefined, undefined, 'channel', undefined, true);
 }
 
 function closeAuctions(draft: GameState, rng: Rng): void {
@@ -167,7 +167,7 @@ function closeAuctions(draft: GameState, rng: Rng): void {
       draft.eventRights.push({ eventId: auction.eventId, holderId: PLAYER });
       const runnerUp = topRival ? ` The highest rival bid was ${formatEuro(topRival.amount)}.` : ' No rival bid.';
       addHeadline(draft, `The ${auction.name} will be shown on your channels.`);
-      addMessage(draft, 'good', `You won the ${what} for ${formatEuro(playerBid)}.${runnerUp} Schedule a TV sports show to make the most of it.`, undefined, undefined, 'channel');
+      addMessage(draft, 'good', `You won the ${what} for ${formatEuro(playerBid)}.${runnerUp} Schedule a TV sports show to make the most of it.`, undefined, undefined, 'channel', undefined, true);
     } else if (topRival) {
       draft.eventRights.push({ eventId: auction.eventId, holderId: topRival.rival.id });
       chargeRival(topRival.rival, topRival.amount);
@@ -223,7 +223,7 @@ function runElections(draft: GameState): void {
 function runAdLaw(draft: GameState): void {
   if (draft.day === AD_LAW_NEWS_DAY) {
     addHeadline(draft, `Parliament shortens the ad breaks: no more than ${ADS.lawLimit} minutes an hour from the new year.`);
-    addMessage(draft, 'info', `Parliament has passed a change to the law of 1970: from ${formatDate(AD_LAW_DAY)} a channel may sell no more than ${ADS.lawLimit} minutes of ads an hour, down from ${ADS.limit}. The authority will fine channels it catches over the limit. The dial is on each channel’s page.`, undefined, 'licenses', 'legal', 'events');
+    addMessage(draft, 'info', `Parliament has passed a change to the law of 1970: from ${formatDate(AD_LAW_DAY)} a channel may sell no more than ${ADS.lawLimit} minutes of ads an hour, down from ${ADS.limit}. The authority will fine channels it catches over the limit. The dial is on each channel’s page.`, undefined, 'licenses', 'legal', 'events', true);
   }
   if (draft.day === AD_LAW_DAY) {
     const over = draft.channels.filter((c) => c.adMinutes > ADS.lawLimit);

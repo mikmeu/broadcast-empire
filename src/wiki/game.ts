@@ -417,7 +417,7 @@ export const GAME_ARTICLES = {
         body: [
           'The [[office]] is always in view. Everything else opens as a window on top of it, from the menu on the left. Windows can be dragged by their title bar and closed with their button or with Escape. Drag a window’s right or bottom edge, or its bottom right corner, to make it bigger or smaller, so that several fit side by side; double-click the corner for its normal size.',
           'Some news is about one window: new [[sponsors|sponsor offers]], a [[marketing]] campaign that has ended. A pop-up at the top says so, with a button that opens the window, and the window’s icon in the menu carries a red dot until you open it.',
-          'Nearly every piece of news is also an e-mail from your staff, kept in the [[inbox]], so you can read what you missed.',
+          'News that needs you is an e-mail from your staff, and the rest a notice, both kept in the [[inbox]], so you can read what you missed.',
         ],
       },
       {
@@ -427,7 +427,7 @@ export const GAME_ARTICLES = {
             table: {
               head: ['Button', 'What is there'],
               rows: [
-                ['Inbox', 'The news, as e-mails from your staff ([[inbox]]). The number on it is what you have not read.'],
+                ['Inbox', 'E-mails from your staff for what needs you, and notices for the rest ([[inbox]]). The number on it is the e-mails you have not read.'],
                 ['Staff', 'Seven tabs: HR (flex workers, who is away), Hosts, Content, Management, Business and Support, each with those you employ and the pool to hire from, and Teams (with its sub-tabs Teams and Morale). Under Hosts are also the rival [[hosts]] you could sign and the back-ups.'],
                 ['On air', '[[channels]], [[shows]], the [[schedule]], bought [[content-market|content]], the [[ratings]], and who makes which [[shows|show]].'],
                 ['Garage', 'The company’s vehicles: the [[news-van|news vans]], the traffic [[helicopter]], the executive helicopter, and your own delivery van. It opens with the research of the news van, at level 10 for the helicopter, or with merchandise (level 9).'],
@@ -446,7 +446,7 @@ export const GAME_ARTICLES = {
         heading: 'The bar at the bottom',
         body: [
           'From left to right: the date, the speed buttons ([[time]]), and the company’s figures: money, this month’s result so far, listeners (and viewers, once you have television), research points, [[reputation]], [[prestige]] and your rank among the broadcasters. At the right end are four small buttons: Catalog, with every kind of room there is, what it is for and what it needs, and the furniture that goes in each ([[furniture]]); Milestones, with what the company has reached ([[milestones]]); Office, with whether everyone has a desk, whether cleaning, repairs and [[morale]] are in order, and every room of the building; and Wiki, which is this.',
-          'When something happens, a small newspaper, The Media Times, comes up in the bottom right corner with the headline. It goes by itself after a few seconds, or when you click it. Nearly every piece of news is kept in the [[inbox]].',
+          'When something happens, a small newspaper, The Media Times, comes up in the bottom right corner with the headline. It goes by itself after a few seconds, or when you click it. Every piece of news is kept in the [[inbox]], as an e-mail or a notice.',
         ],
       },
       {
@@ -477,8 +477,15 @@ export const GAME_ARTICLES = {
     sections: [
       {
         body: [
-          'Almost everything the game tells you while it runs, in a toast at the bottom or a pop-up at the top, also arrives as an e-mail to you, the CEO. The Inbox, in the menu under the Office, keeps them, so you can read again what went by too fast. Click a toast to open its e-mail.',
-          'The number on the Inbox in the menu is how many you have not read. An e-mail is read once you open it; “Mark as unread” on an open e-mail puts it back, so you can find it again later. “Mark all as read” does them all.',
+          'You get an e-mail only when something needs you: trouble, a warning, or news that asks for a decision, such as new sponsor offers or research points to spend. The Inbox, in the menu under the Office, keeps them. Click a toast to open its e-mail.',
+          'The rest is a notice. It still comes as a toast or a pop-up, but it goes into the Notices folder of the Inbox, already read, and adds nothing to the number on the Inbox in the menu. A notice is something that happened, such as a report, research that is done, a promotion, or what you just did yourself.',
+          'The number on the Inbox in the menu is how many e-mails you have not read. An e-mail is read once you open it; “Mark as unread” on an open e-mail puts it back, so you can find it again later. “Mark all as read” does them all.',
+        ],
+      },
+      {
+        heading: 'Notices',
+        body: [
+          'The “Notices” button at the top of the Inbox switches to the folder of notices, newest first. It has no unread state; click one to read it on the right. A toast of a notice opens it there. The last 100 notices are kept, apart from the last 300 e-mails, so notices never push an e-mail out.',
         ],
       },
       {
@@ -502,9 +509,9 @@ export const GAME_ARTICLES = {
         ],
       },
       {
-        heading: 'Which e-mails',
+        heading: 'Which news',
         body: [
-          '“Which e-mails” in the Inbox lists thirteen groups of e-mail, each with a tick: sales offers, sales reports, HR employee updates (illness, leave, retirement and death), breaking news, milestones, audience reports, minutes, the monthly report, the channel managers’ advice, research, upkeep, events in the country and rivals. Untick a group and it is no longer sent: no e-mail, no toast. The choice belongs to your company and is saved with it.',
+          '“Which news” in the Inbox lists thirteen groups, each with a tick: sales offers, sales reports, HR employee updates (illness, leave, retirement and death), breaking news, milestones, audience reports, minutes, the monthly report, the channel managers’ advice, research, upkeep, events in the country and rivals. Untick a group and you hear nothing of it: no e-mail, no notice, no toast. The choice belongs to your company and is saved with it.',
           'Trouble, a red e-mail, always comes through. E-mails already in the inbox stay, and switching a group on again does not bring back what was not sent. The game itself plays the same either way, but you hear less: without audience reports, nobody warns you when a show loses listeners; without the monthly report, nobody tells you who reached a new level; without milestones you lose Uncle Tabby’s thanks, though the pop-up stays; without sales offers the dot on Sales still shows when offers wait.',
         ],
       },
@@ -522,7 +529,7 @@ export const GAME_ARTICLES = {
             list: [
               '**High** (red): trouble, and milestones.',
               '**Medium** (amber): warnings, news about one window, something starting in the country, and good news.',
-              '**Low**: the rest, such as the weekly ratings, the monthly report and a sponsor contract that ran its course. Low news has no toast: it only lands in the inbox.',
+              '**Low**: the rest of the e-mails, such as a weekly rating in which a show lost listeners. Low news has no toast: it only lands in the inbox.',
             ],
           },
           'The High filter shows only the e-mails that matter most; Unread, those you have not opened.',
@@ -1331,8 +1338,8 @@ export const GAME_ARTICLES = {
         heading: 'Channel managers',
         body: [
           'Every channel needs a channel manager, or it does not broadcast. One manager runs one channel. A skilled channel manager makes the channel’s [[reputation]] grow faster, and fills empty slots on the [[schedule]] with reruns.',
-          'On the 1st of each month every channel manager writes to you about their own channel, as a low-priority e-mail with no toast. It names the shows that have gone stale, the hosts who are not on a genre they are best at, the shows short of producers and a jingle pack that can be made. It ends with last month’s average listeners or viewers against the month before, and what is left of the contracts of the channel’s hosts. A channel without a manager sends nothing. Every manager sees everything, whatever their skill. You can switch these e-mails off under “Which e-mails” in the [[inbox]].',
-          `While a head of Sales is at work, the everyday sales news no longer comes one e-mail at a time (since 0.25.0). On the 1st of each month he writes one sales report: last month’s sponsor income, gift shop sales against the stock bought, show sales and studio lets, each against the month before; the ${SALES_ADVICE.bestSellers} best-selling items; what he bought and signed, better terms with a sponsor, contracts that ended well, free airtime given and deals that ended. He then says where the sales team is held back (people with no desk, sponsors nobody works on, ad minutes nobody bought, people who cannot pack orders, no free show left for a sponsor) and what to change in the shop (prices too high or low, goods on no shelf, goods sold out or not selling, stuck deliveries). What you must answer or act on, such as new offers, penalties and make-goods, still comes at once. You can switch the report off with “Sales reports” under “Which e-mails” in the [[inbox]].`,
+          'On the 1st of each month every channel manager writes to you about their own channel, as a low-priority e-mail with no toast. It names the shows that have gone stale, the hosts who are not on a genre they are best at, the shows short of producers and a jingle pack that can be made. It ends with last month’s average listeners or viewers against the month before, and what is left of the contracts of the channel’s hosts. A channel without a manager sends nothing. Every manager sees everything, whatever their skill. You can switch these e-mails off under “Which news” in the [[inbox]].',
+          `While a head of Sales is at work, the everyday sales news no longer comes one e-mail at a time (since 0.25.0). On the 1st of each month he writes one sales report: last month’s sponsor income, gift shop sales against the stock bought, show sales and studio lets, each against the month before; the ${SALES_ADVICE.bestSellers} best-selling items; what he bought and signed, better terms with a sponsor, contracts that ended well, free airtime given and deals that ended. He then says where the sales team is held back (people with no desk, sponsors nobody works on, ad minutes nobody bought, people who cannot pack orders, no free show left for a sponsor) and what to change in the shop (prices too high or low, goods on no shelf, goods sold out or not selling, stuck deliveries). What you must answer or act on, such as new offers, penalties and make-goods, still comes at once. You can switch the report off with “Sales reports” under “Which news” in the [[inbox]].`,
         ],
       },
       {
@@ -1490,7 +1497,7 @@ export const GAME_ARTICLES = {
           `In a **meeting room** with a meeting table (${euro(FURNITURE.meetingTable.cost)}, ${SEATS_PER_MEETING_TABLE} seats), a manager can call their team together: the manager of Production for the production staff, writers, video editors and audio engineers; the manager of Sales, Marketing or R&D for theirs. Hosts and support staff have no meetings. The button is on the Teams tab of the Staff window, and so is a choice of room for each team: if it is taken that day, they get the largest free one. The team sits at the table from ${MEETINGS.from}:00 to ${MEETINGS.to}:00 on the day, and anyone without a seat stands: each of them costs ${MEETINGS.standing} morale (shared over the team, down to nothing) and a share of the day's work.`,
           `A **channel manager** at a desk calls the meetings of the production team of their channel: everyone in production who works on its shows, and the audio engineer you put on it. Someone on the shows of two such channels meets with the one where most of their shows air. They no longer sit in the meeting of Production, which is for those who are left; a channel manager needs no manager of Production for theirs. Each channel has its own row on the Teams tab, with its own Meeting button and “Every month”.`,
           `A meeting lifts the team’s morale by ${MEETINGS.morale} for ${MEETINGS.lasts} days, in full when everyone has a seat, and for less when the team is bigger than the room; a flip chart in the room makes it ${percent(DECOR.flipChart)} more. It costs a day: while the team sits there, it gets only ${percent(MEETINGS.workOnTheDay)} of its work done. A team meets once every ${MEETINGS.every} days at most, and a meeting room holds one meeting a day. On the day of a meeting you see the team at the table from ${MEETINGS.from}:00 to ${MEETINGS.to}:00. Tick “Every month” and the team meets by itself whenever it may and a room is free.`,
-          `After each meeting the leader e-mails you the **minutes**: where the team met, who came, a point of business from their work, and the date of the next meeting. They are low priority, so they land in the inbox without a toast. Untick “Minutes” beside “Every month” to stop them for a team, or switch off the group “Minutes” under “Which e-mails” in the [[inbox]] to stop them for all.`,
+          `After each meeting the leader e-mails you the **minutes**: where the team met, who came, a point of business from their work, and the date of the next meeting. They are a notice, so they land in the Notices folder of the [[inbox]] without a toast. Untick “Minutes” beside “Every month” to stop them for a team, or switch off the group “Minutes” under “Which news” in the [[inbox]] to stop them for all.`,
         ],
       },
       {

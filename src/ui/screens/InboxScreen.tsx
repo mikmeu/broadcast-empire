@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MAX_MESSAGES, MAX_TODOS, TODO_LENGTH } from '../../config/balance';
+import { MAX_MESSAGES, MAX_NOTICES, MAX_TODOS, TODO_LENGTH } from '../../config/balance';
 import { addTodo, clearDoneTodos, readAllMessages, readMessage, removeTodo, setMailGroup, setTodoDone, unreadMessage } from '../../sim/actions';
 import { formatDate } from '../../sim/calendar';
 import { MAIL_GROUPS, addressOf, letterOf, priorityOf, subjectOf, unreadCount, yourAddress, type Priority } from '../../sim/inbox';
@@ -35,10 +35,12 @@ function PriorityMark({ message }: { message: Message }) {
  */
 export function InboxScreen({ onGo, labelOf }: ScreenProps) {
   const game = useGame();
-  const { open, filter, pane, read, setFilter, togglePane, closePane } = useInbox();
+  const { open, folder, filter, pane, read, setFilter, setFolder, togglePane, closePane } = useInbox();
   const run = useGameStore((s) => s.run);
-  const mail = [...game.messages].reverse();
-  const listed = mail.filter(shows(filter));
+  const inNotices = folder === 'notices';
+  const mail = [...game.messages].reverse().filter((m) => (m.notice === true) === inNotices);
+  const listed = inNotices ? mail : mail.filter(shows(filter));
+  const noticeCount = game.messages.reduce((n, m) => n + (m.notice ? 1 : 0), 0);
   const message = game.messages.find((m) => m.id === open);
   const unread = unreadCount(game);
   const todosOpen = game.todos.filter((t) => !t.done).length;
@@ -52,19 +54,31 @@ export function InboxScreen({ onGo, labelOf }: ScreenProps) {
     <div className={message || pane !== 'mail' ? 'inbox reading' : 'inbox'}>
       <section className="inbox-list" aria-label="E-mails">
         <div className="inbox-tools">
-          <div className="segmented" role="tablist" aria-label="Show">
-            {FILTERS.map((f) => (
-              <button key={f.id} role="tab" aria-selected={f.id === filter} className={f.id === filter ? 'active' : undefined} onClick={() => setFilter(f.id)}>
-                {f.label}
-                {f.id === 'unread' && unread > 0 ? ` (${unread})` : ''}
-              </button>
-            ))}
+          <div className="segmented" role="tablist" aria-label="Folder">
+            <button role="tab" aria-selected={!inNotices} className={!inNotices ? 'active' : undefined} onClick={() => setFolder('mail')}>
+              E-mail
+            </button>
+            <button role="tab" aria-selected={inNotices} className={inNotices ? 'active' : undefined} onClick={() => setFolder('notices')}>
+              Notices
+            </button>
           </div>
-          <button type="button" onClick={() => run(readAllMessages)} disabled={unread === 0}>
-            Mark all as read
-          </button>
+          {!inNotices && (
+            <>
+              <div className="segmented" role="tablist" aria-label="Show">
+                {FILTERS.map((f) => (
+                  <button key={f.id} role="tab" aria-selected={f.id === filter} className={f.id === filter ? 'active' : undefined} onClick={() => setFilter(f.id)}>
+                    {f.label}
+                    {f.id === 'unread' && unread > 0 ? ` (${unread})` : ''}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => run(readAllMessages)} disabled={unread === 0}>
+                Mark all as read
+              </button>
+            </>
+          )}
           <button type="button" className={pane === 'groups' ? 'active' : undefined} aria-pressed={pane === 'groups'} onClick={() => togglePane('groups')}>
-            Which e-mails{game.mailOff.length > 0 ? ` (${game.mailOff.length} off)` : ''}
+            Which news{game.mailOff.length > 0 ? ` (${game.mailOff.length} off)` : ''}
           </button>
           <button type="button" className={pane === 'todo' ? 'active' : undefined} aria-pressed={pane === 'todo'} onClick={() => togglePane('todo')}>
             To do{todosOpen > 0 ? ` (${todosOpen})` : ''}
@@ -72,7 +86,15 @@ export function InboxScreen({ onGo, labelOf }: ScreenProps) {
           <HelpLink article="inbox" />
         </div>
         {listed.length === 0 ? (
-          <Empty>{mail.length === 0 ? 'No e-mail yet. Your staff write when there is news.' : filter === 'unread' ? 'Nothing unread.' : 'Nothing of high priority.'}</Empty>
+          <Empty>
+            {mail.length === 0
+              ? inNotices
+                ? 'No notices yet.'
+                : 'No e-mail yet. Your staff write when something needs you.'
+              : filter === 'unread'
+                ? 'Nothing unread.'
+                : 'Nothing of high priority.'}
+          </Empty>
         ) : (
           <ul className="inbox-mails">
             {listed.map((m) => (
@@ -94,7 +116,10 @@ export function InboxScreen({ onGo, labelOf }: ScreenProps) {
             ))}
           </ul>
         )}
-        <p className="muted small">The last {MAX_MESSAGES} e-mails are kept.</p>
+        <p className="muted small">
+          {inNotices ? `The last ${MAX_NOTICES} notices are kept` : `The last ${MAX_MESSAGES} e-mails are kept`}
+          {inNotices || noticeCount === 0 ? '.' : `, and ${noticeCount} notice${noticeCount === 1 ? '' : 's'} in the other folder.`}
+        </p>
       </section>
       <section className="inbox-mail" aria-label="E-mail">
         {pane === 'groups' ? (
@@ -104,7 +129,7 @@ export function InboxScreen({ onGo, labelOf }: ScreenProps) {
         ) : message ? (
           <Mail game={game} message={message} onBack={() => read(null)} onGo={onGo} labelOf={labelOf} />
         ) : (
-          <Empty>Pick an e-mail on the left to read it.</Empty>
+          <Empty>{inNotices ? 'Pick a notice on the left to read it.' : 'Pick an e-mail on the left to read it.'}</Empty>
         )}
       </section>
     </div>
@@ -119,8 +144,8 @@ function MailGroups({ game, onBack }: { game: GameState; onBack: () => void }) {
       <button type="button" className="inbox-back" onClick={onBack}>
         ‹ Back
       </button>
-      <h2 className="inbox-title">Which e-mails</h2>
-      <p className="muted">Trouble always comes through. A group you switch off is not sent from now on; e-mails already here stay.</p>
+      <h2 className="inbox-title">Which news</h2>
+      <p className="muted">Switch a group off and you hear nothing of it: no e-mail, no notice, no toast. Trouble always comes through. What is already here stays.</p>
       <ul>
         {MAIL_GROUPS.map((g) => (
           <li key={g.id}>
@@ -212,15 +237,17 @@ function Mail({ game, message, onBack, onGo, labelOf }: { game: GameState; messa
         ‹ Back
       </button>
       {/* Closes the e-mail too: an open e-mail is read at once. */}
-      <button
-        type="button"
-        onClick={() => {
-          run((s) => unreadMessage(s, message.id));
-          onBack();
-        }}
-      >
-        Mark as unread
-      </button>
+      {!message.notice && (
+        <button
+          type="button"
+          onClick={() => {
+            run((s) => unreadMessage(s, message.id));
+            onBack();
+          }}
+        >
+          Mark as unread
+        </button>
+      )}
       <h2 className="inbox-title">{subjectOf(message.text)}</h2>
       <div className="inbox-head">
         <SenderAvatar sender={from} size={56} />

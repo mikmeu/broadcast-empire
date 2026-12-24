@@ -211,17 +211,19 @@ export function App() {
 
   // News from the simulation is an e-mail too: its toast opens it in the inbox.
   const mail = notice?.messageId;
+  // A notice (#783) opens in the Notices folder.
+  const showMail = () => mail !== undefined && useInbox.getState().show(mail, game?.messages.find((m) => m.id === mail)?.notice === true);
   const toast = notice && (
     <div
       key={notice.text}
       className={`notice ${notice.kind}${mail !== undefined || notice.todo ? ' mail' : ''}`}
       role="status"
       aria-live="polite"
-      onClick={mail !== undefined ? () => useInbox.getState().show(mail) : notice.todo ? () => useInbox.getState().showTodo() : undefined}
+      onClick={mail !== undefined ? showMail : notice.todo ? () => useInbox.getState().showTodo() : undefined}
     >
       {notice.text}
       {mail !== undefined && (
-        <button type="button" className="notice-open" onClick={(e) => (e.stopPropagation(), useInbox.getState().show(mail))}>
+        <button type="button" className="notice-open" onClick={(e) => (e.stopPropagation(), showMail())}>
           Read
         </button>
       )}

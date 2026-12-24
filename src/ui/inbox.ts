@@ -10,9 +10,13 @@ export type InboxFilter = 'all' | 'unread' | 'high';
 /** What the right-hand pane shows besides an e-mail: the groups of e-mail you can switch off (#349), or your to-do list (#500). */
 export type InboxPane = 'mail' | 'groups' | 'todo';
 
+/** The folders of the inbox (#783): e-mails that need you, and notices, which are only kept. */
+export type InboxFolder = 'mail' | 'notices';
+
 interface InboxView {
   /** The e-mail that is open, by its message id, or null for none. */
   open: number | null;
+  folder: InboxFolder;
   filter: InboxFilter;
   /** What the right-hand pane shows; 'mail' is the open e-mail, or nothing. */
   pane: InboxPane;
@@ -21,8 +25,9 @@ interface InboxView {
 
   /** Opens an e-mail in the window. */
   read(id: number | null): void;
-  /** Opens the inbox at an e-mail, from anywhere in the game. */
-  show(id: number): void;
+  /** Opens the inbox at an e-mail, or at a notice in its folder, from anywhere in the game. */
+  show(id: number, notice?: boolean): void;
+  setFolder(folder: InboxFolder): void;
   /** Opens the inbox at the to-do list, from anywhere in the game (#500). */
   showTodo(): void;
   setFilter(filter: InboxFilter): void;
@@ -34,14 +39,16 @@ interface InboxView {
 
 export const useInbox = create<InboxView>()((setState) => ({
   open: null,
+  folder: 'mail',
   filter: 'all',
   pane: 'mail',
   asked: 0,
 
   read: (open) => setState({ open, pane: 'mail' }),
   // The e-mail asked for is shown whatever the filter is.
-  show: (open) => setState((s) => ({ open, pane: 'mail', filter: 'all', asked: s.asked + 1 })),
-  showTodo: () => setState((s) => ({ open: null, pane: 'todo', asked: s.asked + 1 })),
+  show: (open, notice = false) => setState((s) => ({ open, pane: 'mail', filter: 'all', folder: notice ? 'notices' : 'mail', asked: s.asked + 1 })),
+  setFolder: (folder) => setState({ folder, open: null, pane: 'mail' }),
+  showTodo: () => setState((s) => ({ open: null, pane: 'todo', folder: 'mail', asked: s.asked + 1 })),
   setFilter: (filter) => setState({ filter }),
   togglePane: (pane) => setState((s) => (s.pane === pane ? { pane: 'mail' } : { pane, open: null })),
   closePane: () => setState({ pane: 'mail' }),

@@ -160,7 +160,7 @@ export function closeAuctions(draft: GameState, rng: Rng): void {
       const yours = playerBid > 0 ? ` Your bid was ${formatEuro(playerBid)}.` : '';
       addMessage(draft, 'warning', `${topRival.rival.name} won the ${what} with ${formatEuro(topRival.amount)}: ${name} now broadcasts there.${yours}`, undefined, undefined, fromChannel(channel?.id));
     } else {
-      addMessage(draft, 'info', `Nobody bid for the ${what}. It can now be bought at the list price.`, undefined, undefined, fromChannel(channel?.id));
+      addMessage(draft, 'info', `Nobody bid for the ${what}. It can now be bought at the list price.`, undefined, undefined, fromChannel(channel?.id), undefined, true);
     }
   }
 }
@@ -298,7 +298,7 @@ function closeRenewal(draft: GameState, rng: Rng, auction: Auction, holder: NonN
     delete held.reputation[regionId];
     delete held.licenseExpiry[regionId];
     addHeadline(draft, `${held.name} goes off the air in ${getRegion(regionId).name}.`);
-    addMessage(draft, 'info', `${held.name} goes off the air in ${getRegion(regionId).name}: ${rival.name} could not pay to renew its license. It can be bought at the list price.`, undefined, 'licenses', undefined, 'rivals');
+    addMessage(draft, 'info', `${held.name} goes off the air in ${getRegion(regionId).name}: ${rival.name} could not pay to renew its license. It can be bought at the list price.`, undefined, 'licenses', undefined, 'rivals', true);
     return;
   }
   // It pays the reserve when you made no valid bid, and its defence when you did (down to 0 if it is short).
