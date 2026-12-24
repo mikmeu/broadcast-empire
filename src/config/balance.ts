@@ -1038,6 +1038,24 @@ export const MODS = {
   parts: 200,
   spots: 16,
   price: { min: 1, max: 50_000 },
+  /**
+   * An event pack (0.26.0, #782): stories and dilemmas written by a player. A game keeps a copy of its packs and clones it every day, so a pack
+   * is small. The effects stay inside what the game's own dilemmas do, a little wider.
+   */
+  events: {
+    bytes: 500_000,
+    stories: 200,
+    dilemmas: 100,
+    title: 300,
+    text: 800,
+    money: 10,
+    prestige: 25,
+    morale: 25,
+    fame: 20,
+    audiencePercent: 30,
+    audienceDays: 60,
+    freeLicences: 3,
+  },
 };
 
 /**
@@ -2226,6 +2244,8 @@ export const RAILWAY = { closed: { before: 6, after: 2 } };
 export const MAX_HEADLINES = 12;
 /** The e-mails the inbox keeps (0.17.0): the newest, which is years of play. */
 export const MAX_MESSAGES = 300;
+/** The notices the inbox keeps (#783), apart from the e-mails, so they cannot push an e-mail out. */
+export const MAX_NOTICES = 100;
 /** The lines on the to-do list in the inbox (#500), and the letters in each. */
 export const MAX_TODOS = 50;
 export const TODO_LENGTH = 120;

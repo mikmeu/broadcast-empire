@@ -555,6 +555,6 @@ export function warnAboutSales(draft: GameState): void {
   for (const company of draft.companies) {
     if (company.status !== 'forSale' || (company.forSaleUntil ?? 0) - draft.day !== PRODUCTION.turnover.warnDays) continue;
     if (!isUnlocked(draft, 'content') || buyBlocker(draft, company.id)) continue;
-    addMessage(draft, 'info', `${company.name} is still for sale, until ${formatDate(company.forSaleUntil!)}, for ${formatEuro(salePrice(draft, company))}. Then it closes.`, undefined, undefined, 'production');
+    addMessage(draft, 'info', `${company.name} is still for sale, until ${formatDate(company.forSaleUntil!)}, for ${formatEuro(salePrice(draft, company))}. Then it closes.`, undefined, undefined, 'production', undefined, true);
   }
 }

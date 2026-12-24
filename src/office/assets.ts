@@ -2282,10 +2282,10 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
   printSmall: {
     parts: [
       { box: [0.5, 0.64, 0.03], tone: 'metalDark', at: [0.5, 0.85, 0.085] },
-      { box: [0.42, 0.56, 0.01], tone: 'white', at: [0.5, 0.85, 0.105] },
-      { box: [0.3, 0.4, 0.005], tone: 'glass', at: [0.5, 0.85, 0.1125] },
-      { box: [0.3, 0.14, 0.005], tone: 'plant', at: [0.5, 0.72, 0.1175] },
-      { cylinder: [0.04, 0.005], tone: 'lamp', tilt: 90, at: [0.58, 1.0, 0.1175] },
+      { box: [0.42, 0.56, 0.01], tone: 'white', at: [0.5, 0.9, 0.105] },
+      { box: [0.3, 0.4, 0.005], tone: 'glass', at: [0.5, 1, 0.1125] },
+      { box: [0.3, 0.14, 0.005], tone: 'plant', at: [0.5, 1, 0.1175] },
+      { cylinder: [0.04, 0.005], tone: 'lamp', tilt: 90, at: [0.58, 1.3, 0.1175] },
     ],
   },
   // A watercolour in a pale wooden frame: a harbour with two boats.
@@ -2317,11 +2317,11 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
   oilPainting: {
     parts: [
       { box: [0.86, 0.66, 0.03], tone: 'woodDark', at: [0.5, 0.88, 0.085] },
-      { box: [0.74, 0.54, 0.01], tone: 'wood', at: [0.5, 0.88, 0.105] },
-      { box: [0.7, 0.5, 0.005], tone: 'onAir', at: [0.5, 0.88, 0.1125] },
-      { box: [0.7, 0.2, 0.005], tone: 'water', at: [0.5, 0.73, 0.1175] },
-      { box: [0.3, 0.05, 0.005], tone: 'lamp', at: [0.35, 0.93, 0.1175] },
-      { box: [0.14, 0.03, 0.005], tone: 'white', at: [0.7, 0.8, 0.1175] },
+      { box: [0.74, 0.54, 0.01], tone: 'wood', at: [0.5, 0.95, 0.105] },
+      { box: [0.7, 0.5, 0.005], tone: 'onAir', at: [0.5, 0.96, 0.1125] },
+      { box: [0.7, 0.2, 0.005], tone: 'water', at: [0.5, 1.1, 0.1175] },
+      { box: [0.3, 0.05, 0.005], tone: 'lamp', at: [0.35, 1.35, 0.1175] },
+      { box: [0.14, 0.03, 0.005], tone: 'white', at: [0.7, 1, 0.1175] },
     ],
   },
   // An oil landscape in a wooden frame: green hills under a pale sky.
@@ -2339,14 +2339,14 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
   // picture lamp above it on an arm.
   oldMaster: {
     parts: [
-      { box: [1.7, 0.95, 0.04], tone: 'lamp', at: [1, 0.85, 0.09] },
-      { box: [1.56, 0.81, 0.01], tone: 'woodDark', at: [1, 0.85, 0.11] },
-      { box: [1.5, 0.75, 0.005], tone: 'fabricDark', at: [1, 0.85, 0.1175] },
+      { box: [1.7, 0.95, 0.04], tone: 'lamp', at: [1, 0.5, 0.09] },
+      { box: [1.56, 0.81, 0.01], tone: 'woodDark', at: [1, 0.6, 0.11] },
+      { box: [1.5, 0.75, 0.005], tone: 'fabricDark', at: [1, 0.6, 0.1175] },
       { box: [0.34, 0.5, 0.005], tone: 'sand', at: [1, 0.8, 0.1175] },
-      { cylinder: [0.1, 0.005], tone: 'sand', tilt: 90, at: [1, 1.14, 0.1175] },
-      { box: [0.5, 0.05, 0.04], tone: 'lamp', at: [1, 0.34, 0.1] },
+      { cylinder: [0.1, 0.005], tone: 'sand', tilt: 90, at: [1, 1.14, 0.12] },
+      { box: [0.5, 0.05, 0.04], tone: 'lamp', at: [1, 0.45, 0.1] },
       { box: [0.4, 0.04, 0.05], tone: 'lamp', at: [1, 1.4, 0.095] },
-      { box: [0.03, 0.08, 0.03], tone: 'lamp', at: [1, 1.34, 0.085] },
+      { box: [0.03, 0.08, 0.03], tone: 'lamp', at: [1, 1.3, 0.085] },
     ],
   },
   // A flat screen TV on the wall (#626): a thin black bezel, a dark screen with a faint picture of the
@@ -2367,13 +2367,10 @@ export const FURNITURE_ASSETS: Record<BuiltInFurniture, FurnitureAsset> = {
   // its end, a little hood on top and a red light.
   securityCamera: {
     parts: [
-      { box: [0.1, 0.14, 0.02], tone: 'metalMid', at: [0.4, 1.34, 0.08] },
-      { box: [0.05, 0.05, 0.03], tone: 'metalDark', at: [0.4, 1.4, 0.1] },
-      { box: [0.34, 0.12, 0.04], tone: 'metalMid', at: [0.52, 1.36, 0.1] },
-      { box: [0.3, 0.02, 0.05], tone: 'white', at: [0.52, 1.48, 0.095] },
-      { cylinder: [0.055, 0.06], tone: 'fabricDark', roll: 90, at: [0.72, 1.42, 0.1] },
-      { cylinder: [0.03, 0.01], tone: 'glass', roll: 90, at: [0.755, 1.42, 0.1] },
-      { box: [0.025, 0.025, 0.01], tone: 'onAir', at: [0.44, 1.42, 0.12] },
+      { box: [0.2, 0.12, 0.1], tone: 'metalMid', at: [0.5, 1.34, 0.2], turn: 1, roll: 25 },
+      { cylinder: [0.055, 0.06], tone: 'fabricDark', roll: 115, at: [0.5, 1.3, 0.3], turn: 1 },
+      { cylinder: [0.03, 0.01], tone: 'glass', roll: 115, at: [0.5, 1.3, 0.34], turn: 1 },
+      { box: [0.1, 0.1, 0.05], tone: 'metalMid', at: [0.5, 1.4, 0.07] },
     ],
   },
   // A dome camera (#627), model y 0 is 0.5 under the ceiling: a small round base plate and a smoked

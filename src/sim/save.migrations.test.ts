@@ -1598,4 +1598,25 @@ describe('saves from before switch boards (#631)', () => {
     expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.state.breakingNews.autoBreak).toBeUndefined();
   });
+
+  it('an older game has every office open to everyone (#796)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as GameState;
+    const loaded = fromSaveFile({ version: 159, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.rooms.every((r) => r.onlyDepartment === undefined)).toBe(true);
+  });
+
+  it('an older game plays with no event packs (#782)', () => {
+    const state = structuredClone(createInitialState(1)) as unknown as Record<string, unknown>;
+    delete state.modEvents;
+    const loaded = fromSaveFile({ version: 161, savedAt: 1, state: state as never });
+    expect(loaded.version).toBe(SAVE_VERSION);
+    expect(loaded.state.modEvents).toEqual({ packs: [], stories: [], dilemmas: [] });
+  });
+
+  it('a save whose copy of an event pack does not pass the checker is refused with the reason (#782)', () => {
+    const state = structuredClone(createInitialState(1));
+    state.modEvents = { packs: [{ id: 'bad', name: 'Bad' }], stories: [{ id: 'mod:bad:x', major: true, light: false, genre: 'politics', headline: 'Hello {nobody}.' }], dilemmas: [] };
+    expect(() => fromSaveFile({ version: SAVE_VERSION, savedAt: 1, state: state as never })).toThrow(/{nobody}/);
+  });
 });

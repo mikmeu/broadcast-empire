@@ -17,7 +17,7 @@ import { companyCarBays } from '../../office/day';
 import { lotOf, walkFrom } from '../../office/parking';
 import { siteOfGame } from '../../office/sites';
 import { layoutOf } from '../../office/townLayout';
-import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn } from '../office';
+import { buildingOf, deskOf, deskRoomOf, employeesWithDesk, findRoom, isWorkplace, needsDesk, ownDesk, ownerOf, workplacesIn, worksIn } from '../office';
 import { seatingPlan, splitTeams } from '../seating';
 import { freshWork, takeBackNotice } from '../boredom';
 import { goingRate, nextSeniority, seniorityBlocker } from '../grades';
@@ -552,6 +552,7 @@ export function assignDesk(state: GameState, employeeId: Id, furnitureId: Id | n
       const room = inText(ROOM_TYPE_NAMES[deskRoomOf(employee)]);
       return fail(`${employee.name} works at a ${inText(furnitureSpec(deskOf(employee)).name)}, in ${/^[aeiou]/.test(room) ? 'an' : 'a'} ${room}.`);
     }
+    if (!worksIn(room, employee)) return fail(`This ${inText(ROOM_TYPE_NAMES[room.type!])} is for ${DEPARTMENT_NAMES[room.onlyDepartment!]} only.`);
     for (const other of draft.employees) if (other.desk === furnitureId) other.desk = null;
     employee.desk = furnitureId;
   });
@@ -569,10 +570,11 @@ export function seatGroup(state: GameState, roomId: string, role: Role): ActionR
     if (!needsDesk(role)) return fail('They don’t work at a desk.');
     // A salesperson's desk goes by their job (0.21.0): the pieces of this room are for the people whose desk is of that kind.
     const mine = (item: { type: FurnitureType }) => draft.employees.some((e) => e.role === role && deskOf(e) === item.type);
+    if (room.onlyDepartment && !draft.employees.some((e) => e.role === role && worksIn(room, e))) return fail(`This ${inText(ROOM_TYPE_NAMES[room.type!])} is for ${DEPARTMENT_NAMES[room.onlyDepartment]} only.`);
     const places = workplacesIn(room).filter((item) => mine(item) && !ownerOf(draft, item.id));
     if (places.length === 0) return fail(workplacesIn(room).some(mine) ? 'Every workplace in this room is somebody’s own already.' : 'There is no workplace for them in this room.');
     const kind = places[0]!.type;
-    const people = draft.employees.filter((e) => e.role === role && deskOf(e) === kind && !ownDesk(draft, e)).sort((a, b) => a.hiredOn - b.hiredOn);
+    const people = draft.employees.filter((e) => e.role === role && deskOf(e) === kind && worksIn(room, e) && !ownDesk(draft, e)).sort((a, b) => a.hiredOn - b.hiredOn);
     if (people.length === 0) return fail('Everyone in that job has a place of their own already.');
     // The newest desks first, as when nobody chooses.
     places.sort((a, b) => b.tier - a.tier);

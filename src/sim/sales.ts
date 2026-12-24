@@ -264,7 +264,7 @@ export function refreshOffers(draft: GameState, rng: Rng, desked: Desks): void {
       ...terms,
     });
   }
-  if (count > 0) addMessage(draft, 'info', `Sales brought in ${count} new sponsor offer${count === 1 ? '' : 's'}.`, undefined, 'sales', undefined, 'salesOffers');
+  if (count > 0) addMessage(draft, 'info', `Sales brought in ${count} new sponsor offer${count === 1 ? '' : 's'}.`, undefined, 'sales', undefined, 'salesOffers', true);
 }
 
 /** Charges a penalty, and a broken promise costs goodwill: the sponsor remembers. */

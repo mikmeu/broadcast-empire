@@ -122,7 +122,7 @@ export function startStory(draft: GameState, story: Pick<BreakingStory, 'id' | '
   if (!(make.message ?? true)) return;
   const last = formatDate(draft.day + raceDays(story.major) - 1);
   const act = draft.channels.length > 0 ? ` Put your journalists on it in the Channels window: from ${Math.round(BREAKING.breakAt * 100)}% you can break it, before your rivals do.` : '';
-  addMessage(draft, 'info', `Breaking news: ${story.headline}\n\nThe story is open until ${last}.${act}`, 'event', undefined, draft.employees.some((e) => e.role === 'reporter') ? 'reporter' : 'penny', 'breakingNews');
+  addMessage(draft, 'info', `Breaking news: ${story.headline}\n\nThe story is open until ${last}.${act}`, 'event', undefined, draft.employees.some((e) => e.role === 'reporter') ? 'reporter' : 'penny', 'breakingNews', true);
 }
 
 const fill = (spec: StorySpec, rng: Rng, draft: GameState): string =>
@@ -134,7 +134,9 @@ const fill = (spec: StorySpec, rng: Rng, draft: GameState): string =>
 
 /** The stories that can break today: those of their time not yet told, and those of any time. */
 export function eligibleStories(state: GameState, year: number): StorySpec[] {
-  return BREAKING_STORIES.filter((s) => (s.from === undefined || (year >= s.from && year <= s.to! && !state.breakingNews.told.includes(s.id))));
+  // The game's own stories, then those of the packs the game plays with (0.26.0, #782).
+  const all = state.modEvents.stories.length > 0 ? [...BREAKING_STORIES, ...state.modEvents.stories] : BREAKING_STORIES;
+  return all.filter((s) => (s.from === undefined || (year >= s.from && year <= s.to! && !state.breakingNews.told.includes(s.id))));
 }
 
 /** Daily, on the new day: drops what is old and, on a few days a year, breaks a story. */
