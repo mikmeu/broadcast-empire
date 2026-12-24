@@ -9,7 +9,7 @@ export function answerDilemma(state: GameState, choice: 0 | 1 | 'decline'): Acti
   return act(state, (draft) => {
     const pending = draft.dilemma;
     if (!pending) return fail('Nothing is waiting for an answer.');
-    const spec = specOf(pending.id);
+    const spec = specOf(draft, pending.id);
     const name = pending.personId ? pending.sender.name : null;
     const say = (text: string) => fillDilemma(text, draft, name);
     if (spec && choice !== 'decline') {

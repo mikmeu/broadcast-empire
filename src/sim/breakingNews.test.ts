@@ -11,6 +11,7 @@ import { autoBreakStory, breakInBlocker, breakInPlan, storyForecast, storyPace }
 import { runCheat } from './cheats';
 import { toDay } from './calendar';
 import { eventAppeal, eventContext } from './events';
+import { modEventsOf } from '../mods/eventsFile';
 import { createInitialState } from './newGame';
 import { Rng } from './rng';
 import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
@@ -84,6 +85,20 @@ describe('Breaking news (0.20.0, #21; a race since #620)', () => {
       // Stories of any time can come again, and stories of another decade cannot come now.
       expect(eligibleStories(s, year).some((x) => x.from === undefined)).toBe(true);
       expect(eligibleStories(s, 1972).every((x) => x.from === undefined || (x.from <= 1972 && x.to! >= 1972))).toBe(true);
+    });
+
+    it('can be a story of an event pack (#782), and the draw is the same with no packs', () => {
+      const s = createInitialState(5);
+      s.day = toDay(1985, 3, 1);
+      const plain = eligibleStories(s, 1985).map((x) => x.id);
+      s.modEvents = modEventsOf([{ format: 1, id: 'mine', name: 'Mine', dilemmas: [], stories: [{ id: 'cake', major: false, light: true, genre: 'culture', headline: 'A giant cake is baked in {place}.' }] }]);
+      expect(eligibleStories(s, 1985).map((x) => x.id)).toEqual([...plain, 'mod:mine:cake']);
+      s.modEvents = modEventsOf([]);
+      expect(eligibleStories(s, 1985).map((x) => x.id)).toEqual(plain);
+      // A pack's story is told on a day the draw picks it.
+      s.modEvents = modEventsOf([{ format: 1, id: 'mine', name: 'Mine', dilemmas: [], stories: [{ id: 'cake', major: false, light: true, genre: 'culture', headline: 'A giant cake is baked in {place}.' }] }]);
+      const days = [...Array(300).keys()].map((d) => breakRandomStory(structuredClone(s), new Rng(d + 1))?.id);
+      expect(days).toContain('mod:mine:cake');
     });
 
     it('give a famous person a name nobody else in the game has', () => {

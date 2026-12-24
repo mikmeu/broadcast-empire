@@ -9,6 +9,7 @@ import type { Beat, Format, GenreId, StoryGenre } from '../config/genres';
 import type { MilestoneId } from '../config/milestones';
 import type { Flavour, ProductionCompany, SeriesKind } from '../config/productionCompanies';
 import type { MapFile } from '../mods/mapFile';
+import type { ModEvents } from '../mods/eventsFile';
 import type { BuildingId,FurnitureSpec, FurnitureType, RoomShape, RoomType } from '../config/office';
 import type { FurnitureAsset } from '../office/assets';
 import type { Feature, WindowRef } from '../config/unlocks';
@@ -1844,6 +1845,11 @@ export interface GameState {
   audienceEffects: AudienceEffect[];
   /** How many of the next licences bought at the fixed price cost nothing (a dilemma's gift). */
   freeLicences: number;
+  /**
+   * The event packs this game plays with (0.26.0, #782): the game's own copy of the stories and dilemmas of the packs chosen at the start, with
+   * ids of the form `mod:<pack>:<id>`. The folder can change or lose a pack; the game does not look again. See src/mods/eventsFile.ts.
+   */
+  modEvents: ModEvents;
 }
 
 /** A dilemma that has come (0.26.0, #774): who asks, and the words as they were filled in that day. Its effects are in the spec by `id`. */

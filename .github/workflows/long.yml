@@ -18,6 +18,8 @@ on:
       - 'src/mods/mapFile.ts'
       # The lowest price of a mod's piece, for the guard on the strongest pieces (boosts.long.test.ts).
       - 'src/mods/furnitureFile.ts'
+      # Checks a game's copy of its event packs (sim/save.ts), so the test players run on it.
+      - 'src/mods/eventsFile.ts'
       # What the tests run with.
       - 'package.json'
       - 'package-lock.json'
