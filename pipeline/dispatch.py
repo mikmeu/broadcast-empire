@@ -48,6 +48,8 @@ PRIORITIES = ['critical', 'high', 'medium', 'low']
 SIZES = ['XS', 'S', 'M', 'L', 'XL']
 BUNDLE_LABEL = 'bundle'
 RELEASES_KEPT = 3
+# A release build GitHub has not started by then will not come.
+NO_RUN_MINUTES = 15
 FORM_SUBJECT = 'From the form on the website'
 NEEDS_MIKE = 'needs: Mike'
 WORKING_PREFIX = 'working: '
@@ -392,8 +394,11 @@ class GitHub:
         jobs: dict[str, list[str]] = {}
         for line in text.splitlines():
             job, _, rest = line.partition('\t')
-            message = stamp.sub('', ansi.sub('', rest.partition('\t')[2] if '\t' in rest else rest)).rstrip()
-            if wanted.search(message) and message.strip() not in jobs.setdefault(job, []):
+            raw = rest.partition('\t')[2] if '\t' in rest else rest
+            message = stamp.sub('', ansi.sub('', raw)).rstrip()
+            # A step's own error (::error::) says what is wrong in words; "exit code 1" says nothing.
+            named = '##[error]' in raw and 'Process completed with exit code' not in raw
+            if (named or wanted.search(message)) and message.strip() not in jobs.setdefault(job, []):
                 jobs[job].append(message.strip())
         summary = [f'{job}:\n' + '\n'.join(f'  {m}' for m in found[:15]) for job, found in jobs.items() if found]
         if not summary:
@@ -789,7 +794,7 @@ class Pipeline:
                 self.set_stage(number, 'On hold')
                 self.gh.comment(number, f'@{self.s.owner} the {job["agent"]} agent failed three times, so this is on hold; `/resume` tries again.\n```\n{why}\n```')
             elif meta.get('version'):
-                self.state['bundles'][meta['version']]['phase'] = 'failed'
+                self.release_failed(meta['version'], f'The {job["agent"]} agent failed three times:\n```\n{why}\n```')
         else:
             return
         self.failures.pop(key, None)
@@ -1724,6 +1729,9 @@ class Pipeline:
         bundle = self.state['bundles'][version]
         for command, arg in commands:
             if command == 'release':
+                if bundle.get('phase', 'open') not in ('open', 'failed', 'trying'):
+                    self.gh.comment(number, f'`/release` does nothing now (the release is at: {bundle["phase"]}).')
+                    continue
                 first = [v for v in self.open_versions() if version_key(v) < version_key(version)]
                 if first:
                     self.gh.comment(number, f'{" and ".join(first)} goes out first: {version} is built on top of it.')
@@ -1731,6 +1739,10 @@ class Pipeline:
                 waiting = [n for n in self.members(version) if self.stage(n) != 'Ready to release']
                 if waiting and arg != 'now':
                     self.gh.comment(number, 'Not ready yet: ' + ', '.join(f'#{n} ({self.stage(n)})' for n in waiting) + '. `/release now` moves them to the next version.')
+                    continue
+                if len(waiting) == len(self.members(version)):
+                    # 0.26.0 was released with nothing in it: the build ran for 22 minutes and could only fail.
+                    self.gh.comment(number, f'Nothing in {version} is ready to release, so there is nothing to build. `/release` again once an issue is.')
                     continue
                 later = next_version(version, patch=version.split('.')[2] != '0')
                 for n in waiting:
@@ -1747,34 +1759,57 @@ class Pipeline:
                 bundle['phase'] = 'prepare'
             elif command == 'publish' and bundle.get('phase') == 'trying':
                 bundle['phase'] = 'publish'
+            elif command == 'retest' and bundle.get('phase') == 'failed' and bundle.get('built'):
+                self.build_release(version)
+                self.gh.comment(number, 'The release build runs again, on the same commit.')
             else:
-                self.gh.comment(number, f'`/{command}` does nothing now (the release is at: {bundle.get("phase")}).')
-        # A note sent with /release (phase now 'prepare') goes to the release agent as well.
-        if feedback and bundle.get('phase') in ('prepare', 'trying', 'failed'):
+                hint = ' `/release` starts it.' if bundle.get('phase', 'open') == 'open' else ''
+                self.gh.comment(number, f'`/{command}` does nothing now (the release is at: {bundle.get("phase")}).{hint}')
+        if not feedback:
+            return
+        phase = bundle.get('phase', 'open')
+        # A note sent with /release (phase now 'prepare') goes to the release agent as well. A build under way is
+        # replaced by the one after the change; while the agent works, the note waits for its answer.
+        if phase in ('prepare', 'preparing', 'building', 'trying', 'failed'):
             bundle.setdefault('feedback', []).append(feedback)
-            bundle['phase'] = 'prepare'
+            if phase != 'preparing':
+                bundle['phase'] = 'prepare'
+        elif not commands:
+            # "Fix it and retry" on 0.26.0 got no answer, and the release looked stuck.
+            self.gh.comment(number, f'The release of {version} has not begun, so there is nothing to change or try again. `/release` starts it.'
+                            if phase == 'open' else f'{version} is being published, so this comes too late for it: open an issue for the next version.')
 
     def prepare_release(self, version: str) -> None:
         bundle = self.state['bundles'][version]
         path = self.worktree(f'release-{version}', f'origin/next/{version}')
+        # Read before the notes are taken out: when GitHub can't be reached, the next round still has them.
+        red = self.long_run(version)
         feedback = bundle.pop('feedback', [])
         # The failed build Mike's words answer, sent once, ahead of them.
         failure = bundle.pop('failure', None)
-        if failure and feedback:
+        pipeline_notes = [failure]
+        if failure:
             feedback = [failure, *feedback]
+        if red and red['conclusion'] == 'failure' and red['databaseId'] != bundle.get('long_told'):
+            # The release build runs these too, and 0.24.0, 0.25.0 and 0.25.1 each lost a round to them.
+            bundle['long_told'] = red['databaseId']
+            told = (f'The long tests last failed on this branch ({red["url"]}), and the release build runs them too. See whether that is '
+                    f'fixed since; if not, fix it before you answer.\n```\n{self.gh.failed_log(red["databaseId"])}\n```')
+            feedback = [told, *feedback]
+            pipeline_notes.append(told)
         if bundle.pop('limited', False) and bundle.get('session'):
-            prompt = '\n\n'.join([LIMITED, *(f if f == failure else f'Mike: {f}' for f in feedback), 'Then answer with the notes and the block.'])
+            prompt = '\n\n'.join([LIMITED, *(f if f in pipeline_notes else f'Mike: {f}' for f in feedback), 'Then answer with the notes and the block.'])
             session = bundle['session']
         elif feedback and bundle.get('session'):
-            prompt = '\n\n'.join(f if f == failure else f'Mike: {f}' for f in feedback) + '\n\nChange it, commit, and answer with the notes and the block again.'
+            prompt = '\n\n'.join(f if f in pipeline_notes else f'Mike: {f}' for f in feedback) + '\n\nChange it, commit, and answer with the notes and the block again.'
             session = bundle['session']
         else:
             session = None
             threads = '\n\n'.join(self.thread(n) + f'\n\n## The result\n\n{self.info(n).get("result", "")}' for n in bundle.get('members') or self.members(version))
-            notes = ''.join(f'\n\n{f}' if f == failure else f'\n\nMike: {f}' for f in feedback)
+            notes = ''.join(f'\n\n{f}' if f in pipeline_notes else f'\n\nMike: {f}' for f in feedback)
             prompt = f'Prepare version {version}. Today is {datetime.now().strftime("%-d %B %Y")}.{notes}\n\n{threads}'
-        bundle['phase'] = 'preparing'
         self.start(f'release-{version}', 'release', path, prompt, {'version': version, 'notes': feedback}, resume=session)
+        bundle['phase'] = 'preparing'
 
     def after_release(self, version: str, result: dict) -> None:
         bundle = self.state['bundles'][version]
@@ -1782,19 +1817,79 @@ class Pipeline:
         bundle['notes'] = without_json_block(result.get('result', ''))
         bundle['meta'] = last_json_block(result.get('result', '')) or {}
         self.record_usage(None, 'release', result)
+        if bundle.get('feedback'):
+            # Mike wrote while the agent worked: that first, then the build.
+            bundle['phase'] = 'prepare'
+            return
         path = self.s.work / f'release-{version}'
+        missing = self.unprepared(path, version)
+        if missing:
+            self.release_failed(version, f'{version} is not prepared, so nothing is built: {"; ".join(missing)}. The release agent said:\n\n{bundle["notes"]}')
+            return
+        # What reached the branch while the agent worked: without it the push is refused.
+        self.git(path, 'fetch', 'origin')
+        if not self.take_in(path, f'next/{version}'):
+            self.release_failed(version, f'next/{version} changed while the release was prepared, and the two conflict. Merge origin/next/{version} and solve it.')
+            return
         self.push(path, f'next/{version}')
         closes = ', '.join(f'closes #{n}' for n in bundle.get('members') or self.members(version))
-        body = f'{bundle["notes"]}\n\n{closes.capitalize()}.'
-        if not bundle.get('pr'):
-            url = self.gh.gh('pr', 'create', '--repo', self.s.repo, '--base', 'main', '--head', f'next/{version}',
-                             '--title', f'Broadcast Empire, Alpha {version}', '--body-file', '-', input=body).strip().splitlines()[-1]
-            bundle['pr'] = int(url.rstrip('/').split('/')[-1])
-        else:
+        self.release_pr(version, f'{bundle["notes"]}\n\n{closes.capitalize()}.')
+        self.build_release(version)
+
+    def unprepared(self, path: Path, version: str) -> list[str]:
+        """What the release agent's last commit still lacks: release.yml would find it too, and cost a build."""
+        missing = []
+        found = json.loads(self.git(path, 'show', 'HEAD:package.json')).get('version')
+        if found != version:
+            missing.append(f'package.json says {found}')
+        if not re.search(rf'^## {re.escape(version)} \(', self.git(path, 'show', 'HEAD:CHANGELOG.md'), re.M):
+            missing.append('CHANGELOG.md has no section for it')
+        return missing
+
+    def release_pr(self, version: str, body: str) -> None:
+        """The version's open pull request into main, with this text; a new one when there is none (#748 was closed)."""
+        bundle = self.state['bundles'][version]
+        found = self.gh.json('pr', 'list', '--repo', self.s.repo, '--head', f'next/{version}', '--base', 'main', '--state', 'open', '--json', 'number')
+        if found:
+            bundle['pr'] = found[0]['number']
             self.gh.gh('pr', 'edit', str(bundle['pr']), '--repo', self.s.repo, '--body-file', '-', input=body)
+            return
+        url = self.gh.gh('pr', 'create', '--repo', self.s.repo, '--base', 'main', '--head', f'next/{version}',
+                         '--title', f'Broadcast Empire, Alpha {version}', '--body-file', '-', input=body).strip().splitlines()[-1]
+        bundle['pr'] = int(url.rstrip('/').split('/')[-1])
+
+    def build_release(self, version: str) -> None:
+        bundle = self.state['bundles'][version]
         bundle['dispatched'] = datetime.now(timezone.utc).isoformat()
         self.gh.gh('workflow', 'run', 'release.yml', '--repo', self.s.repo, '-f', f'version={version}')
+        bundle['built'] = True
+        bundle.pop('failure', None)
         bundle['phase'] = 'building'
+
+    def release_failed(self, version: str, why: str) -> None:
+        """The release waits for Mike, and says so. `why` is kept for the release agent: his comment is often only "fix it"."""
+        bundle = self.state['bundles'][version]
+        bundle['phase'] = 'failed'
+        bundle['failure'] = why
+        self.gh.comment(bundle['issue'], f'@{self.s.owner} {why}\n\nComment to have it fixed' + (', or "try again" to run the same build again.' if bundle.get('built') else '.'))
+
+    def long_run(self, version: str) -> dict | None:
+        """The last run of the long tests on the version's branch that ran to its end."""
+        runs = self.gh.json('run', 'list', '--repo', self.s.repo, '--workflow', 'long.yml', '--branch', f'next/{version}', '--limit', '10',
+                            '--json', 'databaseId,status,conclusion,url')
+        return next((run for run in runs or [] if run['status'] == 'completed' and run['conclusion'] in ('success', 'failure')), None)
+
+    def watch_long_tests(self, version: str) -> None:
+        """Red long tests are told on the release issue when they turn red: they went unnoticed until the release (0.24.0)."""
+        bundle = self.state['bundles'][version]
+        run = self.long_run(version)
+        if not run or run['databaseId'] == bundle.get('long_seen'):
+            return
+        was_red, bundle['long_red'] = bundle.get('long_red', False), run['conclusion'] == 'failure'
+        bundle['long_seen'] = run['databaseId']
+        if bundle['long_red'] and not was_red:
+            self.gh.comment(bundle['issue'], f'@{self.s.owner} the long tests fail on next/{version}, and the release would fail on them too: {run["url"]}\n'
+                            f'```\n{self.gh.failed_log(run["databaseId"])}\n```\nThe release agent is told at `/release`; an issue in {version} has it fixed sooner.')
 
     def workflow_run(self, workflow: str, since: str) -> dict | None:
         runs = self.gh.json('run', 'list', '--repo', self.s.repo, '--workflow', workflow, '--limit', '5',
@@ -1804,7 +1899,12 @@ class Pipeline:
     def check_release(self, version: str) -> None:
         bundle = self.state['bundles'][version]
         run = self.workflow_run('release.yml', bundle['dispatched'])
-        if not run or run['status'] != 'completed':
+        if not run:
+            waited = datetime.now(timezone.utc) - datetime.fromisoformat(bundle['dispatched'])
+            if waited.total_seconds() > NO_RUN_MINUTES * 60:
+                self.release_failed(version, f'GitHub did not start the release build in {NO_RUN_MINUTES} minutes.')
+            return
+        if run['status'] != 'completed':
             return
         if run['conclusion'] == 'success':
             bundle['phase'] = 'trying'
@@ -1813,16 +1913,16 @@ class Pipeline:
                 f'(only you see drafts), and the pull request #{bundle["pr"]}.', '', bundle['notes'], '',
                 '`/publish` to ship it, or comment to change it.']))
         else:
-            bundle['phase'] = 'failed'
-            # Kept for the release agent: Mike's comment on a failed build is often only "fix it".
-            bundle['failure'] = f'The release build failed: {run["url"]}\n```\n{self.gh.failed_log(run["databaseId"])}\n```'
-            self.gh.comment(bundle['issue'], f'@{self.s.owner} {bundle["failure"][0].lower()}{bundle["failure"][1:]}\nComment to have it fixed.')
+            self.release_failed(version, f'The release build failed: {run["url"]}\n```\n{self.gh.failed_log(run["databaseId"])}\n```')
 
     def publish(self, version: str) -> None:
+        """Every step may run twice: one that fails is tried again next round, after the ones that worked."""
         bundle = self.state['bundles'][version]
         message = bundle['meta'].get('commit_message') or bundle['notes']
-        self.gh.gh('pr', 'merge', str(bundle['pr']), '--repo', self.s.repo, '--squash', '--subject', f'Broadcast Empire, Alpha {version}', '--body', message)
-        sha = self.gh.json('api', f'repos/{self.s.repo}/commits/main')['sha']
+        view = ('pr', 'view', str(bundle['pr']), '--repo', self.s.repo, '--json', 'state,mergeCommit')
+        if self.gh.json(*view)['state'] != 'MERGED':
+            self.gh.gh('pr', 'merge', str(bundle['pr']), '--repo', self.s.repo, '--squash', '--subject', f'Broadcast Empire, Alpha {version}', '--body', message)
+        sha = (self.gh.json(*view).get('mergeCommit') or {}).get('oid') or self.gh.json('api', f'repos/{self.s.repo}/commits/main')['sha']
         bundle['released'] = sha
         self.git(self.s.checkout, 'fetch', 'origin', f'next/{version}')
         bundle['tip'] = self.git(self.s.checkout, 'rev-parse', f'origin/next/{version}')
@@ -1986,6 +2086,10 @@ class Pipeline:
         try:
             if meta.get('issue'):
                 self.failed(key, job, why)
+            elif meta.get('version'):
+                # Left at 'preparing' it stayed there for good (0.24.0).
+                self.release_failed(meta['version'], f'The pipeline hit a problem after the {job["agent"]} agent:\n```\n{why}\n```')
+                return
             if number:
                 self.gh.comment(number, f'@{self.s.owner} the pipeline hit a problem after the {job["agent"]} agent: '
                                         f'see the log on the server (`journalctl --user -u broadcast-empire-pipeline`).')
@@ -2059,20 +2163,39 @@ class Pipeline:
 
     def releases(self) -> None:
         for version, bundle in list(self.state['bundles'].items()):
-            phase = bundle.get('phase')
-            if bundle.get('issue') in self.issues:
-                body = self.bundle_body(version)
-                if body.strip() != (self.issues[bundle['issue']].get('body') or '').replace('\r\n', '\n').strip():
-                    self.gh.edit(bundle['issue'], body=body)
-            if phase == 'prepare' and self.can_start('release'):
-                self.prepare_release(version)
-            elif phase == 'building':
-                self.check_release(version)
-            elif phase == 'publish':
-                self.publish(version)
-            elif phase == 'website':
-                self.check_website(version)
-            self.save()
+            # One release that fails must not hold up the others, nor fail in silence round after round.
+            try:
+                self.release_round(version)
+                bundle.pop('trouble', None)
+            except Exception:
+                bundle['trouble'] = bundle.get('trouble', 0) + 1
+                log(f'the release {version} failed at {bundle.get("phase")} ({bundle["trouble"]}):\n{traceback.format_exc()}')
+                if bundle['trouble'] == 3 and bundle.get('issue'):
+                    try:
+                        self.gh.comment(bundle['issue'], f'@{self.s.owner} the release is stuck at "{bundle.get("phase")}"; it is tried again every round.\n'
+                                                         f'```\n{traceback.format_exc()[-800:]}\n```')
+                    except Exception:
+                        bundle['trouble'] -= 1
+            finally:
+                self.save()
+
+    def release_round(self, version: str) -> None:
+        bundle = self.state['bundles'][version]
+        phase = bundle.get('phase')
+        if bundle.get('issue') in self.issues:
+            body = self.bundle_body(version)
+            if body.strip() != (self.issues[bundle['issue']].get('body') or '').replace('\r\n', '\n').strip():
+                self.gh.edit(bundle['issue'], body=body)
+        if phase == 'open' and bundle.get('issue') in self.issues:
+            self.watch_long_tests(version)
+        elif phase == 'prepare' and self.can_start('release'):
+            self.prepare_release(version)
+        elif phase == 'building':
+            self.check_release(version)
+        elif phase == 'publish':
+            self.publish(version)
+        elif phase == 'website':
+            self.check_website(version)
 
     def running_for(self, number: int) -> bool:
         return any(job['meta'].get('issue') == number for job in self.state['jobs'].values())

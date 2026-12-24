@@ -6,6 +6,9 @@
 // time. So this leaves out the long tests (GitHub Actions runs them, see PIPELINE.md), gives
 // each test more time, and runs a file again on its own when its only failures were timeouts. Only
 // a failure that stays counts, and the verdict at the end says which is which.
+//
+// `npm run test:related -- --shard=1/3` runs a third of all the quick tests the same way, on GitHub's machines (test.yml and
+// release.yml): 0.25.0 and 0.25.1 each lost a release build to one test that ran out of time on a slow one.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
@@ -20,11 +23,13 @@ const cores = cpus().length;
 const dir = mkdtempSync(join(tmpdir(), 'test-related-'));
 
 /** Runs vitest with the dots on screen and the results in a file, and reads them back (null if there are none). */
-function vitestRun(args: string[], name: string): FileResult[] | null {
+function vitestRun(args: string[], name: string, screen = 'dot'): FileResult[] | null {
   const out = join(dir, `${name}.json`);
-  spawnSync(vitest, [...args, '--passWithNoTests', '--reporter=dot', '--reporter=json', `--outputFile.json=${out}`], { stdio: 'inherit' });
+  const { status } = spawnSync(vitest, [...args, '--passWithNoTests', `--reporter=${screen}`, '--reporter=json', `--outputFile.json=${out}`], { stdio: 'inherit' });
   try {
-    return (JSON.parse(readFileSync(out, 'utf8')) as { testResults: FileResult[] }).testResults;
+    const files = (JSON.parse(readFileSync(out, 'utf8')) as { testResults: FileResult[] }).testResults;
+    // An error outside any test fails the run but no file: no verdict on the files covers it.
+    return status !== 0 && files.every((f) => f.status !== 'failed') ? null : files;
   } catch {
     return null;
   }
@@ -42,15 +47,18 @@ if (changed.length === 0) {
   console.error('Name the files you changed: npm run test:related -- src/sim/control.ts');
   process.exit(2);
 }
+const shard = changed.find((a) => /^--shard=\d+\/\d+$/.test(a));
 const load = loadavg()[0] ?? 0;
 if (load > cores / 2) console.log(`The machine is busy (load ${load.toFixed(1)} on ${cores} cores): tests run slower. Run nothing else alongside.\n`);
 
-const results = vitestRun(
-  ['related', ...changed, '--run', '--exclude', '**/*.long.test.ts', `--maxWorkers=${Math.max(1, Math.floor(cores / 2))}`, '--testTimeout=30000'],
-  'related',
-);
+const results = shard
+  ? vitestRun(['run', '--exclude', '**/*.long.test.ts', shard], 'shard', 'default')
+  : vitestRun(
+      ['related', ...changed, '--run', '--exclude', '**/*.long.test.ts', `--maxWorkers=${Math.max(1, Math.floor(cores / 2))}`, '--testTimeout=30000'],
+      'related',
+    );
 if (!results) {
-  console.log('\n== Verdict: vitest gave no results (see its output above). ==');
+  console.log('\n== Verdict: Error: vitest gave no results, or failed outside the tests (see its output above). ==');
   process.exit(1);
 }
 
