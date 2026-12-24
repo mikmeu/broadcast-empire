@@ -21,7 +21,7 @@ const read = (kind: ModKind): Record<string, string> => {
   }
 };
 const write = (kind: ModKind, pieces: Record<string, string>) => {
-  const other = (['furniture', 'maps'] as const).filter((k) => k !== kind);
+  const other = (['furniture', 'maps', 'events'] as const).filter((k) => k !== kind);
   const stored: Stored = Object.fromEntries(other.map((k) => [k, read(k)]));
   localStorage.setItem(KEY, JSON.stringify({ ...stored, [kind]: pieces }));
 };

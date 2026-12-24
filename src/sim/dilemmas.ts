@@ -15,7 +15,8 @@ import { removeEmployee } from './staff';
 import { spend } from './economy';
 import { addHeadline, type Employee, type GameState, type Id, type Sender } from './state';
 
-export const specOf = (id: string): DilemmaSpec | undefined => DILEMMAS_LIST.find((d) => d.id === id);
+/** The dilemma with this id: one of the game's own, or one of the packs the game plays with (0.26.0, #782). */
+export const specOf = (state: GameState, id: string): DilemmaSpec | undefined => DILEMMAS_LIST.find((d) => d.id === id) ?? state.modEvents.dilemmas.find((d) => d.id === id);
 
 /** Fills the placeholders of a dilemma's text: the president, the vice-president, who asks, your first channel and the company. */
 export function fillDilemma(text: string, state: GameState, person: string | null): string {
@@ -77,7 +78,7 @@ export function checkDilemmas(draft: GameState): void {
   if (log.length > 0 && draft.day - log[log.length - 1]!.day < DILEMMAS.gapDays) return;
   if (log.filter((a) => draft.day - a.day < DAYS_PER_YEAR).length >= DILEMMAS.perYear) return;
   if (lifeRng(draft, 'dilemma', 'roll').next() >= DILEMMAS.chance) return;
-  const eligible = DILEMMAS_LIST.filter((spec) => mayCome(draft, spec));
+  const eligible = [...DILEMMAS_LIST, ...draft.modEvents.dilemmas].filter((spec) => mayCome(draft, spec));
   if (eligible.length === 0) return;
   bringDilemma(draft, eligible[Math.floor(lifeRng(draft, 'dilemma', 'pick').next() * eligible.length)]!);
 }

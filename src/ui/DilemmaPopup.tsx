@@ -20,7 +20,7 @@ export function DilemmaPopup() {
   }, [shown]);
   if (!game || !pending || !shown) return null;
 
-  const spec = specOf(pending.id);
+  const spec = specOf(game, pending.id);
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="dilemma-title">
       <div className="overlay-card dilemma-card">

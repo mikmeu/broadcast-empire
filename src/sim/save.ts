@@ -1,4 +1,5 @@
 import { BREAKING_STORIES } from '../config/breakingNews';
+import { checkModEvents } from '../mods/eventsFile';
 import { FEATURES, UNLOCKS } from '../config/unlocks';
 import { levelOf, xpForLevel } from '../config/levels';
 import { catchUpMilestones } from './milestones';
@@ -37,7 +38,7 @@ import { addMessage, emptyLedger, newId, PLAYER, type Furniture, type GameState,
  * Bump this whenever GameState changes shape, and add a migration from the
  * previous version to MIGRATIONS so older saves keep loading.
  */
-export const SAVE_VERSION = 161;
+export const SAVE_VERSION = 162;
 
 export interface SaveFile {
   version: number;
@@ -1714,6 +1715,12 @@ const MIGRATIONS: Record<number, Migration> = {
     }
     return s;
   },
+  // Event packs (0.26.0, #782): `modEvents` is the game's copy of its packs; an old game has none.
+  161: (old) => {
+    const s = structuredClone(old) as any;
+    s.modEvents ??= { packs: [], stories: [], dilemmas: [] };
+    return s;
+  },
 };
 
 /** Where a piece of furniture goes in a room it is put down in again, in the turn it had if it fits that way, from the wall across from the door; null if it fits nowhere. */
@@ -1907,6 +1914,9 @@ export function fromSaveFile(data: unknown): SaveFile {
   }
 
   if (!isGameState(state)) throw new SaveError('Save file is corrupted.');
+  // The game's copy of its event packs goes through the checker, as mod furniture does (0.26.0, #782).
+  const packs = checkModEvents(state.modEvents);
+  if (!packs.ok) throw new SaveError(`This save holds an event pack that can’t be used: ${packs.reason}`);
   return { version: SAVE_VERSION, savedAt: data.savedAt, state };
 }
 

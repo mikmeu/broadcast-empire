@@ -95,6 +95,7 @@ describe('the calls', () => {
     expect(await createMods(join(root, 'nowhere')).list('furniture')).toEqual([]);
     await expect(createMods(root).list('sounds')).rejects.toThrow();
     expect(await createMods(root).list('maps')).toEqual([]);
+    expect(await createMods(root).list('events')).toEqual([]);
   });
 
   it('read a piece and whether it has a model, or null', async () => {

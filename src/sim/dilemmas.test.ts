@@ -7,6 +7,7 @@ import { unlockAll } from './unlocks';
 import { toDay } from './calendar';
 import { applyEffect, bringDilemma, checkDilemmas, effectLine, mayCome, moneyAmount, specOf } from './dilemmas';
 import { eventAppeal, eventContext } from './events';
+import { modEventsOf } from '../mods/eventsFile';
 import { createInitialState } from './newGame';
 import { governmentFalls, monthsAfter, snapElection } from './politics';
 import { fromSaveFile, SAVE_VERSION, toSaveFile } from './save';
@@ -18,6 +19,8 @@ const station = (level = 11): GameState => {
   s.level = level;
   return s;
 };
+
+const byId = (id: string) => specOf(station(), id);
 
 const person = (s: GameState, id: string, role: Employee['role'], extra: Partial<Employee> = {}): Employee => {
   const e = { ...structuredClone(s.employees[0]!), id, name: `Name ${id}`, role, ...extra };
@@ -92,7 +95,7 @@ describe('Something’s come up (0.26.0, #774)', () => {
   });
 
   describe('who asks, and years', () => {
-    const affair = specOf('affair')!;
+    const affair = byId('affair')!;
 
     it('a dilemma that needs a senior journalist waits for one', () => {
       const s = station();
@@ -105,7 +108,7 @@ describe('Something’s come up (0.26.0, #774)', () => {
 
     it('the host who asks must have the fame', () => {
       const s = station();
-      const night = specOf('nightOut')!;
+      const night = byId('nightOut')!;
       person(s, 'h1', 'host', { fame: 30 });
       expect(mayCome(s, night)).toBe(false);
       person(s, 'h2', 'host', { fame: 70 });
@@ -118,7 +121,7 @@ describe('Something’s come up (0.26.0, #774)', () => {
     it('a dilemma of the summer comes in the summer only', () => {
       const s = station();
       person(s, 'p1', 'production');
-      const heat = specOf('heatwave')!;
+      const heat = byId('heatwave')!;
       s.day = toDay(1980, 1, 10);
       expect(mayCome(s, heat)).toBe(false);
       s.day = toDay(1980, 7, 10);
@@ -127,10 +130,10 @@ describe('Something’s come up (0.26.0, #774)', () => {
 
     it('Penny and Uncle Tabby ask without anyone of the staff', () => {
       const s = station();
-      bringDilemma(s, specOf('telethon')!);
+      bringDilemma(s, byId('telethon')!);
       expect(s.dilemma!.sender.kind).toBe('penny');
       expect(s.dilemma!.personId).toBeNull();
-      bringDilemma(s, specOf('frontPage')!);
+      bringDilemma(s, byId('frontPage')!);
       expect(s.dilemma!.sender.kind).toBe('tabby');
     });
 
@@ -149,10 +152,10 @@ describe('Something’s come up (0.26.0, #774)', () => {
       person(s, 'j2', 'journalist', { seniority: 'senior' });
       s.dilemmaLog.push({ id: 'affair', day: s.day, choice: 'decline' }, { id: 'telethon', day: s.day, choice: 'decline' });
       s.day += 40 * DAYS_PER_YEAR;
-      expect(mayCome(s, specOf('affair')!)).toBe(false);
-      expect(mayCome(s, specOf('telethon')!)).toBe(true);
+      expect(mayCome(s, byId('affair')!)).toBe(false);
+      expect(mayCome(s, byId('telethon')!)).toBe(true);
       s.day -= 38 * DAYS_PER_YEAR;
-      expect(mayCome(s, specOf('telethon')!)).toBe(false);
+      expect(mayCome(s, byId('telethon')!)).toBe(false);
     });
 
     it('every dilemma in the list has its own id and words that fill in', () => {
@@ -206,7 +209,7 @@ describe('Something’s come up (0.26.0, #774)', () => {
     const asked = (id: string, extra: (s: GameState) => void = () => {}): GameState => {
       const s = station();
       extra(s);
-      bringDilemma(s, specOf(id)!);
+      bringDilemma(s, specOf(s, id)!);
       return s;
     };
 
@@ -360,10 +363,81 @@ describe('Something’s come up (0.26.0, #774)', () => {
     });
   });
 
+  describe('event packs (#782)', () => {
+    const pack = modEventsOf([
+      {
+        format: 1,
+        id: 'extra',
+        name: 'Extra',
+        stories: [],
+        dilemmas: [
+          {
+            id: 'gift',
+            title: 'A gift for {company}',
+            text: 'Penny has a tip.',
+            asker: { who: 'penny' },
+            choices: [
+              { label: 'Take it', result: 'You took it.', effects: [{ kind: 'prestige', amount: 7 }] },
+              { label: 'Leave it', result: 'You left it.', effects: [] },
+            ],
+            decline: 'Not now.',
+          },
+        ],
+      },
+    ]);
+
+    it('a dilemma of a pack is found by its id, and the same id is not the game’s own', () => {
+      const s = station();
+      s.modEvents = pack;
+      expect(specOf(s, 'mod:extra:gift')!.title).toBe('A gift for {company}');
+      expect(specOf(station(), 'mod:extra:gift')).toBeUndefined();
+      expect(DILEMMAS_LIST.some((d) => d.id.startsWith('mod:'))).toBe(false);
+    });
+
+    it('can come, and answered it does what its effects say', () => {
+      const s = station();
+      s.modEvents = pack;
+      const came = new Set<string>();
+      for (let year = 0; year < 40 && !came.has('mod:extra:gift'); year++) {
+        const draft = structuredClone(s);
+        draft.day += year * 400;
+        for (let i = 0; i < 300; i++) {
+          draft.day += 1;
+          draft.dilemma = null;
+          draft.dilemmaLog = [];
+          checkDilemmas(draft);
+          const waiting = draft.dilemma as GameState['dilemma'];
+          if (waiting) came.add(waiting.id);
+        }
+      }
+      expect(came.has('mod:extra:gift')).toBe(true);
+      bringDilemma(s, specOf(s, 'mod:extra:gift')!);
+      const result = answerDilemma(s, 0);
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.state.prestige).toBe(s.prestige + 7);
+    });
+
+    it('with no packs, the same dilemmas come on the same days', () => {
+      const plain = playThrough(station(), 4);
+      const empty = station();
+      empty.modEvents = modEventsOf([]);
+      expect(playThrough(empty, 4)).toEqual(plain);
+    });
+
+    it('a pending dilemma of a pack still works after the pack is gone from the game’s list of packs', () => {
+      const s = station();
+      s.modEvents = pack;
+      bringDilemma(s, specOf(s, 'mod:extra:gift')!);
+      const loaded = fromSaveFile(toSaveFile(s, 1)).state;
+      const result = answerDilemma(loaded, 0);
+      expect(result.ok).toBe(true);
+    });
+  });
+
   describe('the save', () => {
     it('a game that waits for an answer loads asking the same question', () => {
       const s = station();
-      bringDilemma(s, specOf('telethon')!);
+      bringDilemma(s, byId('telethon')!);
       s.audienceEffects.push({ scope: 'all', factor: 1.1, until: s.day + 5 });
       s.freeLicences = 2;
       const loaded = fromSaveFile(toSaveFile(s, 1));

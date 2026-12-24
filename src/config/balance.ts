@@ -1038,6 +1038,24 @@ export const MODS = {
   parts: 200,
   spots: 16,
   price: { min: 1, max: 50_000 },
+  /**
+   * An event pack (0.26.0, #782): stories and dilemmas written by a player. A game keeps a copy of its packs and clones it every day, so a pack
+   * is small. The effects stay inside what the game's own dilemmas do, a little wider.
+   */
+  events: {
+    bytes: 500_000,
+    stories: 200,
+    dilemmas: 100,
+    title: 300,
+    text: 800,
+    money: 10,
+    prestige: 25,
+    morale: 25,
+    fame: 20,
+    audiencePercent: 30,
+    audienceDays: 60,
+    freeLicences: 3,
+  },
 };
 
 /**

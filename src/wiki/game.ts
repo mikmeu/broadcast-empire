@@ -827,8 +827,18 @@ export const GAME_ARTICLES = {
           'A save that has a mod piece with no copy and no mod, or a copy that is not good, is refused, with the name of the piece.',
         ],
       },
+      {
+        heading: 'Event packs',
+        body: [
+          `An event pack is one file with **breaking stories**, **dilemmas** ([[dilemmas]]) or both, written by a player. There is no editor: you write the file as JSON, best by starting from the game’s own. In **Settings**, **Export the game’s events** saves the game’s stories and dilemmas as a pack (\`broadcast-empire.events.json\`). Change them, give the pack an id and a name of your own, and **Import an event pack** puts it in your mods folder (\`mods/events/<id>/\`). A file that is no good is refused, with the reason.`,
+          'A pack looks like this: `format` (1), `id` (lower-case letters, digits and -), `name`, and the lists `stories` and `dilemmas`. A story has an `id`, `major`, `light`, a `genre` (economy, politics, sports, culture, entertainment, crime or investigative), a `headline`, and the years it can break in (`from` and `to`, both or neither). A dilemma has an `id`, a `title`, a `text`, who `asks` (a staff job and grade, a host with a `minFame`, `penny` or `tabby`), optional `from`, `to`, `months` (like [6, 8]) and `again` (years before it can come back), two `choices` (each with a `label`, a `result` and a list of `effects`) and a `decline` text.',
+          'A headline can hold {place}, {kingdom}, {landmark} and {name}, once each. A dilemma’s texts can hold {president}, {vicePresident}, {person} (who asks), {channel} and {company}; a button’s label holds none.',
+          `The effects are the ones the game’s own dilemmas have: money (in days of income), prestige, morale (for everyone, your hosts or the person who asks), fame, an audience lift or drop for some days, a story, a snap election, free licences and a person leaving. A pack may not go further than money of ${MODS.events.money} days, prestige of ${MODS.events.prestige}, morale of ${MODS.events.morale}, fame of ${MODS.events.fame}, an audience change of ${MODS.events.audiencePercent}% for ${MODS.events.audienceDays} days, ${MODS.events.freeLicences} licenses at no cost, 4 effects to a choice, ${MODS.events.stories} stories and ${MODS.events.dilemmas} dilemmas to a pack, and ${MODS.events.bytes / 1000} kB.`,
+          'A pack only adds: it never takes away or changes a story or dilemma of the game’s own. You choose the packs when you start a new game, in the form under the headquarters. The game keeps its own copy of the packs it started with, so changing or removing a pack later changes nothing in a game that is running, and a dilemma that waits for your answer still works. To use a new pack, start a new game.',
+        ],
+      },
     ],
-    seeAlso: ['furniture', 'saving'],
+    seeAlso: ['furniture', 'saving', 'dilemmas', 'breaking-news'],
   },
 
   studios: {
@@ -3281,6 +3291,7 @@ export const GAME_ARTICLES = {
           `From company level ${DILEMMAS.fromLevel} ([[levels]]), now and then a pop-up says “Something’s come up”. Someone asks you to decide: a journalist who has found a story, a host in the papers, a meteorologist with a storm, a lawyer with an offer, a guard with a stolen van, Penny or Uncle Tabby. The game waits, as it does for a milestone, until you answer.`,
           'You can pick one of two choices, or say “Not now”. Under each choice a line says what it does: money, [[prestige]], morale, a host’s fame, a lift or a drop in your audiences for some days, a big story, a snap election, licenses at no cost, or a person leaving. “Not now” does nothing at all, so you never have to answer.',
           'A dilemma comes only when the person who would bring it works for you. Some come once per game, others again after some years. What you chose is kept in the game, so you can read it in your e-mail afterwards.',
+          'In the desktop app you can add dilemmas of your own, and breaking stories, in an event pack: see [[mods]].',
           { tip: 'Money in a choice is counted in days of what your channels earned yesterday, so the price grows with the company. You can’t pick a choice you can’t pay for.' },
         ],
       },
